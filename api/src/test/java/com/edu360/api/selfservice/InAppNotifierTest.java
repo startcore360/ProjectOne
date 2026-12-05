@@ -89,4 +89,38 @@ class InAppNotifierTest {
         verifyNoInteractions(liveEvents);
     }
 
+    private static UserNotificationRepository emptyRepository() {
+        UserNotificationRepository repository = mock(UserNotificationRepository.class);
+        when(repository.findFirstByIdTenantIdAndDedupeKey(any(), any())).thenReturn(Optional.empty());
+        when(repository.save(any(UserNotification.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        return repository;
+    }
+
+    private static PlatformTransactionManager transactions() {
+        PlatformTransactionManager manager = mock(PlatformTransactionManager.class);
+        when(manager.getTransaction(any(TransactionDefinition.class))).thenReturn(mock(TransactionStatus.class));
+        return manager;
+    }
+
+    @Test
+    void unknownPriorityBecomesNormalSoTheDatabaseAcceptsIt() {
+        UserNotificationRepository repository = emptyRepository();
+        InAppNotifier notifier = new InAppNotifier(repository, transactions());
+        notifier.notify(UUID.randomUUID(), UUID.randomUUID(), null, "APPROVAL_WAITING", "Waiting", "Open Approvals",
+                "APPROVAL_REQUEST", UUID.randomUUID(), UUID.randomUUID(), "HIGH", "k1");
+        org.mockito.ArgumentCaptor<UserNotification> saved = org.mockito.ArgumentCaptor.forClass(UserNotification.class);
+        verify(repository).save(saved.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("NORMAL", saved.getValue().getPriorityClass());
+    }
+
+    @Test
+    void emptyBodyFallsBackToTheTitleBecauseTheTableRequiresOne() {
+        UserNotificationRepository repository = emptyRepository();
+        InAppNotifier notifier = new InAppNotifier(repository, transactions());
+        notifier.notify(UUID.randomUUID(), UUID.randomUUID(), null, "FEE_DUE", "Fee due on 5 Dec", " ",
+                "STUDENT_INSTALLMENT", UUID.randomUUID(), UUID.randomUUID(), "NORMAL", "k2");
+        org.mockito.ArgumentCaptor<UserNotification> saved = org.mockito.ArgumentCaptor.forClass(UserNotification.class);
+        verify(repository).save(saved.capture());
+        org.junit.jupiter.api.Assertions.assertEquals("Fee due on 5 Dec", saved.getValue().getBody());
+    }
 }

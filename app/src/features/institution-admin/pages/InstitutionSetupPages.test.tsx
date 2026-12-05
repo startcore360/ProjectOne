@@ -1,13 +1,16 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
-import { configure, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { configure, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
 import type { ReactElement } from "react";
 import api from "../../../services/axios";
 import { institutionService } from "../api/institutionService";
+import { clearInstitutionsCache } from "../../../hooks";
 import authReducer from "../../../store/slices/authSlice";
-import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
+import tenantPermissionsReducer, {
+  setTenantPermissions,
+} from "../../../store/slices/tenantPermissionsSlice";
 import {
   AcademicGovernancePage,
   AcademicStructurePage,
@@ -66,36 +69,64 @@ function renderWithTenant(
       },
     },
   });
-  store.dispatch(setTenantPermissions({
-    tenantId: tenantId ?? TENANT_ID,
-    userAccountId: "u-1",
-    activeRoleCode: roleCode ?? "UNIVERSITY_ADMIN",
-    activeRoleName: roleCode === "SCHOOL_ADMIN" ? "School Admin" : "University Admin",
-    scopeType: roleCode === "HEAD_OF_DEPARTMENT" ? "DEPARTMENT" : "INSTITUTION",
-    institutionId: INST_ID,
-    departmentId: roleCode === "HEAD_OF_DEPARTMENT" ? DEPT_ID : null,
-    allowedActions: [
-      "STRUCTURE_MANAGE", "HOD_ASSIGN", "MENTOR_ASSIGN", "CLASS_TEACHER_ASSIGN",
-      "STUDENT_LOGIN_SWITCH", "CALENDAR_LOCAL_SET", "WEEKLY_OFF_SET", "TERM_LOCK",
-      "TERM_UNLOCK", "APPROVAL_DELEGATE", "APPROVAL_BULK", "PROGRAM_RULES_SET",
-      "GRADING_SCHEME_SET", "SUBJECT_ALLOCATE", "PROMOTION_RUN", "PROMOTION_APPROVE",
-    ],
-  }));
-  return render(<MemoryRouter><Provider store={store}>{element}</Provider></MemoryRouter>);
+  store.dispatch(
+    setTenantPermissions({
+      tenantId: tenantId ?? TENANT_ID,
+      userAccountId: "u-1",
+      activeRoleCode: roleCode ?? "UNIVERSITY_ADMIN",
+      activeRoleName: roleCode === "SCHOOL_ADMIN" ? "School Admin" : "University Admin",
+      scopeType: roleCode === "HEAD_OF_DEPARTMENT" ? "DEPARTMENT" : "INSTITUTION",
+      institutionId: INST_ID,
+      departmentId: roleCode === "HEAD_OF_DEPARTMENT" ? DEPT_ID : null,
+      allowedActions: [
+        "STRUCTURE_MANAGE",
+        "HOD_ASSIGN",
+        "MENTOR_ASSIGN",
+        "CLASS_TEACHER_ASSIGN",
+        "STUDENT_LOGIN_SWITCH",
+        "CALENDAR_LOCAL_SET",
+        "WEEKLY_OFF_SET",
+        "TERM_LOCK",
+        "TERM_UNLOCK",
+        "APPROVAL_DELEGATE",
+        "APPROVAL_BULK",
+        "PROGRAM_RULES_SET",
+        "GRADING_SCHEME_SET",
+        "SUBJECT_ALLOCATE",
+        "PROMOTION_RUN",
+        "PROMOTION_APPROVE",
+      ],
+    }),
+  );
+  return render(
+    <MemoryRouter>
+      <Provider store={store}>{element}</Provider>
+    </MemoryRouter>,
+  );
 }
 
 describe("Institution setup action screens", () => {
   // vi.spyOn(...).mockResolvedValue survives clearAllMocks, so restore spies or one test's data leaks into the next.
-  afterEach(() => { vi.restoreAllMocks(); });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
 
   beforeEach(() => {
     vi.clearAllMocks();
+    clearInstitutionsCache();
     (api.get as ReturnType<typeof vi.fn>).mockReset();
     (api.post as ReturnType<typeof vi.fn>).mockReset();
     (api.put as ReturnType<typeof vi.fn>).mockReset();
     (api.delete as ReturnType<typeof vi.fn>).mockReset();
     vi.spyOn(institutionService, "listInstitutions").mockResolvedValue({
-      items: [{ institutionId: INST_ID, institutionName: "Manoj College", institutionCode: "MNC", institutionType: "COLLEGE" }],
+      items: [
+        {
+          institutionId: INST_ID,
+          institutionName: "Manoj College",
+          institutionCode: "MNC",
+          institutionType: "COLLEGE",
+        },
+      ],
       total: 1,
     } as unknown as Awaited<ReturnType<typeof institutionService.listInstitutions>>);
   });
@@ -107,7 +138,14 @@ describe("Institution setup action screens", () => {
 
   it("loads the school structure automatically using the institution returned by the initial lookup", async () => {
     vi.spyOn(institutionService, "listInstitutions").mockResolvedValue({
-      items: [{ institutionId: INST_ID, institutionName: "Manoj School", institutionCode: "MNS", institutionType: "SCHOOL" }],
+      items: [
+        {
+          institutionId: INST_ID,
+          institutionName: "Manoj School",
+          institutionCode: "MNS",
+          institutionType: "SCHOOL",
+        },
+      ],
       total: 1,
     } as unknown as Awaited<ReturnType<typeof institutionService.listInstitutions>>);
     (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({ data: [] });
@@ -115,9 +153,15 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicStructurePage />);
 
     await waitFor(() => {
-      expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/institutions/${INST_ID}/classes`);
-      expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/institutions/${INST_ID}/sections`);
-      expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/academic-sessions`, { params: { institutionId: INST_ID } });
+      expect(api.get).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/classes`,
+      );
+      expect(api.get).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/sections`,
+      );
+      expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/academic-sessions`, {
+        params: { institutionId: INST_ID },
+      });
     });
     expect(screen.getByRole("heading", { name: "School classes" })).toBeInTheDocument();
   });
@@ -132,11 +176,26 @@ describe("Institution setup action screens", () => {
 
   it("submits HOD_ASSIGN with a picked department and staff assignment", async () => {
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/departments")) return Promise.resolve({ data: [{ departmentId: DEPT_ID, departmentName: "Computer Science" }] });
-      if (url.endsWith("/staff")) return Promise.resolve({ data: { items: [{
-        staffProfileId: "77777777-7777-7777-7777-777777777777", staffAssignmentId: STAFF_ASSIGNMENT_ID,
-        staffCode: "ST-01", fullName: "Asha Rao", designation: "Professor", departmentId: DEPT_ID, departmentName: "Computer Science",
-      }] } });
+      if (url.endsWith("/departments"))
+        return Promise.resolve({
+          data: [{ departmentId: DEPT_ID, departmentName: "Computer Science" }],
+        });
+      if (url.endsWith("/staff"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                staffProfileId: "77777777-7777-7777-7777-777777777777",
+                staffAssignmentId: STAFF_ASSIGNMENT_ID,
+                staffCode: "ST-01",
+                fullName: "Asha Rao",
+                designation: "Professor",
+                departmentId: DEPT_ID,
+                departmentName: "Computer Science",
+              },
+            ],
+          },
+        });
       return Promise.resolve({ data: [] });
     });
     (api.put as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
@@ -149,22 +208,51 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/New HOD/i), { target: { value: STAFF_ASSIGNMENT_ID } });
     fireEvent.click(screen.getByRole("button", { name: /assign hod/i }));
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`/tenants/${TENANT_ID}/departments/${DEPT_ID}/hod`, {
-      staffAssignmentId: STAFF_ASSIGNMENT_ID,
-    }, { headers: { "If-Match": "\"1\"" } }));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/tenants/${TENANT_ID}/departments/${DEPT_ID}/hod`,
+        {
+          staffAssignmentId: STAFF_ASSIGNMENT_ID,
+        },
+        { headers: { "If-Match": '"1"' } },
+      ),
+    );
     expect(await screen.findByText(/HOD assignment recorded/i)).toBeInTheDocument();
   });
 
   it("surfaces a 403 from MENTOR_ASSIGN after selecting a college section and mentor", async () => {
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/sections")) return Promise.resolve({ data: [{
-        sectionId: SECTION_ID, sectionName: "CSE-A", institutionId: INST_ID, academicSessionId: "88888888-8888-8888-8888-888888888888",
-        semesterId: "99999999-9999-9999-9999-999999999999", classId: null, status: "ACTIVE", rowVersion: 1,
-      }] });
-      if (url.endsWith("/staff")) return Promise.resolve({ data: { items: [{
-        staffProfileId: "77777777-7777-7777-7777-777777777777", staffAssignmentId: STAFF_ASSIGNMENT_ID,
-        staffCode: "ST-01", fullName: "Asha Rao", designation: "Professor", departmentId: DEPT_ID, departmentName: "Computer Science",
-      }] } });
+      if (url.endsWith("/sections"))
+        return Promise.resolve({
+          data: [
+            {
+              sectionId: SECTION_ID,
+              sectionName: "CSE-A",
+              institutionId: INST_ID,
+              academicSessionId: "88888888-8888-8888-8888-888888888888",
+              semesterId: "99999999-9999-9999-9999-999999999999",
+              classId: null,
+              status: "ACTIVE",
+              rowVersion: 1,
+            },
+          ],
+        });
+      if (url.endsWith("/staff"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                staffProfileId: "77777777-7777-7777-7777-777777777777",
+                staffAssignmentId: STAFF_ASSIGNMENT_ID,
+                staffCode: "ST-01",
+                fullName: "Asha Rao",
+                designation: "Professor",
+                departmentId: DEPT_ID,
+                departmentName: "Computer Science",
+              },
+            ],
+          },
+        });
       return Promise.resolve({ data: [] });
     });
     (api.put as ReturnType<typeof vi.fn>).mockRejectedValueOnce({
@@ -175,7 +263,9 @@ describe("Institution setup action screens", () => {
     await screen.findByRole("option", { name: "CSE-A" });
     fireEvent.change(screen.getByLabelText(/Section/i), { target: { value: SECTION_ID } });
     await screen.findByRole("option", { name: /Asha Rao/ });
-    fireEvent.change(screen.getByLabelText(/New mentor/i), { target: { value: STAFF_ASSIGNMENT_ID } });
+    fireEvent.change(screen.getByLabelText(/New mentor/i), {
+      target: { value: STAFF_ASSIGNMENT_ID },
+    });
     fireEvent.click(screen.getByRole("button", { name: /assign mentor/i }));
 
     expect(await screen.findByText("Permission denied")).toBeInTheDocument();
@@ -191,13 +281,38 @@ describe("Institution setup action screens", () => {
 
   it("loads a school and class by name before saving student-login state", async () => {
     vi.spyOn(institutionService, "listInstitutions").mockResolvedValue({
-      items: [{ institutionId: INST_ID, institutionName: "Manoj School", institutionCode: "MNS", institutionType: "SCHOOL" }],
+      items: [
+        {
+          institutionId: INST_ID,
+          institutionName: "Manoj School",
+          institutionCode: "MNS",
+          institutionType: "SCHOOL",
+        },
+      ],
       total: 1,
     } as unknown as Awaited<ReturnType<typeof institutionService.listInstitutions>>);
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/institutions")) return Promise.resolve({ data: { items: [{ institutionId: INST_ID, institutionName: "Manoj School", institutionCode: "MNS", institutionType: "SCHOOL" }] } });
-      if (url.endsWith(`/institutions/${INST_ID}/classes`)) return Promise.resolve({ data: [{ classId: DEPT_ID, className: "Grade 8", status: "ACTIVE" }] });
-      if (url.endsWith(`/classes/${DEPT_ID}`)) return Promise.resolve({ data: { classId: DEPT_ID, studentLoginEnabled: false, rowVersion: 4 } });
+      if (url.endsWith("/institutions"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                institutionId: INST_ID,
+                institutionName: "Manoj School",
+                institutionCode: "MNS",
+                institutionType: "SCHOOL",
+              },
+            ],
+          },
+        });
+      if (url.endsWith(`/institutions/${INST_ID}/classes`))
+        return Promise.resolve({
+          data: [{ classId: DEPT_ID, className: "Grade 8", status: "ACTIVE" }],
+        });
+      if (url.endsWith(`/classes/${DEPT_ID}`))
+        return Promise.resolve({
+          data: { classId: DEPT_ID, studentLoginEnabled: false, rowVersion: 4 },
+        });
       return Promise.resolve({ data: [] });
     });
     (api.put as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
@@ -209,14 +324,20 @@ describe("Institution setup action screens", () => {
     expect(screen.queryByRole("combobox", { name: /School|Institution/i })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText(/Class or grade/i)).toBeEnabled());
     fireEvent.change(screen.getByLabelText(/Class or grade/i), { target: { value: DEPT_ID } });
-    expect(await screen.findByText(/Current setting loaded for the selected class/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Current setting loaded for the selected class/i),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/Enable view-only student login/i));
     fireEvent.click(screen.getByRole("button", { name: /save/i }));
 
     await waitFor(() =>
-      expect(api.put).toHaveBeenCalledWith(`/tenants/${TENANT_ID}/classes/${DEPT_ID}/student-login`, {
-        enabled: true,
-      }, { headers: { "If-Match": "\"4\"" } }),
+      expect(api.put).toHaveBeenCalledWith(
+        `/tenants/${TENANT_ID}/classes/${DEPT_ID}/student-login`,
+        {
+          enabled: true,
+        },
+        { headers: { "If-Match": '"4"' } },
+      ),
     );
   });
 
@@ -231,23 +352,40 @@ describe("Institution setup action screens", () => {
 
     expect(screen.getByText("Choose a registered institution.")).toBeInTheDocument();
     expect(screen.getByText("Choose an effective-from date.")).toBeInTheDocument();
-    expect(screen.queryByText("Institution ID and effective-from date are required.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Institution ID and effective-from date are required."),
+    ).not.toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
 
   it("lists weekly-off rules returned by the API with the configured day labels", async () => {
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/institutions")) return Promise.resolve({ data: { items: [{ institutionId: INST_ID, institutionName: "Manoj College", institutionCode: "MNC", institutionType: "COLLEGE" }] } });
-      if (url.endsWith("/weekly-off-rules")) return Promise.resolve({ data: [
-        {
-          weeklyOffRuleId: "44444444-4444-4444-4444-444444444444",
-          institutionId: INST_ID,
-          dayOfWeek: 7,
-          occurrence: "ALL",
-          effectiveFrom: "2026-01-01",
-          effectiveTo: null,
-        },
-      ] });
+      if (url.endsWith("/institutions"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                institutionId: INST_ID,
+                institutionName: "Manoj College",
+                institutionCode: "MNC",
+                institutionType: "COLLEGE",
+              },
+            ],
+          },
+        });
+      if (url.endsWith("/weekly-off-rules"))
+        return Promise.resolve({
+          data: [
+            {
+              weeklyOffRuleId: "44444444-4444-4444-4444-444444444444",
+              institutionId: INST_ID,
+              dayOfWeek: 7,
+              occurrence: "ALL",
+              effectiveFrom: "2026-01-01",
+              effectiveTo: null,
+            },
+          ],
+        });
       return Promise.resolve({ data: [] });
     });
     renderWithTenant(<WeeklyOffRulesPage />);
@@ -276,22 +414,42 @@ describe("Institution setup action screens", () => {
         institutions: [
           {
             institution: {
-              tenantId: TENANT_ID, institutionId, institutionType: "COLLEGE",
-              institutionCode: "NBC-01", institutionName: "Northbridge College",
-              status: "ACTIVE", externalUniversityMode: false, underUniversity: true,
-              createdAt: "", updatedAt: "", rowVersion: 3,
+              tenantId: TENANT_ID,
+              institutionId,
+              institutionType: "COLLEGE",
+              institutionCode: "NBC-01",
+              institutionName: "Northbridge College",
+              status: "ACTIVE",
+              externalUniversityMode: false,
+              underUniversity: true,
+              createdAt: "",
+              updatedAt: "",
+              rowVersion: 3,
             },
-            departments: [{
-              departmentId: DEPT_ID, institutionId, departmentCode: "CSE",
-              departmentName: "Computer Science", hodStaffAssignmentId: null, status: "ACTIVE",
-            }],
+            departments: [
+              {
+                departmentId: DEPT_ID,
+                institutionId,
+                departmentCode: "CSE",
+                departmentName: "Computer Science",
+                hodStaffAssignmentId: null,
+                status: "ACTIVE",
+              },
+            ],
           },
           {
             institution: {
-              tenantId: TENANT_ID, institutionId: schoolId, institutionType: "SCHOOL",
-              institutionCode: "NPS-01", institutionName: "Northbridge Public School",
-              status: "ACTIVE", externalUniversityMode: false, underUniversity: false,
-              createdAt: "", updatedAt: "", rowVersion: 1,
+              tenantId: TENANT_ID,
+              institutionId: schoolId,
+              institutionType: "SCHOOL",
+              institutionCode: "NPS-01",
+              institutionName: "Northbridge Public School",
+              status: "ACTIVE",
+              externalUniversityMode: false,
+              underUniversity: false,
+              createdAt: "",
+              updatedAt: "",
+              rowVersion: 1,
             },
             departments: [],
           },
@@ -311,40 +469,58 @@ describe("Institution setup action screens", () => {
   it("edits an institution profile with the current row-version If-Match header", async () => {
     const institutionId = "55555555-5555-5555-5555-555555555555";
     const institution = {
-      tenantId: TENANT_ID, institutionId, institutionType: "COLLEGE" as const,
-      institutionCode: "NBC-01", institutionName: "Northbridge College",
-      status: "ACTIVE" as const, externalUniversityMode: false, underUniversity: true,
-      addressLine: "Old address", city: "Bengaluru", stateName: "Karnataka",
-      postalCode: "560001", principalInviteEmail: "principal@example.edu",
-      createdAt: "", updatedAt: "", rowVersion: 3,
+      tenantId: TENANT_ID,
+      institutionId,
+      institutionType: "COLLEGE" as const,
+      institutionCode: "NBC-01",
+      institutionName: "Northbridge College",
+      status: "ACTIVE" as const,
+      externalUniversityMode: false,
+      underUniversity: true,
+      addressLine: "Old address",
+      city: "Bengaluru",
+      stateName: "Karnataka",
+      postalCode: "560001",
+      principalInviteEmail: "principal@example.edu",
+      createdAt: "",
+      updatedAt: "",
+      rowVersion: 3,
     };
     (api.get as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: {
-        tenantId: TENANT_ID, tenantName: "Northbridge University Group", tenantType: "UNIVERSITY_GROUP",
+        tenantId: TENANT_ID,
+        tenantName: "Northbridge University Group",
+        tenantType: "UNIVERSITY_GROUP",
         institutions: [{ institution, departments: [] }],
       },
     });
-    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { ...institution, institutionName: "Northbridge College of Science", rowVersion: 4 } });
+    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...institution, institutionName: "Northbridge College of Science", rowVersion: 4 },
+    });
 
     renderWithTenant(<InstitutionHierarchyPage />);
     await screen.findByText("Northbridge College");
     fireEvent.click(screen.getByRole("button", { name: /edit profile/i }));
-    fireEvent.change(screen.getByLabelText(/Institution name/i), { target: { value: "Northbridge College of Science" } });
+    fireEvent.change(screen.getByLabelText(/Institution name/i), {
+      target: { value: "Northbridge College of Science" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /save institution/i }));
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${institutionId}`,
-      {
-        institutionName: "Northbridge College of Science",
-        addressLine: "Old address",
-        city: "Bengaluru",
-        stateName: "Karnataka",
-        postalCode: "560001",
-        principalInviteEmail: "principal@example.edu",
-        externalUniversityMode: false,
-      },
-      { headers: { "If-Match": "\"3\"" } },
-    ));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${institutionId}`,
+        {
+          institutionName: "Northbridge College of Science",
+          addressLine: "Old address",
+          city: "Bengaluru",
+          stateName: "Karnataka",
+          postalCode: "560001",
+          principalInviteEmail: "principal@example.edu",
+          externalUniversityMode: false,
+        },
+        { headers: { "If-Match": '"3"' } },
+      ),
+    );
   });
 
   it("loads academic structure (departments and programs) for an institution (Story #29: STRUCTURE_MANAGE)", async () => {
@@ -393,22 +569,49 @@ describe("Institution setup action screens", () => {
     const institutionId = "55555555-5555-5555-5555-555555555555";
     const staffAssignmentId = "77777777-7777-7777-7777-777777777777";
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/departments")) return Promise.resolve({ data: [{
-        departmentId: DEPT_ID, institutionId, departmentCode: "CSE", departmentName: "Computer Science",
-        status: "ACTIVE", facultyCount: 5, studentCount: 42, rowVersion: 2,
-      }] });
+      if (url.endsWith("/departments"))
+        return Promise.resolve({
+          data: [
+            {
+              departmentId: DEPT_ID,
+              institutionId,
+              departmentCode: "CSE",
+              departmentName: "Computer Science",
+              status: "ACTIVE",
+              facultyCount: 5,
+              studentCount: 42,
+              rowVersion: 2,
+            },
+          ],
+        });
       if (url.endsWith("/programs")) return Promise.resolve({ data: [] });
-      if (url.endsWith("/staff")) return Promise.resolve({ data: { items: [{
-        staffProfileId: "88888888-8888-8888-8888-888888888888", staffAssignmentId,
-        staffCode: "FAC-01", fullName: "Dr. Ada Lovelace", designation: "Professor",
-        departmentId: DEPT_ID, departmentName: "Computer Science",
-      }], page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 1 } } });
+      if (url.endsWith("/staff"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                staffProfileId: "88888888-8888-8888-8888-888888888888",
+                staffAssignmentId,
+                staffCode: "FAC-01",
+                fullName: "Dr. Ada Lovelace",
+                designation: "Professor",
+                departmentId: DEPT_ID,
+                departmentName: "Computer Science",
+              },
+            ],
+            page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 1 },
+          },
+        });
       return Promise.resolve({ data: [] });
     });
-    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { departmentId: DEPT_ID, hodStaffAssignmentId: staffAssignmentId } });
+    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { departmentId: DEPT_ID, hodStaffAssignmentId: staffAssignmentId },
+    });
 
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "COLLEGE_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findByText("Computer Science");
     expect(screen.getByText("5")).toBeInTheDocument();
@@ -419,11 +622,13 @@ describe("Institution setup action screens", () => {
     fireEvent.change(facultyPicker, { target: { value: staffAssignmentId } });
     fireEvent.click(screen.getByRole("button", { name: /save HOD assignment/i }));
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      `/tenants/${TENANT_ID}/departments/${DEPT_ID}/hod`,
-      { staffAssignmentId },
-      { headers: { "If-Match": "\"2\"" } },
-    ));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/tenants/${TENANT_ID}/departments/${DEPT_ID}/hod`,
+        { staffAssignmentId },
+        { headers: { "If-Match": '"2"' } },
+      ),
+    );
   });
 
   it("creates and retrieves immutable curriculum versions for a program", async () => {
@@ -431,29 +636,50 @@ describe("Institution setup action screens", () => {
     const programId = "66666666-6666-6666-6666-666666666666";
     const version = {
       programCurriculumVersionId: "77777777-7777-7777-7777-777777777777",
-      institutionId, programId, versionNumber: 1,
+      institutionId,
+      programId,
+      versionNumber: 1,
       curriculumJson: { courses: [{ code: "CS101", credits: 4 }] },
-      effectiveFrom: "2026-07-01", effectiveTo: null, createdAt: "2026-06-01T00:00:00Z", createdBy: "u-1",
+      effectiveFrom: "2026-07-01",
+      effectiveTo: null,
+      createdAt: "2026-06-01T00:00:00Z",
+      createdBy: "u-1",
     };
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url.endsWith("/departments")) return Promise.resolve({ data: [] });
-      if (url.endsWith("/programs")) return Promise.resolve({ data: [{
-        programId, institutionId, departmentId: DEPT_ID, programCode: "BTECH",
-        programName: "B.Tech", durationYears: 4, semestersPerYear: 2, status: "ACTIVE", rowVersion: 1,
-      }] });
+      if (url.endsWith("/programs"))
+        return Promise.resolve({
+          data: [
+            {
+              programId,
+              institutionId,
+              departmentId: DEPT_ID,
+              programCode: "BTECH",
+              programName: "B.Tech",
+              durationYears: 4,
+              semestersPerYear: 2,
+              status: "ACTIVE",
+              rowVersion: 1,
+            },
+          ],
+        });
       if (url.endsWith("/curriculum-versions")) return Promise.resolve({ data: [version] });
       return Promise.resolve({ data: [] });
     });
     (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: version });
 
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "COLLEGE_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     fireEvent.click(await screen.findByRole("tab", { name: /^Programmes/ }));
     await screen.findByRole("link", { name: "B.Tech" });
     fireEvent.click(screen.getByRole("tab", { name: /^Curriculum/ }));
 
-    fireEvent.change(document.getElementById("curriculum-program") as HTMLSelectElement, { target: { value: programId } });
+    fireEvent.change(document.getElementById("curriculum-program") as HTMLSelectElement, {
+      target: { value: programId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load curriculum history/i }));
     await screen.findByText("Version 1");
 
@@ -474,10 +700,16 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/Effective from/i), { target: { value: "2026-07-01" } });
     fireEvent.click(screen.getByRole("button", { name: /create immutable version/i }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${institutionId}/programs/${programId}/curriculum-versions`,
-      { curriculumJson: { courses: [{ code: "CS101", credits: 4 }] }, effectiveFrom: "2026-07-01", effectiveTo: null },
-    ));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${institutionId}/programs/${programId}/curriculum-versions`,
+        {
+          curriculumJson: { courses: [{ code: "CS101", credits: 4 }] },
+          effectiveFrom: "2026-07-01",
+          effectiveTo: null,
+        },
+      ),
+    );
   });
 
   it("creates a dated semester under a selected college program year", async () => {
@@ -486,23 +718,52 @@ describe("Institution setup action screens", () => {
     const programYearId = "77777777-7777-7777-7777-777777777777";
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url.endsWith("/departments")) return Promise.resolve({ data: [] });
-      if (url.endsWith("/programs")) return Promise.resolve({ data: [{
-        programId, institutionId, departmentId: DEPT_ID, programCode: "BTECH",
-        programName: "B.Tech", durationYears: 4, semestersPerYear: 2, status: "ACTIVE",
-      }] });
-      if (url.endsWith("/years")) return Promise.resolve({ data: [{
-        programYearId, institutionId, programId, yearNumber: 1, label: "Year 1",
-      }] });
+      if (url.endsWith("/programs"))
+        return Promise.resolve({
+          data: [
+            {
+              programId,
+              institutionId,
+              departmentId: DEPT_ID,
+              programCode: "BTECH",
+              programName: "B.Tech",
+              durationYears: 4,
+              semestersPerYear: 2,
+              status: "ACTIVE",
+            },
+          ],
+        });
+      if (url.endsWith("/years"))
+        return Promise.resolve({
+          data: [
+            {
+              programYearId,
+              institutionId,
+              programId,
+              yearNumber: 1,
+              label: "Year 1",
+            },
+          ],
+        });
       if (url.endsWith("/semesters")) return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });
     (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
-      data: { semesterId: "99999999-8888-7777-6666-555555555555", institutionId, programYearId,
-        semesterNumber: 1, label: "Semester 1", startDate: "2026-07-01", endDate: "2026-11-30" },
+      data: {
+        semesterId: "99999999-8888-7777-6666-555555555555",
+        institutionId,
+        programYearId,
+        semesterNumber: 1,
+        label: "Semester 1",
+        startDate: "2026-07-01",
+        endDate: "2026-11-30",
+      },
     });
 
     renderWithTenant(<AcademicStructurePage />);
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     fireEvent.click(await screen.findByRole("tab", { name: /^Programmes/ }));
     await screen.findByRole("link", { name: "B.Tech" });
@@ -516,10 +777,12 @@ describe("Institution setup action screens", () => {
     fireEvent.change(screen.getByLabelText(/End date/i), { target: { value: "2026-11-30" } });
     fireEvent.click(screen.getByRole("button", { name: /create dated semester/i }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${institutionId}/program-years/${programYearId}/semesters`,
-      { semesterNumber: 1, label: "Semester 1", startDate: "2026-07-01", endDate: "2026-11-30" },
-    ));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${institutionId}/program-years/${programYearId}/semesters`,
+        { semesterNumber: 1, label: "Semester 1", startDate: "2026-07-01", endDate: "2026-11-30" },
+      ),
+    );
   });
 
   it("loads school classes and sections without showing college department/programme panels", async () => {
@@ -527,19 +790,54 @@ describe("Institution setup action screens", () => {
     const classId = "77777777-7777-7777-7777-777777777777";
     const sessionId = "88888888-8888-8888-8888-888888888888";
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/classes")) return Promise.resolve({ data: [
-        { classId, institutionId, className: "Grade 8", displayOrder: 8, studentLoginEnabled: false, status: "ACTIVE" },
-      ] });
-      if (url.endsWith("/sections")) return Promise.resolve({ data: [
-        { sectionId: "99999999-8888-7777-6666-555555555555", institutionId, academicSessionId: sessionId, semesterId: null, classId, sectionName: "A", status: "ACTIVE" },
-      ] });
-      return Promise.resolve({ data: [
-        { academicSessionId: sessionId, tenantId: TENANT_ID, institutionId, sessionLabel: "2026–27", startDate: "2026-06-01", endDate: "2027-05-31", academicYear: 2026, status: "ACTIVE", rowVersion: 1 },
-      ] });
+      if (url.endsWith("/classes"))
+        return Promise.resolve({
+          data: [
+            {
+              classId,
+              institutionId,
+              className: "Grade 8",
+              displayOrder: 8,
+              studentLoginEnabled: false,
+              status: "ACTIVE",
+            },
+          ],
+        });
+      if (url.endsWith("/sections"))
+        return Promise.resolve({
+          data: [
+            {
+              sectionId: "99999999-8888-7777-6666-555555555555",
+              institutionId,
+              academicSessionId: sessionId,
+              semesterId: null,
+              classId,
+              sectionName: "A",
+              status: "ACTIVE",
+            },
+          ],
+        });
+      return Promise.resolve({
+        data: [
+          {
+            academicSessionId: sessionId,
+            tenantId: TENANT_ID,
+            institutionId,
+            sessionLabel: "2026–27",
+            startDate: "2026-06-01",
+            endDate: "2027-05-31",
+            academicYear: 2026,
+            status: "ACTIVE",
+            rowVersion: 1,
+          },
+        ],
+      });
     });
 
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
 
     expect((await screen.findAllByText("Grade 8")).length).toBeGreaterThan(0);
@@ -548,20 +846,29 @@ describe("Institution setup action screens", () => {
     expect(screen.getByText("School classes")).toBeInTheDocument();
     expect(screen.queryByText("Academic Departments")).not.toBeInTheDocument();
     expect(screen.queryByText("Degree Programs")).not.toBeInTheDocument();
-    expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/institutions/${institutionId}/classes`);
-    expect(api.get).toHaveBeenCalledWith(`/api/tenants/${TENANT_ID}/institutions/${institutionId}/sections`);
+    expect(api.get).toHaveBeenCalledWith(
+      `/api/tenants/${TENANT_ID}/institutions/${institutionId}/classes`,
+    );
+    expect(api.get).toHaveBeenCalledWith(
+      `/api/tenants/${TENANT_ID}/institutions/${institutionId}/sections`,
+    );
   });
 
   it("makes the subject short code from the name, so the admin does not have to invent one", async () => {
     const institutionId = "55555555-5555-5555-5555-555555555555";
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/subjects")) return Promise.resolve({ data: [
-        { subjectId: "s1", subjectCode: "SS", subjectName: "Sports Science", status: "ACTIVE" },
-      ] });
+      if (url.endsWith("/subjects"))
+        return Promise.resolve({
+          data: [
+            { subjectId: "s1", subjectCode: "SS", subjectName: "Sports Science", status: "ACTIVE" },
+          ],
+        });
       return Promise.resolve({ data: [] });
     });
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     fireEvent.click(await screen.findByRole("tab", { name: /^Subjects/ }));
     const name = screen.getByLabelText(/Subject name/);
@@ -582,32 +889,68 @@ describe("Institution setup action screens", () => {
     const classId = "77777777-7777-7777-7777-777777777777";
     const sessionId = "88888888-8888-8888-8888-888888888888";
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/classes")) return Promise.resolve({ data: [
-        { classId, institutionId, className: "Grade 8", displayOrder: 8, studentLoginEnabled: false, status: "ACTIVE" },
-      ] });
+      if (url.endsWith("/classes"))
+        return Promise.resolve({
+          data: [
+            {
+              classId,
+              institutionId,
+              className: "Grade 8",
+              displayOrder: 8,
+              studentLoginEnabled: false,
+              status: "ACTIVE",
+            },
+          ],
+        });
       if (url.endsWith("/sections")) return Promise.resolve({ data: [] });
-      return Promise.resolve({ data: [
-        { academicSessionId: sessionId, tenantId: TENANT_ID, institutionId, sessionLabel: "2026–27", startDate: "2026-06-01", endDate: "2027-05-31", academicYear: 2026, status: "ACTIVE", rowVersion: 1 },
-      ] });
+      return Promise.resolve({
+        data: [
+          {
+            academicSessionId: sessionId,
+            tenantId: TENANT_ID,
+            institutionId,
+            sessionLabel: "2026–27",
+            startDate: "2026-06-01",
+            endDate: "2027-05-31",
+            academicYear: 2026,
+            status: "ACTIVE",
+            rowVersion: 1,
+          },
+        ],
+      });
     });
     (api.post as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      data: { sectionId: "99999999-8888-7777-6666-555555555555", institutionId, academicSessionId: sessionId, semesterId: null, classId, sectionName: "B", status: "ACTIVE" },
+      data: {
+        sectionId: "99999999-8888-7777-6666-555555555555",
+        institutionId,
+        academicSessionId: sessionId,
+        semesterId: null,
+        classId,
+        sectionName: "B",
+        status: "ACTIVE",
+      },
     });
 
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: institutionId } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findAllByText("Grade 8");
     fireEvent.click(screen.getByRole("tab", { name: /^Sections/ }));
 
-    fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#school-section-name" }), { target: { value: "B" } });
+    fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#school-section-name" }), {
+      target: { value: "B" },
+    });
     fireEvent.change(screen.getByLabelText(/Section capacity/i), { target: { value: "45" } });
     fireEvent.click(screen.getByRole("button", { name: /create section/i }));
 
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${institutionId}/sections`,
-      { academicSessionId: sessionId, classId, sectionName: "B", capacity: 45 },
-    ));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${institutionId}/sections`,
+        { academicSessionId: sessionId, classId, sectionName: "B", capacity: 45 },
+      ),
+    );
   });
 
   it("opens modal and creates department under college (Story #29: STRUCTURE_MANAGE)", async () => {
@@ -652,7 +995,9 @@ describe("Institution setup action screens", () => {
 
     // Typing the name suggests the short code (ECE would come from "Electronics and Communication Engineering");
     // here the person sets their own code afterwards.
-    fireEvent.change(screen.getByLabelText(/Department name/i), { target: { value: "Electronics and Communication" } });
+    fireEvent.change(screen.getByLabelText(/Department name/i), {
+      target: { value: "Electronics and Communication" },
+    });
     expect((screen.getByLabelText(/Short code/i) as HTMLInputElement).value).toBe("EC");
     fireEvent.change(screen.getByLabelText(/Short code/i), { target: { value: "ECE" } });
 
@@ -661,7 +1006,7 @@ describe("Institution setup action screens", () => {
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
         `/api/tenants/${TENANT_ID}/institutions/55555555-5555-5555-5555-555555555555/departments`,
-        { departmentCode: "ECE", departmentName: "Electronics and Communication" }
+        { departmentCode: "ECE", departmentName: "Electronics and Communication" },
       );
     });
   });
@@ -694,20 +1039,22 @@ describe("Institution setup action screens", () => {
 
   it("loads and displays master calendar events on CalendarEventsPage", async () => {
     (api.get as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => ({
-      data: !url.includes("calendar") ? [] : [
-        {
-          academicCalendarEventId: "99999999-8888-7777-6666-555555555555",
-          tenantId: TENANT_ID,
-          academicSessionId: "11111111-2222-3333-4444-555555555555",
-          institutionId: null,
-          sourceLevel: "UNIVERSITY",
-          eventType: "SEMESTER_DATES",
-          title: "Odd Semester 2026",
-          startDate: "2026-07-01",
-          endDate: "2026-11-30",
-          rowVersion: 1,
-        },
-      ],
+      data: !url.includes("calendar")
+        ? []
+        : [
+            {
+              academicCalendarEventId: "99999999-8888-7777-6666-555555555555",
+              tenantId: TENANT_ID,
+              academicSessionId: "11111111-2222-3333-4444-555555555555",
+              institutionId: null,
+              sourceLevel: "UNIVERSITY",
+              eventType: "SEMESTER_DATES",
+              title: "Odd Semester 2026",
+              startDate: "2026-07-01",
+              endDate: "2026-11-30",
+              rowVersion: 1,
+            },
+          ],
     }));
 
     renderWithTenant(<CalendarEventsPage />);
@@ -724,7 +1071,9 @@ describe("Institution setup action screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /Lock term/i }));
 
     expect(screen.getByText("Choose a registered institution.")).toBeInTheDocument();
-    expect(screen.getByText("Choose an academic session for the selected institution.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Choose an academic session for the selected institution."),
+    ).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -733,12 +1082,21 @@ describe("Institution setup action screens", () => {
     const sessionId = "22222222-3333-4444-5555-666666666666";
 
     vi.spyOn(institutionService, "listInstitutions").mockResolvedValue({
-      items: [{ institutionId: instId, institutionName: "Manoj School", institutionCode: "MNS", institutionType: "SCHOOL" }],
+      items: [
+        {
+          institutionId: instId,
+          institutionName: "Manoj School",
+          institutionCode: "MNS",
+          institutionType: "SCHOOL",
+        },
+      ],
       total: 1,
     } as unknown as Awaited<ReturnType<typeof institutionService.listInstitutions>>);
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
       if (url.endsWith("/academic-sessions")) {
-        return Promise.resolve({ data: [{ academicSessionId: sessionId, sessionLabel: "2026-27", status: "ACTIVE" }] });
+        return Promise.resolve({
+          data: [{ academicSessionId: sessionId, sessionLabel: "2026-27", status: "ACTIVE" }],
+        });
       }
       return Promise.resolve({ data: [] });
     });
@@ -765,16 +1123,20 @@ describe("Institution setup action screens", () => {
 
     const lockBtn = screen.getByRole("button", { name: /Lock term/i });
     fireEvent.click(lockBtn);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Lock term$/i }));
 
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
         `/api/tenants/${TENANT_ID}/institutions/${instId}/term-locks`,
         expect.objectContaining({
           academicSessionId: sessionId,
-        })
+        }),
       );
       expect(
-        screen.getByText(/Term locked successfully\. Attendance and marks can no longer be changed/i)
+        screen.getByText(
+          /Term locked successfully\. Attendance and marks can no longer be changed/i,
+        ),
       ).toBeInTheDocument();
     });
   });
@@ -784,16 +1146,19 @@ describe("Institution setup action screens", () => {
     const sessionId = "22222222-3333-4444-5555-666666666666";
 
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/term-locks")) return Promise.resolve({ data: [
-        {
-          termLockId: "lock-1",
-          tenantId: TENANT_ID,
-          institutionId: instId,
-          academicSessionId: sessionId,
-          lockState: "LOCKED",
-          rowVersion: 1,
-        },
-      ] });
+      if (url.endsWith("/term-locks"))
+        return Promise.resolve({
+          data: [
+            {
+              termLockId: "lock-1",
+              tenantId: TENANT_ID,
+              institutionId: instId,
+              academicSessionId: sessionId,
+              lockState: "LOCKED",
+              rowVersion: 1,
+            },
+          ],
+        });
       if (url.endsWith("/academic-sessions")) return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });
@@ -827,7 +1192,7 @@ describe("Institution setup action screens", () => {
       expect(screen.getByRole("heading", { name: /Temporary Term Unlock/i })).toBeInTheDocument();
     });
 
-    const reasonInput = screen.getByLabelText(/Statutory Justification \/ Reason \*/i);
+    const reasonInput = screen.getByLabelText(/Reason for unlocking/i);
     fireEvent.change(reasonInput, { target: { value: "Re-evaluation grievance approved" } });
 
     const confirmBtn = screen.getByRole("button", { name: /Confirm Unlock/i });
@@ -839,7 +1204,7 @@ describe("Institution setup action screens", () => {
         expect.objectContaining({
           reason: "Re-evaluation grievance approved",
           unlockDurationHours: 72,
-        })
+        }),
       );
       expect(screen.getByText(/Term temporarily unlocked/i)).toBeInTheDocument();
     });
@@ -858,7 +1223,10 @@ describe("Institution setup action screens", () => {
   it("creates time-bounded delegation (Story #20: APPROVAL_DELEGATE / Rule 11)", async () => {
     const delegateId = "44444444-4444-4444-4444-444444444444";
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/delegations/eligible-users")) return Promise.resolve({ data: [{ userAccountId: delegateId, displayName: "Asha Rao", email: "asha@example.edu" }] });
+      if (url.endsWith("/delegations/eligible-users"))
+        return Promise.resolve({
+          data: [{ userAccountId: delegateId, displayName: "Asha Rao", email: "asha@example.edu" }],
+        });
       if (url.endsWith("/approvals/inbox")) return Promise.resolve({ data: { items: [] } });
       return Promise.resolve({ data: [] });
     });
@@ -879,8 +1247,8 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<DelegationsApprovalsPage />);
 
     const delegateInput = await screen.findByLabelText(/Choose eligible colleague/i);
-    const startInput = screen.getByLabelText(/Effective From \*/i);
-    const endInput = screen.getByLabelText(/Effective Until \*/i);
+    const startInput = screen.getByLabelText(/Effective from/i);
+    const endInput = screen.getByLabelText(/Effective until/i);
 
     fireEvent.change(delegateInput, { target: { value: delegateId } });
     fireEvent.change(startInput, { target: { value: "2026-11-08T00:00" } });
@@ -895,7 +1263,7 @@ describe("Institution setup action screens", () => {
         expect.objectContaining({
           delegateUserId: delegateId,
           delegationBasis: "SAME_OR_HIGHER",
-        })
+        }),
       );
       expect(screen.getByText(/Approval authority delegated successfully/i)).toBeInTheDocument();
     });
@@ -905,7 +1273,9 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<DelegationsApprovalsPage />);
     fireEvent.click(screen.getByRole("button", { name: /Apply bulk decision/i }));
 
-    expect(screen.getByText(/Select at least one request from your pending approval inbox/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Select at least one request from your pending approval inbox/i),
+    ).toBeInTheDocument();
     expect(api.post).not.toHaveBeenCalled();
   });
 
@@ -914,10 +1284,20 @@ describe("Institution setup action screens", () => {
     const req2 = "66666666-6666-6666-6666-666666666666";
 
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/approvals/inbox")) return Promise.resolve({ data: { items: [
-        { approvalRequestId: req1, stepNo: 1, approverRoleCode: "PRINCIPAL", decision: "PENDING" },
-        { approvalRequestId: req2, stepNo: 2, approverRoleCode: "DEAN", decision: "PENDING" },
-      ] } });
+      if (url.endsWith("/approvals/inbox"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                approvalRequestId: req1,
+                stepNo: 1,
+                approverRoleCode: "PRINCIPAL",
+                decision: "PENDING",
+              },
+              { approvalRequestId: req2, stepNo: 2, approverRoleCode: "DEAN", decision: "PENDING" },
+            ],
+          },
+        });
       if (url.endsWith("/delegations/eligible-users")) return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });
@@ -951,9 +1331,11 @@ describe("Institution setup action screens", () => {
           approvalRequestIds: [req1, req2],
           decision: "APPROVED",
           comment: "Batch review approved",
-        })
+        }),
       );
-      expect(screen.getByText(/Bulk decision applied: 2 items processed successfully/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Bulk decision applied: 2 items processed successfully/i),
+      ).toBeInTheDocument();
     });
   });
   it("keeps every governance tab associated with a mounted tab panel", async () => {
@@ -1024,15 +1406,90 @@ describe("Institution setup action screens", () => {
 
   it("submits grading scheme, subject allocation, and promotion run (Stories #34, #36, #39, #40)", async () => {
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith("/institutions")) return Promise.resolve({ data: { items: [{ institutionId: "inst-1", institutionName: "Northbridge College", institutionCode: "NBC", institutionType: "COLLEGE" }] } });
-      if (url.endsWith("/academic-sessions")) return Promise.resolve({ data: [
-        { academicSessionId: "sess-1", tenantId: TENANT_ID, institutionId: "inst-1", sessionLabel: "2025–26", startDate: "2025-06-01", endDate: "2026-03-31", academicYear: 2025, status: "ACTIVE", rowVersion: 1 },
-        { academicSessionId: "sess-2", tenantId: TENANT_ID, institutionId: "inst-1", sessionLabel: "2026–27", startDate: "2026-06-01", endDate: "2027-03-31", academicYear: 2026, status: "ACTIVE", rowVersion: 1 },
-      ] });
-      if (url.endsWith("/subjects")) return Promise.resolve({ data: [{ subjectId: "sub-1", institutionId: "inst-1", subjectCode: "MATH", subjectName: "Mathematics", credits: 4, isElective: false, status: "ACTIVE" }] });
-      if (url.endsWith("/course-offerings")) return Promise.resolve({ data: [{ courseOfferingId: "off-1", institutionId: "inst-1", subjectId: "sub-1", academicSessionId: "sess-1", semesterId: null, classId: null }] });
+      if (url.endsWith("/institutions"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                institutionId: "inst-1",
+                institutionName: "Northbridge College",
+                institutionCode: "NBC",
+                institutionType: "COLLEGE",
+              },
+            ],
+          },
+        });
+      if (url.endsWith("/academic-sessions"))
+        return Promise.resolve({
+          data: [
+            {
+              academicSessionId: "sess-1",
+              tenantId: TENANT_ID,
+              institutionId: "inst-1",
+              sessionLabel: "2025–26",
+              startDate: "2025-06-01",
+              endDate: "2026-03-31",
+              academicYear: 2025,
+              status: "ACTIVE",
+              rowVersion: 1,
+            },
+            {
+              academicSessionId: "sess-2",
+              tenantId: TENANT_ID,
+              institutionId: "inst-1",
+              sessionLabel: "2026–27",
+              startDate: "2026-06-01",
+              endDate: "2027-03-31",
+              academicYear: 2026,
+              status: "ACTIVE",
+              rowVersion: 1,
+            },
+          ],
+        });
+      if (url.endsWith("/subjects"))
+        return Promise.resolve({
+          data: [
+            {
+              subjectId: "sub-1",
+              institutionId: "inst-1",
+              subjectCode: "MATH",
+              subjectName: "Mathematics",
+              credits: 4,
+              isElective: false,
+              status: "ACTIVE",
+            },
+          ],
+        });
+      if (url.endsWith("/course-offerings"))
+        return Promise.resolve({
+          data: [
+            {
+              courseOfferingId: "off-1",
+              institutionId: "inst-1",
+              subjectId: "sub-1",
+              academicSessionId: "sess-1",
+              semesterId: null,
+              classId: null,
+            },
+          ],
+        });
       if (url.endsWith("/sections")) return Promise.resolve({ data: [] });
-      if (url.endsWith("/staff")) return Promise.resolve({ data: { items: [{ staffProfileId: "profile-1", staffAssignmentId: "staff-1", staffCode: "ST-01", fullName: "Asha Rao", designation: "Professor", departmentId: null, departmentName: "Mathematics" }] } });
+      if (url.endsWith("/staff"))
+        return Promise.resolve({
+          data: {
+            items: [
+              {
+                staffProfileId: "profile-1",
+                staffAssignmentId: "staff-1",
+                staffCode: "ST-01",
+                fullName: "Asha Rao",
+                designation: "Professor",
+                departmentId: null,
+                departmentName: "Mathematics",
+              },
+            ],
+          },
+        });
       return Promise.resolve({ data: [] });
     });
     (api.post as ReturnType<typeof vi.fn>)
@@ -1095,27 +1552,40 @@ describe("Institution setup action screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /Save Scheme/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Grading scheme "Standard 10-Point CGPA Scale" created in draft/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Grading scheme "Standard 10-Point CGPA Scale" created in draft/i),
+      ).toBeInTheDocument();
     });
 
     // Test subject allocation tab
     fireEvent.click(screen.getByRole("tab", { name: /Subject allocations/i }));
     fireEvent.click(screen.getByRole("button", { name: "+ Allocate Subject" }));
     expect((await screen.findAllByText("Manoj College")).length).toBeGreaterThan(0); // chosen by name, no ID typed
-    fireEvent.change(await screen.findByLabelText(/Course offering \\*/i), { target: { value: "off-1" } });
-    fireEvent.change(await screen.findByLabelText(/Teacher \\*/i), { target: { value: "staff-1" } });
-    fireEvent.click(screen.getByRole("button", { name: "Allocate Subject" }));
+    fireEvent.change(await screen.findByLabelText(/Course offering \\*/i), {
+      target: { value: "off-1" },
+    });
+    fireEvent.change(await screen.findByLabelText(/Teacher \\*/i), {
+      target: { value: "staff-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^Allocate subject$/i }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Subject allocated to teacher/i)).toBeInTheDocument();
-    }, { timeout: 5000 }); // slow under full-suite load
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Subject allocated to teacher/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    ); // slow under full-suite load
 
     // Test year-end promotions tab
     fireEvent.click(screen.getByRole("tab", { name: /Year-end promotions/i }));
     fireEvent.click(screen.getByRole("button", { name: /\+ New Promotion Run/i }));
     expect((await screen.findAllByText("Manoj College")).length).toBeGreaterThan(0); // chosen by name, no ID typed
-    fireEvent.change(await screen.findByLabelText(/Promote students from \\*/i), { target: { value: "sess-1" } });
-    fireEvent.change(await screen.findByLabelText(/Promote students to \\*/i), { target: { value: "sess-2" } });
+    fireEvent.change(await screen.findByLabelText(/Promote students from \\*/i), {
+      target: { value: "sess-1" },
+    });
+    fireEvent.change(await screen.findByLabelText(/Promote students to \\*/i), {
+      target: { value: "sess-2" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Create Run/i }));
 
     await waitFor(() => {
@@ -1126,11 +1596,14 @@ describe("Institution setup action screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /Submit for approval/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/Promotion run submitted for Principal approval/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Promotion run submitted for Principal approval/i),
+      ).toBeInTheDocument();
       expect(screen.getByRole("button", { name: /^Approve$/i })).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve promotion" }));
 
     await waitFor(() => {
       expect(screen.getByText(/Promotion run approved by Principal/i)).toBeInTheDocument();
@@ -1138,106 +1611,205 @@ describe("Institution setup action screens", () => {
   });
   it("edits a department using the current row version", async () => {
     const department = {
-      departmentId: DEPT_ID, institutionId: INST_ID, departmentCode: "CSE",
-      departmentName: "Computer Science", status: "ACTIVE", facultyCount: 8, studentCount: 120, rowVersion: 2,
+      departmentId: DEPT_ID,
+      institutionId: INST_ID,
+      departmentCode: "CSE",
+      departmentName: "Computer Science",
+      status: "ACTIVE",
+      facultyCount: 8,
+      studentCount: 120,
+      rowVersion: 2,
     };
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith(`/institutions/${INST_ID}/departments`)) return Promise.resolve({ data: [department] });
+      if (url.endsWith(`/institutions/${INST_ID}/departments`))
+        return Promise.resolve({ data: [department] });
       if (url.endsWith(`/institutions/${INST_ID}/programs`)) return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });
-    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { ...department, departmentName: "Computer Science and Engineering", rowVersion: 3 } });
+    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...department, departmentName: "Computer Science and Engineering", rowVersion: 3 },
+    });
     renderWithTenant(<AcademicStructurePage />);
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: INST_ID },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findByText("Computer Science");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    fireEvent.change(screen.getByLabelText(/Department name/i), { target: { value: "Computer Science and Engineering" } });
+    fireEvent.change(screen.getByLabelText(/Department name/i), {
+      target: { value: "Computer Science and Engineering" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/departments/${DEPT_ID}`,
-      { departmentCode: "CSE", departmentName: "Computer Science and Engineering" },
-      { headers: { "If-Match": "\"2\"" } },
-    ));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/departments/${DEPT_ID}`,
+        { departmentCode: "CSE", departmentName: "Computer Science and Engineering" },
+        { headers: { "If-Match": '"2"' } },
+      ),
+    );
   });
 
   it("edits a program using If-Match and its department relationship", async () => {
-    const department = { departmentId: DEPT_ID, institutionId: INST_ID, departmentCode: "CSE", departmentName: "Computer Science", status: "ACTIVE", rowVersion: 1 };
+    const department = {
+      departmentId: DEPT_ID,
+      institutionId: INST_ID,
+      departmentCode: "CSE",
+      departmentName: "Computer Science",
+      status: "ACTIVE",
+      rowVersion: 1,
+    };
     const program = {
-      programId: SECTION_ID, institutionId: INST_ID, departmentId: DEPT_ID, programCode: "BTECH",
-      programName: "B.Tech", durationYears: 4, semestersPerYear: 2, status: "ACTIVE", rowVersion: 3,
+      programId: SECTION_ID,
+      institutionId: INST_ID,
+      departmentId: DEPT_ID,
+      programCode: "BTECH",
+      programName: "B.Tech",
+      durationYears: 4,
+      semestersPerYear: 2,
+      status: "ACTIVE",
+      rowVersion: 3,
     };
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith(`/institutions/${INST_ID}/departments`)) return Promise.resolve({ data: [department] });
-      if (url.endsWith(`/institutions/${INST_ID}/programs`)) return Promise.resolve({ data: [program] });
+      if (url.endsWith(`/institutions/${INST_ID}/departments`))
+        return Promise.resolve({ data: [department] });
+      if (url.endsWith(`/institutions/${INST_ID}/programs`))
+        return Promise.resolve({ data: [program] });
       return Promise.resolve({ data: [] });
     });
-    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { ...program, programName: "B.Tech Computer Science", rowVersion: 4 } });
+    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...program, programName: "B.Tech Computer Science", rowVersion: 4 },
+    });
     renderWithTenant(<AcademicStructurePage />);
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: INST_ID },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     fireEvent.click(await screen.findByRole("tab", { name: /^Programmes/ }));
     await screen.findByRole("link", { name: "B.Tech" });
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
-    fireEvent.change(screen.getByLabelText(/Program name/i, { selector: "#edit-program-name" }), { target: { value: "B.Tech Computer Science" } });
+    fireEvent.change(screen.getByLabelText(/Program name/i, { selector: "#edit-program-name" }), {
+      target: { value: "B.Tech Computer Science" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/programs/${SECTION_ID}`,
-      { departmentId: DEPT_ID, programCode: "BTECH", programName: "B.Tech Computer Science", durationYears: 4, semestersPerYear: 2 },
-      { headers: { "If-Match": "\"3\"" } },
-    ));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/programs/${SECTION_ID}`,
+        {
+          departmentId: DEPT_ID,
+          programCode: "BTECH",
+          programName: "B.Tech Computer Science",
+          durationYears: 4,
+          semestersPerYear: 2,
+        },
+        { headers: { "If-Match": '"3"' } },
+      ),
+    );
   });
 
   it("edits a school class with optimistic concurrency", async () => {
-    const schoolClass = { classId: DEPT_ID, institutionId: INST_ID, className: "Grade 8", displayOrder: 8, studentLoginEnabled: false, status: "ACTIVE", rowVersion: 4 };
+    const schoolClass = {
+      classId: DEPT_ID,
+      institutionId: INST_ID,
+      className: "Grade 8",
+      displayOrder: 8,
+      studentLoginEnabled: false,
+      status: "ACTIVE",
+      rowVersion: 4,
+    };
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith(`/institutions/${INST_ID}/classes`)) return Promise.resolve({ data: [schoolClass] });
+      if (url.endsWith(`/institutions/${INST_ID}/classes`))
+        return Promise.resolve({ data: [schoolClass] });
       if (url.endsWith(`/institutions/${INST_ID}/sections`)) return Promise.resolve({ data: [] });
-      if (url.endsWith(`/institutions/${INST_ID}/academic-sessions`)) return Promise.resolve({ data: [] });
+      if (url.endsWith(`/institutions/${INST_ID}/academic-sessions`))
+        return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });
-    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { ...schoolClass, className: "Grade 9", rowVersion: 5 } });
+    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...schoolClass, className: "Grade 9", rowVersion: 5 },
+    });
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: INST_ID },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findByText("Grade 8");
     fireEvent.click(screen.getByRole("button", { name: "Edit" }));
-    fireEvent.change(screen.getByLabelText(/Class or grade name/i, { selector: "#edit-class-name" }), { target: { value: "Grade 9" } });
+    fireEvent.change(
+      screen.getByLabelText(/Class or grade name/i, { selector: "#edit-class-name" }),
+      { target: { value: "Grade 9" } },
+    );
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/classes/${DEPT_ID}`,
-      { className: "Grade 9", displayOrder: 8 },
-      { headers: { "If-Match": "\"4\"" } },
-    ));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/classes/${DEPT_ID}`,
+        { className: "Grade 9", displayOrder: 8 },
+        { headers: { "If-Match": '"4"' } },
+      ),
+    );
   });
 
   it("edits a school section including capacity with optimistic concurrency", async () => {
-    const schoolClass = { classId: DEPT_ID, institutionId: INST_ID, className: "Grade 8", displayOrder: 8, studentLoginEnabled: false, status: "ACTIVE", rowVersion: 1 };
+    const schoolClass = {
+      classId: DEPT_ID,
+      institutionId: INST_ID,
+      className: "Grade 8",
+      displayOrder: 8,
+      studentLoginEnabled: false,
+      status: "ACTIVE",
+      rowVersion: 1,
+    };
     const sessionId = "77777777-7777-7777-7777-777777777777";
     const section = {
-      sectionId: SECTION_ID, institutionId: INST_ID, academicSessionId: sessionId, semesterId: null,
-      classId: DEPT_ID, sectionName: "A", status: "ACTIVE", capacity: 60, rowVersion: 6,
+      sectionId: SECTION_ID,
+      institutionId: INST_ID,
+      academicSessionId: sessionId,
+      semesterId: null,
+      classId: DEPT_ID,
+      sectionName: "A",
+      status: "ACTIVE",
+      capacity: 60,
+      rowVersion: 6,
     };
     (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
-      if (url.endsWith(`/institutions/${INST_ID}/classes`)) return Promise.resolve({ data: [schoolClass] });
-      if (url.endsWith(`/institutions/${INST_ID}/sections`)) return Promise.resolve({ data: [section] });
-      if (url.includes(`/academic-sessions`)) return Promise.resolve({ data: [{
-        academicSessionId: sessionId, sessionLabel: "2026-27", startDate: "2026-06-01", endDate: "2027-05-31", status: "ACTIVE",
-      }] });
+      if (url.endsWith(`/institutions/${INST_ID}/classes`))
+        return Promise.resolve({ data: [schoolClass] });
+      if (url.endsWith(`/institutions/${INST_ID}/sections`))
+        return Promise.resolve({ data: [section] });
+      if (url.includes(`/academic-sessions`))
+        return Promise.resolve({
+          data: [
+            {
+              academicSessionId: sessionId,
+              sessionLabel: "2026-27",
+              startDate: "2026-06-01",
+              endDate: "2027-05-31",
+              status: "ACTIVE",
+            },
+          ],
+        });
       return Promise.resolve({ data: [] });
     });
-    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({ data: { ...section, sectionName: "B", capacity: 72, rowVersion: 7 } });
+    (api.put as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: { ...section, sectionName: "B", capacity: 72, rowVersion: 7 },
+    });
     renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
-    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), { target: { value: INST_ID } });
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: INST_ID },
+    });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findByText("Section A");
     fireEvent.click(screen.getByRole("tab", { name: /^Sections/ }));
     fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
-    fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#edit-section-name" }), { target: { value: "B" } });
-    fireEvent.change(screen.getByLabelText(/Section capacity/i, { selector: "#edit-section-capacity" }), { target: { value: "72" } });
+    fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#edit-section-name" }), {
+      target: { value: "B" },
+    });
+    fireEvent.change(
+      screen.getByLabelText(/Section capacity/i, { selector: "#edit-section-capacity" }),
+      { target: { value: "72" } },
+    );
     const saveButton = screen.getByRole("button", { name: /save changes/i });
     const editForm = saveButton.closest("form");
     expect(saveButton).toBeEnabled();
@@ -1245,11 +1817,18 @@ describe("Institution setup action screens", () => {
     expect((editForm as HTMLFormElement).checkValidity()).toBe(true);
     fireEvent.click(saveButton);
 
-    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
-      `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/sections/${SECTION_ID}`,
-      { sectionName: "B", classId: DEPT_ID, academicSessionId: sessionId, capacity: 72, semesterId: null },
-      { headers: { "If-Match": "\"6\"" } },
-    ));
+    await waitFor(() =>
+      expect(api.put).toHaveBeenCalledWith(
+        `/api/tenants/${TENANT_ID}/institutions/${INST_ID}/sections/${SECTION_ID}`,
+        {
+          sectionName: "B",
+          classId: DEPT_ID,
+          academicSessionId: sessionId,
+          capacity: 72,
+          semesterId: null,
+        },
+        { headers: { "If-Match": '"6"' } },
+      ),
+    );
   });
-
 });

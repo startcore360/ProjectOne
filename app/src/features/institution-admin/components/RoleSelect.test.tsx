@@ -5,16 +5,31 @@ import { roleAssignmentService, type RoleDefinitionItem } from "../api/roleAssig
 import { RoleSelect } from "./RoleSelect";
 
 const role = (roleCode: string, roleName: string, roleLevel: RoleDefinitionItem["roleLevel"]) =>
-  ({ roleDefinitionId: null, tenantId: "t", roleCode, roleName, roleLevel, roleOrigin: "STANDARD", sensitiveRole: false, status: "ACTIVE" }) as RoleDefinitionItem;
+  ({
+    roleDefinitionId: null,
+    tenantId: "t",
+    roleCode,
+    roleName,
+    roleLevel,
+    roleOrigin: "STANDARD",
+    sensitiveRole: false,
+    status: "ACTIVE",
+  }) as RoleDefinitionItem;
 
 describe("RoleSelect", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("offers roles by name for this kind of tenant and reports the chosen role code", async () => {
     vi.spyOn(roleAssignmentService, "listRoles").mockResolvedValue([
-      role("CLASS_TEACHER", "Class Teacher", "SCHOOL"), role("PRINCIPAL_COLLEGE", "Principal (College)", "COLLEGE"),
+      role("CLASS_TEACHER", "Class Teacher", "SCHOOL"),
+      role("PRINCIPAL_COLLEGE", "Principal (College)", "COLLEGE"),
     ]);
-    vi.spyOn(institutionService, "getHierarchy").mockResolvedValue({ tenantId: "t", tenantName: "S", tenantType: "STANDALONE_SCHOOL", institutions: [] } as never);
+    vi.spyOn(institutionService, "getHierarchy").mockResolvedValue({
+      tenantId: "t",
+      tenantName: "S",
+      tenantType: "STANDALONE_SCHOOL",
+      institutions: [],
+    } as never);
     const onChange = vi.fn();
     render(<RoleSelect id="r" label="Role (optional)" tenantId="t" value="" onChange={onChange} />);
 

@@ -1,3 +1,4 @@
+import { clearInstitutionsCache } from "../../../hooks";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -40,7 +41,7 @@ function renderPayroll(actions:string[]=["STAFF_RECORD_MANAGE","STAFF_RECORD_VIE
 
 describe("PayrollPage",()=>{
   beforeEach(()=>{
-    vi.clearAllMocks();
+    vi.clearAllMocks(); clearInstitutionsCache();
     vi.mocked(institutionService.listInstitutions).mockResolvedValue({items:[institution]} as never);
     vi.mocked(payrollService.salaryComponents).mockResolvedValue([]);
     vi.mocked(payrollService.salaryTemplates).mockResolvedValue([]);

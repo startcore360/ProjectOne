@@ -1,0 +1,52 @@
+/* Setup guide card: layout only, every colour, space and size comes from design-system tokens. */
+.setup-guide__progress {
+  height: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+  overflow: hidden;
+  margin-bottom: var(--space-3);
+}
+.setup-guide__progress-fill {
+  height: 100%;
+  background: var(--color-primary);
+}
+.setup-guide__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.setup-guide__step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+}
+.setup-guide__step--next {
+  border-color: var(--color-primary);
+}
+.setup-guide__step--done {
+  background: var(--color-bg-subtle);
+}
+.setup-guide__label--done {
+  text-decoration: line-through;
+  color: var(--color-text-muted);
+}
+.setup-guide__state {
+  margin-left: var(--space-2);
+  font-size: var(--fs-body-xs);
+  color: var(--color-text-muted);
+}
+.setup-guide__hint {
+  font-size: var(--fs-body-sm);
+  color: var(--color-text-muted);
+}
+.setup-guide__toggle {
+  margin-top: var(--space-3);
+}

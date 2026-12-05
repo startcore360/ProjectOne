@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Notice, Panel } from "../../design-system/components";
 import { useAppSelector } from "../../store/hooks";
-import { institutionService, type InstitutionItem } from "../../features/institution-admin/api/institutionService";
+import { useFeedback, useInstitutions } from "../../hooks";
 import { roleAssignmentService, type UserRoleAssignmentItem } from "../../features/institution-admin/api/roleAssignmentService";
 import { RoleSelect } from "../../features/institution-admin/components/RoleSelect";
 import { InstitutionPicker } from "../../features/institution-admin/components/InstitutionPicker";
@@ -11,13 +11,13 @@ import { getApiErrorMessage } from "../../services/apiHelper";
 export function PersonRolesCard({ userAccountId }: { userAccountId: string | null | undefined }) {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const [items, setItems] = useState<UserRoleAssignmentItem[]>([]);
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const { institutions } = useInstitutions(tenantId);
+  const notify = useFeedback();
   const [roleCode, setRoleCode] = useState("");
   const [institutionId, setInstitutionId] = useState("");
   const [ending, setEnding] = useState<UserRoleAssignmentItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState("");
 
   const load = useCallback(async () => {
     if (!tenantId || !userAccountId) return;
@@ -26,35 +26,30 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
   }, [tenantId, userAccountId]);
 
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => {
-    if (!tenantId) return;
-    institutionService.listInstitutions(tenantId).then((response) => setInstitutions(response.items ?? [])).catch(() => undefined);
-  }, [tenantId]);
 
   if (!userAccountId) return null;
   const active = items.filter((item) => item.status === "ACTIVE");
   const nameOf = (id?: string) => institutions.find((item) => item.institutionId === id)?.institutionName ?? "Whole institution";
 
   const add = async () => {
-    setBusy(true); setError(""); setDone("");
+    setBusy(true); setError("");
     try {
       await roleAssignmentService.assignRole(tenantId, userAccountId, { roleCode, scopeType: "INSTITUTION", institutionId });
-      setRoleCode(""); setDone("Role given."); await load();
+      setRoleCode(""); notify.success("Role given."); await load();
     } catch (cause) { setError(getApiErrorMessage(cause)); }
     finally { setBusy(false); }
   };
   const end = async () => {
     if (!ending) return;
-    setBusy(true); setError(""); setDone("");
-    try { await roleAssignmentService.endRoleAssignment(tenantId, ending.userRoleAssignmentId); setDone("Role ended."); await load(); }
+    setBusy(true); setError("");
+    try { await roleAssignmentService.endRoleAssignment(tenantId, ending.userRoleAssignmentId); notify.success("Role ended."); await load(); }
     catch (cause) { setError(getApiErrorMessage(cause)); }
     finally { setBusy(false); setEnding(null); }
   };
 
   return (
     <Panel title="Roles" description="What this person can do comes from their roles.">
-      {error && <Notice tone="danger">{error}</Notice>}
-      {done && <Notice tone="success">{done}</Notice>}
+      {error && <Notice tone="danger" inline>{error}</Notice>}
       {active.length === 0
         ? <EmptyState title="No role yet" description="Give a role below so this person can do their work." />
         : (

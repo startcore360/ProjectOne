@@ -82,6 +82,8 @@ describe("LandingPage", () => {
         name: /bring your entire institution into sync/i,
       }),
     ).toBeInTheDocument();
+    expect(document.querySelector(".landing-marquee-track--static")).not.toBeInTheDocument();
+    expect(document.querySelector(".landing-marquee-track .landing-quote-card[aria-hidden='true']")).toBeInTheDocument();
 
     // Role tabs switch content
     fireEvent.click(screen.getByRole("tab", { name: /teachers & faculty/i }));
@@ -101,6 +103,45 @@ describe("LandingPage", () => {
     expect(video).toBeInTheDocument();
     fireEvent.error(video!);
     expect(screen.getByText("This video could not be played. Check the media file and try again.")).toBeInTheDocument();
+  });
+
+  it("supports dragging the story carousel and resumes its automatic movement", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LandingPage />
+      </MemoryRouter>,
+    );
+
+    const carousel = await screen.findByRole("region", { name: "Community stories" });
+    fireEvent.pointerDown(carousel, { pointerId: 1, pointerType: "mouse", button: 0, clientX: 240 });
+    fireEvent.pointerMove(carousel, { pointerId: 1, pointerType: "mouse", buttons: 1, clientX: 160 });
+
+    expect(carousel.scrollLeft).toBe(80);
+    expect(screen.getByRole("button", { name: "Resume feedback carousel" })).toBeInTheDocument();
+
+    fireEvent.pointerUp(carousel, { pointerId: 1, pointerType: "mouse", button: 0 });
+    expect(screen.getByRole("button", { name: "Pause feedback carousel" })).toBeInTheDocument();
+  });
+
+  it("wraps manual carousel scrolling continuously in either direction", async () => {
+    render(
+      <MemoryRouter initialEntries={["/"]}>
+        <LandingPage />
+      </MemoryRouter>,
+    );
+
+    const carousel = await screen.findByRole("region", { name: "Community stories" });
+    const track = carousel.querySelector(".landing-marquee-track");
+    expect(track).not.toBeNull();
+    Object.defineProperty(track, "scrollWidth", { configurable: true, value: 600 });
+
+    carousel.scrollLeft = 320;
+    fireEvent.scroll(carousel);
+    expect(carousel.scrollLeft).toBe(20);
+
+    carousel.scrollLeft = 0;
+    fireEvent.scroll(carousel);
+    expect(carousel.scrollLeft).toBe(299);
   });
 
   it("redirects immediately when an institution is remembered in localStorage", () => {
@@ -227,7 +268,7 @@ describe("LandingPage", () => {
     const dialog = await screen.findByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/your name/i), { target: { value: "Dr. Rao" } });
     fireEvent.change(within(dialog).getByLabelText(/work email/i), { target: { value: "rao@univ" } });
-    fireEvent.change(within(dialog).getByLabelText(/mobile number/i), { target: { value: "12345" } });
+    fireEvent.change(within(dialog).getByRole("textbox", { name: /mobile number/i }), { target: { value: "12345" } });
     fireEvent.change(within(dialog).getByLabelText(/institution name/i), { target: { value: "Apex Univ" } });
     fireEvent.click(within(dialog).getByRole("button", { name: /submit demo request/i }));
 

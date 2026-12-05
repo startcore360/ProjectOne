@@ -46,6 +46,10 @@ public class PromotionService {
     @Autowired(required = false)
     private com.edu360.api.approval.ApprovalCountPublisher approvalCountPublisher;
 
+    /** Standalone-school approval chain (decision TPA-16); null-safe so existing construction is unchanged. */
+    @Autowired(required = false)
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
     @Autowired(required = false)
     private PromotionRunItemRepository promotionItems;
 
@@ -215,6 +219,11 @@ public class PromotionService {
                         .orElse("PRINCIPAL_COLLEGE");
             }
 
+            java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
+                    : standaloneApprovals.stepRoles(tenantId, run.getInstitutionId(),
+                            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, activeRole);
+            if (standaloneRoles != null) approverRole = standaloneRoles.get(0);
+
             ApprovalRequest approvalReq = ApprovalRequest.builder()
                     .id(new ApprovalRequestId(tenantId, approvalRequestId))
                     .institutionId(run.getInstitutionId())
@@ -231,8 +240,12 @@ public class PromotionService {
                     .updatedBy(principal.userAccountId())
                     .rowVersion(1)
                     .build();
-            approvalRequestRepository.save(approvalReq);
+            approvalRequestRepository.saveAndFlush(approvalReq);
 
+            if (standaloneRoles != null) {
+                standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, principal.userAccountId(),
+                        java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
+            } else {
             ApprovalStep step = ApprovalStep.builder()
                     .id(new ApprovalStepId(tenantId, UUID.randomUUID()))
                     .approvalRequestId(approvalRequestId)
@@ -246,6 +259,7 @@ public class PromotionService {
                     .rowVersion(1)
                     .build();
             approvalStepRepository.save(step);
+            }
             if (approvalCountPublisher != null) {
                 approvalCountPublisher.publishForRole(tenantId, run.getInstitutionId(), approverRole);
             }

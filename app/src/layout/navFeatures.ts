@@ -25,6 +25,7 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Change a staff member's status", to: "/admin/staff", page: "/admin/staff", keywords: "leave left inactive resign" },
   { label: "Create a role", to: "/admin/roles", page: "/admin/roles", keywords: "custom permission template" },
   { label: "Change what a role can do", to: "/admin/roles", page: "/admin/roles", keywords: "permissions edit reset default" },
+  { label: "School setup guide", to: "/admin/setup/guide", page: "/admin/setup/guide", keywords: "get started first steps checklist progress classes timetable" },
   { label: "Subjects", to: "/admin/setup/structure?tab=subjects", page: "/admin/setup/structure", keywords: "course teaching syllabus" },
   { label: "Add a subject", to: "/admin/setup/structure?tab=subjects", page: "/admin/setup/structure", keywords: "new course" },
   { label: "Classes and grades", to: "/admin/setup/structure?tab=classes", page: "/admin/setup/structure", keywords: "year group grade standard" },

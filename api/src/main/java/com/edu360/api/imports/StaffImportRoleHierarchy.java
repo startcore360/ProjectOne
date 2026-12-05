@@ -36,7 +36,7 @@ public final class StaffImportRoleHierarchy {
         Map.entry("STUDENT_COLLEGE",5), Map.entry("PARENT_COLLEGE",5), Map.entry("SCHOOL_PRINCIPAL",1),
         Map.entry("VICE_PRINCIPAL_SCHOOL",2), Map.entry("SCHOOL_ADMIN",0), Map.entry("SCHOOL_ACCOUNTANT",2),
         Map.entry("CLASS_TEACHER",3), Map.entry("SUBJECT_TEACHER",3), Map.entry("STUDENT_SCHOOL",5),
-        Map.entry("SCHOOL_OFFICE_STAFF",4), Map.entry("SCHOOL_LIBRARIAN",3),
+        Map.entry("SCHOOL_OFFICE_STAFF",4), Map.entry("OFFICE_ADMIN_MANAGER",3), Map.entry("SCHOOL_LIBRARIAN",3),
         Map.entry("SCHOOL_LAB_ASSISTANT",4), Map.entry("SCHOOL_IT_SUPPORT",3), Map.entry("TRANSPORT_STAFF",4),
         Map.entry("HOSTEL_STAFF",4), Map.entry("SECURITY_STAFF",4), Map.entry("PARENT_SCHOOL",5),
         Map.entry("APPLICANT",5)

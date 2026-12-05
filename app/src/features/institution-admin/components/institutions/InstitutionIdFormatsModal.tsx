@@ -1,8 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Button, Modal, Notice, SkeletonCard, SkeletonText } from "../../../../design-system/components";
+import { useEffect, useState } from "react";
+import { FormModal, SkeletonCard, SkeletonText } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { IdFormatField } from "../IdFormatField";
-import { institutionService, type InstitutionItem, type InstitutionIdFormats } from "../../api/institutionService";
+import {
+  institutionService,
+  type InstitutionItem,
+  type InstitutionIdFormats,
+} from "../../api/institutionService";
 
 export interface InstitutionIdFormatsModalProps {
   tenantId: string;
@@ -11,12 +15,16 @@ export interface InstitutionIdFormatsModalProps {
   onSaved: (formats: InstitutionIdFormats) => void;
 }
 
-export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSaved }: InstitutionIdFormatsModalProps) {
+export function InstitutionIdFormatsModal({
+  tenantId,
+  institution,
+  onClose,
+  onSaved,
+}: InstitutionIdFormatsModalProps) {
   const [studentFormat, setStudentFormat] = useState("");
   const [staffFormat, setStaffFormat] = useState("");
   const [formats, setFormats] = useState<InstitutionIdFormats | null>(null);
   const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -24,7 +32,8 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
     let active = true;
     setLoading(true);
     setError("");
-    void institutionService.getIdFormats(tenantId, institution.institutionId)
+    void institutionService
+      .getIdFormats(tenantId, institution.institutionId)
       .then((value) => {
         if (!active) return;
         setFormats(value);
@@ -34,14 +43,16 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
       .catch((cause: unknown) => {
         if (active) setError(getApiErrorMessage(cause) || "Could not load institution ID formats.");
       })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [tenantId, institution]);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = async () => {
     if (!institution) return;
-    setSaving(true);
     setError("");
     try {
       const saved = await institutionService.setIdFormats(tenantId, institution.institutionId, {
@@ -52,18 +63,39 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
       onSaved(saved);
     } catch (cause: unknown) {
       setError(getApiErrorMessage(cause) || "Could not save institution ID formats.");
-    } finally {
-      setSaving(false);
     }
   };
 
   return (
-    <Modal isOpen={Boolean(institution)} onClose={onClose} title="Institution ID formats" description="Choose how student and staff ID numbers are made for this institution." titleId="institution-id-formats-title" size="md">
+    <FormModal
+      isOpen={Boolean(institution)}
+      onClose={onClose}
+      title="Institution ID formats"
+      description="Choose how student and staff ID numbers are made for this institution."
+      size="md"
+      onSubmit={submit}
+      submitLabel="Save formats"
+      cancelLabel="Close"
+      error={error || null}
+      submitDisabled={
+        loading || Boolean(formats?.studentFormatLocked && formats?.staffFormatLocked)
+      }
+    >
       {institution && (
-        <form onSubmit={submit}>
-          <p className="app-note">{institution.institutionName} · {institution.institutionCode}</p>
-          {error && <Notice tone="danger">{error}</Notice>}
-          {loading ? <div role="status" aria-busy="true" aria-label="Loading ID formats"><span className="sr-only">Loading ID formats...</span><SkeletonCard><SkeletonText height="1rem" width="50%" /><SkeletonText height="1.25rem" width="85%" /><SkeletonText height="1rem" width="65%" /></SkeletonCard></div> : (
+        <>
+          <p className="app-note">
+            {institution.institutionName} · {institution.institutionCode}
+          </p>
+          {loading ? (
+            <div role="status" aria-busy="true" aria-label="Loading ID formats">
+              <span className="sr-only">Loading ID formats...</span>
+              <SkeletonCard>
+                <SkeletonText height="1rem" width="50%" />
+                <SkeletonText height="1.25rem" width="85%" />
+                <SkeletonText height="1rem" width="65%" />
+              </SkeletonCard>
+            </div>
+          ) : (
             <>
               <IdFormatField
                 id="edit-student-id-format"
@@ -74,7 +106,11 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
                 value={studentFormat}
                 onChange={setStudentFormat}
                 institutionCode={institution.institutionCode}
-                hint={formats?.studentFormatLocked ? "Locked after the first student ID was created." : undefined}
+                hint={
+                  formats?.studentFormatLocked
+                    ? "Locked after the first student ID was created."
+                    : undefined
+                }
               />
               <IdFormatField
                 id="edit-staff-id-format"
@@ -84,16 +120,16 @@ export function InstitutionIdFormatsModal({ tenantId, institution, onClose, onSa
                 value={staffFormat}
                 onChange={setStaffFormat}
                 institutionCode={institution.institutionCode}
-                hint={formats?.staffFormatLocked ? "Locked after the first staff ID was created." : undefined}
+                hint={
+                  formats?.staffFormatLocked
+                    ? "Locked after the first staff ID was created."
+                    : undefined
+                }
               />
             </>
           )}
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-            <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Close</Button>
-            <Button type="submit" busy={saving} disabled={loading || saving || Boolean(formats?.studentFormatLocked && formats?.staffFormatLocked)}>Save formats</Button>
-          </div>
-        </form>
+        </>
       )}
-    </Modal>
+    </FormModal>
   );
 }

@@ -31,6 +31,7 @@ import {
   statusPresentation,
   type ServerProblem,
 } from "../lib/checkInPresentation";
+import { LoadingBlock } from "../components/LoadingBlock";
 import "../StaffCheckIn.css";
 
 type Decision = "APPROVED" | "REJECTED";
@@ -271,7 +272,7 @@ export default function StaffCheckInReviewPage() {
   };
 
   const renderReviewedList = () => {
-    if (reviewedState === "idle" || reviewedState === "loading") return <Spinner label="Loading reviewed check-ins…" />;
+    if (reviewedState === "idle" || reviewedState === "loading") return <LoadingBlock label="Loading reviewed check-ins…" />;
     if (reviewedState === "denied" && reviewedDenial) return <PermissionDeniedState details={reviewedDenial} />;
     if (reviewedState === "error") {
       return <ErrorState title="Could not load reviewed check-ins" message={reviewedError} action={<Button variant="secondary" onClick={() => void loadReviewed()}>Retry</Button>} />;
@@ -315,7 +316,7 @@ export default function StaffCheckInReviewPage() {
 
   const renderList = () => {
     if (tab === "reviewed") return renderReviewedList();
-    if (loadState === "loading") return <Spinner label="Loading check-ins…" />;
+    if (loadState === "loading") return <LoadingBlock label="Loading check-ins…" />;
     if (loadState === "denied" && denial) return <PermissionDeniedState details={denial} />;
     if (loadState === "error") {
       return <ErrorState title="Could not load check-ins" message={loadError} action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>} />;

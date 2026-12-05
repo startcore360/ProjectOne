@@ -107,7 +107,7 @@ describe("ProfilePage", () => {
     expect(await screen.findByText(/Could not load your profile/i)).toBeInTheDocument();
 
     vi.mocked(profileService.get).mockResolvedValueOnce({ data: tenantProfile } as never);
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
 
     expect(await screen.findAllByText("jordan@example.edu")).not.toHaveLength(0);
   });
@@ -124,7 +124,7 @@ describe("ProfilePage", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /edit/i }));
     expect(screen.getByRole("textbox", { name: /display name/i })).toHaveValue("Jordan Lee");
-    expect(screen.getByRole("textbox", { name: /mobile/i })).toHaveValue("+15551234567");
+    expect(screen.getByRole("textbox", { name: /mobile/i })).toHaveValue("5551234567");
   });
 
   it("saves tenant profile changes and announces success with a toast", async () => {
@@ -185,7 +185,7 @@ describe("ProfilePage", () => {
     fireEvent.change(screen.getByRole("textbox", { name: /display name/i }), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /save changes/i }));
 
-    expect(await screen.findByText(/Display name must not be blank/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Enter your display name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Display name/i)).toHaveAttribute("aria-invalid", "true");
     expect(profileService.update).not.toHaveBeenCalled();
   });

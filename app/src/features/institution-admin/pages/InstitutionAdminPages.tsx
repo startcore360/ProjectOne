@@ -13,27 +13,21 @@ import {
   DataTable,
   SearchBox,
   SelectField,
+  ErrorState,
+  LinkButton,
 } from "../../../design-system/components";
 import { Icon } from "../../../components/ui/Icon";
-import { ErrorState } from "../../../components/feedback/ErrorState";
+import { useConfirm } from "../../../hooks";
+import "../institutionAdmin.css";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { StepInHistoryPanel } from "../components/roles/StepInHistoryPanel";
 import { RolePermissionsModal } from "../components/roles/RolePermissionsModal";
 import { InstitutionIdFormatsModal } from "../components/institutions/InstitutionIdFormatsModal";
 import { getApiErrorMessage } from "../../../services/apiHelper";
-import {
-  institutionService,
-  type InstitutionItem,
-} from "../api/institutionService";
-import {
-  roleAssignmentService,
-  type RoleDefinitionItem,
-} from "../api/roleAssignmentService";
-import {
-  leaveApproverService,
-  type GoLiveCheckResponse,
-} from "../api/leaveApproverService";
+import { institutionService, type InstitutionItem } from "../api/institutionService";
+import { roleAssignmentService, type RoleDefinitionItem } from "../api/roleAssignmentService";
+import { leaveApproverService, type GoLiveCheckResponse } from "../api/leaveApproverService";
 import {
   rolldownService,
   type RolldownMapEntry,
@@ -58,7 +52,13 @@ function formatCodeLabel(value: string): string {
     DATA_PROTECTION_OFFICER: "Data Protection Officer",
     UNIVERSITY_WIDE: "University-wide",
   };
-  return known[value] ?? value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return (
+    known[value] ??
+    value
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/\b\w/g, (letter) => letter.toUpperCase())
+  );
 }
 
 function TenantContextNotice() {
@@ -113,6 +113,7 @@ export function InstitutionsPage() {
   const [goLiveCheckError, setGoLiveCheckError] = useState("");
   const [approverModalItem, setApproverModalItem] = useState<InstitutionItem | null>(null);
   const [vcModalOpen, setVcModalOpen] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const fetchInstitutions = useCallback(async () => {
     if (!tenantId) return;
@@ -127,7 +128,9 @@ export function InstitutionsPage() {
         const check = await leaveApproverService.getGoLiveCheck(tenantId);
         setGoLiveCheck(check);
       } catch {
-        setGoLiveCheckError("Go-live readiness could not be verified. Institution activation remains subject to server-side checks.");
+        setGoLiveCheckError(
+          "Go-live readiness could not be verified. Institution activation remains subject to server-side checks.",
+        );
       }
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -142,22 +145,37 @@ export function InstitutionsPage() {
 
   const handleActivate = async (item: InstitutionItem) => {
     if (!tenantId) return;
+    const ok = await confirm({
+      title: `Activate ${item.institutionName}?`,
+      message:
+        "The institution goes live for staff and students. Make sure its leave approver and ID formats are set first.",
+      confirmLabel: "Activate institution",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
     setActivatingId(item.institutionId);
     setFeedback(null);
     try {
       const updated = await institutionService.activateInstitution(tenantId, item.institutionId);
       setInstitutions((prev) =>
-        prev.map((inst) => (inst.institutionId === updated.institutionId ? updated : inst))
+        prev.map((inst) => (inst.institutionId === updated.institutionId ? updated : inst)),
       );
       setFeedback({
         tone: "success",
         message: `Institution '${updated.institutionName}' activated successfully!`,
       });
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { errorCode?: string; error?: string; message?: string } } };
+      const e = err as {
+        response?: { data?: { errorCode?: string; error?: string; message?: string } };
+      };
       const errorCode = e?.response?.data?.errorCode;
-      const errorMsg = e?.response?.data?.error || e?.response?.data?.message || getApiErrorMessage(err);
-      if (errorCode === "GO_LIVE_BLOCKED" || errorMsg.includes("GO_LIVE_BLOCKED") || errorMsg.includes("[C7]")) {
+      const errorMsg =
+        e?.response?.data?.error || e?.response?.data?.message || getApiErrorMessage(err);
+      if (
+        errorCode === "GO_LIVE_BLOCKED" ||
+        errorMsg.includes("GO_LIVE_BLOCKED") ||
+        errorMsg.includes("[C7]")
+      ) {
         setFeedback({
           tone: "danger",
           message: `Activation blocked: a Principal's leave approver is not configured for '${item.institutionName}'. Configure the leave approver before going live.`,
@@ -193,20 +211,24 @@ export function InstitutionsPage() {
     <div className="app-page">
       <PageHeader
         title={standaloneAdmin ? "Your institution" : "Institutions"}
-        description={standaloneAdmin
-          ? "Your school or college. Open it to see its details and set the Principal's leave approver."
-          : "Register colleges and schools within this tenant. New institutions begin as drafts and require executive approval before going live."}
+        description={
+          standaloneAdmin
+            ? "Your school or college. Open it to see its details and set the Principal's leave approver."
+            : "Register colleges and schools within this tenant. New institutions begin as drafts and require executive approval before going live."
+        }
         actions={
           canManageInstitutions ? (
-            <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-              <Link className="app-link" to="/admin/setup/hierarchy">View hierarchy</Link>
+            <div className="ia-row">
+              <Link className="app-link" to="/admin/setup/hierarchy">
+                View hierarchy
+              </Link>
               {canSetVcApprover && (
                 <Button
                   variant="secondary"
                   onClick={() => setVcModalOpen(true)}
                   title="Configure the Vice-Chancellor leave approver"
                 >
-                  Set VC Approver
+                  Set VC approver
                 </Button>
               )}
               <Button onClick={() => setModalOpen(true)}>
@@ -215,34 +237,52 @@ export function InstitutionsPage() {
             </div>
           ) : (
             <>
-              <Link className="app-link" to="/admin/setup/hierarchy">View hierarchy</Link>
-              <Badge tone="neutral">Scope: Read-only View</Badge>
+              <Link className="app-link" to="/admin/setup/hierarchy">
+                View hierarchy
+              </Link>
+              <Badge tone="neutral">Read-only view</Badge>
             </>
           )
         }
       />
 
       {!canManageInstitutions && (
-        <Notice tone="info" style={{ marginBottom: "var(--space-4)" }}>
-          {standaloneAdmin
-            ? <>Your institution is listed below{can("PRINCIPAL_LEAVE_APPROVER_SET") ? ". Use the Approver button to choose who approves the Principal's leave" : ""}.</>
-            : <><strong>Read-only institution register:</strong> Registering and activating institutions is limited to University Administrators. As a {roleName || "College or School Administrator"}, your institutions are listed below{can("PRINCIPAL_LEAVE_APPROVER_SET") ? ", and you can set the Principal's leave approver with the Approver button" : ""}.</>}
+        <Notice tone="info">
+          {standaloneAdmin ? (
+            <>
+              Your institution is listed below
+              {can("PRINCIPAL_LEAVE_APPROVER_SET")
+                ? ". Use the Approver button to choose who approves the Principal's leave"
+                : ""}
+              .
+            </>
+          ) : (
+            <>
+              <strong>Read-only institution register:</strong> Registering and activating
+              institutions is limited to University Administrators. As a{" "}
+              {roleName || "College or School Administrator"}, your institutions are listed below
+              {can("PRINCIPAL_LEAVE_APPROVER_SET")
+                ? ", and you can set the Principal's leave approver with the Approver button"
+                : ""}
+              .
+            </>
+          )}
         </Notice>
       )}
 
       {goLiveCheckError && (
         <Notice tone="danger">
-          {goLiveCheckError} <Button variant="secondary" size="sm" onClick={() => void fetchInstitutions()}>Retry readiness check</Button>
+          {goLiveCheckError}{" "}
+          <Button variant="secondary" size="sm" onClick={() => void fetchInstitutions()}>
+            Retry readiness check
+          </Button>
         </Notice>
       )}
 
       {goLiveCheck && !goLiveCheck.ready && (
-        <Notice tone="warning" style={{ marginBottom: "var(--space-4)" }}>
-          <strong>Go-live readiness warning:</strong>
-          <p style={{ margin: "var(--space-1) 0" }}>
-            The following statutory leave approver settings are missing before institutions/tenant can go live:
-          </p>
-          <ul style={{ paddingLeft: "var(--space-4)", margin: "var(--space-1) 0" }}>
+        <Notice tone="warning" title="Go-live readiness warning.">
+          These leave approver settings must be set before institutions can go live:
+          <ul>
             {goLiveCheck.blockers.map((b, idx) => (
               <li key={idx}>
                 {b.blocker === "VC_LEAVE_APPROVER_MISSING"
@@ -255,15 +295,11 @@ export function InstitutionsPage() {
       )}
 
       {feedback && (
-        <Notice tone={feedback.tone} style={{ marginBottom: "var(--space-4)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span>{feedback.message}</span>
-          <button
-            onClick={() => setFeedback(null)}
-            style={{ background: "none", border: "none", cursor: "pointer", fontWeight: "bold", color: "inherit" }}
-            aria-label="Dismiss"
-          >
-            ×
-          </button>
+        <Notice tone={feedback.tone}>
+          <span className="ia-row">
+            <span>{feedback.message}</span>
+            <LinkButton onClick={() => setFeedback(null)}>Dismiss</LinkButton>
+          </span>
         </Notice>
       )}
 
@@ -271,156 +307,185 @@ export function InstitutionsPage() {
         <ErrorState
           title="Unable to load institutions"
           message={error}
-          action={<Button variant="secondary" onClick={() => void fetchInstitutions()}>Retry</Button>}
+          action={
+            <Button variant="secondary" onClick={() => void fetchInstitutions()}>
+              Retry
+            </Button>
+          }
         />
       )}
 
-      <Panel title={standaloneAdmin ? "Institution" : "Institution register"} description={standaloneAdmin ? "Your institution and its details." : "All institutions in your university. The number you can add depends on your plan."}>
+      <Panel
+        title={standaloneAdmin ? "Institution" : "Institution register"}
+        description={
+          standaloneAdmin
+            ? "Your institution and its details."
+            : "All institutions in your university. The number you can add depends on your plan."
+        }
+      >
         <div className="app-filter-bar">
-          <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search code, name or city" />
-          <SelectField id="institution-status-filter" label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
-            options={[{ value: "All", label: "All statuses" }, { value: "DRAFT", label: "Draft" }, { value: "ACTIVE", label: "Active" }, { value: "BLOCKED", label: "Blocked" }, { value: "ARCHIVED", label: "Archived" }]} />
+          <SearchBox
+            label="Search"
+            value={query}
+            onChange={setQuery}
+            placeholder="Search code, name or city"
+          />
+          <SelectField
+            id="institution-status-filter"
+            label="Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            options={[
+              { value: "All", label: "All statuses" },
+              { value: "DRAFT", label: "Draft" },
+              { value: "ACTIVE", label: "Active" },
+              { value: "BLOCKED", label: "Blocked" },
+              { value: "ARCHIVED", label: "Archived" },
+            ]}
+          />
         </div>
 
-        {loading && institutions.length === 0 ? (
-          <>
-            <div className="sr-only" role="status">Loading institutions...</div>
-            <SkeletonTable rows={5} columns={6} />
-          </>
-        ) : error ? null : filtered.length === 0 ? (
-          <div className="app-admin-empty" style={{ padding: "var(--space-6)", textAlign: "center" }}>
-            <span aria-hidden="true">
-              <Icon name="shield" size={24} />
-            </span>
-            <strong style={{ display: "block", marginTop: "var(--space-2)" }}>
-              {query || statusFilter !== "All"
+        {error ? null : !loading && filtered.length === 0 ? (
+          <EmptyState
+            icon="shield"
+            title={
+              query || statusFilter !== "All"
                 ? "No institutions match the filter criteria."
-                : "No institutions registered yet in this tenant."}
-            </strong>
-            <p style={{ color: "var(--color-text-muted)", fontSize: "0.875rem" }}>
-              Click “Register institution (Draft)” to add your first college or school.
-            </p>
-          </div>
+                : "No institutions registered yet in this tenant."
+            }
+            description={
+              query || statusFilter !== "All"
+                ? "Clear the search or pick another status."
+                : canManageInstitutions
+                  ? "Choose “Register institution (draft)” to add your first college or school."
+                  : undefined
+            }
+            action={
+              query || statusFilter !== "All" ? (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setQuery("");
+                    setStatusFilter("All");
+                  }}
+                >
+                  Clear filters
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
-          <div className="app-table-wrap">
-            <table className="app-table">
-              <thead>
-                <tr>
-                  <th>Code</th>
-                  <th>Institution</th>
-                  <th>Kind</th>
-                  <th>City / State</th>
-                  <th>Status</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((institution) => (
-                  <tr key={institution.institutionId || institution.institutionCode}>
-                    <td>
-                      <code>{institution.institutionCode}</code>
-                    </td>
-                    <td>
-                      <strong><Link to={`/admin/institutions/${institution.institutionId}`}>{institution.institutionName}</Link></strong>
-                      {institution.externalUniversityMode && (
-                        <span
-                          style={{
-                            display: "block",
-                            fontSize: "0.75rem",
-                            color: "var(--color-text-muted)",
-                          }}
+          <DataTable
+            headers={["Code", "Institution", "Kind", "City / State", "Status", "Action"]}
+            ariaLabel="Institutions"
+            loading={loading && institutions.length === 0}
+            loadingLabel="Loading institutions"
+          >
+            {filtered.map((institution) => (
+              <tr key={institution.institutionId || institution.institutionCode}>
+                <td>
+                  <code>{institution.institutionCode}</code>
+                </td>
+                <td>
+                  <strong>
+                    <Link to={`/admin/institutions/${institution.institutionId}`}>
+                      {institution.institutionName}
+                    </Link>
+                  </strong>
+                  {institution.externalUniversityMode && (
+                    <span className="app-cell-sub ia-muted">External university mode</span>
+                  )}
+                </td>
+                <td>{institution.institutionType === "COLLEGE" ? "College" : "School"}</td>
+                <td>
+                  {institution.city ? `${institution.city}, ${institution.stateName || ""}` : "—"}
+                </td>
+                <td>
+                  <StateBadge status={institution.status} />
+                </td>
+                <td>
+                  {!canManageInstitutions ? (
+                    <div className="ia-row">
+                      {can("PRINCIPAL_LEAVE_APPROVER_SET") ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setApproverModalItem(institution)}
+                          title="Configure Principal's leave approver"
                         >
-                          External university mode
-                        </span>
-                      )}
-                    </td>
-                    <td>{institution.institutionType === "COLLEGE" ? "College" : "School"}</td>
-                    <td>{institution.city ? `${institution.city}, ${institution.stateName || ""}` : "—"}</td>
-                    <td>
-                      <StateBadge status={institution.status} />
-                    </td>
-                    <td>
-                      {!canManageInstitutions ? (
-                        <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
-                          <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>
-                            {institution.status === "ACTIVE" ? "Active" : institution.status}
-                          </span>
-                          {can("PRINCIPAL_LEAVE_APPROVER_SET") && (
-                            <Button
-                              variant="secondary"
-                              onClick={() => setApproverModalItem(institution)}
-                              title="Configure Principal's leave approver"
-                            >
-                              Approver
-                            </Button>
-                          )}
-                        </div>
+                          Approver
+                        </Button>
                       ) : (
-                        <div style={{ display: "flex", gap: "var(--space-1)", alignItems: "center", flexWrap: "wrap" }}>
-                          {institution.status === "DRAFT" && (
-                            <Button
-                              onClick={() => handleActivate(institution)}
-                              disabled={activatingId === institution.institutionId}
-                              title="Vice Chancellor approval required to activate "
-                            >
-                              {activatingId === institution.institutionId ? "Activating..." : "Activate"}
-                            </Button>
-                          )}
-                          <Button
-                            variant="secondary"
-                            onClick={() => setIdFormatsModalItem(institution)}
-                            title="Configure institution student and staff ID formats"
-                          >
-                            ID formats
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            onClick={() => setApproverModalItem(institution)}
-                            title="Configure Principal's leave approver "
-                          >
-                            Approver
-                          </Button>
-                          {institution.status === "ACTIVE" && (
-                            <Button
-                              variant="secondary"
-                              onClick={() => setBlockModalItem(institution)}
-                              title="Ask to block this institution's access "
-                            >
-                              Block
-                            </Button>
-                          )}
-                          <Button
-                            variant="secondary"
-                            onClick={() => setDecideModalItem(institution)}
-                            title="Executive review of institution block "
-                          >
-                            Review Block Decision
-                          </Button>
-                          {institution.status !== "DRAFT" && institution.status !== "ACTIVE" && (
-                            <span style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>
-                              {institution.status}
-                            </span>
-                          )}
-                        </div>
+                        <span className="ia-muted">No actions</span>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                  ) : (
+                    <div className="ia-row">
+                      {institution.status === "DRAFT" && (
+                        <Button
+                          size="sm"
+                          onClick={() => void handleActivate(institution)}
+                          busy={activatingId === institution.institutionId}
+                          disabled={activatingId === institution.institutionId}
+                          title="Vice Chancellor approval required to activate"
+                        >
+                          Activate
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setIdFormatsModalItem(institution)}
+                        title="Configure institution student and staff ID formats"
+                      >
+                        ID formats
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setApproverModalItem(institution)}
+                        title="Configure Principal's leave approver"
+                      >
+                        Approver
+                      </Button>
+                      {institution.status === "ACTIVE" && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setBlockModalItem(institution)}
+                          title="Ask to block this institution's access"
+                        >
+                          Block
+                        </Button>
+                      )}
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setDecideModalItem(institution)}
+                        title="Executive review of institution block"
+                      >
+                        Review block decision
+                      </Button>
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </Panel>
-
 
       <InstitutionIdFormatsModal
         tenantId={tenantId}
         institution={idFormatsModalItem}
         onClose={() => setIdFormatsModalItem(null)}
-        onSaved={() => setFeedback({
-          tone: "success",
-          message: "Institution ID formats saved. Student formats lock after the first generated student code; staff formats lock after the first generated staff code.",
-        })}
+        onSaved={() =>
+          setFeedback({
+            tone: "success",
+            message:
+              "Institution ID formats saved. Student formats lock after the first generated student code; staff formats lock after the first generated staff code.",
+          })
+        }
       />
 
       {/* Creation Modal */}
@@ -492,6 +557,7 @@ export function InstitutionsPage() {
           void fetchInstitutions();
         }}
       />
+      {confirmDialog}
     </div>
   );
 }
@@ -533,14 +599,17 @@ export function RolesPermissionsPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
   const { can } = useTenantAccess();
-  const canManageCustomRole = can("ROLE_CUSTOM_MANAGE") || !roleCode || roleCode === "UNIVERSITY_ADMIN";
+  const canManageCustomRole =
+    can("ROLE_CUSTOM_MANAGE") || !roleCode || roleCode === "UNIVERSITY_ADMIN";
   const [query, setQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState("");
   const [schoolOnly, setSchoolOnly] = useState(false);
   const [roles, setRoles] = useState<RoleDefinitionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(
+    null,
+  );
 
   // Custom role creation state (Story #16: ROLE_CUSTOM_MANAGE)
   const [createModalOpen, setCreateModalOpen] = useState(false);
@@ -563,7 +632,8 @@ export function RolesPermissionsPage() {
       const list = Array.isArray(data) ? data : [];
       setSchoolOnly(hierarchy?.tenantType === "STANDALONE_SCHOOL");
       // A standalone school does not use university or college roles, so they are not shown.
-      const hiddenLevels = hierarchy?.tenantType === "STANDALONE_SCHOOL" ? ["UNIVERSITY", "COLLEGE"] : [];
+      const hiddenLevels =
+        hierarchy?.tenantType === "STANDALONE_SCHOOL" ? ["UNIVERSITY", "COLLEGE"] : [];
       setRoles(list.filter((r) => !hiddenLevels.includes(r.roleLevel as string)));
     } catch (err) {
       setRoles([]);
@@ -577,24 +647,31 @@ export function RolesPermissionsPage() {
     if (tenantId) void fetchRoles();
   }, [fetchRoles, tenantId]);
 
-  const displayRows = useMemo(() => roles.map((r) => ({
-    id: r.roleDefinitionId ?? r.roleCode,
-    raw: r,
-    name: r.roleName,
-    code: r.roleCode,
-    level: r.roleLevel,
-    type: r.roleOrigin === "STANDARD" ? "Standard" : "Custom",
-    sensitive: r.sensitiveRole,
-    status: r.status || "ACTIVE",
-  })), [roles]);
+  const displayRows = useMemo(
+    () =>
+      roles.map((r) => ({
+        id: r.roleDefinitionId ?? r.roleCode,
+        raw: r,
+        name: r.roleName,
+        code: r.roleCode,
+        level: r.roleLevel,
+        type: r.roleOrigin === "STANDARD" ? "Standard" : "Custom",
+        sensitive: r.sensitiveRole,
+        status: r.status || "ACTIVE",
+      })),
+    [roles],
+  );
 
   const filtered = useMemo(
     () =>
-      displayRows.filter((role) =>
-        (role.name + role.level + (role.code || "")).toLowerCase().includes(query.toLowerCase())
-        && (!levelFilter || role.level === levelFilter)
+      displayRows.filter(
+        (role) =>
+          (role.name + role.level + (role.code || ""))
+            .toLowerCase()
+            .includes(query.toLowerCase()) &&
+          (!levelFilter || role.level === levelFilter),
       ),
-    [displayRows, query, levelFilter]
+    [displayRows, query, levelFilter],
   );
   const levels = Array.from(new Set(displayRows.map((role) => role.level))).sort();
 
@@ -605,29 +682,62 @@ export function RolesPermissionsPage() {
       <PageHeader
         title="Roles & permissions"
         description="Standard roles are ready to use and cannot be changed. You can add your own roles."
-        actions={canManageCustomRole ? <Button onClick={() => { setCopiedActions(undefined); setCreateModalOpen(true); }}>Create role</Button> : null}
+        actions={
+          canManageCustomRole ? (
+            <Button
+              onClick={() => {
+                setCopiedActions(undefined);
+                setCreateModalOpen(true);
+              }}
+            >
+              Create role
+            </Button>
+          ) : null
+        }
       />
 
       {feedback && (
         <Notice tone={feedback.tone}>
-          <div className="app-feedback-row">
+          <div className="ia-row">
             <span>{feedback.message}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>Dismiss</Button>
+            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>
+              Dismiss
+            </Button>
           </div>
         </Notice>
       )}
       {loadError && !loading && (
-        <Notice tone="danger">
-          {loadError} <Button variant="secondary" size="sm" onClick={() => void fetchRoles()}>Retry</Button>
-        </Notice>
+        <ErrorState
+          title="Roles could not load"
+          message={loadError}
+          action={
+            <Button variant="secondary" onClick={() => void fetchRoles()}>
+              Retry
+            </Button>
+          }
+        />
       )}
 
       <section className="app-panel" aria-label="Find roles">
         <div className="app-filter-bar">
-          <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search role or level" />
-          <SelectField id="role-level-filter" label="Level" value={levelFilter} onChange={(e) => setLevelFilter(e.target.value)}>
+          <SearchBox
+            label="Search"
+            value={query}
+            onChange={setQuery}
+            placeholder="Search role or level"
+          />
+          <SelectField
+            id="role-level-filter"
+            label="Level"
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value)}
+          >
             <option value="">All levels</option>
-            {levels.map((level) => <option key={level} value={level}>{ROLE_LEVEL_LABEL[level] ?? level}</option>)}
+            {levels.map((level) => (
+              <option key={level} value={level}>
+                {ROLE_LEVEL_LABEL[level] ?? level}
+              </option>
+            ))}
           </SelectField>
         </div>
       </section>
@@ -635,24 +745,61 @@ export function RolesPermissionsPage() {
       <Panel title="Roles" description="Who can be given each role is shown in the last column.">
         {loading && (
           <>
-            <p className="sr-only" role="status">Loading roles…</p>
+            <p className="sr-only" role="status">
+              Loading roles…
+            </p>
             <SkeletonTable rows={5} columns={5} />
           </>
         )}
-        {!loading && !loadError && roles.length === 0 && <EmptyState title="No roles yet" description="Roles for your school appear here. Contact EDU 360 support if none are listed." />}
+        {!loading && !loadError && roles.length === 0 && (
+          <EmptyState
+            title="No roles yet"
+            description="Roles for your school appear here. Contact EDU 360 support if none are listed."
+          />
+        )}
         {!loading && !loadError && roles.length > 0 && (
-          <DataTable headers={["Role", "Level", "Type", "Status", "Who can assign it", "Actions"]} empty={!filtered.length} emptyMessage="No roles match your search.">
+          <DataTable
+            headers={["Role", "Level", "Type", "Status", "Who can assign it", "Actions"]}
+            empty={!filtered.length}
+            emptyMessage="No roles match your search."
+          >
             {filtered.map((role) => (
               <tr key={role.code || role.name}>
-                <td><strong>{role.name}</strong></td>
+                <td>
+                  <strong>{role.name}</strong>
+                </td>
                 <td>{ROLE_LEVEL_LABEL[role.level] ?? role.level}</td>
                 <td>{role.type}</td>
-                <td><Badge tone={role.status === "ACTIVE" ? "success" : "neutral"}>{ROLE_STATUS_LABEL[role.status] ?? role.status}</Badge></td>
+                <td>
+                  <Badge tone={role.status === "ACTIVE" ? "success" : "neutral"}>
+                    {ROLE_STATUS_LABEL[role.status] ?? role.status}
+                  </Badge>
+                </td>
                 <td>{role.sensitive ? "Admin only" : "Admin or IT support"}</td>
                 <td>
                   <div className="app-inline-actions">
-                    {role.raw && (role.raw.roleDefinitionId || (canManageCustomRole && role.raw.roleOrigin === "STANDARD")) ? <Button variant="secondary" size="sm" onClick={() => setPermissionRole(role.raw)}>Permissions</Button> : "—"}
-                    {role.type === "Custom" && role.status === "ACTIVE" && role.raw && <Button variant="tertiary" size="sm" onClick={() => setRetireModalItem(role.raw!)}>Retire</Button>}
+                    {role.raw &&
+                    (role.raw.roleDefinitionId ||
+                      (canManageCustomRole && role.raw.roleOrigin === "STANDARD")) ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setPermissionRole(role.raw)}
+                      >
+                        Permissions
+                      </Button>
+                    ) : (
+                      "—"
+                    )}
+                    {role.type === "Custom" && role.status === "ACTIVE" && role.raw && (
+                      <Button
+                        variant="tertiary"
+                        size="sm"
+                        onClick={() => setRetireModalItem(role.raw!)}
+                      >
+                        Retire
+                      </Button>
+                    )}
                   </div>
                 </td>
               </tr>
@@ -673,7 +820,10 @@ export function RolesPermissionsPage() {
         onClose={() => setCreateModalOpen(false)}
         onCreated={(newRole, inputCode) => {
           setRoles((prev) => [newRole, ...prev]);
-          setFeedback({ tone: "success", message: `Role "${newRole.roleName || inputCode}" created.` });
+          setFeedback({
+            tone: "success",
+            message: `Role "${newRole.roleName || inputCode}" created.`,
+          });
           fetchRoles();
         }}
       />
@@ -682,8 +832,16 @@ export function RolesPermissionsPage() {
         role={permissionRole}
         canManage={canManageCustomRole}
         onClose={() => setPermissionRole(null)}
-        onSaved={(roleName) => { setPermissionRole(null); setFeedback({ tone: "success", message: `Permissions saved for "${roleName}".` }); void fetchRoles(); }}
-        onCopy={(actions) => { setPermissionRole(null); setCopiedActions(actions); setCreateModalOpen(true); }}
+        onSaved={(roleName) => {
+          setPermissionRole(null);
+          setFeedback({ tone: "success", message: `Permissions saved for "${roleName}".` });
+          void fetchRoles();
+        }}
+        onCopy={(actions) => {
+          setPermissionRole(null);
+          setCopiedActions(actions);
+          setCreateModalOpen(true);
+        }}
       />
 
       {/* Retire Custom Role Modal (Story #16: ROLE_CUSTOM_MANAGE) */}
@@ -693,7 +851,7 @@ export function RolesPermissionsPage() {
         onClose={() => setRetireModalItem(null)}
         onRetired={(retired) => {
           setRoles((prev) =>
-            prev.map((r) => (r.roleDefinitionId === retired.roleDefinitionId ? retired : r))
+            prev.map((r) => (r.roleDefinitionId === retired.roleDefinitionId ? retired : r)),
           );
           setFeedback({
             tone: "success",
@@ -702,7 +860,6 @@ export function RolesPermissionsPage() {
           fetchRoles();
         }}
       />
-
     </div>
   );
 }
@@ -716,9 +873,15 @@ export function MissingRolesPage() {
   const [overrides, setOverrides] = useState<RolldownOverride[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(
+    null,
+  );
   const [modalOpen, setModalOpen] = useState(false);
-  const [overrideTarget, setOverrideTarget] = useState<{ missingRoleCode: string; permissionKind: string } | null>(null);
+  const [overrideTarget, setOverrideTarget] = useState<{
+    missingRoleCode: string;
+    permissionKind: string;
+  } | null>(null);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const fetchRolldown = useCallback(async () => {
     if (!tenantId) return;
@@ -732,7 +895,9 @@ export function MissingRolesPage() {
       setEntries(Array.isArray(mapData) ? mapData : []);
       setOverrides(Array.isArray(overrideData) ? overrideData : []);
     } catch {
-      setLoadError("We could not load the role coverage rules. Check your connection and try again.");
+      setLoadError(
+        "We could not load the role coverage rules. Check your connection and try again.",
+      );
     } finally {
       setLoading(false);
     }
@@ -744,12 +909,24 @@ export function MissingRolesPage() {
 
   const handleRevokeOverride = async (overrideId: string) => {
     if (!tenantId) return;
+    const ok = await confirm({
+      title: "Remove this override?",
+      message: "The default role coverage order applies again straight away.",
+      confirmLabel: "Remove override",
+    });
+    if (!ok) return;
     try {
       await rolldownService.revokeOverride(tenantId, overrideId);
       await fetchRolldown();
-      setFeedback({ tone: "success", message: "Override removed. The default role coverage order is now active." });
+      setFeedback({
+        tone: "success",
+        message: "Override removed. The default role coverage order is now active.",
+      });
     } catch {
-      setFeedback({ tone: "danger", message: "The override could not be removed. Please try again." });
+      setFeedback({
+        tone: "danger",
+        message: "The override could not be removed. Please try again.",
+      });
     }
   };
 
@@ -760,36 +937,48 @@ export function MissingRolesPage() {
       <PageHeader
         title="Role coverage"
         description="See who takes over a role’s duties when nobody currently holds that role in an institution."
-        actions={canSetOverride ? (
-          <Button onClick={() => setModalOpen(true)}>Set role coverage override</Button>
-        ) : null}
+        actions={
+          canSetOverride ? (
+            <Button onClick={() => setModalOpen(true)}>Set role coverage override</Button>
+          ) : null
+        }
       />
 
       {feedback && (
         <Notice tone={feedback.tone}>
-          <div className="app-feedback-row">
+          <div className="ia-row">
             <span>{feedback.message}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>Dismiss</Button>
+            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>
+              Dismiss
+            </Button>
           </div>
         </Notice>
       )}
 
       <div className="app-callout">
-        <span aria-hidden="true"><Icon name="info" size={15} /></span>
+        <span aria-hidden="true">
+          <Icon name="info" size={15} />
+        </span>
         <div>
           <strong>How role coverage works</strong>
           <p>
-            Approval work moves to the leader at the next level down. Other operational work moves to
-            that level's administrator. Approval rights cannot be withheld. Authorized administrators
-            can change eligible operational assignments with a documented reason.
+            Approval work moves to the leader at the next level down. Other operational work moves
+            to that level's administrator. Approval rights cannot be withheld. Authorized
+            administrators can change eligible operational assignments with a documented reason.
           </p>
         </div>
       </div>
 
       {loadError && (
-        <Notice tone="danger">
-          {loadError} <Button variant="secondary" size="sm" onClick={() => void fetchRolldown()}>Retry</Button>
-        </Notice>
+        <ErrorState
+          title="Role coverage could not load"
+          message={loadError}
+          action={
+            <Button variant="secondary" onClick={() => void fetchRolldown()}>
+              Retry
+            </Button>
+          }
+        />
       )}
 
       <Panel
@@ -798,7 +987,9 @@ export function MissingRolesPage() {
       >
         {loading && (
           <>
-            <p className="app-empty-note sr-only" role="status">Loading role coverage rules…</p>
+            <p className="app-empty-note sr-only" role="status">
+              Loading role coverage rules…
+            </p>
             <SkeletonTable rows={5} columns={6} />
           </>
         )}
@@ -810,39 +1001,74 @@ export function MissingRolesPage() {
           />
         )}
         {!loading && !loadError && entries.length > 0 && (
-          <DataTable headers={["Missing role", "Where", "Kind of work", "Who covers", "Now", "Action"]}>
+          <DataTable
+            headers={["Missing role", "Where", "Kind of work", "Who covers", "Now", "Action"]}
+          >
             {entries.map((entry, index) => {
-              const override = overrides.find((item) =>
-                item.missingRoleCode === entry.missingRoleCode && item.permissionKind === entry.permissionKind
+              const override = overrides.find(
+                (item) =>
+                  item.missingRoleCode === entry.missingRoleCode &&
+                  item.permissionKind === entry.permissionKind,
               );
               return (
                 <tr key={`${entry.missingRoleCode}-${entry.permissionKind}-${index}`}>
-                  <td><strong>{formatCodeLabel(entry.missingRoleCode)}</strong></td>
+                  <td>
+                    <strong>{formatCodeLabel(entry.missingRoleCode)}</strong>
+                  </td>
                   <td>{formatCodeLabel(entry.context)}</td>
                   <td>
                     <Badge tone={entry.permissionKind === "APPROVE" ? "warning" : "neutral"}>
-                      {entry.permissionKind === "APPROVE" ? "Approval" : formatCodeLabel(entry.permissionKind)}
+                      {entry.permissionKind === "APPROVE"
+                        ? "Approval"
+                        : formatCodeLabel(entry.permissionKind)}
                     </Badge>
                   </td>
-                  <td>{formatCodeLabel(entry.standInRoleCode)} <span className="app-cell-sub">Choice {entry.preference}</span></td>
+                  <td>
+                    {formatCodeLabel(entry.standInRoleCode)}{" "}
+                    <span className="app-cell-sub">Choice {entry.preference}</span>
+                  </td>
                   <td>
                     {entry.hasOverride ? (
                       <Badge tone="warning">
-                        {entry.overrideMode === "WITHHOLD" ? "Work paused" : `Given to ${formatCodeLabel(entry.overrideTargetRoleCode ?? "")}`}
+                        {entry.overrideMode === "WITHHOLD"
+                          ? "Work paused"
+                          : `Given to ${formatCodeLabel(entry.overrideTargetRoleCode ?? "")}`}
                       </Badge>
-                    ) : <Badge tone="success">Default order</Badge>}
+                    ) : (
+                      <Badge tone="success">Default order</Badge>
+                    )}
                   </td>
                   <td>
-                    {canSetOverride ? (entry.hasOverride ? (
-                      <Button variant="secondary" size="sm" disabled={!override} onClick={() => override && void handleRevokeOverride(override.roleRolldownOverrideId)}>
-                        Remove override
-                      </Button>
+                    {canSetOverride ? (
+                      entry.hasOverride ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={!override}
+                          onClick={() =>
+                            override && void handleRevokeOverride(override.roleRolldownOverrideId)
+                          }
+                        >
+                          Remove override
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            setOverrideTarget({
+                              missingRoleCode: entry.missingRoleCode,
+                              permissionKind: entry.permissionKind,
+                            });
+                            setModalOpen(true);
+                          }}
+                        >
+                          Set override
+                        </Button>
+                      )
                     ) : (
-                      <Button variant="secondary" size="sm" onClick={() => {
-                        setOverrideTarget({ missingRoleCode: entry.missingRoleCode, permissionKind: entry.permissionKind });
-                        setModalOpen(true);
-                      }}>Set override</Button>
-                    )) : "View only"}
+                      "View only"
+                    )}
                   </td>
                 </tr>
               );
@@ -864,7 +1090,10 @@ export function MissingRolesPage() {
           setModalOpen(false);
           setOverrideTarget(null);
           await fetchRolldown();
-          setFeedback({ tone: "success", message: `Role coverage override saved for ${formatCodeLabel(override.missingRoleCode)}.` });
+          setFeedback({
+            tone: "success",
+            message: `Role coverage override saved for ${formatCodeLabel(override.missingRoleCode)}.`,
+          });
         }}
       />
 
@@ -876,12 +1105,18 @@ export function MissingRolesPage() {
           <article>
             <Kicker>APPROVALS</Kicker>
             <h3>Next-level leader</h3>
-            <p>Approval work moves to the head of the next level down. Approval rights cannot be withheld.</p>
+            <p>
+              Approval work moves to the head of the next level down. Approval rights cannot be
+              withheld.
+            </p>
           </article>
           <article>
             <Kicker>OTHER WORK</Kicker>
             <h3>Next-level administrator</h3>
-            <p>Other work moves to the next level's administrator. Where permitted, it may be withheld until the role is filled.</p>
+            <p>
+              Other work moves to the next level's administrator. Where permitted, it may be
+              withheld until the role is filled.
+            </p>
           </article>
         </div>
       </Panel>
@@ -889,10 +1124,16 @@ export function MissingRolesPage() {
         <ul className="app-rule-list">
           <li>Nobody approves their own request.</li>
           <li>A preparer never approves their own work.</li>
-          <li>Students, parents, applicants and platform staff never act for an institution role.</li>
-          <li>Every action taken through role coverage must show “Acting for…” and be recorded in the audit log.</li>
+          <li>
+            Students, parents, applicants and platform staff never act for an institution role.
+          </li>
+          <li>
+            Every action taken through role coverage must show “Acting for…” and be recorded in the
+            audit log.
+          </li>
         </ul>
       </Panel>
+      {confirmDialog}
     </div>
   );
 }

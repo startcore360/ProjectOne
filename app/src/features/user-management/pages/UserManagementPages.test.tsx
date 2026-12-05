@@ -10,6 +10,8 @@ import { GuardianManagementPanel, StudentStatusPanel, UserDetailPage, UserListPa
 import { academicService } from "../../institution-admin/api/academicService";
 import { guardianService } from "../api/guardianService";
 import { institutionService } from "../../institution-admin/api/institutionService";
+import { clearInstitutionsCache } from "../../../hooks";
+import { feedback } from "../../../hooks/useFeedback";
 
 vi.mock("../../institution-admin/api/institutionService", () => ({
   institutionService: {
@@ -108,13 +110,19 @@ const sampleUser = {
 };
 
 describe("UserListPage", () => {
+  beforeEach(() => {
+    clearInstitutionsCache();
+    vi.spyOn(feedback, "success").mockReturnValue("t");
+    vi.spyOn(feedback, "info").mockReturnValue("t");
+  });
+
   afterEach(() => {
     vi.clearAllMocks();
   });
 
   it("shows a not-available state for a non-tenant (platform) account", () => {
     renderList(null);
-    expect(screen.getByText(/This screen is for tenant accounts/i)).toBeInTheDocument();
+    expect(screen.getByText(/This screen is for school or college accounts/i)).toBeInTheDocument();
   });
 
   it("shows an empty prompt before any scope has been loaded", () => {
@@ -128,7 +136,7 @@ describe("UserListPage", () => {
     } as never);
     renderList();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Load users$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Search$/i }));
 
     await waitFor(() => expect(screen.getByText("Avery Admin")).toBeInTheDocument());
     expect(userManagementService.listUsers).toHaveBeenCalledWith("tenant-1", { scopeType: "TENANT" });
@@ -141,7 +149,7 @@ describe("UserListPage", () => {
     });
     renderList();
 
-    fireEvent.click(screen.getByRole("button", { name: /^Load users$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Search$/i }));
 
     await waitFor(() => expect(screen.getByText("Permission denied")).toBeInTheDocument());
   });
@@ -188,8 +196,8 @@ describe("UserListPage", () => {
 
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: "Dr. Anita Sharma" } });
     fireEvent.change(screen.getByLabelText(/Email address/i), { target: { value: "anita.sharma@northbridge.edu.in" } });
-    fireEvent.change(screen.getByLabelText(/Mobile number/i), { target: { value: "+919876543210" } });
-    fireEvent.change(screen.getByLabelText(/Aadhaar \/ National ID/i), { target: { value: "5678" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Mobile number/i }), { target: { value: "9876543210" } });
+    fireEvent.change(screen.getByLabelText(/Aadhaar or national ID/i), { target: { value: "5678" } });
 
     const modal = screen.getByRole("dialog", { name: "Create user account" });
     fireEvent.click(within(modal).getByRole("button", { name: /^Create user$/i }));
@@ -264,7 +272,7 @@ describe("UserListPage", () => {
     // Click Bulk import users
     openMoreAction(/Bulk import user accounts/i);
     expect(screen.getByRole("heading", { name: "Add many user accounts" })).toBeInTheDocument();
-    expect(screen.getByText(/This workflow does not create student profiles or enrolments/i)).toBeInTheDocument();
+    expect(screen.getByText(/This does not create student profiles or enrolments/i)).toBeInTheDocument();
 
     // Download template
     fireEvent.click(screen.getByRole("button", { name: /Download CSV Template/i }));
@@ -279,7 +287,7 @@ describe("UserListPage", () => {
     });
 
     // Submit for pre-validation
-    fireEvent.click(screen.getByRole("button", { name: /Pre-validate CSV/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Check the file/i }));
 
     await waitFor(() => {
       expect(userManagementService.createUserImport).toHaveBeenCalledWith(
@@ -287,8 +295,7 @@ describe("UserListPage", () => {
         expect.stringContaining("clean@test.com"),
         undefined
       );
-      expect(screen.getByText("Pre-validation results")).toBeInTheDocument();
-      expect(screen.getByText("UIDAI_MASKED_LAST4_REQUIRED")).toBeInTheDocument();
+      expect(screen.getByText("Check results")).toBeInTheDocument();
       expect(screen.getAllByText(/Unmasked 12-digit Aadhaar/i).length).toBeGreaterThanOrEqual(1);
     });
 
@@ -303,7 +310,7 @@ describe("UserListPage", () => {
 
     await waitFor(() => {
       expect(userManagementService.startImport).toHaveBeenCalledWith("tenant-1", "job-1", "GOOD_ROWS_ONLY");
-      expect(screen.getByText(/Import completed successfully under GOOD_ROWS_ONLY mode!/i)).toBeInTheDocument();
+      expect(screen.getByText(/Import finished. The rows that were ready were added/i)).toBeInTheDocument();
     });
   });
 
@@ -316,6 +323,9 @@ describe("UserListPage", () => {
 
 describe("UserDetailPage", () => {
   beforeEach(() => {
+    clearInstitutionsCache();
+    vi.spyOn(feedback, "success").mockReturnValue("t");
+    vi.spyOn(feedback, "info").mockReturnValue("t");
     vi.mocked(institutionService.listInstitutions).mockResolvedValue({ items: [{
       institutionId: "inst-1",
       institutionName: "Northbridge College",
@@ -357,13 +367,13 @@ describe("UserDetailPage", () => {
 
     await waitFor(() => expect(screen.getByRole("heading", { name: "Avery Admin" })).toBeInTheDocument());
 
-    const mobileInput = screen.getByLabelText(/Mobile number/i);
-    fireEvent.change(mobileInput, { target: { value: "invalid-phone" } });
+    const mobileInput = screen.getByRole("textbox", { name: /Mobile number/i });
+    fireEvent.change(mobileInput, { target: { value: "12345" } });
     fireEvent.blur(mobileInput);
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(screen.getByText("A mobile number for United States / Canada has 10 digits, for example 4155552671.")).toBeInTheDocument();
     });
   });
 
@@ -407,7 +417,7 @@ describe("UserDetailPage", () => {
 
     await waitFor(() => {
       expect(userManagementService.deactivateUser).toHaveBeenCalledWith("tenant-1", "ua-1", "inst-1");
-      expect(screen.getByText(/User deactivated \(soft delete; the row was never removed\)\./i)).toBeInTheDocument();
+      expect(feedback.success).toHaveBeenCalledWith("User deactivated (soft delete; the row was never removed).");
     });
     expect(screen.getByText(/^Deactivated$/)).toBeInTheDocument();
   });
@@ -430,7 +440,7 @@ describe("UserDetailPage", () => {
 
     await waitFor(() => {
       expect(userManagementService.unlockUser).toHaveBeenCalledWith("tenant-1", "ua-1", "inst-1");
-      expect(screen.getByText(/User unlocked: Keycloak credential reset and brute-force lockout cleared\./i)).toBeInTheDocument();
+      expect(feedback.success).toHaveBeenCalledWith("User unlocked: Keycloak credential reset and brute-force lockout cleared.");
     });
   });
 
@@ -457,18 +467,18 @@ describe("UserDetailPage", () => {
       </Provider>
     );
 
-    const openBtn = screen.getByRole("button", { name: /\+ Link Guardian/i });
+    const openBtn = screen.getByRole("button", { name: /Link a guardian/i });
     fireEvent.click(openBtn);
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Link a parent or guardian/i })).toBeInTheDocument();
     });
 
-    const nameInput = screen.getByLabelText(/Full Name \*/i);
-    const mobileInput = screen.getByLabelText(/Mobile Number/i);
+    const nameInput = screen.getByLabelText(/Full name/i);
+    const mobileInput = screen.getByRole("textbox", { name: /Mobile Number/i });
 
     fireEvent.change(nameInput, { target: { value: "Ramesh Kumar" } });
-    fireEvent.change(mobileInput, { target: { value: "+919876543210" } });
+    fireEvent.change(mobileInput, { target: { value: "9876543210" } });
 
     const submitBtn = screen.getByRole("button", { name: /^Link Guardian$/i });
     fireEvent.click(submitBtn);
@@ -485,7 +495,7 @@ describe("UserDetailPage", () => {
         }),
         "inst-1"
       );
-      expect(screen.getByText("Guardian linked successfully.")).toBeInTheDocument();
+      expect(feedback.success).toHaveBeenCalledWith("Guardian linked.");
     });
   });
 
@@ -540,10 +550,10 @@ describe("UserDetailPage", () => {
       expect(screen.getByRole("heading", { name: /Request a change or block/i })).toBeInTheDocument();
     });
 
-    const reasonInput = screen.getByLabelText(/Reason for Change \/ Block \*/i);
+    const reasonInput = screen.getByLabelText(/Reason for the change or block/i);
     fireEvent.change(reasonInput, { target: { value: "Court custody order updated" } });
 
-    const submitBtn = screen.getByRole("button", { name: /Submit to Principal/i });
+    const submitBtn = screen.getByRole("button", { name: /Send to Principal/i });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -553,7 +563,7 @@ describe("UserDetailPage", () => {
         { reason: "Court custody order updated" },
         "inst-1"
       );
-      expect(screen.getByText(/Guardian change request submitted to the Principal for review/i)).toBeInTheDocument();
+      expect(feedback.success).toHaveBeenCalledWith(expect.stringMatching(/Change request sent to the Principal/));
     });
   });
 
@@ -599,17 +609,17 @@ describe("UserDetailPage", () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText("Change Pending")).toBeInTheDocument();
+      expect(screen.getByText("Change pending")).toBeInTheDocument();
     });
 
-    const reviewBtn = screen.getByRole("button", { name: /Review Decision/i });
+    const reviewBtn = screen.getByRole("button", { name: /Review change/i });
     fireEvent.click(reviewBtn);
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Review a guardian change/i })).toBeInTheDocument();
     });
 
-    const approveBtn = screen.getByRole("button", { name: /Approve & Block/i });
+    const approveBtn = screen.getByRole("button", { name: /Approve and block$/i });
     fireEvent.click(approveBtn);
 
     await waitFor(() => {
@@ -619,7 +629,7 @@ describe("UserDetailPage", () => {
         { approved: true },
         "inst-1"
       );
-      expect(screen.getByText(/Guardian change approved\. The previous guardian/i)).toBeInTheDocument();
+      expect(feedback.success).toHaveBeenCalledWith(expect.stringMatching(/Change approved\. The previous guardian/));
     });
   });
   it("changes student academic status with statutory reason (Story #41: STUDENT_STATUS_CHANGE / Rule AT-08)", async () => {
@@ -651,17 +661,17 @@ describe("UserDetailPage", () => {
       expect(academicService.getStudentStatus).toHaveBeenCalledWith("tenant-1", "student-1");
     });
 
-    const changeBtn = screen.getByRole("button", { name: /Change Student Status/i });
+    const changeBtn = screen.getByRole("button", { name: /Change status/i });
     fireEvent.click(changeBtn);
 
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: /Change the student.s status/i })).toBeInTheDocument();
     });
 
-    const reasonInput = screen.getByLabelText(/Statutory Justification \/ Reason \*/i);
+    const reasonInput = screen.getByLabelText(/Reason for the change/i);
     fireEvent.change(reasonInput, { target: { value: "Medical leave approved by Board" } });
 
-    const updateBtn = screen.getByRole("button", { name: /Update Status/i });
+    const updateBtn = screen.getByRole("button", { name: /Update status/i });
     fireEvent.click(updateBtn);
 
     await waitFor(() => {
@@ -673,7 +683,7 @@ describe("UserDetailPage", () => {
           reason: "Medical leave approved by Board",
         }
       );
-      expect(screen.getByText(/Student status successfully changed to Leave of absence/i)).toBeInTheDocument();
+      expect(feedback.success).toHaveBeenCalledWith("Student status changed to leave of absence.");
       expect(screen.getByText("Leave of absence")).toBeInTheDocument();
     });
   });

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, MetricCard, Panel, StatusBadge, Notice, SkeletonPage } from "../../../../design-system/components";
-import { PageHeader } from "../../../../components/layout/PageHeader";
+import { PageHeader, Button, MetricCard, Panel, StatusBadge, Notice, SkeletonPage } from "../../../../design-system/components";
 import { Icon } from "../../../../components/ui/Icon";
 import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
 import { platformUserService, type PlatformUserItem } from "../../api/platformUserService";

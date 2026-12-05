@@ -1,6 +1,9 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal, Notice, DateField } from "../../../../design-system/components";
-import { JsonDocumentBuilder, type DocumentValue } from "../../../../design-system/components/JsonDocumentBuilder";
+import { useState } from "react";
+import { DateField, FormModal } from "../../../../design-system/components";
+import {
+  JsonDocumentBuilder,
+  type DocumentValue,
+} from "../../../../design-system/components/JsonDocumentBuilder";
 import { getLocalDateString } from "../../../../utils/dateUtils";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 
@@ -17,24 +20,28 @@ export function SetProgramRulesModal({
   onSubmit,
   saving,
 }: SetProgramRulesModalProps) {
-  const [ruleDocument, setRuleDocument] = useState<Record<string, DocumentValue>>({ minCredits: 160 });
+  const [ruleDocument, setRuleDocument] = useState<Record<string, DocumentValue>>({
+    minCredits: 160,
+  });
   const [ruleEffectiveFrom, setRuleEffectiveFrom] = useState(getLocalDateString());
   const [modalError, setModalError] = useState("");
+  const [dateError, setDateError] = useState("");
 
   const handleClose = () => {
     setModalError("");
+    setDateError("");
     onClose();
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     setModalError("");
+    setDateError("");
     if (Object.keys(ruleDocument).length === 0) {
       setModalError("Add at least one programme requirement before saving.");
       return;
     }
     if (!ruleEffectiveFrom) {
-      setModalError("Choose when these requirements take effect.");
+      setDateError("Choose when these requirements take effect.");
       return;
     }
     try {
@@ -46,44 +53,33 @@ export function SetProgramRulesModal({
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
       onClose={handleClose}
       kicker="ACADEMIC GOVERNANCE"
       title="Set curriculum rules"
       description="The requirements a programme's students must meet, such as credits or required subjects."
-      titleId="rules-modal-title"
+      onSubmit={handleSubmit}
+      submitLabel="Save rules"
+      busy={saving}
+      error={modalError}
       size="lg"
     >
-      <form onSubmit={handleSubmit} className="app-form" noValidate>
-        {modalError && <Notice tone="danger">{modalError}</Notice>}
-        <div>
-          <JsonDocumentBuilder
-            title="Programme requirements"
-            description="Add the requirements that apply to this programme. You can use numbers, text, yes/no values, groups and lists."
-            value={ruleDocument}
-            onChange={setRuleDocument}
-          />
-        </div>
-        <div>
-          <DateField
-            id="rule-effective-from"
-            label="Effective from"
-            value={ruleEffectiveFrom}
-            onChange={(e) => setRuleEffectiveFrom(e.target.value)}
-            required
-          />
-        </div>
-        <footer className="app-modal__footer">
-          <Button type="button" variant="secondary" onClick={handleClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" busy={saving}>
-            {saving ? "Saving..." : "Save Rules"}
-          </Button>
-        </footer>
-      </form>
-    </Modal>
+      <JsonDocumentBuilder
+        title="Programme requirements"
+        description="Add the requirements that apply to this programme. You can use numbers, text, yes/no values, groups and lists."
+        value={ruleDocument}
+        onChange={setRuleDocument}
+      />
+      <DateField
+        id="rule-effective-from"
+        label="Effective from"
+        value={ruleEffectiveFrom}
+        onChange={(e) => setRuleEffectiveFrom(e.target.value)}
+        error={dateError}
+        required
+      />
+    </FormModal>
   );
 }
 

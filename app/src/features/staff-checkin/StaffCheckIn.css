@@ -282,3 +282,10 @@
   margin-top: 0;
 }
 .checkin-form-grid { align-items: start; }
+
+.checkin-steps {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-5);
+}

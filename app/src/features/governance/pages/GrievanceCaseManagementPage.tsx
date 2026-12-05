@@ -1,93 +1,542 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import Button from "../../../design-system/components/Button";
-import { useReasonDialog } from "../../../design-system/components";
-import PageHeader from "../../../design-system/components/PageHeader";
-import { Panel } from "../../../design-system/components/Panel";
+import {
+  Button,
+  CheckboxField,
+  DateTimeField,
+  EmptyState,
+  ErrorState,
+  FileInput,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  SkeletonText,
+  TextAreaField,
+  TextField,
+  useConfirm,
+  useReasonDialog,
+} from "../../../design-system/components";
+import { useFeedback, useInstitutions } from "../../../hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import HearingMinutesModal from "../components/HearingMinutesModal";
 import { governanceApi, type Evidence, type GovernanceAction, type GrievanceCase, type GrievanceHearing, type GrievanceReceipt } from "../api/governanceApi";
 import api from "../../../services/axios";
 import { StaffPicker } from "../../institution-admin/components/StaffPicker";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 
-type Props={mode:"submit"|"review"};
-const field="w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)]";
-export default function GrievanceCaseManagementPage({mode}:Props){
- const tenantId=useAppSelector(s=>s.auth.user?.tenantId),{can}=useTenantAccess();
- const {ask,dialog}=useReasonDialog();
- const canAssign=can("GRIEVANCE_CASE_ASSIGN"),canHearing=can("GRIEVANCE_HEARING_MANAGE");
- const canSubmit=can("GRIEVANCE_CASE_SUBMIT"),canView=can("GRIEVANCE_CASE_VIEW");
- const canResolve=can("GRIEVANCE_CASE_RESOLVE"),canUpload=can("GRIEVANCE_EVIDENCE_UPLOAD"),canViewEvidence=can("GRIEVANCE_EVIDENCE_VIEW");
- const [institutionId,setInstitutionId]=useState(""),[institutions,setInstitutions]=useState<InstitutionItem[]>([]),[institutionUsers,setInstitutionUsers]=useState<UserSummary[]>([]),[category,setCategory]=useState("GENERAL"),[details,setDetails]=useState("");
- const isCollege=institutions.find(item=>item.institutionId===institutionId)?.institutionType==="COLLEGE";
- const authorityLabel=isCollege?"Dean or HOD":"Principal";
- const [accused,setAccused]=useState(""),[anonymous,setAnonymous]=useState(false),[receipt,setReceipt]=useState<GrievanceReceipt|null>(null);
- const [cases,setCases]=useState<GrievanceCase[]>([]),[selected,setSelected]=useState<GrievanceCase|null>(null),[evidence,setEvidence]=useState<Evidence[]>([]),[actions,setActions]=useState<GovernanceAction[]>([]),[hearings,setHearings]=useState<GrievanceHearing[]>([]);
- const [investigator,setInvestigator]=useState(""),[hearingAt,setHearingAt]=useState(""),[notes,setNotes]=useState("");
- const [file,setFile]=useState<File|null>(null),[minutesOpen,setMinutesOpen]=useState(false);
- const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- useEffect(()=>{if(!tenantId)return;let active=true;institutionService.listInstitutions(tenantId).then(r=>{if(active)setInstitutions(r?.items??[]);}).catch(()=>{if(active)setInstitutions([]);});return()=>{active=false;};},[tenantId]);
- useEffect(()=>{if(!tenantId||!institutionId)return;let active=true;userManagementService.listUsers(tenantId,{scopeType:"INSTITUTION",institutionId}).then(r=>{if(active)setInstitutionUsers(r.data?.users??[]);}).catch(()=>{if(active)setInstitutionUsers([]);});return()=>{active=false;};},[tenantId,institutionId]);
- const load=useCallback(async()=>{if(!tenantId||!institutionId.trim()||mode!=="review"||!canView)return;setBusy(true);setError("");try{setCases(await governanceApi.grievances(tenantId,institutionId));setSelected(null);setEvidence([]);setActions([]);setHearings([]);}catch(e){setError(msg(e,"Confidential cases could not be loaded. Check your assigned grievance role and institution scope, then contact your Admin if it continues."));}finally{setBusy(false);}},[tenantId,institutionId,mode,canView]);
- useEffect(()=>{setCases([]);setSelected(null);setEvidence([]);},[institutionId]);
- async function escalateOverdue(){if(!tenantId||!institutionId)return;setBusy(true);setError("");setNotice("");try{const result=await governanceApi.escalateOverdueGrievances(tenantId,institutionId);setNotice(result.message);await load();}catch(e){setError(msg(e,"Overdue cases could not be escalated. Check GRIEVANCE_CASE_ASSIGN permission and contact your Admin."));}finally{setBusy(false);}}
- async function submit(e:FormEvent){e.preventDefault();if(!tenantId)return;setBusy(true);setError("");try{setReceipt(await governanceApi.submitGrievance(tenantId,{institutionId,category,details,accusedUserId:accused||null,anonymous}));setDetails("");setNotice("Your grievance was received. Keep the receipt number for follow-up; it does not grant access to case details. Contact EDU 360 support from the Support page if you need help.");}catch(e){setError(msg(e,"The grievance could not be submitted. Check the institution and required details, then contact your Admin or EDU 360 support from the Support page."));}finally{setBusy(false);}}
- async function openCase(row:GrievanceCase){if(!tenantId)return;setBusy(true);setError("");try{const [d,history,hearingRows,files]=await Promise.all([governanceApi.grievance(tenantId,row.grievanceCaseId),governanceApi.grievanceActions(tenantId,row.grievanceCaseId),governanceApi.grievanceHearings(tenantId,row.grievanceCaseId),canViewEvidence?governanceApi.grievanceEvidence(tenantId,row.grievanceCaseId):Promise.resolve([])]);setSelected(d);setActions(history);setHearings(hearingRows);setEvidence(files);}catch(e){setSelected(null);setError(msg(e,"This case is not available to your role. Confidential cases are restricted to authorised committee members; contact your Admin if you believe access should be granted."));}finally{setBusy(false);}}
- async function assign(){if(!tenantId||!selected)return;setBusy(true);try{setSelected(await governanceApi.assignGrievance(tenantId,selected.grievanceCaseId,{investigatorUserId:investigator,notes}));setNotice("The investigator was assigned and the case queue was refreshed. The authorised investigator can now continue the review; contact your Admin if the assignment does not appear.");await load();}catch(e){setError(msg(e,"The investigator could not be assigned. Check assignment permission and selected staff member, then contact your Admin."));}finally{setBusy(false);}}
- async function hearing(){if(!tenantId||!selected)return;setBusy(true);try{setSelected(await governanceApi.scheduleHearing(tenantId,selected.grievanceCaseId,{hearingAt:new Date(hearingAt).toISOString(),notes,noticeFileId:null}));setNotice("The hearing was scheduled and added to the case history. Notify the authorised participants; contact your Admin if the schedule is incorrect.");await load();}catch(e){setError(msg(e,"The hearing could not be scheduled. Check the date and case permissions, then contact your Admin."));}finally{setBusy(false);}}
- async function minutes(value:string){if(!tenantId||!selected)return;setBusy(true);try{await governanceApi.recordMinutes(tenantId,selected.grievanceCaseId,{notes:value,minutesFileId:null});setActions(await governanceApi.grievanceActions(tenantId,selected.grievanceCaseId));setHearings(await governanceApi.grievanceHearings(tenantId,selected.grievanceCaseId));setNotice("The hearing minutes were recorded in the append-only case history. Review the entry before resolving the case; contact your Admin if it is incorrect.");setMinutesOpen(false);}catch(e){setError(msg(e,"The hearing minutes were not saved. Check the case permission and required notes, then contact your Admin if it continues."));}finally{setBusy(false);}}
- async function upload(){if(!tenantId||!selected||!file)return;setBusy(true);try{await governanceApi.uploadGrievanceEvidence(tenantId,selected.grievanceCaseId,file);setEvidence(await governanceApi.grievanceEvidence(tenantId,selected.grievanceCaseId));setActions(await governanceApi.grievanceActions(tenantId,selected.grievanceCaseId));setFile(null);setNotice("The evidence was uploaded and is subject to the required clean scan and PO-T05 confidentiality controls. Wait for the scan result before relying on it; contact your Admin if it remains unavailable.");}catch(e){setError(msg(e,"The evidence was not uploaded. Check the file type, size and confidentiality access, then contact your Admin or EDU 360 support from the Support page if it continues."));}finally{setBusy(false);}}
- async function download(fileId:string){if(!tenantId)return;setBusy(true);try{const r=await api.get<Blob>(`/tenants/${tenantId}/files/${fileId}/download`,{responseType:"blob"});const u=URL.createObjectURL(r.data);const a=document.createElement("a");a.href=u;a.download="grievance-evidence";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}catch(e){setError(msg(e,"The evidence download was refused by the existing confidentiality controls. Check your assigned committee role; contact your Admin or EDU 360 support from the Support page if you believe access should be granted."));}finally{setBusy(false);}}
- async function resolve(outcome:"RESOLVED"|"DISMISSED"){if(!tenantId||!selected)return;const reason=await ask(outcome==="RESOLVED"?{title:"Resolve this case",description:"Say how it was resolved. The outcome is recorded in the case history.",label:"How it was resolved",confirmLabel:"Resolve case"}:{title:"Dismiss this case",description:"Say why it is being dismissed. The reason is recorded in the case history.",label:"Reason for dismissing",confirmLabel:"Dismiss case",confirmTone:"danger"});if(!reason)return;setBusy(true);try{setSelected(await governanceApi.resolveGrievance(tenantId,selected.grievanceCaseId,{outcome,notes:reason.trim()}));setNotice(`The case was ${outcome.toLowerCase()} and the decision was added to its history. Contact your Admin if the case status does not update.`);await load();}catch(e){setError(msg(e,"The case was not resolved. Check the decision reason and your case-resolution permission, then contact your Admin if it continues."));}finally{setBusy(false);}}
- async function penalty(){if(!tenantId||!selected)return;const p=await ask({title:"Issue a penalty",description:"Describe the penalty or corrective action. You will add the decision notes next.",label:"Penalty or corrective action",confirmLabel:"Next"});if(!p)return;const n=await ask({title:"Add the decision notes",description:"Explain how this decision was reached. It is kept in the confidential case record.",label:"Decision notes",confirmLabel:"Issue penalty",confirmTone:"danger"});if(!n)return;setBusy(true);try{await governanceApi.issuePenalty(tenantId,selected.grievanceCaseId,{penalty:p.trim(),notes:n.trim()});setActions(await governanceApi.grievanceActions(tenantId,selected.grievanceCaseId));setNotice("The penalty was recorded in the case history. Confirm the required follow-up with the authorised committee; contact your Admin if the entry is incorrect.");}catch(e){setError(msg(e,"The penalty was not recorded. Check the penalty details and case permission, then contact your Admin if it continues."));}finally{setBusy(false);}}
- if(!tenantId)return <main className="app-page"><p role="status">Loading account…</p></main>;
- if(mode==="submit")return <main className="app-page">{dialog}<PageHeader title="Raise a grievance" description="Raise a complaint in confidence, with your name or anonymously. You will receive a receipt as proof of submission. To protect privacy, only the authorised committee can see the case."/>
- {!canSubmit&&mode==="submit"&&<p role="alert" className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to submit a grievance. Ask your Admin or EDU 360 support from the Support page for access.</p>}{error&&<p role="alert" className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}{notice&&<p role="status" className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}{busy&&<p role="status" className="text-sm text-[var(--color-text-muted)]">The grievance request is being processed…</p>}
- <Panel title="Submit grievance"><form className="space-y-3" onSubmit={submit}><InstitutionPicker id="grievance-submit-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
- <label className="block text-sm">Category<select className={field+" mt-1"} value={category} onChange={e=>setCategory(e.target.value)}><option value="GENERAL">General concern</option><option value="HARASSMENT">Harassment</option><option value="DISCRIMINATION">Discrimination</option><option value="ACADEMIC_MISCONDUCT">Academic misconduct</option></select></label>
- <label className="block text-sm">Accused person (optional)<select className={field+" mt-1"} value={accused} onChange={e=>setAccused(e.target.value)}><option value="">Not recorded</option>{institutionUsers.map(person=><option key={person.userAccountId} value={person.userAccountId}>{person.displayName}</option>)}</select></label>
- <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={anonymous} onChange={e=>setAnonymous(e.target.checked)}/> Submit anonymously</label>
- <label className="block text-sm">Details<textarea className={field+" mt-1 min-h-40"} required maxLength={10000} value={details} onChange={e=>setDetails(e.target.value)}/></label>
- <Button type="submit" busy={busy} disabled={!canSubmit||!institutionId.trim()||!details.trim()}>Submit confidential grievance</Button></form></Panel>
- {receipt&&<Panel title="Submission receipt"><p className="font-semibold">{receipt.caseNumber}</p><p className="text-sm">{statusLabel(receipt.status)} · {formatReceiptTime(receipt.submittedAt)}</p></Panel>}</main>;
- return <main className="app-page">{dialog}<PageHeader title="ICC grievance case management" description={`Manage confidential grievance cases. Review each case, assign it, schedule hearings, keep the evidence and record the final decision. Only authorised committee members can open these cases. Institution escalation contact: ${authorityLabel}.`}/>
- {!canView&&<p role="alert" className="rounded border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view confidential grievance cases. Ask your Admin to grant the required committee role; contact EDU 360 support from the Support page if you believe access is incorrect.</p>}{error&&<p role="alert" className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}{notice&&<p role="status" className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}{busy&&<p role="status" className="text-sm text-[var(--color-text-muted)]">Confidential grievance records are loading or being updated…</p>}
- <Panel title="Institution case queue"><div className="flex flex-wrap items-end gap-2"><div className="min-w-[260px] flex-1"><InstitutionPicker id="grievance-review-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} /></div><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Load cases</Button>{canAssign&&<Button variant="secondary" onClick={()=>void escalateOverdue()} busy={busy} disabled={!institutionId.trim()}>Escalate overdue cases</Button>}</div>
- <div className="mt-3 space-y-2">{cases.map(c=><button type="button" key={c.grievanceCaseId} onClick={()=>void openCase(c)} className="block w-full rounded-lg border p-3 text-left hover:bg-[var(--color-bg-subtle)]"><b>{c.caseNumber}</b><span className="ml-3 text-xs capitalize">{statusLabel(c.status)}</span><p className="text-sm text-[var(--color-text-muted)]">{categoryLabel(c.category)} · {c.submittedAt}</p></button>)}{cases.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No grievance cases are available in this institution queue. Check that the correct institution is selected and that your committee role is active; contact your Admin if you expected to see a case.</p>}</div></Panel>
- {selected&&<Panel title={`Case ${selected.caseNumber}`} description="Case details are shown only to authorised committee members.">
- <div className="grid gap-2 text-sm md:grid-cols-2"><p>Category: {categoryLabel(selected.category)}</p><p>Status: {statusLabel(selected.status)}</p><p>Accused: {selected.accusedUserId?"Recorded":"Not recorded"}</p><p>Assigned: {selected.assignedToUserId?"Assigned":"Unassigned"}</p><p>Next hearing: {selected.nextHearingAt??"Not scheduled"}</p></div><p className="mt-3 whitespace-pre-wrap rounded bg-[var(--color-bg-subtle)] p-3 text-sm">{selected.details}</p><section className="mt-4 border-t pt-3"><h3 className="font-semibold">Confidential case history</h3><ol className="mt-2 space-y-2">{actions.map(a=><li key={a.actionId} className="rounded border p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><b>{actionLabel(a.actionType)}</b><time className="text-xs text-[var(--color-text-muted)]">{new Date(a.actionAt).toLocaleString()}</time></div><p className="mt-1 whitespace-pre-wrap">{a.actionNotes}</p>{a.penalty&&<p className="mt-1 font-medium">Penalty: {a.penalty}</p>}</li>)}{actions.length===0&&<li className="text-sm text-[var(--color-text-muted)]">No case actions have been recorded yet. The authorised committee can add the next step; contact your Admin if the case history appears incomplete.</li>}</ol></section><section className="mt-4 border-t pt-3"><h3 className="font-semibold">Hearing schedule and minutes</h3><ol className="mt-2 space-y-2">{hearings.map(h=><li key={h.hearingId} className="rounded border p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><b>{hearingStatusLabel(h.status)}</b><time className="text-xs text-[var(--color-text-muted)]">{new Date(h.hearingAt).toLocaleString()}</time></div><p className="mt-1 whitespace-pre-wrap">{h.hearingNotes}</p>{h.minutesNotes&&<div className="mt-2 rounded bg-[var(--color-bg-subtle)] p-2"><b>Minutes</b><p className="whitespace-pre-wrap">{h.minutesNotes}</p></div>}</li>)}{hearings.length===0&&<li className="text-sm text-[var(--color-text-muted)]">No hearing is scheduled for this case yet. An authorised committee member can schedule one; contact your Admin if a hearing should already appear.</li>}</ol></section>
- {canAssign&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Assign investigator</h3><StaffPicker id="grievance-investigator" label="Investigator" valueKind="user" tenantId={tenantId??""} required value={investigator} onChange={(id)=>setInvestigator(id)}/><input className={field} placeholder="Assignment notes" value={notes} onChange={e=>setNotes(e.target.value)}/><Button size="sm" onClick={()=>void assign()} busy={busy} disabled={!investigator.trim()}>Assign</Button></section>}
- {canHearing&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Hearing</h3><input className={field} type="datetime-local" value={hearingAt} onChange={e=>setHearingAt(e.target.value)}/><input className={field} placeholder="Hearing notice / notes" value={notes} onChange={e=>setNotes(e.target.value)}/><div className="flex gap-2"><Button size="sm" onClick={()=>void hearing()} busy={busy} disabled={!hearingAt||!notes.trim()}>Schedule</Button><Button size="sm" variant="secondary" onClick={()=>setMinutesOpen(true)}>Record minutes</Button></div></section>}
- {canUpload&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Evidence</h3><input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e=>setFile(e.target.files?.[0]??null)}/><Button size="sm" onClick={()=>void upload()} busy={busy} disabled={!file}>Upload evidence</Button></section>}
- {canViewEvidence&&<section className="mt-4 border-t pt-3"><h3 className="font-semibold">Evidence files</h3>{evidence.map(e=><div key={e.fileId} className="flex justify-between py-1 text-sm"><span>Confidential evidence file</span><Button size="sm" variant="secondary" onClick={()=>void download(e.fileId)} busy={busy}>Download</Button></div>)}</section>}
- {canResolve&&<section className="mt-4 flex flex-wrap gap-2 border-t pt-3"><Button size="sm" variant="secondary" onClick={()=>void penalty()} busy={busy}>Record penalty</Button><Button size="sm" onClick={()=>void resolve("RESOLVED")} busy={busy}>Resolve</Button><Button size="sm" variant="danger" onClick={()=>void resolve("DISMISSED")} busy={busy}>Dismiss</Button></section>}
- </Panel>}
- <HearingMinutesModal isOpen={minutesOpen} onClose={()=>setMinutesOpen(false)} onSave={n=>void minutes(n)} busy={busy}/>
- </main>;
-}
-function categoryLabel(value:string):string {
- const labels:Record<string,string>={GENERAL:"General concern",HARASSMENT:"Harassment",DISCRIMINATION:"Discrimination",ACADEMIC_MISCONDUCT:"Academic misconduct"};
- return labels[value]??"Other concern";
-}
-/** A readable local date and time, such as "2 Dec 2026, 10:30 am", instead of a raw ISO timestamp. */
-function formatReceiptTime(value:string):string {
-  const parsed=new Date(value);
-  return Number.isNaN(parsed.getTime())?value:parsed.toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"});
+type Props = { mode: "submit" | "review" };
+
+const CATEGORY_OPTIONS = [
+  { value: "GENERAL", label: "General concern" },
+  { value: "HARASSMENT", label: "Harassment" },
+  { value: "DISCRIMINATION", label: "Discrimination" },
+  { value: "ACADEMIC_MISCONDUCT", label: "Academic misconduct" },
+];
+
+export default function GrievanceCaseManagementPage({ mode }: Props) {
+  const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const { can } = useTenantAccess();
+  const notify = useFeedback();
+  const { ask, dialog } = useReasonDialog();
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const { institutions } = useInstitutions(tenantId);
+
+  const canAssign = can("GRIEVANCE_CASE_ASSIGN");
+  const canHearing = can("GRIEVANCE_HEARING_MANAGE");
+  const canSubmit = can("GRIEVANCE_CASE_SUBMIT");
+  const canView = can("GRIEVANCE_CASE_VIEW");
+  const canResolve = can("GRIEVANCE_CASE_RESOLVE");
+  const canUpload = can("GRIEVANCE_EVIDENCE_UPLOAD");
+  const canViewEvidence = can("GRIEVANCE_EVIDENCE_VIEW");
+
+  const [institutionId, setInstitutionId] = useState("");
+  const [institutionUsers, setInstitutionUsers] = useState<UserSummary[]>([]);
+  const [category, setCategory] = useState("GENERAL");
+  const [details, setDetails] = useState("");
+  const [accused, setAccused] = useState("");
+  const [anonymous, setAnonymous] = useState(false);
+  const [receipt, setReceipt] = useState<GrievanceReceipt | null>(null);
+  const [cases, setCases] = useState<GrievanceCase[]>([]);
+  const [selected, setSelected] = useState<GrievanceCase | null>(null);
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [actions, setActions] = useState<GovernanceAction[]>([]);
+  const [hearings, setHearings] = useState<GrievanceHearing[]>([]);
+  const [investigator, setInvestigator] = useState("");
+  const [hearingAt, setHearingAt] = useState("");
+  const [notes, setNotes] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [minutesOpen, setMinutesOpen] = useState(false);
+  const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [listError, setListError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const isCollege = institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE";
+  const authorityLabel = isCollege ? "Dean or HOD" : "Principal";
+  const noInstitution = !institutionId.trim();
+
+  useEffect(() => {
+    if (!tenantId || !institutionId) return;
+    let active = true;
+    userManagementService
+      .listUsers(tenantId, { scopeType: "INSTITUTION", institutionId })
+      .then((r) => {
+        if (active) setInstitutionUsers(r.data?.users ?? []);
+      })
+      .catch(() => {
+        if (active) setInstitutionUsers([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId]);
+
+  const load = useCallback(async () => {
+    if (!tenantId || !institutionId.trim() || mode !== "review" || !canView) return;
+    setListState("loading");
+    setListError("");
+    try {
+      setCases(await governanceApi.grievances(tenantId, institutionId));
+      setSelected(null);
+      setEvidence([]);
+      setActions([]);
+      setHearings([]);
+      setListState("ready");
+    } catch (e) {
+      setListError(notify.formError(e, "The cases could not be loaded. Check your connection and try again."));
+      setListState("error");
+    }
+  }, [tenantId, institutionId, mode, canView, notify]);
+
+  useEffect(() => {
+    setCases([]);
+    setSelected(null);
+    setEvidence([]);
+    setListState("idle");
+  }, [institutionId]);
+
+  /** Runs one write. Clears the old error first and shows a failure inline above the forms. */
+  async function run(work: () => Promise<void>, fallback: string) {
+    if (!tenantId) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      await work();
+    } catch (e) {
+      setFormError(notify.formError(e, fallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function escalateOverdue() {
+    if (!institutionId) return;
+    const ok = await confirm({
+      title: "Escalate overdue cases?",
+      message: "Every overdue case in this institution moves up to the next authority. This cannot be undone.",
+      confirmLabel: "Escalate cases",
+    });
+    if (!ok) return;
+    await run(async () => {
+      const result = await governanceApi.escalateOverdueGrievances(tenantId!, institutionId);
+      notify.success(result.message);
+      await load();
+    }, "The overdue cases could not be escalated. Ask your Admin to check your access, then try again.");
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    await run(async () => {
+      setReceipt(await governanceApi.submitGrievance(tenantId!, { institutionId, category, details, accusedUserId: accused || null, anonymous }));
+      setDetails("");
+      notify.success("Your grievance was received.");
+    }, "The grievance could not be submitted. Check the institution and details, then try again.");
+  }
+
+  async function openCase(row: GrievanceCase) {
+    if (!tenantId) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      const [d, history, hearingRows, files] = await Promise.all([
+        governanceApi.grievance(tenantId, row.grievanceCaseId),
+        governanceApi.grievanceActions(tenantId, row.grievanceCaseId),
+        governanceApi.grievanceHearings(tenantId, row.grievanceCaseId),
+        canViewEvidence ? governanceApi.grievanceEvidence(tenantId, row.grievanceCaseId) : Promise.resolve([]),
+      ]);
+      setSelected(d);
+      setActions(history);
+      setHearings(hearingRows);
+      setEvidence(files);
+    } catch (e) {
+      setSelected(null);
+      setFormError(notify.formError(e, "This case is not available to your role. Only authorised committee members can open confidential cases."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function assign() {
+    if (!selected) return;
+    await run(async () => {
+      setSelected(await governanceApi.assignGrievance(tenantId!, selected.grievanceCaseId, { investigatorUserId: investigator, notes }));
+      notify.success("The investigator was assigned.");
+      await load();
+    }, "The investigator could not be assigned. Check the chosen staff member and try again.");
+  }
+
+  async function hearing() {
+    if (!selected) return;
+    await run(async () => {
+      setSelected(
+        await governanceApi.scheduleHearing(tenantId!, selected.grievanceCaseId, {
+          hearingAt: new Date(hearingAt).toISOString(),
+          notes,
+          noticeFileId: null,
+        }),
+      );
+      notify.success("The hearing was scheduled. Tell the people who need to attend.");
+      await load();
+    }, "The hearing could not be scheduled. Check the date and try again.");
+  }
+
+  async function minutes(value: string) {
+    if (!selected) return;
+    await run(async () => {
+      await governanceApi.recordMinutes(tenantId!, selected.grievanceCaseId, { notes: value, minutesFileId: null });
+      setActions(await governanceApi.grievanceActions(tenantId!, selected.grievanceCaseId));
+      setHearings(await governanceApi.grievanceHearings(tenantId!, selected.grievanceCaseId));
+      notify.success("The hearing minutes were saved.");
+      setMinutesOpen(false);
+    }, "The hearing minutes were not saved. Check the notes and try again.");
+  }
+
+  async function upload() {
+    if (!selected || !file) return;
+    await run(async () => {
+      await governanceApi.uploadGrievanceEvidence(tenantId!, selected.grievanceCaseId, file);
+      setEvidence(await governanceApi.grievanceEvidence(tenantId!, selected.grievanceCaseId));
+      setActions(await governanceApi.grievanceActions(tenantId!, selected.grievanceCaseId));
+      setFile(null);
+      notify.success("The evidence was uploaded. Wait for the safety scan before you rely on it.");
+    }, "The evidence was not uploaded. Check the file type and size, then try again.");
+  }
+
+  async function download(fileId: string) {
+    await run(async () => {
+      const r = await api.get<Blob>(`/tenants/${tenantId}/files/${fileId}/download`, { responseType: "blob" });
+      const u = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = u;
+      a.download = "grievance-evidence";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(u), 1000);
+    }, "You cannot download this evidence. Ask your Admin to check your committee role.");
+  }
+
+  async function resolve(outcome: "RESOLVED" | "DISMISSED") {
+    if (!selected) return;
+    const reason = await ask(
+      outcome === "RESOLVED"
+        ? { title: "Resolve this case", description: "Say how it was resolved. The outcome is recorded in the case history.", label: "How it was resolved", confirmLabel: "Resolve case" }
+        : { title: "Dismiss this case", description: "Say why it is being dismissed. The reason is recorded in the case history.", label: "Reason for dismissing", confirmLabel: "Dismiss case", confirmTone: "danger" },
+    );
+    if (!reason) return;
+    await run(async () => {
+      setSelected(await governanceApi.resolveGrievance(tenantId!, selected.grievanceCaseId, { outcome, notes: reason.trim() }));
+      notify.success(outcome === "RESOLVED" ? "The case was resolved." : "The case was dismissed.");
+      await load();
+    }, "The case was not closed. Check the reason and try again.");
+  }
+
+  async function penalty() {
+    if (!selected) return;
+    const p = await ask({ title: "Issue a penalty", description: "Describe the penalty or corrective action. You will add the decision notes next.", label: "Penalty or corrective action", confirmLabel: "Next" });
+    if (!p) return;
+    const n = await ask({ title: "Add the decision notes", description: "Explain how this decision was reached. It is kept in the confidential case record.", label: "Decision notes", confirmLabel: "Issue penalty", confirmTone: "danger" });
+    if (!n) return;
+    await run(async () => {
+      await governanceApi.issuePenalty(tenantId!, selected.grievanceCaseId, { penalty: p.trim(), notes: n.trim() });
+      setActions(await governanceApi.grievanceActions(tenantId!, selected.grievanceCaseId));
+      notify.success("The penalty was recorded in the case history.");
+    }, "The penalty was not recorded. Check the details and try again.");
+  }
+
+  if (!tenantId) {
+    return (
+      <main className="app-page">
+        <SkeletonText lines={3} />
+      </main>
+    );
+  }
+
+  if (mode === "submit") {
+    const blockReason = !canSubmit
+      ? "You do not have permission to submit a grievance."
+      : noInstitution
+        ? "Choose an institution first."
+        : !details.trim()
+          ? "Describe your concern first."
+          : "";
+    return (
+      <main className="app-page">
+        {dialog}
+        <PageHeader
+          title="Raise a grievance"
+          description="Raise a complaint in confidence, with your name or anonymously. You will receive a receipt as proof of submission. To protect privacy, only the authorised committee can see the case."
+        />
+        {!canSubmit && <Notice tone="warning">You do not have permission to submit a grievance. Ask your Admin for access.</Notice>}
+        {formError && <Notice tone="danger">{formError}</Notice>}
+        <Panel title="Submit grievance">
+          <form className="space-y-3" onSubmit={submit}>
+            <InstitutionPicker id="grievance-submit-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+            <SelectField id="grievance-category" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} options={CATEGORY_OPTIONS} />
+            <SelectField
+              id="grievance-accused"
+              label="Accused person (optional)"
+              value={accused}
+              onChange={(e) => setAccused(e.target.value)}
+              options={[{ value: "", label: "Not recorded" }, ...institutionUsers.map((person) => ({ value: person.userAccountId, label: person.displayName }))]}
+            />
+            <CheckboxField id="grievance-anonymous" label="Submit anonymously" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
+            <TextAreaField id="grievance-details" label="Details" required maxLength={10000} value={details} onChange={(e) => setDetails(e.target.value)} />
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" busy={busy} disabled={Boolean(blockReason)}>
+                Submit confidential grievance
+              </Button>
+              {blockReason && <span className="text-sm text-[var(--color-text-muted)]">{blockReason}</span>}
+            </div>
+          </form>
+        </Panel>
+        {receipt && (
+          <Panel title="Submission receipt">
+            <p className="font-semibold">{receipt.caseNumber}</p>
+            <p className="text-sm">
+              {statusLabel(receipt.status)} · {formatReceiptTime(receipt.submittedAt)}
+            </p>
+            <p className="mt-2 text-sm text-[var(--color-text-muted)]">
+              Keep this receipt number for follow-up. It does not grant access to case details. If you need help, contact EDU 360 support from the Support page.
+            </p>
+          </Panel>
+        )}
+      </main>
+    );
+  }
+
+  return (
+    <main className="app-page">
+      {dialog}
+      {confirmDialog}
+      <PageHeader
+        title="ICC grievance case management"
+        description={`Manage confidential grievance cases. Review each case, assign it, schedule hearings, keep the evidence and record the final decision. Only authorised committee members can open these cases. Institution escalation contact: ${authorityLabel}.`}
+      />
+      {!canView && (
+        <Notice tone="warning">
+          You do not have permission to view confidential grievance cases. Ask your Admin to grant the committee role you need.
+        </Notice>
+      )}
+      {formError && <Notice tone="danger">{formError}</Notice>}
+
+      <Panel title="Institution case queue">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1 basis-60">
+            <InstitutionPicker id="grievance-review-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+          </div>
+          <Button onClick={() => void load()} busy={listState === "loading"} disabled={noInstitution}>
+            Load cases
+          </Button>
+          {canAssign && (
+            <Button variant="secondary" onClick={() => void escalateOverdue()} busy={busy} disabled={noInstitution}>
+              Escalate overdue cases
+            </Button>
+          )}
+        </div>
+        {noInstitution && <p className="mt-2 text-sm text-[var(--color-text-muted)]">Choose an institution to load its cases.</p>}
+        <div className="mt-3">
+          {listState === "loading" && <SkeletonText lines={4} />}
+          {listState === "error" && <ErrorState message={listError} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />}
+          {listState === "idle" && !noInstitution && <p className="text-sm text-[var(--color-text-muted)]">Select Load cases to see the queue.</p>}
+          {listState === "ready" && cases.length === 0 && (
+            <EmptyState title="No cases in this queue" description="Check that the right institution is selected and that your committee role is active." />
+          )}
+          {listState === "ready" && cases.length > 0 && (
+            <ul className="space-y-2">
+              {cases.map((c) => (
+                <li key={c.grievanceCaseId}>
+                  <button
+                    type="button"
+                    onClick={() => void openCase(c)}
+                    className="block w-full rounded-lg border border-[var(--color-border)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  >
+                    <b>{c.caseNumber}</b>
+                    <span className="ml-3 text-xs">{statusLabel(c.status)}</span>
+                    <p className="text-sm text-[var(--color-text-muted)]">
+                      {categoryLabel(c.category)} · {formatReceiptTime(c.submittedAt)}
+                    </p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </Panel>
+
+      {selected && (
+        <Panel title={`Case ${selected.caseNumber}`} description="Case details are shown only to authorised committee members.">
+          <div className="grid gap-2 text-sm md:grid-cols-2">
+            <p>Category: {categoryLabel(selected.category)}</p>
+            <p>Status: {statusLabel(selected.status)}</p>
+            <p>Accused: {selected.accusedUserId ? "Recorded" : "Not recorded"}</p>
+            <p>Assigned: {selected.assignedToUserId ? "Assigned" : "Unassigned"}</p>
+            <p>Next hearing: {selected.nextHearingAt ? formatReceiptTime(selected.nextHearingAt) : "Not scheduled"}</p>
+          </div>
+          <p className="mt-3 whitespace-pre-wrap rounded bg-[var(--color-bg-subtle)] p-3 text-sm">{selected.details}</p>
+
+          <section className="mt-4 border-t border-[var(--color-border)] pt-3">
+            <h3 className="font-semibold">Confidential case history</h3>
+            <ol className="mt-2 space-y-2">
+              {actions.map((a) => (
+                <li key={a.actionId} className="rounded border border-[var(--color-border)] p-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <b>{actionLabel(a.actionType)}</b>
+                    <time className="text-xs text-[var(--color-text-muted)]">{new Date(a.actionAt).toLocaleString()}</time>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap">{a.actionNotes}</p>
+                  {a.penalty && <p className="mt-1 font-medium">Penalty: {a.penalty}</p>}
+                </li>
+              ))}
+              {actions.length === 0 && <li className="text-sm text-[var(--color-text-muted)]">No actions have been recorded yet. The committee can add the next step.</li>}
+            </ol>
+          </section>
+
+          <section className="mt-4 border-t border-[var(--color-border)] pt-3">
+            <h3 className="font-semibold">Hearing schedule and minutes</h3>
+            <ol className="mt-2 space-y-2">
+              {hearings.map((h) => (
+                <li key={h.hearingId} className="rounded border border-[var(--color-border)] p-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <b>{hearingStatusLabel(h.status)}</b>
+                    <time className="text-xs text-[var(--color-text-muted)]">{new Date(h.hearingAt).toLocaleString()}</time>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap">{h.hearingNotes}</p>
+                  {h.minutesNotes && (
+                    <div className="mt-2 rounded bg-[var(--color-bg-subtle)] p-2">
+                      <b>Minutes</b>
+                      <p className="whitespace-pre-wrap">{h.minutesNotes}</p>
+                    </div>
+                  )}
+                </li>
+              ))}
+              {hearings.length === 0 && <li className="text-sm text-[var(--color-text-muted)]">No hearing is scheduled yet. An authorised committee member can schedule one.</li>}
+            </ol>
+          </section>
+
+          {canAssign && (
+            <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Assign investigator</h3>
+              <StaffPicker id="grievance-investigator" label="Investigator" valueKind="user" tenantId={tenantId} required value={investigator} onChange={(id) => setInvestigator(id)} />
+              <TextField id="grievance-assign-notes" label="Assignment notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" onClick={() => void assign()} busy={busy} disabled={!investigator.trim()}>
+                  Assign
+                </Button>
+                {!investigator.trim() && <span className="text-sm text-[var(--color-text-muted)]">Choose an investigator first.</span>}
+              </div>
+            </section>
+          )}
+          {canHearing && (
+            <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Hearing</h3>
+              <DateTimeField id="grievance-hearing-at" label="Hearing date and time" value={hearingAt} onChange={(e) => setHearingAt(e.target.value)} />
+              <TextField id="grievance-hearing-notes" label="Hearing notice or notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" onClick={() => void hearing()} busy={busy} disabled={!hearingAt || !notes.trim()}>
+                  Schedule
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => setMinutesOpen(true)}>
+                  Record minutes
+                </Button>
+                {(!hearingAt || !notes.trim()) && <span className="text-sm text-[var(--color-text-muted)]">Add a date and notes to schedule.</span>}
+              </div>
+            </section>
+          )}
+          {canUpload && (
+            <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Evidence</h3>
+              <FileInput id="grievance-evidence-file" label="Evidence file" accept=".pdf,.png,.jpg,.jpeg" hint="PDF, PNG or JPG." onChange={(files) => setFile(files[0] ?? null)} />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" onClick={() => void upload()} busy={busy} disabled={!file}>
+                  Upload evidence
+                </Button>
+                {!file && <span className="text-sm text-[var(--color-text-muted)]">Choose a file first.</span>}
+              </div>
+            </section>
+          )}
+          {canViewEvidence && (
+            <section className="mt-4 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Evidence files</h3>
+              {evidence.length === 0 && <p className="mt-1 text-sm text-[var(--color-text-muted)]">No evidence has been uploaded.</p>}
+              {evidence.map((e, index) => (
+                <div key={e.fileId} className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm">
+                  <span>Confidential evidence file {index + 1}</span>
+                  <Button size="sm" variant="secondary" onClick={() => void download(e.fileId)} busy={busy}>
+                    Download
+                  </Button>
+                </div>
+              ))}
+            </section>
+          )}
+          {canResolve && (
+            <section className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-3">
+              <Button size="sm" variant="secondary" onClick={() => void penalty()} busy={busy}>
+                Record penalty
+              </Button>
+              <Button size="sm" onClick={() => void resolve("RESOLVED")} busy={busy}>
+                Resolve
+              </Button>
+              <Button size="sm" variant="danger" onClick={() => void resolve("DISMISSED")} busy={busy}>
+                Dismiss
+              </Button>
+            </section>
+          )}
+        </Panel>
+      )}
+      <HearingMinutesModal isOpen={minutesOpen} onClose={() => setMinutesOpen(false)} onSave={(n) => void minutes(n)} busy={busy} />
+    </main>
+  );
 }
 
-function statusLabel(value:string):string {
- const labels:Record<string,string>={SUBMITTED:"Submitted",UNDER_REVIEW:"Under review",ESCALATED:"Escalated",RESOLVED:"Resolved",DISMISSED:"Dismissed"};
- return labels[value]??"Case update";
+function categoryLabel(value: string): string {
+  const labels: Record<string, string> = { GENERAL: "General concern", HARASSMENT: "Harassment", DISCRIMINATION: "Discrimination", ACADEMIC_MISCONDUCT: "Academic misconduct" };
+  return labels[value] ?? "Other concern";
 }
-function hearingStatusLabel(value:string):string {
- const labels:Record<string,string>={SCHEDULED:"Scheduled",COMPLETED:"Completed",CANCELLED:"Cancelled",PENDING:"Pending"};
- return labels[value]??"Hearing update";
+/** A readable local date and time, such as "2 Dec 2026, 10:30 am", instead of a raw ISO timestamp. */
+function formatReceiptTime(value: string): string {
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
-function actionLabel(value:string):string {
- const labels:Record<string,string>={ASSIGNED:"Investigator assigned",INVESTIGATION_STARTED:"Investigation started",HEARING_SCHEDULED:"Hearing scheduled",NOTICE_ISSUED:"Notice issued",MINUTES_RECORDED:"Hearing minutes recorded",PENALTY_ISSUED:"Penalty issued",RESOLVED:"Case resolved",DISMISSED:"Case dismissed",ESCALATED:"Escalated for overdue review"};
- return labels[value]??"Case update";
+function statusLabel(value: string): string {
+  const labels: Record<string, string> = { SUBMITTED: "Submitted", UNDER_REVIEW: "Under review", ESCALATED: "Escalated", RESOLVED: "Resolved", DISMISSED: "Dismissed" };
+  return labels[value] ?? "Case update";
 }
-function msg(e:unknown,fallback:string){return (e as {response?:{data?:{message?:string}}})?.response?.data?.message??fallback;}
+function hearingStatusLabel(value: string): string {
+  const labels: Record<string, string> = { SCHEDULED: "Scheduled", COMPLETED: "Completed", CANCELLED: "Cancelled", PENDING: "Pending" };
+  return labels[value] ?? "Hearing update";
+}
+function actionLabel(value: string): string {
+  const labels: Record<string, string> = {
+    ASSIGNED: "Investigator assigned",
+    INVESTIGATION_STARTED: "Investigation started",
+    HEARING_SCHEDULED: "Hearing scheduled",
+    NOTICE_ISSUED: "Notice issued",
+    MINUTES_RECORDED: "Hearing minutes recorded",
+    PENALTY_ISSUED: "Penalty issued",
+    RESOLVED: "Case resolved",
+    DISMISSED: "Case dismissed",
+    ESCALATED: "Escalated for overdue review",
+  };
+  return labels[value] ?? "Case update";
+}

@@ -33,7 +33,10 @@ export function StepInDialog({
     setBusy(true);
     setError("");
     try {
-      await api.post(`/tenants/${tenantId}/handovers/step-ins`, { actionCode, reason: reason.trim() });
+      await api.post(`/tenants/${tenantId}/handovers/step-ins`, {
+        actionCode,
+        reason: reason.trim(),
+      });
       setReason("");
       onSteppedIn();
     } catch (cause) {
@@ -64,14 +67,14 @@ export function StepInDialog({
           onChange={(e) => setReason(e.target.value)}
           placeholder="For example: The class teacher is absent today."
         />
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+        <footer className="app-modal__footer">
           <Button type="button" variant="secondary" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
           <Button type="submit" busy={busy} disabled={reason.trim().length < 5}>
             Step in and continue
           </Button>
-        </div>
+        </footer>
       </form>
     </Modal>
   );

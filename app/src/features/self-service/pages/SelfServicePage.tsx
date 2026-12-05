@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader } from "../../../components/layout/PageHeader";
-import { Badge } from "../../../components/ui";
+import { humanizeCode } from "../../../components/common/humanize";
 import {
+  Badge,
   Button,
+  ErrorState,
+  PageHeader,
   Tabs,
   DataTable,
   MetricCard,
@@ -13,10 +15,10 @@ import {
   SkeletonTable,
   SkeletonText,
 } from "../../../design-system/components";
-import { ErrorState } from "../../../components/feedback/ErrorState";
 import { NoStaffProfileNotice } from "../../../components/feedback/NoStaffProfileNotice";
 import { isNoStaffProfileError, isSchoolRoleCode } from "../../../components/feedback/noStaffProfile";
 import { useAppSelector } from "../../../store/hooks";
+import "../selfService.css";
 import { useNotifications } from "../../notifications/hooks/useNotifications";
 import StaffLeaveApplicationPanel from "../components/StaffLeaveApplicationPanel";
 import {
@@ -54,7 +56,7 @@ export default function SelfServicePage() {
     markRead,
   } = useNotifications(tenantId);
 
-  const MISSING_CTX = "Your account is not linked to an institution. Contact your administrator.";
+  const MISSING_CTX = "Your account is not linked to an institution. Ask your administrator.";
 
   const loadNotices = useCallback(async () => {
     if (!tenantId) { setNoticesError(MISSING_CTX); setNoticesLoading(false); return; }
@@ -108,8 +110,8 @@ export default function SelfServicePage() {
   useEffect(() => { if (loadedTabs.has("leaves")) void loadLeaves(); }, [loadLeaves, loadedTabs]);
 
   const tabItems = [
-    { id: "notices", label: `Campus Notices (${notices.length})` },
-    { id: "leaves", label: "Leave Balances & History" },
+    { id: "notices", label: `Campus notices (${notices.length})` },
+    { id: "leaves", label: "Leave balances and history" },
     { id: "notifications", label: `Notifications (${notifications.length})` },
   ];
 
@@ -127,7 +129,8 @@ export default function SelfServicePage() {
         onChange={(id) => {
           const tab = id as "notices" | "leaves" | "notifications";
           setActiveTab(tab);
-          setLoadedTabs((prev) => { const next = new Set(prev); next.add(tab); return next; });
+          // Keep the same Set when the tab was already opened, so switching back does not reload it.
+          setLoadedTabs((prev) => { if (prev.has(tab)) return prev; const next = new Set(prev); next.add(tab); return next; });
         }}
       />
 
@@ -150,14 +153,14 @@ export default function SelfServicePage() {
         {noticesError && !noticesLoading && (
           <ErrorState
             message={noticesError}
-            action={<Button variant="secondary" onClick={() => void loadNotices()}>Retry</Button>}
+            action={<Button variant="secondary" onClick={() => void loadNotices()}>Try again</Button>}
           />
         )}
         {(!noticesLoading || notices.length > 0) && !noticesError && (
           notices.length === 0 ? (
             <EmptyState
-              title="No published notices found."
-              description="Check back later for university-wide announcements."
+              title="No notices yet"
+              description="Check back later for announcements from your institution."
             />
           ) : (
             notices.map((n) => (
@@ -165,8 +168,8 @@ export default function SelfServicePage() {
                 <div className="app-card__header">
                   <h3 className="app-card__title">{n.title}</h3>
                   <div className="app-card__badges">
-                    <Badge tone="info">{(n.noticeKind ?? "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) || "General"}</Badge>
-                    <Badge tone="neutral">{(n.noticeLevel ?? "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) || "Campus"}</Badge>
+                    <Badge tone="info">{humanizeCode(n.noticeKind) || "General"}</Badge>
+                    <Badge tone="neutral">{humanizeCode(n.noticeLevel) || "Campus"}</Badge>
                   </div>
                 </div>
                 <p className="app-card__body">{n.body}</p>
@@ -174,7 +177,7 @@ export default function SelfServicePage() {
                   <Button variant="secondary" onClick={async () => { try { await selfServiceApi.acknowledgeNotice(tenantId, n.institutionId!, n.noticeId); await loadNotices(); } catch { setNoticesError("Notice acknowledgment could not be saved. Please try again."); } }}>Acknowledge</Button>
                 )}
                 <div className="app-card__meta">
-                  Authored by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : (n.authoredActiveRole ?? "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())} •{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString() : "Just now"}
+                  Posted by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : humanizeCode(n.authoredActiveRole)} •{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString() : "Just now"}
                 </div>
               </div>
             ))
@@ -201,7 +204,7 @@ export default function SelfServicePage() {
         {leavesError && !leavesLoading && (
           <ErrorState
             message={leavesError}
-            action={<Button variant="secondary" onClick={() => void loadLeaves()}>Retry</Button>}
+            action={<Button variant="secondary" onClick={() => void loadLeaves()}>Try again</Button>}
           />
         )}
         {leavesNoProfile && !leavesLoading && (
@@ -213,12 +216,12 @@ export default function SelfServicePage() {
               <StaffLeaveApplicationPanel tenantId={tenantId} onSubmitted={() => void loadLeaves()} />
             )}
             <div>
-              <h3 className="app-section-title">Leave Balances</h3>
+              <h3 className="app-section-title">Leave balances</h3>
               <div className="kpi-grid">
                 {balances.length === 0 ? (
                   <EmptyState
-                    title="No leave balance records found."
-                    description="Your account currently has no allocated leave quotas."
+                    title="No leave balance yet"
+                    description="No leave days have been given to your account yet."
                   />
                 ) : (
                   balances.map((b) => (
@@ -235,15 +238,15 @@ export default function SelfServicePage() {
               </div>
             </div>
             <div>
-              <h3 className="app-section-title">Leave Requests</h3>
+              <h3 className="app-section-title">Leave requests</h3>
               <DataTable
                 headers={["Dates", "Days", "Reason", "Status"]}
                 empty={requests.length === 0}
-                emptyMessage="No leave requests found."
+                emptyMessage="No leave requests yet."
               >
                 {requests.map((r) => (
                   <tr key={r.leaveRequestId}>
-                    <td style={{ whiteSpace: "nowrap" }}>{r.startDate} to {r.endDate}</td>
+                    <td className="ss-nowrap">{r.startDate} to {r.endDate}</td>
                     <td>{r.daysCounted} ({r.unit})</td>
                     <td>{r.reason}</td>
                     <td><StatusBadge status={r.status} /></td>
@@ -276,13 +279,13 @@ export default function SelfServicePage() {
         {notificationsError && !notificationsLoading && (
           <ErrorState
             message={notificationsError}
-            action={<Button variant="secondary" onClick={() => void refreshNotifications()}>Retry</Button>}
+            action={<Button variant="secondary" onClick={() => void refreshNotifications()}>Try again</Button>}
           />
         )}
         {(!notificationsLoading || notifications.length > 0) && !notificationsError && (
           notifications.length === 0 ? (
             <EmptyState
-              title="No notifications."
+              title="No notifications"
               description="You are all caught up."
             />
           ) : (
@@ -297,15 +300,7 @@ export default function SelfServicePage() {
                     <div className="app-card__title">
                       {n.title}
                       {unread && (
-                        <span
-                          style={{
-                            marginLeft: "var(--space-2)",
-                            fontSize: "var(--text-xs)",
-                            color: "var(--color-primary-600)",
-                          }}
-                        >
-                          • Unread
-                        </span>
+                        <span className="ss-unread">Unread</span>
                       )}
                     </div>
                     {n.body && <div className="app-card__body">{n.body}</div>}
@@ -314,8 +309,7 @@ export default function SelfServicePage() {
                       {unread && (
                         <button
                           type="button"
-                          className="notif-bell__link"
-                          style={{ marginLeft: "var(--space-2)" }}
+                          className="notif-bell__link ss-mark-read"
                           onClick={() => void markRead(n.notificationId)}
                         >
                           Mark read
@@ -324,7 +318,7 @@ export default function SelfServicePage() {
                     </div>
                   </div>
                   <Badge tone={n.priorityClass === "EMERGENCY" ? "danger" : "neutral"}>
-                    {(n.priorityClass ?? "").replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()) || "Normal"}
+                    {humanizeCode(n.priorityClass) || "Normal"}
                   </Badge>
                 </div>
               );

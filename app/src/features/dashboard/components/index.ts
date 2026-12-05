@@ -1,5 +1,3 @@
-export { DashboardPanel, QuietEmpty } from "./DashboardPanel";
-export type { DashboardPanelProps } from "./DashboardPanel";
 export { StudentDashboard } from "./StudentDashboard";
 export type { StudentDashboardProps } from "./StudentDashboard";
 export { GenericWorkspace } from "./GenericWorkspace";

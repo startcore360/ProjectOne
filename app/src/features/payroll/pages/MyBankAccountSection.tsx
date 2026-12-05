@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, DateField, EmptyState, ErrorState, Notice, Panel, SkeletonPage, StatusBadge, TextField } from "../../../design-system/components";
+import { Button, DateField, EmptyState, ErrorState, Notice, Panel, SelectField, SkeletonPage, StatusBadge, TextField } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type OwnBankAccount } from "../api/payrollService";
 import { isNoStaffProfileError } from "../../../components/feedback/noStaffProfile";
@@ -69,9 +69,7 @@ export default function MyBankAccountSection({ tenantId }: Props) {
     {rows.length>0&&<form className="payroll-self-bank-form" onSubmit={(event)=>void submit(event)}>
       <h3>Request bank account change</h3>
       <Notice tone="info" inline>Do not share these details outside your institution. Your request is reviewed through the existing approval inbox; you cannot approve your own request.</Notice>
-      <label className="app-field"><span>Institution</span><select value={selectedInstitution} onChange={(event)=>setSelectedInstitution(event.target.value)} required>
-        {rows.map((row)=><option key={row.institutionId} value={row.institutionId}>{row.institutionName}</option>)}
-      </select></label>
+      <SelectField id="bank-institution" label="Institution" required value={selectedInstitution} onChange={(event)=>setSelectedInstitution(event.target.value)} options={rows.map((row)=>({value:row.institutionId,label:row.institutionName}))}/>
       <TextField id="bank-account-holder" label="Account holder name" required value={draft.accountHolderName} onChange={(event)=>setDraft((current)=>({...current,accountHolderName:event.target.value}))}/>
       <TextField id="bank-name" label="Bank name" required value={draft.bankName} onChange={(event)=>setDraft((current)=>({...current,bankName:event.target.value}))}/>
       <TextField id="bank-account-number" label="Account number" required value={draft.accountNumber} onChange={(event)=>setDraft((current)=>({...current,accountNumber:event.target.value}))}/>

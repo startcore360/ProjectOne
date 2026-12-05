@@ -126,16 +126,17 @@ describe("Design System Form Controls", () => {
   });
 
   describe("DateField and DateTimeField", () => {
-    it("renders input type=date for DateField", () => {
+    it("renders a DD-MM-YYYY box and a calendar button for DateField", () => {
       render(<DateField id="test-date" label="Date of Birth" />);
       const input = screen.getByLabelText(/Date of Birth/i);
-      expect(input).toHaveAttribute("type", "date");
+      expect(input).toHaveAttribute("placeholder", "DD-MM-YYYY");
+      expect(screen.getByRole("button", { name: "Choose date" })).toBeInTheDocument();
     });
 
-    it("renders input type=datetime-local for DateTimeField", () => {
+    it("renders a date and time box for DateTimeField", () => {
       render(<DateTimeField id="test-datetime" label="Scheduled At" />);
       const input = screen.getByLabelText(/Scheduled At/i);
-      expect(input).toHaveAttribute("type", "datetime-local");
+      expect(input).toHaveAttribute("placeholder", "DD-MM-YYYY HH:MM");
     });
   });
 

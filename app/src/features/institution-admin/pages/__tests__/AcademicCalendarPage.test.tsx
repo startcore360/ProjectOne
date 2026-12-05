@@ -30,11 +30,7 @@ vi.mock("../../api/academicHierarchyApi", () => ({
 describe("AcademicSessionDetailPage", () => {
   it("loads selected session details in its institution route context", async () => {
     render(
-      <MemoryRouter
-        initialEntries={[
-          "/admin/setup/structure/inst-test/academic-sessions/s1",
-        ]}
-      >
+      <MemoryRouter initialEntries={["/admin/setup/structure/inst-test/academic-sessions/s1"]}>
         <Routes>
           <Route
             path="/admin/setup/structure/:institutionId/academic-sessions/:academicSessionId"

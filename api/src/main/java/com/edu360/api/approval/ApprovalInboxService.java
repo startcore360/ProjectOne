@@ -78,6 +78,12 @@ public class ApprovalInboxService {
     @Autowired(required = false)
     private ApprovalCountPublisher approvalCountPublisher;
 
+    /** Standalone-school notifications (decision TPA-16); both optional so existing construction is unchanged. */
+    @Autowired(required = false)
+    private ApprovalNotifier approvalNotifier;
+    @Autowired(required = false)
+    private com.edu360.api.tenant.StandaloneSchoolPolicy standaloneSchoolPolicy;
+
     public ApprovalInboxService(
             ApprovalRequestRepository approvalRequestRepository,
             ApprovalStepRepository approvalStepRepository,
@@ -372,7 +378,92 @@ public class ApprovalInboxService {
             }
             approvalCountPublisher.publishForUser(tenantId, userId);
         }
+        notifyStandaloneSchool(tenantId, request, subjectNewStatus, userId, requestDto.remark());
         return new DecideApprovalResponseDto(toSummaryDto(request, allSteps), subjectNewStatus, List.of());
+    }
+
+    /** The caller's own requests, newest first, each with the step it is waiting at. */
+    @Transactional(readOnly = true)
+    public ApprovalInboxResponseDto listMyRequests(UUID tenantId, TenantPrincipal principal) {
+        List<ApprovalRequest> mine = new java.util.ArrayList<>(
+                approvalRequestRepository.findByIdTenantIdAndRequestedByUserId(tenantId, principal.userAccountId()));
+        mine.sort(java.util.Comparator.comparing(ApprovalRequest::getCreatedAt,
+                java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        List<ApprovalInboxItemDto> items = new java.util.ArrayList<>();
+        for (ApprovalRequest request : mine) {
+            List<ApprovalStep> steps = approvalStepRepository.findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(
+                    tenantId, request.getId().getApprovalRequestId());
+            ApprovalStep shown = steps.stream().filter(s -> s.getStepNo() == request.getCurrentStepNo()).findFirst()
+                    .orElse(steps.isEmpty() ? null : steps.get(steps.size() - 1));
+            if (shown != null) items.add(toInboxItemDto(shown, request));
+        }
+        return new ApprovalInboxResponseDto(items,
+                new ApprovalInboxResponseDto.PageInfoDto(items.size(), 1, 1, items.size()));
+    }
+
+    /**
+     * The requester withdraws their own request while nobody has approved any step yet. The subject is put back
+     * exactly as a rejection would put it (so a payroll run or a fee structure is editable again).
+     */
+    @Transactional
+    public ApprovalSummaryDto cancelRequest(UUID tenantId, UUID approvalRequestId, TenantPrincipal principal) {
+        ApprovalRequest request = approvalRequestRepository
+                .findByIdTenantIdAndIdApprovalRequestId(tenantId, approvalRequestId)
+                .orElseThrow(() -> notFound(approvalRequestId));
+        UUID userId = principal.userAccountId();
+        if (!request.getRequestedByUserId().equals(userId)) {
+            throw new com.edu360.api.exception.UnauthorizedException("Only the person who raised this request can cancel it.");
+        }
+        List<ApprovalStep> steps = approvalStepRepository
+                .findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, approvalRequestId);
+        if (!"PENDING".equals(request.getStatus()) || steps.stream().anyMatch(s -> !"PENDING".equals(s.getDecision()))) {
+            throw new BusinessRuleViolationException("APPROVAL_CANNOT_CANCEL",
+                    "This request can no longer be cancelled because an approver has already acted on it or it is closed.");
+        }
+        Instant now = Instant.now();
+        for (ApprovalStep step : steps) {
+            step.setDecision("SKIPPED");
+            step.setSkipReason("Cancelled by the requester");
+            step.setUpdatedAt(now);
+            step.setUpdatedBy(userId);
+            approvalStepRepository.save(step);
+        }
+        request.setStatus("CANCELLED");
+        request.setFinalDecidedAt(now);
+        request.setUpdatedAt(now);
+        request.setUpdatedBy(userId);
+        approvalRequestRepository.save(request);
+        applyProcessSideEffect(tenantId, request, false, userId);
+        auditLogService.record(AuditEventType.APPROVAL, null, request.getSubjectId().toString(), null,
+                "Approval request " + approvalRequestId + " cancelled by the requester.");
+        if (approvalCountPublisher != null) {
+            for (ApprovalStep step : steps) {
+                approvalCountPublisher.publishForRole(tenantId, request.getInstitutionId(), step.getApproverRoleCode());
+            }
+        }
+        return toSummaryDto(request, approvalStepRepository
+                .findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, approvalRequestId));
+    }
+
+    /** Standalone school only: tell the next approver, or the requester when it is finally decided. */
+    private void notifyStandaloneSchool(UUID tenantId, ApprovalRequest request, String outcome, UUID decidedBy,
+            String remark) {
+        if (approvalNotifier == null || standaloneSchoolPolicy == null
+                || !standaloneSchoolPolicy.isStandaloneSchool(tenantId)) {
+            return;
+        }
+        UUID requestId = request.getId().getApprovalRequestId();
+        if ("IN_PROGRESS".equals(outcome)) {
+            approvalStepRepository.findByIdTenantIdAndApprovalRequestIdAndStepNo(
+                    tenantId, requestId, request.getCurrentStepNo())
+                    .ifPresent(next -> approvalNotifier.notifyApprovers(tenantId, request.getInstitutionId(),
+                            next.getApproverRoleCode(), requestId, request.getProcessCode(),
+                            next.getStepNo(), request.getRequestedByUserId()));
+        } else if ("APPROVED".equals(outcome) || "REJECTED".equals(outcome)) {
+            approvalNotifier.notifyRequester(tenantId, request.getInstitutionId(), requestId,
+                    request.getProcessCode(), request.getRequestedByUserId(), decidedBy,
+                    "APPROVED".equals(outcome), remark);
+        }
     }
 
     /** DEC-10: only a HOD requester correcting the attendance session they personally marked may self-approve. */
@@ -400,6 +491,9 @@ public class ApprovalInboxService {
                 || "ATTENDANCE_CORRECTION".equalsIgnoreCase(processCode)
                 || (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("ATTENDANCE_CORRECTION_"))) {
             return "ATTENDANCE_CORRECTION_APPROVE";
+        }
+        if ("EXAM_TIMETABLE".equalsIgnoreCase(processCode)) {
+            return "EXAM_SCHEDULE_APPROVE";
         }
         if ("ATTENDANCE_BULK_UPLOAD".equalsIgnoreCase(subjectType)
                 || (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("ATTENDANCE_BULK_UPLOAD_"))) {
@@ -650,7 +744,56 @@ public class ApprovalInboxService {
                       AND cr.request_type='RECORD_CORRECTION'
                     """,String.class,tenantId,request.getSubjectId());
             }
+            if ("EXAM_CYCLE".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Exam timetable · ',c.cycle_name,' · ',to_char(c.start_date,'DD Mon'),' to ',
+                           to_char(c.end_date,'DD Mon YYYY'),' · ',
+                           (SELECT count(*) FROM app.exam_schedule s WHERE s.tenant_id=c.tenant_id
+                              AND s.exam_cycle_id=c.exam_cycle_id),' papers')
+                      FROM app.exam_cycle c WHERE c.tenant_id=? AND c.exam_cycle_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Salary change · ',sp.full_name,' · new basic ',a.basic_amount,
+                           COALESCE(' (was '||prev.basic_amount||')',''),' · from ',a.effective_from,
+                           ' · Reason: ',a.change_reason)
+                      FROM app.staff_salary_assignment a
+                      JOIN app.staff_profile sp ON sp.tenant_id=a.tenant_id AND sp.staff_profile_id=a.staff_profile_id
+                      LEFT JOIN app.staff_salary_assignment prev ON prev.tenant_id=a.tenant_id
+                        AND prev.institution_id=a.institution_id AND prev.staff_profile_id=a.staff_profile_id
+                        AND prev.revision_no=a.revision_no-1
+                     WHERE a.tenant_id=? AND a.staff_salary_assignment_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("PAYROLL_RUN".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Monthly payroll · ',to_char(r.payroll_month,'Mon YYYY'),' · ',
+                           (SELECT count(*) FROM app.payroll_line l WHERE l.tenant_id=r.tenant_id
+                              AND l.payroll_run_id=r.payroll_run_id),' staff')
+                      FROM app.payroll_run r WHERE r.tenant_id=? AND r.payroll_run_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Payroll unlock · ',to_char(r.payroll_month,'Mon YYYY'),' · Reason: ',u.reason)
+                      FROM app.payroll_unlock_request u
+                      JOIN app.payroll_run r ON r.tenant_id=u.tenant_id AND r.payroll_run_id=u.payroll_run_id
+                     WHERE u.tenant_id=? AND u.payroll_unlock_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Bank account change · ',sp.full_name,' · ',b.bank_name,' ending ',
+                           COALESCE(b.account_number_last4,''),' · from ',b.effective_from)
+                      FROM app.staff_payout_bank_revision b
+                      JOIN app.staff_profile sp ON sp.tenant_id=b.tenant_id AND sp.staff_profile_id=b.staff_profile_id
+                     WHERE b.tenant_id=? AND b.staff_payout_bank_revision_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
         } catch (EmptyResultDataAccessException ignored) {
+            return null;
+        } catch (org.springframework.dao.DataAccessException ignored) {
             return null;
         }
         return null;

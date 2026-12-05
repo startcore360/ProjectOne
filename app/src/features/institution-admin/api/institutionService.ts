@@ -1,12 +1,71 @@
 import api from "../../../services/axios";
 
+/** One dated thing on the school calendar: a holiday or event, an exam, or an assignment due date. */
+export type CalendarFeedItem = {
+  kind: "HOLIDAY" | "EVENT" | "TERM" | "EXAM" | "TASK";
+  title: string;
+  startDate: string;
+  endDate: string;
+  sourceId: string;
+  /** True only for the school's own holidays and events: the rows this screen may change. */
+  editable: boolean;
+  eventType: string;
+  detail: string | null;
+};
+
+export type LocalCalendarEventPayload = {
+  institutionId: string;
+  academicSessionId: string;
+  eventType: "LOCAL_HOLIDAY" | "LOCAL_EVENT";
+  title: string;
+  startDate: string;
+  endDate: string;
+};
+
+export type WeeklyOffRuleItem = {
+  weeklyOffRuleId: string;
+  institutionId: string;
+  dayOfWeek: number;
+  occurrence: "ALL" | "ODD" | "EVEN";
+  /** OFF = not worked. HALF_DAY = worked with a shorter schedule. */
+  dayType: "OFF" | "HALF_DAY";
+  /** For a half day: how many periods are held. */
+  halfDayPeriods?: number | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+};
+
+export type WeeklyOffRulePayload = {
+  institutionId: string;
+  dayOfWeek: number;
+  occurrence: "ALL" | "ODD" | "EVEN";
+  dayType: "OFF" | "HALF_DAY";
+  halfDayPeriods?: number | null;
+  effectiveFrom: string;
+  effectiveTo?: string | null;
+};
+
 export type InstitutionType = "COLLEGE" | "SCHOOL";
 export type InstitutionStatus = "DRAFT" | "ACTIVE" | "BLOCKED" | "ARCHIVED";
 
 export type InstitutionItem = {
-  tenantId: string; institutionId: string; institutionType: InstitutionType; institutionCode: string; institutionName: string;
-  status: InstitutionStatus; externalUniversityMode: boolean; underUniversity: boolean; addressLine?: string; city?: string;
-  stateName?: string; postalCode?: string; principalInviteEmail?: string; activatedAt?: string; createdAt: string; updatedAt: string; rowVersion: number;
+  tenantId: string;
+  institutionId: string;
+  institutionType: InstitutionType;
+  institutionCode: string;
+  institutionName: string;
+  status: InstitutionStatus;
+  externalUniversityMode: boolean;
+  underUniversity: boolean;
+  addressLine?: string;
+  city?: string;
+  stateName?: string;
+  postalCode?: string;
+  principalInviteEmail?: string;
+  activatedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  rowVersion: number;
 };
 
 export type InstitutionIdFormats = {
@@ -137,14 +196,74 @@ export type CourseOfferingItem = {
 };
 
 export type CreateSchoolClassPayload = { className: string; displayOrder: number };
-export type CreateSectionPayload = { academicSessionId: string; classId?: string | null; semesterId?: string | null; sectionName: string; capacity?: number };
+export type CreateSectionPayload = {
+  academicSessionId: string;
+  classId?: string | null;
+  semesterId?: string | null;
+  sectionName: string;
+  capacity?: number;
+};
 
-export type PeriodStructureSlot = { slotOrder: number; periodNo: number | null; startTime: string; endTime: string; isBreak: boolean; breakLabel: string | null };
-export type PeriodStructureItem = { periodStructureId: string; name: string; institutionType: InstitutionType; academicSessionId: string; classGroupId: string | null; groupName: string | null; classIds: string[]; programName: string | null; programId: string | null; programYearId: string | null; semesterId: string | null; workingDays: number[]; slots: PeriodStructureSlot[] };
-export type PeriodStructurePayload = { academicSessionId: string; name: string; workingDays: number[]; classGroupId?: string | null; classGroupName?: string | null; classIds?: string[]; programId?: string | null; programYearId?: string | null; semesterId?: string | null; slots: PeriodStructureSlot[] };
+export type PeriodStructureSlot = {
+  slotOrder: number;
+  periodNo: number | null;
+  startTime: string;
+  endTime: string;
+  isBreak: boolean;
+  breakLabel: string | null;
+};
+/** What is already set up for one school (read-only counts behind the setup guide). */
+export type SetupStatus = {
+  academicSessionId: string | null;
+  sessionLabel: string | null;
+  sessions: number;
+  classes: number;
+  sections: number;
+  subjects: number;
+  classSubjects: number;
+  classesWithSubjects: number;
+  teacherSlotsNeeded: number;
+  teacherSlotsFilled: number;
+  classTeachersSet: number;
+  bellSchedules: number;
+  timetableSlots: number;
+};
+
+export type PeriodStructureItem = {
+  periodStructureId: string;
+  name: string;
+  institutionType: InstitutionType;
+  academicSessionId: string;
+  classGroupId: string | null;
+  groupName: string | null;
+  classIds: string[];
+  programName: string | null;
+  programId: string | null;
+  programYearId: string | null;
+  semesterId: string | null;
+  workingDays: number[];
+  slots: PeriodStructureSlot[];
+};
+export type PeriodStructurePayload = {
+  academicSessionId: string;
+  name: string;
+  workingDays: number[];
+  classGroupId?: string | null;
+  classGroupName?: string | null;
+  classIds?: string[];
+  programId?: string | null;
+  programYearId?: string | null;
+  semesterId?: string | null;
+  slots: PeriodStructureSlot[];
+};
 export type PeriodStructureCopyPlan = { copied: string[]; skipped: string[] };
-export type RoomItem = { room_id: string; name: string; kind: "CLASSROOM" | "LAB" | "GROUND" | "HALL" | "OTHER"; capacity: number | null; status: "ACTIVE" | "INACTIVE" };
-
+export type RoomItem = {
+  room_id: string;
+  name: string;
+  kind: "CLASSROOM" | "LAB" | "GROUND" | "HALL" | "OTHER";
+  capacity: number | null;
+  status: "ACTIVE" | "INACTIVE";
+};
 
 export type CurriculumVersionItem = {
   programCurriculumVersionId: string;
@@ -190,8 +309,6 @@ export type CreateSemesterPayload = {
   startDate: string;
   endDate: string;
 };
-
-
 
 export type AcademicSessionItem = {
   academicSessionId: string;
@@ -245,51 +362,76 @@ export const institutionService = {
     tenantId: string,
     institutionId: string,
     rowVersion: number,
-    payload: UpdateInstitutionPayload
+    payload: UpdateInstitutionPayload,
   ): Promise<InstitutionItem> {
     const res = await api.put<InstitutionItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}`,
       payload,
-      { headers: { "If-Match": `"${rowVersion}"` } }
+      { headers: { "If-Match": `"${rowVersion}"` } },
     );
     return res.data;
   },
 
   async getHierarchy(tenantId: string): Promise<InstitutionHierarchyResponse> {
-    const res = await api.get<InstitutionHierarchyResponse>(`/api/tenants/${tenantId}/institutions/hierarchy`);
+    const res = await api.get<InstitutionHierarchyResponse>(
+      `/api/tenants/${tenantId}/institutions/hierarchy`,
+    );
     return res.data;
   },
 
   async createDraftInstitution(
     tenantId: string,
-    request: CreateInstitutionRequest
+    request: CreateInstitutionRequest,
   ): Promise<InstitutionItem> {
     const res = await api.post<InstitutionItem>(`/api/tenants/${tenantId}/institutions`, request);
     return res.data;
   },
 
-
   async getIdFormats(tenantId: string, institutionId: string): Promise<InstitutionIdFormats> {
     const res = await api.get<InstitutionIdFormats>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/id-formats`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/id-formats`,
     );
     return res.data;
   },
 
-  async setIdFormats(tenantId: string, institutionId: string, payload: {
-    studentIdFormat: string;
-    staffIdFormat?: string;
-  }): Promise<InstitutionIdFormats> {
+  /** Staff ID style only, for the admin who manages staff records. */
+  async getStaffIdFormat(tenantId: string, institutionId: string): Promise<InstitutionIdFormats> {
+    const res = await api.get<InstitutionIdFormats>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/id-formats/staff`,
+    );
+    return res.data;
+  },
+
+  async setStaffIdFormat(
+    tenantId: string,
+    institutionId: string,
+    staffIdFormat: string,
+  ): Promise<InstitutionIdFormats> {
+    const res = await api.put<InstitutionIdFormats>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/id-formats/staff`,
+      { staffIdFormat },
+    );
+    return res.data;
+  },
+
+  async setIdFormats(
+    tenantId: string,
+    institutionId: string,
+    payload: {
+      studentIdFormat: string;
+      staffIdFormat?: string;
+    },
+  ): Promise<InstitutionIdFormats> {
     const res = await api.put<InstitutionIdFormats>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/id-formats`,
-      payload
+      payload,
     );
     return res.data;
   },
 
   async activateInstitution(tenantId: string, institutionId: string): Promise<InstitutionItem> {
     const res = await api.post<InstitutionItem>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/activation`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/activation`,
     );
     return res.data;
   },
@@ -297,12 +439,17 @@ export const institutionService = {
   async requestBlock(
     tenantId: string,
     institutionId: string,
-    reason: string
-  ): Promise<{ institutionId: string; message: string; status: InstitutionStatus | "REQUESTED" | string }> {
-    const res = await api.post<{ institutionId: string; message: string; status: InstitutionStatus | "REQUESTED" | string }>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/block-requests`,
-      { reason }
-    );
+    reason: string,
+  ): Promise<{
+    institutionId: string;
+    message: string;
+    status: InstitutionStatus | "REQUESTED" | string;
+  }> {
+    const res = await api.post<{
+      institutionId: string;
+      message: string;
+      status: InstitutionStatus | "REQUESTED" | string;
+    }>(`/api/tenants/${tenantId}/institutions/${institutionId}/block-requests`, { reason });
     return res.data;
   },
 
@@ -310,32 +457,53 @@ export const institutionService = {
     tenantId: string,
     institutionId: string,
     approved: boolean,
-    decisionNotes?: string
-  ): Promise<{ institutionId: string; message: string; status: InstitutionStatus | "REQUESTED" | string }> {
-    const res = await api.post<{ institutionId: string; message: string; status: InstitutionStatus | "REQUESTED" | string }>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/block-decisions`,
-      { approved, decisionNotes }
-    );
+    decisionNotes?: string,
+  ): Promise<{
+    institutionId: string;
+    message: string;
+    status: InstitutionStatus | "REQUESTED" | string;
+  }> {
+    const res = await api.post<{
+      institutionId: string;
+      message: string;
+      status: InstitutionStatus | "REQUESTED" | string;
+    }>(`/api/tenants/${tenantId}/institutions/${institutionId}/block-decisions`, {
+      approved,
+      decisionNotes,
+    });
     return res.data;
   },
 
-  async updateDepartment(tenantId: string, institutionId: string, departmentId: string, rowVersion: number, payload: CreateDepartmentPayload): Promise<DepartmentItem> {
+  async updateDepartment(
+    tenantId: string,
+    institutionId: string,
+    departmentId: string,
+    rowVersion: number,
+    payload: CreateDepartmentPayload,
+  ): Promise<DepartmentItem> {
     const res = await api.put<DepartmentItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/departments/${departmentId}`,
       payload,
-      { headers: { "If-Match": `"${rowVersion}"` } }
+      { headers: { "If-Match": `"${rowVersion}"` } },
     );
     return res.data;
   },
 
-  async archiveDepartment(tenantId: string, institutionId: string, departmentId: string, rowVersion: number): Promise<void> {
-    await api.delete(`/api/tenants/${tenantId}/institutions/${institutionId}/departments/${departmentId}`,
-      { headers: { "If-Match": `"${rowVersion}"` } });
+  async archiveDepartment(
+    tenantId: string,
+    institutionId: string,
+    departmentId: string,
+    rowVersion: number,
+  ): Promise<void> {
+    await api.delete(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/departments/${departmentId}`,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
   },
 
   async listDepartments(tenantId: string, institutionId: string): Promise<DepartmentItem[]> {
     const res = await api.get<DepartmentItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/departments`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/departments`,
     );
     return res.data;
   },
@@ -343,32 +511,45 @@ export const institutionService = {
   async createDepartment(
     tenantId: string,
     institutionId: string,
-    payload: CreateDepartmentPayload
+    payload: CreateDepartmentPayload,
   ): Promise<DepartmentItem> {
     const res = await api.post<DepartmentItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/departments`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async updateProgram(tenantId: string, institutionId: string, programId: string, rowVersion: number, payload: CreateProgramPayload): Promise<ProgramItem> {
+  async updateProgram(
+    tenantId: string,
+    institutionId: string,
+    programId: string,
+    rowVersion: number,
+    payload: CreateProgramPayload,
+  ): Promise<ProgramItem> {
     const res = await api.put<ProgramItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}`,
       payload,
-      { headers: { "If-Match": `"${rowVersion}"` } }
+      { headers: { "If-Match": `"${rowVersion}"` } },
     );
     return res.data;
   },
 
-  async archiveProgram(tenantId: string, institutionId: string, programId: string, rowVersion: number): Promise<void> {
-    await api.delete(`/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}`,
-      { headers: { "If-Match": `"${rowVersion}"` } });
+  async archiveProgram(
+    tenantId: string,
+    institutionId: string,
+    programId: string,
+    rowVersion: number,
+  ): Promise<void> {
+    await api.delete(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}`,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
   },
 
   async listPrograms(tenantId: string, institutionId: string): Promise<ProgramItem[]> {
     const res = await api.get<ProgramItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/programs`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/programs`,
     );
     return res.data;
   },
@@ -376,77 +557,116 @@ export const institutionService = {
   async createProgram(
     tenantId: string,
     institutionId: string,
-    payload: CreateProgramPayload
+    payload: CreateProgramPayload,
   ): Promise<ProgramItem> {
     const res = await api.post<ProgramItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/programs`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listCurriculumVersions(tenantId: string, institutionId: string, programId: string): Promise<CurriculumVersionItem[]> {
+  async listCurriculumVersions(
+    tenantId: string,
+    institutionId: string,
+    programId: string,
+  ): Promise<CurriculumVersionItem[]> {
     const res = await api.get<CurriculumVersionItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}/curriculum-versions`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}/curriculum-versions`,
     );
     return res.data;
   },
 
-  async createCurriculumVersion(tenantId: string, institutionId: string, programId: string, payload: CreateCurriculumVersionPayload): Promise<CurriculumVersionItem> {
+  async createCurriculumVersion(
+    tenantId: string,
+    institutionId: string,
+    programId: string,
+    payload: CreateCurriculumVersionPayload,
+  ): Promise<CurriculumVersionItem> {
     const res = await api.post<CurriculumVersionItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}/curriculum-versions`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listProgramYears(tenantId: string, institutionId: string, programId: string): Promise<ProgramYearItem[]> {
+  async listProgramYears(
+    tenantId: string,
+    institutionId: string,
+    programId: string,
+  ): Promise<ProgramYearItem[]> {
     const res = await api.get<ProgramYearItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}/years`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}/years`,
     );
     return res.data;
   },
 
-  async createProgramYear(tenantId: string, institutionId: string, programId: string, payload: CreateProgramYearPayload): Promise<ProgramYearItem> {
+  async createProgramYear(
+    tenantId: string,
+    institutionId: string,
+    programId: string,
+    payload: CreateProgramYearPayload,
+  ): Promise<ProgramYearItem> {
     const res = await api.post<ProgramYearItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/programs/${programId}/years`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listSemesters(tenantId: string, institutionId: string, programYearId: string): Promise<SemesterItem[]> {
+  async listSemesters(
+    tenantId: string,
+    institutionId: string,
+    programYearId: string,
+  ): Promise<SemesterItem[]> {
     const res = await api.get<SemesterItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/program-years/${programYearId}/semesters`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/program-years/${programYearId}/semesters`,
     );
     return res.data;
   },
 
-  async createSemester(tenantId: string, institutionId: string, programYearId: string, payload: CreateSemesterPayload): Promise<SemesterItem> {
+  async createSemester(
+    tenantId: string,
+    institutionId: string,
+    programYearId: string,
+    payload: CreateSemesterPayload,
+  ): Promise<SemesterItem> {
     const res = await api.post<SemesterItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/program-years/${programYearId}/semesters`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async updateSchoolClass(tenantId: string, institutionId: string, classId: string, rowVersion: number, payload: CreateSchoolClassPayload): Promise<SchoolClassItem> {
+  async updateSchoolClass(
+    tenantId: string,
+    institutionId: string,
+    classId: string,
+    rowVersion: number,
+    payload: CreateSchoolClassPayload,
+  ): Promise<SchoolClassItem> {
     const res = await api.put<SchoolClassItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/classes/${classId}`,
       payload,
-      { headers: { "If-Match": `"${rowVersion}"` } }
+      { headers: { "If-Match": `"${rowVersion}"` } },
     );
     return res.data;
   },
 
-  async archiveSchoolClass(tenantId: string, institutionId: string, classId: string, rowVersion: number): Promise<void> {
-    await api.delete(`/api/tenants/${tenantId}/institutions/${institutionId}/classes/${classId}`,
-      { headers: { "If-Match": `"${rowVersion}"` } });
+  async archiveSchoolClass(
+    tenantId: string,
+    institutionId: string,
+    classId: string,
+    rowVersion: number,
+  ): Promise<void> {
+    await api.delete(`/api/tenants/${tenantId}/institutions/${institutionId}/classes/${classId}`, {
+      headers: { "If-Match": `"${rowVersion}"` },
+    });
   },
 
   async listSchoolClasses(tenantId: string, institutionId: string): Promise<SchoolClassItem[]> {
     const res = await api.get<SchoolClassItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/classes`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/classes`,
     );
     return res.data;
   },
@@ -454,32 +674,45 @@ export const institutionService = {
   async createSchoolClass(
     tenantId: string,
     institutionId: string,
-    payload: CreateSchoolClassPayload
+    payload: CreateSchoolClassPayload,
   ): Promise<SchoolClassItem> {
     const res = await api.post<SchoolClassItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/classes`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async updateSection(tenantId: string, institutionId: string, sectionId: string, rowVersion: number, payload: CreateSectionPayload & { semesterId?: string | null }): Promise<SectionItem> {
+  async updateSection(
+    tenantId: string,
+    institutionId: string,
+    sectionId: string,
+    rowVersion: number,
+    payload: CreateSectionPayload & { semesterId?: string | null },
+  ): Promise<SectionItem> {
     const res = await api.put<SectionItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/sections/${sectionId}`,
       payload,
-      { headers: { "If-Match": `"${rowVersion}"` } }
+      { headers: { "If-Match": `"${rowVersion}"` } },
     );
     return res.data;
   },
 
-  async archiveSection(tenantId: string, institutionId: string, sectionId: string, rowVersion: number): Promise<void> {
-    await api.delete(`/api/tenants/${tenantId}/institutions/${institutionId}/sections/${sectionId}`,
-      { headers: { "If-Match": `"${rowVersion}"` } });
+  async archiveSection(
+    tenantId: string,
+    institutionId: string,
+    sectionId: string,
+    rowVersion: number,
+  ): Promise<void> {
+    await api.delete(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/sections/${sectionId}`,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
   },
 
   async listSubjects(tenantId: string, institutionId: string): Promise<SubjectItem[]> {
     const res = await api.get<SubjectItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects`,
     );
     return res.data;
   },
@@ -487,11 +720,11 @@ export const institutionService = {
   async createSubject(
     tenantId: string,
     institutionId: string,
-    payload: { subjectCode: string; subjectName: string; credits?: number; isElective?: boolean }
+    payload: { subjectCode: string; subjectName: string; credits?: number; isElective?: boolean },
   ): Promise<SubjectItem> {
     const res = await api.post<SubjectItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/subjects`,
-      payload
+      payload,
     );
     return res.data;
   },
@@ -499,26 +732,35 @@ export const institutionService = {
   async createCourseOffering(
     tenantId: string,
     institutionId: string,
-    payload: { subjectId: string; academicSessionId: string; classId?: string; semesterId?: string }
+    payload: {
+      subjectId: string;
+      academicSessionId: string;
+      classId?: string;
+      semesterId?: string;
+    },
   ): Promise<CourseOfferingItem> {
     const res = await api.post<CourseOfferingItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listCourseOfferings(tenantId: string, institutionId: string, academicSessionId?: string): Promise<CourseOfferingItem[]> {
+  async listCourseOfferings(
+    tenantId: string,
+    institutionId: string,
+    academicSessionId?: string,
+  ): Promise<CourseOfferingItem[]> {
     const res = await api.get<CourseOfferingItem[]>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,
-      { params: academicSessionId ? { academicSessionId } : {} }
+      { params: academicSessionId ? { academicSessionId } : {} },
     );
     return res.data;
   },
 
   async listSections(tenantId: string, institutionId: string): Promise<SectionItem[]> {
     const res = await api.get<SectionItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/sections`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/sections`,
     );
     return res.data;
   },
@@ -526,79 +768,198 @@ export const institutionService = {
   async createSection(
     tenantId: string,
     institutionId: string,
-    payload: CreateSectionPayload
+    payload: CreateSectionPayload,
   ): Promise<SectionItem> {
     const res = await api.post<SectionItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/sections`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listAcademicSessions(tenantId: string, institutionId?: string): Promise<AcademicSessionItem[]> {
-    const res = await api.get<AcademicSessionItem[]>(
-      `/api/tenants/${tenantId}/academic-sessions`,
-      { params: institutionId ? { institutionId } : {} }
-    );
+  async listAcademicSessions(
+    tenantId: string,
+    institutionId?: string,
+  ): Promise<AcademicSessionItem[]> {
+    const res = await api.get<AcademicSessionItem[]>(`/api/tenants/${tenantId}/academic-sessions`, {
+      params: institutionId ? { institutionId } : {},
+    });
     return res.data;
   },
 
   async createAcademicSession(
     tenantId: string,
-    payload: CreateAcademicSessionPayload
+    payload: CreateAcademicSessionPayload,
   ): Promise<AcademicSessionItem> {
     const res = await api.post<AcademicSessionItem>(
       `/api/tenants/${tenantId}/academic-sessions`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listMasterCalendarEvents(tenantId: string, academicSessionId?: string): Promise<MasterCalendarEventItem[]> {
+  async listMasterCalendarEvents(
+    tenantId: string,
+    academicSessionId?: string,
+  ): Promise<MasterCalendarEventItem[]> {
     const res = await api.get<MasterCalendarEventItem[]>(
       `/api/tenants/${tenantId}/master-calendar-events`,
-      { params: academicSessionId ? { academicSessionId } : {} }
+      { params: academicSessionId ? { academicSessionId } : {} },
     );
     return res.data;
   },
 
   async createMasterCalendarEvent(
     tenantId: string,
-    payload: CreateMasterCalendarEventPayload
+    payload: CreateMasterCalendarEventPayload,
   ): Promise<MasterCalendarEventItem> {
     const res = await api.post<MasterCalendarEventItem>(
       `/api/tenants/${tenantId}/master-calendar-events`,
-      payload
+      payload,
     );
     return res.data;
   },
 
-  async listPeriodStructures(tenantId: string, institutionId: string): Promise<PeriodStructureItem[]> {
-    const res = await api.get<PeriodStructureItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`); return res.data;
-  },
-  async createPeriodStructure(tenantId: string, institutionId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
-    const res = await api.post<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`, payload); return res.data;
-  },
-  async updatePeriodStructure(tenantId: string, institutionId: string, structureId: string, payload: PeriodStructurePayload): Promise<PeriodStructureItem> {
-    const res = await api.put<PeriodStructureItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/${structureId}`, payload); return res.data;
-  },
-  async getPeriodTemplate(tenantId: string, institutionId: string, template: string): Promise<PeriodStructureSlot[]> {
-    const res = await api.get<PeriodStructureSlot[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/templates/${template}`); return res.data;
-  },
-  async previewPeriodStructureCopy(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
-    const res = await api.get<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy-preview`, { params: { targetAcademicSessionId } }); return res.data;
-  },
-  async copyPreviousYearPeriodStructures(tenantId: string, institutionId: string, targetAcademicSessionId: string): Promise<PeriodStructureCopyPlan> {
-    const res = await api.post<PeriodStructureCopyPlan>(`/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy`, null, { params: { targetAcademicSessionId } }); return res.data;
-  },
-  async listRooms(tenantId: string, institutionId: string): Promise<RoomItem[]> {
-    const res = await api.get<RoomItem[]>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`); return res.data;
-  },
-  async createRoom(tenantId: string, institutionId: string, payload: { name: string; kind: RoomItem["kind"]; capacity?: number | null }): Promise<RoomItem> {
-    const res = await api.post<RoomItem>(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms`, payload); return res.data;
-  },
-  async setRoomStatus(tenantId: string, institutionId: string, roomId: string, status: RoomItem["status"]): Promise<void> {
-    await api.patch(`/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}/status`, { status });
+  async getCalendarFeed(tenantId: string, institutionId: string, from: string, to: string): Promise<CalendarFeedItem[]> {
+    const res = await api.get<CalendarFeedItem[]>(`/api/tenants/${tenantId}/calendar-feed`, {
+      params: { institutionId, from, to },
+    });
+    return res.data;
   },
 
+  async addCalendarEvent(tenantId: string, payload: LocalCalendarEventPayload) {
+    const res = await api.post(`/api/tenants/${tenantId}/calendar-events`, payload);
+    return res.data;
+  },
+
+  async updateCalendarEvent(tenantId: string, eventId: string, payload: LocalCalendarEventPayload) {
+    const res = await api.put(`/api/tenants/${tenantId}/calendar-events/${eventId}`, payload);
+    return res.data;
+  },
+
+  async deleteCalendarEvent(tenantId: string, eventId: string): Promise<void> {
+    await api.delete(`/api/tenants/${tenantId}/calendar-events/${eventId}`);
+  },
+
+  async listWeeklyOff(tenantId: string, institutionId: string): Promise<WeeklyOffRuleItem[]> {
+    const res = await api.get<WeeklyOffRuleItem[]>(`/api/tenants/${tenantId}/weekly-off-rules`, {
+      params: { institutionId },
+    });
+    return res.data;
+  },
+
+  async addWeeklyOff(tenantId: string, payload: WeeklyOffRulePayload): Promise<WeeklyOffRuleItem> {
+    const res = await api.post<WeeklyOffRuleItem>(`/api/tenants/${tenantId}/weekly-off-rules`, payload);
+    return res.data;
+  },
+
+  async updateWeeklyOff(tenantId: string, ruleId: string, payload: WeeklyOffRulePayload): Promise<WeeklyOffRuleItem> {
+    const res = await api.put<WeeklyOffRuleItem>(`/api/tenants/${tenantId}/weekly-off-rules/${ruleId}`, payload);
+    return res.data;
+  },
+
+  async deleteWeeklyOff(tenantId: string, ruleId: string): Promise<void> {
+    await api.delete(`/api/tenants/${tenantId}/weekly-off-rules/${ruleId}`);
+  },
+
+  async getSetupStatus(tenantId: string, institutionId: string): Promise<SetupStatus> {
+    const res = await api.get<SetupStatus>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/setup-status`,
+    );
+    return res.data;
+  },
+
+  async listPeriodStructures(
+    tenantId: string,
+    institutionId: string,
+  ): Promise<PeriodStructureItem[]> {
+    const res = await api.get<PeriodStructureItem[]>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`,
+    );
+    return res.data;
+  },
+  async createPeriodStructure(
+    tenantId: string,
+    institutionId: string,
+    payload: PeriodStructurePayload,
+  ): Promise<PeriodStructureItem> {
+    const res = await api.post<PeriodStructureItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/period-structures`,
+      payload,
+    );
+    return res.data;
+  },
+  async updatePeriodStructure(
+    tenantId: string,
+    institutionId: string,
+    structureId: string,
+    payload: PeriodStructurePayload,
+  ): Promise<PeriodStructureItem> {
+    const res = await api.put<PeriodStructureItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/${structureId}`,
+      payload,
+    );
+    return res.data;
+  },
+  async getPeriodTemplate(
+    tenantId: string,
+    institutionId: string,
+    template: string,
+  ): Promise<PeriodStructureSlot[]> {
+    const res = await api.get<PeriodStructureSlot[]>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/templates/${template}`,
+    );
+    return res.data;
+  },
+  async previewPeriodStructureCopy(
+    tenantId: string,
+    institutionId: string,
+    targetAcademicSessionId: string,
+  ): Promise<PeriodStructureCopyPlan> {
+    const res = await api.get<PeriodStructureCopyPlan>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy-preview`,
+      { params: { targetAcademicSessionId } },
+    );
+    return res.data;
+  },
+  async copyPreviousYearPeriodStructures(
+    tenantId: string,
+    institutionId: string,
+    targetAcademicSessionId: string,
+  ): Promise<PeriodStructureCopyPlan> {
+    const res = await api.post<PeriodStructureCopyPlan>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/period-structures/copy`,
+      null,
+      { params: { targetAcademicSessionId } },
+    );
+    return res.data;
+  },
+  async listRooms(tenantId: string, institutionId: string): Promise<RoomItem[]> {
+    const res = await api.get<RoomItem[]>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/rooms`,
+    );
+    return res.data;
+  },
+  async createRoom(
+    tenantId: string,
+    institutionId: string,
+    payload: { name: string; kind: RoomItem["kind"]; capacity?: number | null },
+  ): Promise<RoomItem> {
+    const res = await api.post<RoomItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/rooms`,
+      payload,
+    );
+    return res.data;
+  },
+  async setRoomStatus(
+    tenantId: string,
+    institutionId: string,
+    roomId: string,
+    status: RoomItem["status"],
+  ): Promise<void> {
+    await api.patch(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}/status`,
+      { status },
+    );
+  },
 };

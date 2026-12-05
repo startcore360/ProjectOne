@@ -37,7 +37,10 @@ export type StaffLeavePolicy = {
   plainLanguagePreview: string;
 };
 
-export type StaffLeavePolicyInput = Omit<StaffLeavePolicy, "policyId" | "leaveCode" | "leaveName" | "plainLanguagePreview">;
+export type StaffLeavePolicyInput = Omit<
+  StaffLeavePolicy,
+  "policyId" | "leaveCode" | "leaveName" | "plainLanguagePreview"
+>;
 
 export type CarryForwardPreview = {
   staffCount: number;
@@ -50,19 +53,45 @@ export type CarryForwardPreview = {
 
 export const staffLeavePolicyService = {
   list: (tenantId: string, institutionId: string) =>
-    api.get<StaffLeavePolicy[]>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies`),
+    api.get<StaffLeavePolicy[]>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies`,
+    ),
   save: (tenantId: string, institutionId: string, policy: StaffLeavePolicyInput) =>
-    api.put<StaffLeavePolicy>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies`, policy),
+    api.put<StaffLeavePolicy>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies`,
+      policy,
+    ),
   listLeaveTypes: (tenantId: string, institutionId: string) =>
     api.get<StaffLeaveType[]>(`/tenants/${tenantId}/institutions/${institutionId}/leave-types`),
   createLeaveType: (tenantId: string, institutionId: string, input: StaffLeaveTypeCreateInput) =>
-    api.post<StaffLeaveType>(`/tenants/${tenantId}/institutions/${institutionId}/leave-types`, input),
-  renameLeaveType: (tenantId: string, institutionId: string, leaveTypeId: string, leaveName: string) =>
-    api.put<StaffLeaveType>(`/tenants/${tenantId}/institutions/${institutionId}/leave-types/${leaveTypeId}`, { leaveName }),
+    api.post<StaffLeaveType>(
+      `/tenants/${tenantId}/institutions/${institutionId}/leave-types`,
+      input,
+    ),
+  renameLeaveType: (
+    tenantId: string,
+    institutionId: string,
+    leaveTypeId: string,
+    leaveName: string,
+  ) =>
+    api.put<StaffLeaveType>(
+      `/tenants/${tenantId}/institutions/${institutionId}/leave-types/${leaveTypeId}`,
+      { leaveName },
+    ),
   deactivateLeaveType: (tenantId: string, institutionId: string, leaveTypeId: string) =>
-    api.patch<StaffLeaveType>(`/tenants/${tenantId}/institutions/${institutionId}/leave-types/${leaveTypeId}/deactivation`),
+    api.patch<StaffLeaveType>(
+      `/tenants/${tenantId}/institutions/${institutionId}/leave-types/${leaveTypeId}/deactivation`,
+    ),
   previewCarryForward: (tenantId: string, institutionId: string, leaveYear: number) =>
-    api.post<CarryForwardPreview>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward-preview`, null, { params: { leaveYear } }),
+    api.post<CarryForwardPreview>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward-preview`,
+      null,
+      { params: { leaveYear } },
+    ),
   applyCarryForward: (tenantId: string, institutionId: string, leaveYear: number) =>
-    api.post<CarryForwardPreview>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward`, null, { params: { leaveYear } }),
+    api.post<CarryForwardPreview>(
+      `/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward`,
+      null,
+      { params: { leaveYear } },
+    ),
 };

@@ -1,34 +1,324 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
-import { getApiErrorMessage } from "../../../services/apiHelper";
+import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
-import { PageHeader } from "../../../components/layout/PageHeader";
-import { Panel,Button,TextField,SelectField,Notice,EmptyState } from "../../../design-system/components";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
-type AdmissionDocument={fileId:string;documentType:string;uploadedAt?:string};
-type Applicant={id:string;application_number:string;applicant_name:string;qualifying_marks_percent:number;verification_status:string;status:string;defect_notes?:string;documents_json?:string|AdmissionDocument[];application_fee_receipt_file_id?:string|null;fee_status?:string};
-export default function ApplicationScrutinyPage(){
- const tenantId=useAppSelector(s=>s.auth.user?.tenantId);
- const [institutions,setInstitutions]=useState<InstitutionItem[]>([]);
- const [institutionId,setInstitutionId]=useState("");const [rows,setRows]=useState<Applicant[]>([]);const [notes,setNotes]=useState<Record<string,string>>({});const [feeReferences,setFeeReferences]=useState<Record<string,string>>({});const [error,setError]=useState("");const [busy,setBusy]=useState("");
+import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
+import {
+  Button,
+  DataTable,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  StatusBadge,
+  TextField,
+} from "../../../design-system/components";
 
- useEffect(()=>{
-   if(!tenantId)return;
-   let active=true;
-   institutionService.listInstitutions(tenantId)
-     .then(r=>{if(active)setInstitutions(r.items??[]);})
-     .catch(()=>{if(active)setInstitutions([]);});
-   return()=>{active=false;};
- },[tenantId]);
+type AdmissionDocument = { fileId: string; documentType: string; uploadedAt?: string };
+type Applicant = {
+  id: string;
+  application_number: string;
+  applicant_name: string;
+  qualifying_marks_percent: number;
+  verification_status: string;
+  status: string;
+  defect_notes?: string;
+  documents_json?: string | AdmissionDocument[];
+  application_fee_receipt_file_id?: string | null;
+  fee_status?: string;
+};
+type Decision = "VERIFIED" | "DEFECTIVE" | "REJECTED";
 
- const institutionRef=useRef(institutionId);
- useEffect(()=>{institutionRef.current=institutionId;setRows([]);},[institutionId]);
- const load=async()=>{if(!tenantId||!institutionId)return;const requested=institutionId;try{const r=await api.get(`/tenants/${tenantId}/admissions/scrutiny`,{params:{institutionId}});if(institutionRef.current!==requested)return;setRows(r.data);}catch(e){if(institutionRef.current!==requested)return;setError(getApiErrorMessage(e));}};
- const decide=async(id:string,decision:string)=>{setBusy(id);setError("");try{await api.post(`/tenants/${tenantId}/admissions/applications/${id}/scrutiny`,{decision,defectNotes:notes[id]??""});await load();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy("");}};
- const documents=(raw:Applicant["documents_json"]):AdmissionDocument[]=>{try{const value=typeof raw==="string"?JSON.parse(raw):raw;return Array.isArray(value)?value:[];}catch{return [];}};
- const download=async(fileId:string,documentType:string)=>{setBusy(fileId);setError("");try{const response=await api.get(`/tenants/${tenantId}/files/${fileId}/download`,{responseType:"blob"});const url=window.URL.createObjectURL(response.data);const link=document.createElement("a");link.href=url;link.download=`${documentType}-${fileId}`;document.body.appendChild(link);link.click();link.remove();window.URL.revokeObjectURL(url);}catch(e){setError(getApiErrorMessage(e));}finally{setBusy("");}};
- const confirmApplicationFee=async(a:Applicant)=>{setBusy(a.id);setError("");try{await api.post(`/tenants/${tenantId}/admissions/applications/${a.id}/application-fee-confirmation`,{reference:feeReferences[a.id]??""});await load();}catch(e){setError(getApiErrorMessage(e));}finally{setBusy("");}};
- return <div className="app-page"><PageHeader title="Application scrutiny" description="Check the applications that have been submitted. Review each applicant’s details and documents, then record the result of the verification."/>
- {error&&<Notice tone="danger">{error}</Notice>}<Panel title="Institution scope"><SelectField autoSingle id="scrutiny-institution" label="Institution" required value={institutionId} onChange={e=>setInstitutionId(e.target.value)}><option value="">Select an institution</option>{institutions.map(inst=><option key={inst.institutionId} value={inst.institutionId}>{inst.institutionName} ({inst.institutionCode})</option>)}</SelectField><Button onClick={()=>void load()} disabled={!institutionId}>Load applications</Button></Panel>
- <Panel title="Applicant queue">{rows.length===0?<EmptyState title="No applications loaded" description="Enter an institution ID to load its scrutiny queue."/>:rows.map(a=><article key={a.id} className="app-list-row"><div><strong>{a.applicant_name}</strong><p>{a.application_number} · {a.qualifying_marks_percent}% · {a.verification_status} · Application fee: {a.fee_status??"PENDING"}</p><div className="app-inline-actions">{documents(a.documents_json).map(doc=><Button key={doc.fileId} size="sm" variant="secondary" busy={busy===doc.fileId} onClick={()=>void download(doc.fileId,doc.documentType)}>{doc.documentType} · Download</Button>)}</div></div><div><TextField id={`defect-${a.id}`} label="Defect notes" value={notes[a.id]??a.defect_notes??""} onChange={e=>setNotes(v=>({...v,[a.id]:e.target.value}))}/>{a.fee_status!=="CONFIRMED"&&a.application_fee_receipt_file_id&&<><TextField id={`fee-reference-${a.id}`} label="Verified payment reference" value={feeReferences[a.id]??""} onChange={e=>setFeeReferences(v=>({...v,[a.id]:e.target.value}))}/><Button size="sm" variant="secondary" busy={busy===a.id} disabled={!feeReferences[a.id]?.trim()} onClick={()=>void confirmApplicationFee(a)}>Confirm application fee</Button></>}</div><div className="app-inline-actions"><Button size="sm" busy={busy===a.id} onClick={()=>void decide(a.id,"VERIFIED")}>Verify</Button><Button size="sm" variant="secondary" busy={busy===a.id} onClick={()=>void decide(a.id,"DEFECTIVE")}>Request correction</Button><Button size="sm" variant="danger" busy={busy===a.id} onClick={()=>void decide(a.id,"REJECTED")}>Reject</Button></div></article>)}</Panel></div>;
+const DECISION_COPY: Record<
+  Decision,
+  { title: string; message: string; label: string; tone: "primary" | "danger"; done: string }
+> = {
+  VERIFIED: {
+    title: "Verify this application?",
+    message: "The applicant moves on to merit ranking.",
+    label: "Verify",
+    tone: "primary",
+    done: "Application verified.",
+  },
+  DEFECTIVE: {
+    title: "Ask for corrections?",
+    message: "The applicant is told to fix the issues in your defect notes and resubmit.",
+    label: "Request correction",
+    tone: "primary",
+    done: "Correction requested.",
+  },
+  REJECTED: {
+    title: "Reject this application?",
+    message: "The applicant is rejected and cannot continue in this cycle.",
+    label: "Reject",
+    tone: "danger",
+    done: "Application rejected.",
+  },
+};
+
+const documents = (raw: Applicant["documents_json"]): AdmissionDocument[] => {
+  try {
+    const value = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return Array.isArray(value) ? value : [];
+  } catch {
+    return [];
+  }
+};
+
+export default function ApplicationScrutinyPage() {
+  const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const toast = useFeedback();
+  const { confirm, dialog } = useConfirm();
+  const { institutions } = useInstitutions(tenantId);
+  const [institutionId, setInstitutionId] = useState("");
+  const [rows, setRows] = useState<Applicant[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [feeReferences, setFeeReferences] = useState<Record<string, string>>({});
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState("");
+
+  const institutionRef = useRef(institutionId);
+  useEffect(() => {
+    institutionRef.current = institutionId;
+    setRows([]);
+    setLoaded(false);
+  }, [institutionId]);
+
+  const load = async () => {
+    if (!tenantId || !institutionId) return;
+    const requested = institutionId;
+    setLoading(true);
+    setError("");
+    try {
+      const r = await api.get<Applicant[]>(`/tenants/${tenantId}/admissions/scrutiny`, {
+        params: { institutionId },
+      });
+      if (institutionRef.current !== requested) return;
+      setRows(r.data);
+      setLoaded(true);
+    } catch (e) {
+      if (institutionRef.current === requested) setError(getApiErrorMessage(e));
+    } finally {
+      if (institutionRef.current === requested) setLoading(false);
+    }
+  };
+
+  const decide = async (a: Applicant, decision: Decision) => {
+    const copy = DECISION_COPY[decision];
+    if (decision === "DEFECTIVE" && !(notes[a.id] ?? a.defect_notes ?? "").trim()) {
+      setError("Write the defect notes first so the applicant knows what to correct.");
+      return;
+    }
+    const ok = await confirm({
+      title: copy.title,
+      message: `${a.applicant_name} (${a.application_number}). ${copy.message}`,
+      confirmLabel: copy.label,
+      confirmTone: copy.tone,
+    });
+    if (!ok) return;
+    setBusy(a.id);
+    setError("");
+    try {
+      await api.post(`/tenants/${tenantId}/admissions/applications/${a.id}/scrutiny`, {
+        decision,
+        defectNotes: notes[a.id] ?? "",
+      });
+      toast.success(copy.done);
+      await load();
+    } catch (e) {
+      setError(getApiErrorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const download = async (fileId: string, documentType: string) => {
+    setBusy(fileId);
+    setError("");
+    try {
+      const response = await api.get(`/tenants/${tenantId}/files/${fileId}/download`, {
+        responseType: "blob",
+      });
+      const url = window.URL.createObjectURL(response.data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${documentType}-${fileId}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (e) {
+      setError(getApiErrorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const confirmApplicationFee = async (a: Applicant) => {
+    const ok = await confirm({
+      title: "Confirm the application fee?",
+      message: `You are confirming that ${a.applicant_name}'s payment was verified.`,
+      confirmLabel: "Confirm fee",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setBusy(a.id);
+    setError("");
+    try {
+      await api.post(
+        `/tenants/${tenantId}/admissions/applications/${a.id}/application-fee-confirmation`,
+        { reference: feeReferences[a.id] ?? "" },
+      );
+      toast.success("Application fee confirmed.");
+      await load();
+    } catch (e) {
+      setError(getApiErrorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  };
+
+  return (
+    <div className="app-page">
+      <PageHeader
+        title="Application scrutiny"
+        description="Check the applications that have been submitted. Review each applicant’s details and documents, then record the result of the verification."
+      />
+      {error && (
+        <Notice tone="danger" onDismiss={() => setError("")}>
+          {error}
+        </Notice>
+      )}
+      <Panel title="Institution scope">
+        <SelectField
+          autoSingle
+          id="scrutiny-institution"
+          label="Institution"
+          required
+          value={institutionId}
+          onChange={(e) => setInstitutionId(e.target.value)}
+        >
+          <option value="">Select an institution</option>
+          {institutions.map((inst) => (
+            <option key={inst.institutionId} value={inst.institutionId}>
+              {inst.institutionName} ({inst.institutionCode})
+            </option>
+          ))}
+        </SelectField>
+        <div className="app-inline-actions">
+          <Button onClick={() => void load()} busy={loading} disabled={!institutionId || loading}>
+            Load applications
+          </Button>
+          {!institutionId && <span className="app-hint">Select an institution first.</span>}
+        </div>
+      </Panel>
+      <Panel title="Applicant queue">
+        <DataTable
+          headers={["Applicant", "Status", "Documents", "Notes and fee", "Actions"]}
+          loading={loading}
+          loadingLabel="Loading applications"
+          pagination={false}
+          empty={rows.length === 0}
+          emptyMessage={
+            loaded
+              ? "No applications are waiting for scrutiny."
+              : "No applications loaded. Select an institution and choose Load applications."
+          }
+        >
+          {rows.map((a) => (
+            <tr key={a.id}>
+              <td>
+                <strong>{a.applicant_name}</strong>
+                <br />
+                <span className="app-hint">
+                  {a.application_number} · {a.qualifying_marks_percent}%
+                </span>
+              </td>
+              <td>
+                <StatusBadge status={a.verification_status} />
+                <br />
+                <span className="app-hint">
+                  Application fee:{" "}
+                  {a.fee_status ? <StatusBadge status={a.fee_status} /> : "Pending"}
+                </span>
+              </td>
+              <td>
+                <div className="app-inline-actions">
+                  {documents(a.documents_json).map((doc) => (
+                    <Button
+                      key={doc.fileId}
+                      size="sm"
+                      variant="secondary"
+                      busy={busy === doc.fileId}
+                      onClick={() => void download(doc.fileId, doc.documentType)}
+                    >
+                      {doc.documentType} · Download
+                    </Button>
+                  ))}
+                </div>
+              </td>
+              <td>
+                <TextField
+                  id={`defect-${a.id}`}
+                  label="Defect notes"
+                  value={notes[a.id] ?? a.defect_notes ?? ""}
+                  onChange={(e) => setNotes((v) => ({ ...v, [a.id]: e.target.value }))}
+                />
+                {a.fee_status !== "CONFIRMED" && a.application_fee_receipt_file_id && (
+                  <>
+                    <TextField
+                      id={`fee-reference-${a.id}`}
+                      label="Verified payment reference"
+                      value={feeReferences[a.id] ?? ""}
+                      onChange={(e) => setFeeReferences((v) => ({ ...v, [a.id]: e.target.value }))}
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={busy === a.id}
+                      disabled={!feeReferences[a.id]?.trim() || Boolean(busy)}
+                      onClick={() => void confirmApplicationFee(a)}
+                    >
+                      Confirm application fee
+                    </Button>
+                  </>
+                )}
+              </td>
+              <td>
+                <div className="app-inline-actions">
+                  <Button
+                    size="sm"
+                    busy={busy === a.id}
+                    disabled={Boolean(busy)}
+                    onClick={() => void decide(a, "VERIFIED")}
+                  >
+                    Verify
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={Boolean(busy)}
+                    onClick={() => void decide(a, "DEFECTIVE")}
+                  >
+                    Request correction
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    disabled={Boolean(busy)}
+                    onClick={() => void decide(a, "REJECTED")}
+                  >
+                    Reject
+                  </Button>
+                </div>
+              </td>
+            </tr>
+          ))}
+        </DataTable>
+      </Panel>
+      {dialog}
+    </div>
+  );
 }

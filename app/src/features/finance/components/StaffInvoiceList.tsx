@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
-import { Button, DataTable, Notice, Panel, TextField } from "../../../design-system/components";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import { Button, DataTable, ErrorState, Notice, Panel, TextField, humanizeStatus } from "../../../design-system/components";
+import { useInstitutions } from "../../../hooks";
+import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 
@@ -18,28 +19,18 @@ type StaffInvoice = {
 };
 
 const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value || 0));
-const statusLabel = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replaceAll("_", " ");
 
 /** Fee invoices of every student in one institution, for staff who may see the ledger. */
 export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
   const activeInstitutionId = useActiveInstitutionId();
   const [chosenInstitutionId, setChosenInstitutionId] = useState("");
   const institutionId = chosenInstitutionId || activeInstitutionId;
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenantId, { enabled: !activeInstitutionId });
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
   const [rows, setRows] = useState<StaffInvoice[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (activeInstitutionId) return undefined;
-    let active = true;
-    institutionService.listInstitutions(tenantId)
-      .then((res) => { if (active) setInstitutions(res?.items ?? []); })
-      .catch(() => { if (active) setError("Institutions could not be loaded. Check your access and retry."); });
-    return () => { active = false; };
-  }, [tenantId, activeInstitutionId]);
 
   const load = useCallback(async () => {
     if (!institutionId) return;
@@ -52,7 +43,7 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
       setRows(response.data);
     } catch {
       setRows([]);
-      setError("Unable to retrieve invoices. Check your access permissions and retry.");
+      setError("We could not load the invoices. Check your access and try again.");
     } finally {
       setLoading(false);
     }
@@ -74,8 +65,14 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
         )}
         <TextField id="invoice-search" label="Student name or ID" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Button type="submit" busy={loading} disabled={!institutionId}>Search</Button>
+        {!institutionId && <p className="eds-field__hint">Choose an institution to search.</p>}
       </form>
-      {error ? (
+      {institutionsError ? (
+        <div className="app-panel__body">
+          <ErrorState title="Institutions did not load" message={getApiErrorMessage(institutionsError)}
+            action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
+        </div>
+      ) : error ? (
         <div className="app-panel__body"><Notice tone="danger">{error}</Notice></div>
       ) : (
         <>
@@ -94,7 +91,7 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
                 <td>{money(row.netDue)}</td>
                 <td>{money(row.paidAmount)}</td>
                 <td><strong>{money(row.outstandingAmount)}</strong></td>
-                <td>{statusLabel(row.status)}</td>
+                <td>{humanizeStatus(row.status)}</td>
               </tr>
             ))}
           </DataTable>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { Icon } from "../../../../components/ui/Icon";
-import { Button, Notice, Panel, SkeletonPage, StatusBadge } from "../../../../design-system/components";
+import { PageHeader, Button, Notice, Panel, SkeletonPage, StatusBadge } from "../../../../design-system/components";
 import { MetricCard } from "../../../../design-system/components/MetricCard";
 import { useAppSelector } from "../../../../store/hooks";
 import { renderGreeting } from "../../../../utils/greeting";

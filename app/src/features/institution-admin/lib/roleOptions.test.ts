@@ -2,8 +2,22 @@ import { describe, expect, it } from "vitest";
 import type { RoleDefinitionItem } from "../api/roleAssignmentService";
 import { customRoleCodeFor, selectableRoles } from "./roleOptions";
 
-const role = (roleCode: string, roleName: string, roleLevel: RoleDefinitionItem["roleLevel"], status: RoleDefinitionItem["status"] = "ACTIVE") =>
-  ({ roleDefinitionId: null, tenantId: "t", roleCode, roleName, roleLevel, roleOrigin: "STANDARD", sensitiveRole: false, status }) as RoleDefinitionItem;
+const role = (
+  roleCode: string,
+  roleName: string,
+  roleLevel: RoleDefinitionItem["roleLevel"],
+  status: RoleDefinitionItem["status"] = "ACTIVE",
+) =>
+  ({
+    roleDefinitionId: null,
+    tenantId: "t",
+    roleCode,
+    roleName,
+    roleLevel,
+    roleOrigin: "STANDARD",
+    sensitiveRole: false,
+    status,
+  }) as RoleDefinitionItem;
 
 const ALL = [
   role("SCHOOL_PRINCIPAL", "School Principal", "SCHOOL"),
@@ -17,16 +31,26 @@ const ALL = [
 
 describe("selectableRoles", () => {
   it("shows a school only school roles, by name, in alphabetical order, without students or parents", () => {
-    expect(selectableRoles(ALL, "STANDALONE_SCHOOL").map((r) => r.roleName)).toEqual(["Class Teacher", "School Principal"]);
+    expect(selectableRoles(ALL, "STANDALONE_SCHOOL").map((r) => r.roleName)).toEqual([
+      "Class Teacher",
+      "School Principal",
+    ]);
   });
 
   it("shows a college only college roles", () => {
-    expect(selectableRoles(ALL, "STANDALONE_COLLEGE").map((r) => r.roleName)).toEqual(["Head of Department", "Principal (College)"]);
+    expect(selectableRoles(ALL, "STANDALONE_COLLEGE").map((r) => r.roleName)).toEqual([
+      "Head of Department",
+      "Principal (College)",
+    ]);
   });
 
   it("shows a university group every active staff role", () => {
-    expect(selectableRoles(ALL, "UNIVERSITY_GROUP").map((r) => r.roleCode)).toEqual(
-      ["CLASS_TEACHER", "HEAD_OF_DEPARTMENT", "PRINCIPAL_COLLEGE", "SCHOOL_PRINCIPAL"]);
+    expect(selectableRoles(ALL, "UNIVERSITY_GROUP").map((r) => r.roleCode)).toEqual([
+      "CLASS_TEACHER",
+      "HEAD_OF_DEPARTMENT",
+      "PRINCIPAL_COLLEGE",
+      "SCHOOL_PRINCIPAL",
+    ]);
   });
 
   it("never offers a role that is not active", () => {
@@ -50,8 +74,13 @@ describe("customRoleCodeFor", () => {
 
 describe("selectableRoles with learners", () => {
   it("can include student and parent roles for notices", () => {
-    const r = (roleCode: string, roleName: string) => ({ roleCode, roleName, roleLevel: "SCHOOL", status: "ACTIVE" }) as RoleDefinitionItem;
-    const names = selectableRoles([r("STUDENT_SCHOOL", "Student (School)"), r("CLASS_TEACHER", "Class Teacher")], "STANDALONE_SCHOOL", { includeLearners: true }).map((x) => x.roleName);
+    const r = (roleCode: string, roleName: string) =>
+      ({ roleCode, roleName, roleLevel: "SCHOOL", status: "ACTIVE" }) as RoleDefinitionItem;
+    const names = selectableRoles(
+      [r("STUDENT_SCHOOL", "Student (School)"), r("CLASS_TEACHER", "Class Teacher")],
+      "STANDALONE_SCHOOL",
+      { includeLearners: true },
+    ).map((x) => x.roleName);
     expect(names).toEqual(["Class Teacher", "Student (School)"]);
   });
 });

@@ -269,9 +269,27 @@ public class CommunityService {
         return Map.of("postId",id,"status",status,"message",command.direct()?"Your post is published because your role permits direct publishing. Next: review it in the selected audience feed. Contact your institution Admin if the audience or visibility is incorrect.":"Your post was submitted because your role requires approval before publishing. Next: wait for the approval decision; it will appear to the selected audience after approval. Contact your institution Admin if the decision is delayed.");
     }
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals){this.standaloneApprovals=approvals;}
+
     private UUID createApproval(RbacPrincipal p, UUID institution, String process, String subjectType, UUID subject) {
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new UnauthorizedException("The item was not submitted because no active role is selected. Next: select an active role and retry. Contact your Admin if no role is available.");
+        List<String> standaloneRoles=standaloneApprovals==null?null
+                :standaloneApprovals.stepRoles(p.tenantId(),institution,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.PRINCIPAL,role);
+        if(standaloneRoles!=null) {
+            // Standalone school (TPA-16): Principal, or Management when the Principal posts.
+            UUID standaloneRequest=UUID.randomUUID();
+            jdbc.update("insert into app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,requested_by_user_id,requester_active_role,status,current_step_no,created_by,updated_by) values(?,?,?,?,?,?,?,?, 'PENDING',1,?,?)",
+                    p.tenantId(),standaloneRequest,institution,process,subjectType,subject,p.userAccountId(),role,p.userAccountId(),p.userAccountId());
+            standaloneApprovals.insertSteps(p.tenantId(),standaloneRequest,standaloneRoles,p.userAccountId(),
+                    java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
+            return standaloneRequest;
+        }
         List<Map<String,Object>> steps=jdbc.queryForList("select step_no,action_code,approver_rule from ref.approval_chain_step where process_code=? order by step_no",process);
         if(steps.isEmpty()) throw new BusinessRuleViolationException("APPROVAL_CHAIN_UNAVAILABLE","The approval route is not configured. Contact your Admin; the item has not been submitted.");
         UUID request=UUID.randomUUID(); Instant now=Instant.now();

@@ -37,6 +37,14 @@ public class FeeStructureService {
     private final ApprovalStepRepository approvalSteps;
     private final AuditLogService audit;
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
+
     @Transactional
     public Map<String, Object> create(UUID tenantId, TenantPrincipal actor, FeeStructureRequest request) {
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()),
@@ -187,13 +195,17 @@ public class FeeStructureService {
                     "A revised fee structure requires an effective-from date.");
         }
 
-        Approver approver = findIndependentApproverRole(tenantId, institutionId,
-                actor.userAccountId(), (String) structure.get("institutionType"));
+        String activeRole = TenantContext.currentActiveRoleCode();
+        java.util.List<String> standaloneRoles = standaloneApprovals == null || activeRole == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY, activeRole);
+        Approver approver = standaloneRoles != null ? new Approver(standaloneRoles.get(0), false)
+                : findIndependentApproverRole(tenantId, institutionId,
+                        actor.userAccountId(), (String) structure.get("institutionType"));
         if (approver == null) {
             throw new BusinessRuleViolationException("FEE_STRUCTURE_SECOND_APPROVER_REQUIRED",
                     NO_APPROVER_MESSAGE);
         }
-        String activeRole = TenantContext.currentActiveRoleCode();
         if (activeRole == null || activeRole.isBlank()) {
             throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Select your active role before submitting fees.");
         }
@@ -224,17 +236,25 @@ public class FeeStructureService {
                     .addValue("structureId", structureId).addValue("approvalRequestId", approvalRequestId)
                     .addValue("actorId", actor.userAccountId()));
 
+        if (standaloneRoles != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, actor.userAccountId(),
+                    java.time.OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+        } else {
         approvalSteps.save(ApprovalStep.builder()
                 .id(new ApprovalStepId(tenantId, UUID.randomUUID()))
                 .approvalRequestId(approvalRequestId).stepNo((short) 1)
                 .approverRoleCode(approver.roleCode()).decision("PENDING")
                 .createdAt(now).createdBy(actor.userAccountId())
                 .updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        }
 
         audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(),
                 "Fee structure " + structureId + " submitted for independent approval.");
         return Map.of("feeStructureId", structureId, "approvalRequestId", approvalRequestId,
                 "status", "PENDING_APPROVAL", "approverRole", approver.roleCode(),
+                "approvalChain", standaloneRoles != null
+                        ? com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(standaloneRoles)
+                        : approver.roleCode(),
                 "approverPendingSignIn", approver.pendingSignIn());
     }
 

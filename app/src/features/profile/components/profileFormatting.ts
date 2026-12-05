@@ -1,3 +1,4 @@
+import { humanizeCode } from "../../../components/common/humanize";
 import type { ProfileResponse } from "../api/profileService";
 
 export function initialsFor(name: string): string {
@@ -7,9 +8,5 @@ export function initialsFor(name: string): string {
 export function roleLabel(profile: ProfileResponse): string {
   const raw = profile.platformRole ?? profile.userType ?? "";
   if (!raw) return "No role yet";
-  return raw
-    .toLowerCase()
-    .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
+  return humanizeCode(raw);
 }

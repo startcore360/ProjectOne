@@ -1,24 +1,42 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { useAppSelector } from "../../../store/hooks";
+import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
+import {
+  Button,
+  CheckboxField,
+  DataTable,
+  ErrorState,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  StatusBadge,
+  TextField,
+} from "../../../design-system/components";
+import { getApiErrorMessage } from "../../../lib/apiErrors";
+import { useAcademicLookups } from "../hooks/useAcademicLookups";
 
-type Assignment = { assignment_id: string; title: string; max_marks: number; due_at: string; status: string; section_id: string };
+type Assignment = {
+  assignment_id: string;
+  title: string;
+  max_marks: number;
+  due_at: string;
+  status: string;
+  section_id: string;
+};
 
 export default function AssignmentManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+  const toast = useFeedback();
+  const { confirm, dialog } = useConfirm();
+  const { institutions } = useInstitutions(tenantId);
   const [rows, setRows] = useState<Assignment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [institutionId, setInstitutionId] = useState("");
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
-  const schoolTenant = useAppSelector((state) => state.auth.user?.tenantId);
-  useEffect(() => {
-    if (!schoolTenant) return;
-    let active = true;
-    institutionService.listInstitutions(schoolTenant).then((response) => { if (active) setInstitutions(response.items ?? []); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [schoolTenant]);
   const [sectionId, setSectionId] = useState("");
   const [courseOfferingId, setCourseOfferingId] = useState("");
   const [title, setTitle] = useState("");
@@ -26,53 +44,299 @@ export default function AssignmentManagementPage() {
   const [dueAt, setDueAt] = useState("");
   const [allowLate, setAllowLate] = useState(false);
   const [penalty, setPenalty] = useState("0");
-  const [feedback, setFeedback] = useState("");
+  const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [actingId, setActingId] = useState("");
+  const loadRef = useRef(0);
+  const {
+    loading: lookupsLoading,
+    sectionOptions,
+    offeringOptions,
+    sectionNameById,
+  } = useAcademicLookups(tenantId, institutionId, ["sections", "offerings"]);
 
   const load = useCallback(async () => {
     if (!tenantId) return;
+    const requestId = ++loadRef.current;
+    setLoading(true);
+    setLoadError("");
     try {
       const response = await api.get<Assignment[]>(`/api/tenants/${tenantId}/academic/assignments`);
-      setRows(response.data);
+      if (requestId === loadRef.current) setRows(response.data);
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Unable to load assignments.");
+      if (requestId === loadRef.current) setLoadError(getApiErrorMessage(error));
+    } finally {
+      if (requestId === loadRef.current) setLoading(false);
     }
   }, [tenantId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const dueInPast = dueAt !== "" && new Date(dueAt).getTime() < Date.now();
+  const maxMarksInvalid = !(Number(maxMarks) > 0);
+  const penaltyInvalid = Number(penalty) < 0 || Number(penalty) > 100;
+  const disabledReason = !institutionId
+    ? "Choose an institution first."
+    : !sectionId
+      ? "Choose a section."
+      : !courseOfferingId
+        ? "Choose a subject."
+        : maxMarksInvalid
+          ? "Maximum marks must be more than 0."
+          : penaltyInvalid
+            ? "The late penalty must be between 0 and 100."
+            : "";
 
   async function create(event: FormEvent) {
     event.preventDefault();
-    if (!tenantId) return;
-    setBusy(true); setFeedback("");
+    if (!tenantId || disabledReason) return;
+    setBusy(true);
+    setFormError("");
     try {
       await api.post(`/api/tenants/${tenantId}/academic/assignments`, {
-        institutionId, sectionId, courseOfferingId, title, maxMarks: Number(maxMarks),
-        dueAt: new Date(dueAt).toISOString(), allowLateSubmission: allowLate,
-        latePenaltyPercentPerDay: Number(penalty), rubricJson: JSON.stringify([{ criterion: "Overall", weight: 100 }]),
+        institutionId,
+        sectionId,
+        courseOfferingId,
+        title,
+        maxMarks: Number(maxMarks),
+        dueAt: new Date(dueAt).toISOString(),
+        allowLateSubmission: allowLate,
+        latePenaltyPercentPerDay: Number(penalty),
+        rubricJson: JSON.stringify([{ criterion: "Overall", weight: 100 }]),
       });
-      setTitle(""); await load(); setFeedback("Assignment saved as draft. Publish it when ready.");
+      setTitle("");
+      toast.success("Assignment saved as a draft. Publish it when you are ready.");
+      await load();
     } catch (error) {
-      setFeedback(error instanceof Error ? error.message : "Unable to create assignment.");
-    } finally { setBusy(false); }
+      setFormError(toast.formError(error, "The assignment could not be saved."));
+    } finally {
+      setBusy(false);
+    }
   }
 
-  return <main className="app-page">
-    <header><h1>Assignments &amp; Homework</h1><p>Create assignments and homework for your classes, keep track of due dates, and review what students have submitted.</p></header>
-    <form onSubmit={create} className="form-grid">
-      <InstitutionPicker id="academic-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
-      <label>Section ID<input required value={sectionId} onChange={(e) => setSectionId(e.target.value)} /></label>
-      <label>Course offering ID<input required value={courseOfferingId} onChange={(e) => setCourseOfferingId(e.target.value)} /></label>
-      <label>Assignment title<input required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} /></label>
-      <label>Maximum marks<input required type="number" min="0.01" step="0.01" value={maxMarks} onChange={(e) => setMaxMarks(e.target.value)} /></label>
-      <label>Due date and time<input required type="datetime-local" value={dueAt} onChange={(e) => setDueAt(e.target.value)} /></label>
-      <label><input type="checkbox" checked={allowLate} onChange={(e) => setAllowLate(e.target.checked)} /> Allow late submissions</label>
-      <label>Late penalty (% of maximum marks per day)<input type="number" min="0" max="100" step="0.01" value={penalty} onChange={(e) => setPenalty(e.target.value)} /></label>
-      <button type="submit" disabled={busy}>{busy ? "Saving…" : "Save assignment draft"}</button>
-    </form>
-    {feedback && <p role="status">{feedback}</p>}
-    <h2>Published assignments</h2>
-    <table><thead><tr><th>Title</th><th>Section</th><th>Maximum</th><th>Due</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>{rows.map((row) => <tr key={row.assignment_id}><td>{row.title}</td><td>{row.section_id}</td><td>{row.max_marks}</td><td>{new Date(row.due_at).toLocaleString()}</td><td>{row.status}</td><td>{row.status === "DRAFT" && <button type="button" onClick={async () => { if (!tenantId) return; try { await api.post(`/api/tenants/${tenantId}/academic/assignments/${row.assignment_id}/publication`); await load(); setFeedback("Assignment published."); } catch (error) { setFeedback(error instanceof Error ? error.message : "Unable to publish assignment."); } }}>Publish</button>}{row.status === "PUBLISHED" && <button type="button" onClick={async () => { if (!tenantId) return; try { await api.post(`/api/tenants/${tenantId}/academic/assignments/${row.assignment_id}/closure`); await load(); setFeedback("Assignment closed; submissions are no longer accepted."); } catch (error) { setFeedback(error instanceof Error ? error.message : "Unable to close assignment."); } }}>Close</button>}</td></tr>)}</tbody>
-    </table>
-  </main>;
+  async function changeStatus(row: Assignment, action: "publication" | "closure") {
+    if (!tenantId) return;
+    const publishing = action === "publication";
+    const ok = await confirm({
+      title: publishing ? "Publish this assignment?" : "Close this assignment?",
+      message: publishing
+        ? `Students will see "${row.title}" and can start submitting.`
+        : `Students will no longer be able to submit "${row.title}".`,
+      confirmLabel: publishing ? "Publish" : "Close assignment",
+      confirmTone: publishing ? "primary" : "danger",
+    });
+    if (!ok) return;
+    setActingId(row.assignment_id);
+    try {
+      await api.post(
+        `/api/tenants/${tenantId}/academic/assignments/${row.assignment_id}/${action}`,
+      );
+      toast.success(
+        publishing
+          ? "Assignment published."
+          : "Assignment closed. Submissions are no longer accepted.",
+      );
+      await load();
+    } catch (error) {
+      toast.error(error, {
+        title: publishing ? "Could not publish the assignment" : "Could not close the assignment",
+      });
+    } finally {
+      setActingId("");
+    }
+  }
+
+  return (
+    <div className="app-page">
+      <PageHeader
+        title="Assignments & homework"
+        description="Create assignments and homework for your classes, keep track of due dates, and review what students have submitted."
+      />
+      <Panel
+        title="New assignment"
+        description="Save it as a draft first. Students see it only after you publish it."
+      >
+        <form onSubmit={create} className="app-form" noValidate>
+          {formError && (
+            <Notice tone="danger" onDismiss={() => setFormError("")}>
+              {formError}
+            </Notice>
+          )}
+          <div className="app-form-grid">
+            <InstitutionPicker
+              id="assignment-institution"
+              institutions={institutions}
+              value={institutionId}
+              onChange={(next) => {
+                setInstitutionId(next);
+                setSectionId("");
+                setCourseOfferingId("");
+              }}
+            />
+            <SelectField
+              id="assignment-section"
+              label="Section"
+              required
+              value={sectionId}
+              disabled={!institutionId || lookupsLoading}
+              onChange={(e) => setSectionId(e.target.value)}
+              hint={
+                institutionId && !lookupsLoading && sectionOptions.length === 0
+                  ? "No sections yet. Create one under Academic structure."
+                  : undefined
+              }
+            >
+              <option value="">{lookupsLoading ? "Loading sections…" : "Choose a section"}</option>
+              {sectionOptions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="assignment-subject"
+              label="Subject"
+              required
+              value={courseOfferingId}
+              disabled={!institutionId || lookupsLoading}
+              onChange={(e) => setCourseOfferingId(e.target.value)}
+              hint={
+                institutionId && !lookupsLoading && offeringOptions.length === 0
+                  ? "No subjects are taught yet. Add one under Academic structure."
+                  : undefined
+              }
+            >
+              <option value="">{lookupsLoading ? "Loading subjects…" : "Choose a subject"}</option>
+              {offeringOptions.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+            </SelectField>
+            <TextField
+              id="assignment-title"
+              label="Assignment title"
+              required
+              maxLength={200}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <TextField
+              id="assignment-max"
+              label="Maximum marks"
+              type="number"
+              min="0.01"
+              step="0.01"
+              required
+              value={maxMarks}
+              error={maxMarksInvalid ? "Enter a number above 0." : undefined}
+              onChange={(e) => setMaxMarks(e.target.value)}
+            />
+            <TextField
+              id="assignment-due"
+              label="Due date and time"
+              type="datetime-local"
+              required
+              value={dueAt}
+              hint={dueInPast ? "This time has already passed." : undefined}
+              onChange={(e) => setDueAt(e.target.value)}
+            />
+            <CheckboxField
+              id="assignment-late"
+              label="Allow late submissions"
+              checked={allowLate}
+              onChange={(e) => setAllowLate(e.target.checked)}
+            />
+            <TextField
+              id="assignment-penalty"
+              label="Late penalty (% of maximum marks per day)"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              value={penalty}
+              error={penaltyInvalid ? "Enter a number from 0 to 100." : undefined}
+              onChange={(e) => setPenalty(e.target.value)}
+            />
+          </div>
+          <div className="app-inline-actions timetable-form-actions">
+            {disabledReason && (
+              <span className="app-hint" role="status">
+                {disabledReason}
+              </span>
+            )}
+            <Button
+              type="submit"
+              busy={busy}
+              disabled={busy || Boolean(disabledReason) || !title.trim() || !dueAt}
+            >
+              Save assignment draft
+            </Button>
+          </div>
+        </form>
+      </Panel>
+      <Panel
+        title="Your assignments"
+        description="Publish a draft to open it to students, or close it to stop new submissions."
+      >
+        {loadError ? (
+          <ErrorState
+            title="Assignments could not be loaded"
+            message={loadError}
+            action={
+              <Button variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : (
+          <DataTable
+            headers={["Title", "Section", "Maximum", "Due", "Status", "Actions"]}
+            loading={loading}
+            loadingLabel="Loading assignments"
+            empty={rows.length === 0}
+            emptyMessage="No assignments yet. Save a draft above to start."
+          >
+            {rows.map((row) => (
+              <tr key={row.assignment_id}>
+                <td>{row.title}</td>
+                <td>{sectionNameById.get(row.section_id) ?? "Section"}</td>
+                <td>{row.max_marks}</td>
+                <td>{new Date(row.due_at).toLocaleString()}</td>
+                <td>
+                  <StatusBadge status={row.status} />
+                </td>
+                <td>
+                  {row.status === "DRAFT" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={actingId === row.assignment_id}
+                      disabled={Boolean(actingId)}
+                      onClick={() => void changeStatus(row, "publication")}
+                    >
+                      Publish
+                    </Button>
+                  )}
+                  {row.status === "PUBLISHED" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={actingId === row.assignment_id}
+                      disabled={Boolean(actingId)}
+                      onClick={() => void changeStatus(row, "closure")}
+                    >
+                      Close
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </Panel>
+      {dialog}
+    </div>
+  );
 }

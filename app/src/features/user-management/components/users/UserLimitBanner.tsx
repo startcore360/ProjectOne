@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button, Notice } from "../../../../design-system/components";
+import "../../userManagement.css";
 import { serverMessage } from "../../../auth/serverMessage";
 import { userManagementService } from "../../api/userManagementService";
 
@@ -38,10 +39,10 @@ export function UserLimitBanner({ tenantId }: { tenantId: string }) {
 
   return (
     <Notice tone={full ? "danger" : "warning"}>
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "var(--space-3)", justifyContent: "space-between" }}>
+      <div className="um-banner">
         <span>
           {full
-            ? `User limit reached: ${usage.active} of ${usage.limit} accounts are in use. New accounts can't be created until the plan is upgraded.`
+            ? `User limit reached: ${usage.active} of ${usage.limit} accounts are in use. New accounts cannot be created until the plan is upgraded.`
             : `You are using ${usage.active} of ${usage.limit} accounts (${usage.percent}%). Request an upgrade before you run out.`}
           {sent && " Your upgrade request was sent to the EDU 360 billing team."}
           {error && ` ${error}`}

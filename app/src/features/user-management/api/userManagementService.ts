@@ -155,6 +155,16 @@ export type TopUserRoleCode =
   | "VICE_CHANCELLOR"
   | "GOVERNING_BODY_APPROVER";
 
+export type TopUserListItem = {
+  userAccountId: string;
+  displayName: string;
+  email: string | null;
+  mobile: string | null;
+  roleCode: string;
+  roleName: string | null;
+  status: UserAccountStatus;
+};
+
 export type TopUserCreatePayload = {
   roleCode: TopUserRoleCode;
   displayName: string;
@@ -287,6 +297,9 @@ export const userManagementService = {
     api.post<ImportJobResponse>(`/tenants/${tenantId}/imports/${importJobId}/start`, {
       importMode,
     }),
+
+  // GET /api/tenants/{tenantId}/top-users (TENANT_TOP_USERS_CREATE): the governance / top users of the tenant.
+  listTopUsers: (tenantId: string) => api.get<TopUserListItem[]>(`/tenants/${tenantId}/top-users`),
 
   // POST /api/tenants/{tenantId}/top-users (TENANT_TOP_USERS_CREATE / Action #268)
   createTopUser: (tenantId: string, payload: TopUserCreatePayload) =>

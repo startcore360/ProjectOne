@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { Icon, type IconName } from "../../../components/ui/Icon";
-import { Button, DataTable, Kpi, Notice, PageHeader, Panel, SkeletonCard } from "../../../design-system/components";
+import { Button, DataTable, EmptyState, ErrorState, Kpi, PageHeader, Panel, SkeletonCard } from "../../../design-system/components";
 import { institutionService, type MasterCalendarEventItem } from "../../institution-admin/api/institutionService";
 import { campusOperationsApi } from "../../campus-operations/api/campusOperationsApi";
 import { renderGreeting } from "../../../utils/greeting";
 import type { DashboardMetricResult, DashboardSummary } from "../api/dashboardService";
+import { ButtonLink } from "./ButtonLink";
 import { SetupGuideCard } from "./SetupGuideCard";
 
 type Props = {
@@ -18,6 +19,8 @@ type Props = {
   loading: boolean;
   loadError: string | null;
   loadDenied: boolean;
+  /** Changes each time the page is refreshed, so notices and dates reload only then. */
+  refreshKey: number;
   onRefresh: () => void;
   onRetryMetric: (key: string) => void;
   extension?: ReactNode;
@@ -35,7 +38,7 @@ const shortDate = (value: string | null) => value ? new Date(value.length === 10
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** Dates and notices are extra context: if either cannot be read, the rest of the page still works. */
-function useUpcoming(tenantId: string, institutionId: string, refreshKey: unknown) {
+function useUpcoming(tenantId: string, institutionId: string, refreshKey: number) {
   const [data, setData] = useState<Upcoming>({ events: [], notices: [] });
   useEffect(() => {
     let active = true;
@@ -55,8 +58,8 @@ function useUpcoming(tenantId: string, institutionId: string, refreshKey: unknow
   return data;
 }
 
-export function AdminOverview({ name, college, tenantId, institutionId, summary, overrides, loading, loadError, loadDenied, onRefresh, onRetryMetric, extension }: Props) {
-  const upcoming = useUpcoming(tenantId, institutionId, summary);
+export function AdminOverview({ name, college, tenantId, institutionId, summary, overrides, loading, loadError, loadDenied, refreshKey, onRefresh, onRetryMetric, extension }: Props) {
+  const upcoming = useUpcoming(tenantId, institutionId, refreshKey);
   const metrics: Record<string, DashboardMetricResult> = { ...summary?.metrics, ...overrides };
   const read = <T,>(key: string) => metrics[key]?.status === "SUCCESS" ? metrics[key].value as T : undefined;
   const allowed = (key: string) => Boolean(metrics[key]) && metrics[key].status !== "DENIED";
@@ -138,10 +141,11 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
 
       {loading && !summary && <div className="kpi-grid" aria-label="Loading dashboard metrics">{Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} />)}</div>}
       {loadError && !summary && (
-        <Notice tone="danger">
-          <span>{loadError}</span>
-          {!loadDenied && <Button size="sm" variant="secondary" onClick={onRefresh}>Try again</Button>}
-        </Notice>
+        <ErrorState
+          title={loadDenied ? "No access" : "Could not load the dashboard"}
+          message={loadError}
+          action={!loadDenied ? <Button size="sm" variant="secondary" onClick={onRefresh}>Try again</Button> : undefined}
+        />
       )}
 
       {summary && (
@@ -174,6 +178,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
       {summary && !isNew && (
         <div className="app-two-col">
           <Panel title="To do today" description={jobs.length === 0 ? "Nothing needs your action." : `${plural(jobs.length, "item")} to look at.`}>
+            {jobs.length === 0 && <EmptyState title="Nothing waiting for you" description="No open jobs right now." icon="check-circle" />}
             {jobs.length > 0 && (
               <DataTable pagination={false} headers={["Item", "Status", "Action"]} ariaLabel="To do today">
                 {jobs.map((job) => (
@@ -181,7 +186,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
                     <td>{job.label}</td>
                     <td>{job.status}</td>
                     <td>
-                      <Link className="eds-button eds-button--secondary eds-button--sm" to={job.to} aria-label={job.ariaLabel}>{job.action}</Link>
+                      <ButtonLink to={job.to} aria-label={job.ariaLabel}>{job.action}</ButtonLink>
                       {job.retry && <Button size="sm" variant="tertiary" onClick={() => onRetryMetric(job.key)}>Try again</Button>}
                     </td>
                   </tr>
@@ -189,9 +194,9 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
               </DataTable>
             )}
           </Panel>
-          <Panel title="Notices and dates" description="Your latest notices and what is coming up" action={<Link className="eds-button eds-button--secondary eds-button--sm" to="/notices">Post notice</Link>}>
+          <Panel title="Notices and dates" description="Your latest notices and what is coming up" action={<ButtonLink to="/notices">Post notice</ButtonLink>}>
             <div className="app-panel__body">
-              {upcoming.events.length === 0 && upcoming.notices.length === 0 && <p>No notices or upcoming dates yet.</p>}
+              {upcoming.events.length === 0 && upcoming.notices.length === 0 && <EmptyState title="No notices or dates yet" description="Published notices and upcoming calendar dates will appear here." icon="calendar" />}
               {upcoming.events.map((event) => <p key={event.academicCalendarEventId}><strong>{shortDate(event.startDate)}</strong> · <Link to="/admin/setup/calendar-events">{event.title}</Link></p>)}
               {upcoming.notices.map((notice) => <p key={notice.id}><strong>{shortDate(notice.date)}</strong> · <Link to="/notices">{notice.title}</Link></p>)}
             </div>

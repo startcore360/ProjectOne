@@ -1,5 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import FeeStructureManagementPage from "../pages/FeeStructureManagementPage";
 
@@ -42,7 +43,7 @@ describe("FeeStructureManagementPage", () => {
 
   it("uses name-based dropdowns and never renders IDs or JSON", async () => {
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     expect(await screen.findByRole("option", { name: "Green Valley School · School", hidden: true })).toBeInTheDocument();
     await openNew(user);
     expect(await screen.findByRole("option", { name: "Class 5" })).toBeInTheDocument();
@@ -54,7 +55,7 @@ describe("FeeStructureManagementPage", () => {
 
   it("shows the required installment total message and prevents an invalid draft", async () => {
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openNew(user);
     await screen.findByRole("option", { name: "Class 5" });
     await user.selectOptions(screen.getByLabelText(/^Academic year/), "internal-year-id");
@@ -84,7 +85,7 @@ describe("FeeStructureManagementPage", () => {
       return Promise.resolve({ data: [] });
     });
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await user.click(await screen.findByRole("button", { name: "Submit" }));
     expect(await screen.findByText(/Fees need a second person to approve/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Users" })).toHaveAttribute("href", "/admin/users");
@@ -106,7 +107,7 @@ describe("FeeStructureManagementPage", () => {
       return Promise.resolve({ data: [] });
     });
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await user.click(await screen.findByRole("button", { name: "Submit" }));
     expect(await screen.findByText(/must sign in once before they can approve/)).toBeInTheDocument();
     expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/hidden-structure-id/submit");
@@ -114,7 +115,7 @@ describe("FeeStructureManagementPage", () => {
 
   it("shows a clear error for a negative amount", async () => {
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openNew(user);
     await screen.findByRole("option", { name: "Class 5" });
     await user.type(screen.getAllByLabelText("Amount")[0], "-500");
@@ -131,7 +132,7 @@ describe("FeeStructureManagementPage", () => {
       if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [] });
       return Promise.resolve({ data: [] });
     });
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openTab(user, "Fee policy");
     await user.click(await screen.findByRole("button", { name: "Create the standard policy" }));
     expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-policies/standard", {
@@ -158,7 +159,7 @@ describe("FeeStructureManagementPage", () => {
       return Promise.resolve({ data: [] });
     });
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openNew(user);
     expect(await screen.findByRole("option", { name: "BSc Computer Science" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Year 1" })).toBeInTheDocument();
@@ -169,7 +170,7 @@ describe("FeeStructureManagementPage", () => {
 
   it("lets the admin edit a fee policy's head ranges by name", async () => {
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openTab(user, "Fee policy");
     await screen.findByRole("option", { name: "Standard fee policy · v1" });
     expect(await screen.findAllByText("Tuition")).not.toHaveLength(0);
@@ -192,7 +193,7 @@ describe("FeeStructureManagementPage", () => {
         feeHeadRules: [{ ...setup.feeHeadRules[0], minAmount: 10000, maxAmount: 50000 }] } });
       return Promise.resolve({ data: [] });
     });
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openNew(user);
     await user.selectOptions(await screen.findByLabelText(/^Fee head/), "internal-head-id");
     expect(screen.getByText(/Allowed: .*10,000.* to .*50,000/)).toBeInTheDocument();
@@ -204,7 +205,7 @@ describe("FeeStructureManagementPage", () => {
 
   it("keeps who-handles-fees and reports out of the way on their own tabs", async () => {
     const user = userEvent.setup();
-    render(<FeeStructureManagementPage />);
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     expect(await screen.findByText("No fee structures yet")).toBeInTheDocument();
     expect(screen.queryByText("Collection and dues reports")).not.toBeInTheDocument();
     await openTab(user, "Reports");

@@ -56,6 +56,9 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private final com.edu360.api.files.FileScanner scanner;
     private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
     @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
+    @Autowired(required=false) public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals a){this.standaloneApprovals=a;}
     private final ApprovalRequestRepository approvalRequests;
     private final ApprovalStepRepository approvalSteps;
 
@@ -161,9 +164,17 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                     .requestedByUserId(actor.userAccountId()).requesterActiveRole(activeRole).status("PENDING")
                     .currentStepNo((short)1).createdAt(now).createdBy(actor.userAccountId()).updatedAt(now)
                     .updatedBy(actor.userAccountId()).rowVersion(1).build());
+            java.util.List<String> standaloneRoles=standaloneApprovals==null?null
+                    :standaloneApprovals.stepRoles(tenantId,institutionId,
+                            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS,activeRole);
+            if(standaloneRoles!=null) {
+                standaloneApprovals.insertSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
+                        java.time.OffsetDateTime.ofInstant(now,java.time.ZoneOffset.UTC));
+            } else {
             approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
                     .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode(role).decision("PENDING")
                     .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+            }
         }
         jdbc.update("""
                 INSERT INTO app.attendance_bulk_upload

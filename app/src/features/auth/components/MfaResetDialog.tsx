@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "../authPolish.css";
 import { Button, Modal, Notice, TextAreaField } from "../../../design-system/components";
 
 export interface MfaResetDialogProps {
@@ -36,23 +37,23 @@ export function MfaResetDialog({ isOpen, personName, busy, error, onConfirm, onC
     <Modal
       isOpen={isOpen}
       onClose={close}
-      kicker="SECURITY"
+      kicker="Security"
       title={`Reset two-step login for ${personName}?`}
       titleId="mfa-reset-title"
       description="Use this when their authenticator app no longer works, for example a lost or new phone."
       size="sm"
       footer={
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", width: "100%" }}>
+        <>
           <Button variant="secondary" onClick={close} disabled={busy}>
             Cancel
           </Button>
           <Button variant="danger" onClick={confirm} busy={busy}>
             Reset two-step login
           </Button>
-        </div>
+        </>
       }
     >
-      <ul style={{ margin: "0 0 var(--space-3)", paddingLeft: "var(--space-4)" }}>
+      <ul className="auth-list">
         <li>Their authenticator and backup codes stop working. Their password does not change.</li>
         <li>They are signed out everywhere.</li>
         <li>At their next sign-in they scan a new QR code.</li>
@@ -69,7 +70,7 @@ export function MfaResetDialog({ isOpen, personName, busy, error, onConfirm, onC
         placeholder="For example: lost phone, identity confirmed in person"
         error={touched && invalid ? "Give a reason of at least 5 characters." : undefined}
       />
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && <Notice tone="danger" inline>{error}</Notice>}
     </Modal>
   );
 }

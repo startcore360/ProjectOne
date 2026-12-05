@@ -1,0 +1,108 @@
+/* Fee payment portal: layout only, every colour and space comes from design-system tokens. */
+.fee-portal__account,
+.fee-portal__receipt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+/* Lines the button up with the input box (the field above it carries a label). */
+.fee-portal__refresh {
+  display: grid;
+  gap: var(--space-2);
+  padding-top: var(--space-6);
+}
+
+.fee-portal__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fee-portal__list > li + li {
+  border-top: 1px solid var(--color-border-divider);
+}
+
+.fee-portal__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-2);
+  cursor: pointer;
+  border-radius: var(--radius-md);
+}
+
+.fee-portal__row:hover {
+  background: var(--color-bg-subtle);
+}
+
+.fee-portal__row[data-disabled] {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.fee-portal__row-main {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+  flex: 1;
+}
+
+.fee-portal__row-title {
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.fee-portal__row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+
+.fee-portal__amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+}
+
+.fee-portal__pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: end;
+  margin-bottom: var(--space-4);
+}
+
+.fee-portal__total {
+  text-align: right;
+  color: var(--color-text-muted);
+}
+
+.fee-portal__total p {
+  margin: 0;
+}
+
+.fee-portal__total-value {
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+@media (max-width: 640px) {
+  .fee-portal__account,
+  .fee-portal__receipt,
+  .fee-portal__pay {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .fee-portal__refresh {
+    padding-top: 0;
+  }
+
+  .fee-portal__total {
+    text-align: left;
+  }
+}

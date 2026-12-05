@@ -54,6 +54,53 @@ describe("NotificationBell", () => {
     vi.mocked(notificationsApi.pendingApprovalCount).mockResolvedValue(0);
   });
 
+  it("shows a waiting-for-approval row and links approval notifications to the inbox", async () => {
+    vi.mocked(notificationsApi.pendingApprovalCount).mockResolvedValue(2);
+    vi.mocked(notificationsApi.list).mockResolvedValue([
+      base({ notificationId: "ap", title: "Waiting for your approval: salary change", entityType: "APPROVAL_REQUEST", entityId: "r1", readAt: "2026-11-01T00:00:00Z" }),
+    ]);
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    expect(await screen.findByText("2 items need your decision. Open the approval inbox to review.")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Waiting for your approval: salary change" });
+    expect(link).toHaveAttribute("href", "/approvals");
+  });
+
+  it("links every kind of notification to its own screen", async () => {
+    vi.mocked(notificationsApi.list).mockResolvedValue([
+      base({ notificationId: "g", title: "New grievance received", entityType: "GRIEVANCE_CASE", entityId: "c1" }),
+      base({ notificationId: "nn", title: "Sports day", entityType: "NOTICE_BULLETIN", entityId: "n9" }),
+    ]);
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    expect(await screen.findByRole("link", { name: "New grievance received" })).toHaveAttribute("href", "/governance/grievances");
+    expect(screen.getByRole("link", { name: "Sports day" })).toHaveAttribute("href", "/notices");
+  });
+
+  it("asks for desktop alerts only from a button and turns them on when allowed", async () => {
+    const requestPermission = vi.fn().mockImplementation(async () => {
+      (window as unknown as { Notification: { permission: string } }).Notification.permission = "granted";
+      return "granted";
+    });
+    vi.stubGlobal("Notification", Object.assign(vi.fn(), { permission: "default", requestPermission }));
+    localStorage.clear();
+    renderBell();
+    expect(requestPermission).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on desktop alerts" }));
+    await waitFor(() => expect(requestPermission).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Desktop alerts are on.")).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("explains when the browser has blocked desktop alerts", async () => {
+    vi.stubGlobal("Notification", Object.assign(vi.fn(), { permission: "denied", requestPermission: vi.fn() }));
+    renderBell();
+    fireEvent.click(await screen.findByRole("button", { name: /Notifications/ }));
+    expect(await screen.findByText(/Desktop alerts are blocked in your browser/)).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
   it("shows an unread count and lists notifications when the server sends a read state", async () => {
     vi.mocked(notificationsApi.list).mockResolvedValue([
       base({ notificationId: "a", readAt: null }),

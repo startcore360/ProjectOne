@@ -294,4 +294,13 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     // The platform console has no tenant "My space" group.
     expect(within(nav).queryByRole("button", { name: "My space" })).not.toBeInTheDocument();
   });
+
+  it("has a Skip to content link that moves focus to the main area", () => {
+    mockCanTenantAny.mockReturnValue(true);
+    renderLayout(UNIVERSITY_ADMIN);
+    const skip = screen.getByRole("link", { name: "Skip to content" });
+    expect(skip).toHaveAttribute("href", "#main-content");
+    fireEvent.click(skip);
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
 });

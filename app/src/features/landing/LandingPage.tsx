@@ -1,4 +1,13 @@
-import { type FormEvent, useEffect, useMemo, useState } from "react";
+import {
+  type FormEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type UIEvent as ReactUIEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useSearchParams } from "react-router-dom";
 import Edu360Logo from "../../assets/Edu360Logo";
 import platformLightImg from "../../assets/platform-previews/platform-light.png";
@@ -273,8 +282,65 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   // Marquee controls
   const [marqueePaused, setMarqueePaused] = useState(false);
   const [marqueeReverse, setMarqueeReverse] = useState(false);
+  const marqueeTrack = useRef<HTMLDivElement>(null);
+  const marqueeDrag = useRef<{ startX: number; startScrollLeft: number } | null>(null);
+  const marqueeDragged = useRef(false);
+  const marqueePreviousScrollLeft = useRef(0);
   const [activeVideoTestimonial, setActiveVideoTestimonial] = useState<LandingTestimonialItem | null>(null);
   const [videoPlaybackError, setVideoPlaybackError] = useState("");
+
+  const handleMarqueePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.pointerType !== "touch" && event.button !== 0) return;
+    marqueeDragged.current = false;
+    setMarqueePaused(true);
+    if (event.pointerType === "touch") return;
+    marqueeDrag.current = { startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
+    if (typeof event.currentTarget.setPointerCapture === "function") {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+  };
+  const handleMarqueePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (!marqueeDrag.current) return;
+    const delta = event.clientX - marqueeDrag.current.startX;
+    if (Math.abs(delta) > 3) {
+      marqueeDragged.current = true;
+      event.preventDefault();
+    }
+    event.currentTarget.scrollLeft = marqueeDrag.current.startScrollLeft - delta;
+  };
+  const handleMarqueePointerEnd = () => {
+    marqueeDrag.current = null;
+    setMarqueePaused(false);
+  };
+  const handleMarqueeScroll = (event: ReactUIEvent<HTMLDivElement>) => {
+    const track = marqueeTrack.current;
+    if (!track) return;
+    const cycleWidth = track.scrollWidth / 2;
+    if (cycleWidth <= 0) return;
+
+    const viewport = event.currentTarget;
+    const current = viewport.scrollLeft;
+    const previous = marqueePreviousScrollLeft.current;
+    if (current >= cycleWidth) {
+      const normalized = current - cycleWidth;
+      viewport.scrollLeft = normalized;
+      if (marqueeDrag.current) marqueeDrag.current.startScrollLeft -= cycleWidth;
+      marqueePreviousScrollLeft.current = normalized;
+    } else if (current <= 0 && previous > current) {
+      const normalized = cycleWidth - 1;
+      viewport.scrollLeft = normalized;
+      if (marqueeDrag.current) marqueeDrag.current.startScrollLeft += normalized;
+      marqueePreviousScrollLeft.current = normalized;
+    } else {
+      marqueePreviousScrollLeft.current = current;
+    }
+  };
+  const handleMarqueeClickCapture = (event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!marqueeDragged.current) return;
+    marqueeDragged.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  };
 
   useEffect(() => {
     setVideoPlaybackError("");
@@ -545,9 +611,9 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const footerTagline =
     landingData?.footerTagline || "One Platform. Every Institution. One Connected Ecosystem.";
 
-  // A short list shows once as a wrapping row. Only a longer list loops, with a hidden copy.
-  const isLooping = testimonials.length > 4;
-  const marqueeItems = isLooping ? [...testimonials, ...testimonials] : testimonials;
+  // Keep every non-empty story list in the horizontal carousel, including short lists.
+  const isLooping = testimonials.length > 0;
+  const marqueeGroups = isLooping ? [testimonials, testimonials] : [testimonials];
   const quoteProgress = [
     Boolean(instType),
     Boolean(studentRange),
@@ -640,7 +706,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               <p className="landing-hero__subtitle">{heroSubtitle}</p>
               <div className="landing-hero__actions">
                 <Button
-                  variant="secondary"
+                  variant="primary"
                   size="lg"
                   onClick={() => {
                     setDemoSuccess("");
@@ -1068,70 +1134,86 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               </p>
             </div>
 
-            <div className="landing-marquee-viewport">
+            <div
+              className="landing-marquee-viewport"
+              role="region"
+              aria-label="Community stories"
+              tabIndex={0}
+              onPointerDown={handleMarqueePointerDown}
+              onPointerMove={handleMarqueePointerMove}
+              onPointerUp={handleMarqueePointerEnd}
+              onPointerCancel={handleMarqueePointerEnd}
+              onClickCapture={handleMarqueeClickCapture}
+              onScroll={handleMarqueeScroll}
+            >
               <div
+                ref={marqueeTrack}
                 className={`landing-marquee-track${marqueePaused && isLooping ? " landing-marquee-track--paused" : ""}${marqueeReverse && isLooping ? " landing-marquee-track--reverse" : ""}${isLooping ? "" : " landing-marquee-track--static"}`}
               >
-                {marqueeItems.map((item, index) => {
-                  const isCopy = index >= testimonials.length;
-                  const initials = item.authorName
-                    .split(/\s+/)
-                    .filter(Boolean)
-                    .slice(0, 2)
-                    .map((w) => w[0]?.toUpperCase())
-                    .join("");
-                  const posterSrc = publicMediaUrl(item.posterMediaId) ?? videoCoverUrl(item.videoUrl);
-                  return (
-                    <article
-                      className={item.kind === "VIDEO" ? "landing-quote-card" : "landing-quote-card landing-quote-card--text"}
-                      key={`${item.testimonialId}-${index}`}
-                      aria-hidden={isCopy || undefined}
-                    >
-                      <div>
-                        {item.kind === "VIDEO" && (
-                          <div className="landing-video-thumb">
-                            {posterSrc ? (
-                              <img
-                                src={posterSrc}
-                                alt={`Video thumbnail for ${item.authorName}`}
-                                loading="lazy"
-                                decoding="async"
-                              />
-                            ) : (
-                              <span className="landing-video-thumb__fallback" aria-hidden="true">{initials || "EDU"}</span>
+                {marqueeGroups.map((group, groupIndex) => (
+                  <div className="landing-marquee-group" key={groupIndex} aria-hidden={groupIndex > 0 || undefined}>
+                    {group.map((item, itemIndex) => {
+                      const isCopy = groupIndex > 0;
+                      const initials = item.authorName
+                        .split(/\s+/)
+                        .filter(Boolean)
+                        .slice(0, 2)
+                        .map((w) => w[0]?.toUpperCase())
+                        .join("");
+                      const posterSrc = publicMediaUrl(item.posterMediaId) ?? videoCoverUrl(item.videoUrl);
+                      return (
+                        <article
+                          className={item.kind === "VIDEO" ? "landing-quote-card" : "landing-quote-card landing-quote-card--text"}
+                          key={`${item.testimonialId}-${itemIndex}`}
+                          aria-hidden={isCopy || undefined}
+                        >
+                          <div>
+                            {item.kind === "VIDEO" && (
+                              <div className="landing-video-thumb">
+                                {posterSrc ? (
+                                  <img
+                                    src={posterSrc}
+                                    alt={`Video thumbnail for ${item.authorName}`}
+                                    loading="lazy"
+                                    decoding="async"
+                                  />
+                                ) : (
+                                  <span className="landing-video-thumb__fallback" aria-hidden="true">{initials || "EDU"}</span>
+                                )}
+                                {(item.videoMediaId || item.videoUrl) && (
+                                <button
+                                  type="button"
+                                  className="landing-play-btn"
+                                  aria-label={`Play video testimonial from ${item.authorName}`}
+                                  tabIndex={isCopy ? -1 : undefined}
+                                  onClick={() => {
+                                    setMarqueePaused(true);
+                                    setActiveVideoTestimonial(item);
+                                  }}
+                                >
+                                  ▶
+                                </button>
+                                )}
+                              </div>
                             )}
-                            {(item.videoMediaId || item.videoUrl) && (
-                            <button
-                              type="button"
-                              className="landing-play-btn"
-                              aria-label={`Play video testimonial from ${item.authorName}`}
-                              tabIndex={isCopy ? -1 : undefined}
-                              onClick={() => {
-                                setMarqueePaused(true);
-                                setActiveVideoTestimonial(item);
-                              }}
-                            >
-                              ▶
-                            </button>
-                            )}
+                            <p className="landing-quote-card__text">{testimonials.length > 0 ? "“" + item.quoteText + "”" : item.quoteText}</p>
                           </div>
-                        )}
-                        <p className="landing-quote-card__text">{testimonials.length > 0 ? "“" + item.quoteText + "”" : item.quoteText}</p>
-                      </div>
-                      <div className="landing-quote-card__foot">
-                        <div className="landing-quote-card__avatar" aria-hidden="true">
-                          {initials || "E"}
-                        </div>
-                        <div>
-                          <strong>{item.authorName}</strong>
-                          <small>
-                            {item.authorRole} · {item.institutionName}
-                          </small>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
+                          <div className="landing-quote-card__foot">
+                            <div className="landing-quote-card__avatar" aria-hidden="true">
+                              {initials || "E"}
+                            </div>
+                            <div>
+                              <strong>{item.authorName}</strong>
+                              <small>
+                                {item.authorRole} · {item.institutionName}
+                              </small>
+                            </div>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -1168,8 +1250,8 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               </button>
               <span className="eds-field__hint" style={{ margin: 0 }}>
                 {marqueePaused
-                  ? "Paused · Select ▶ on a video card or resume movement"
-                  : "Auto-moving · Hover or pause to explore"}
+                  ? "Paused · Drag or swipe to explore, or resume movement"
+                  : "Auto-moving · Drag or swipe to explore"}
               </span>
             </div>
           </div>

@@ -108,6 +108,60 @@ public class InstitutionIdFormatService {
                 false, isLocked(actor.tenantId(), institutionId, "STAFF"));
     }
 
+    private void authorizeStaffFormat(RbacPrincipal actor, UUID institutionId) {
+        permissions.authorize(actor, "STAFF_RECORD_MANAGE",
+                permissions.targetScope(actor, institutionId, null), RbacTarget.NONE);
+    }
+
+    /** The Staff ID style of one institution, for whoever manages its staff records (for example the School Admin). */
+    @Transactional(readOnly = true)
+    public InstitutionIdFormatsResponse getStaffFormat(RbacPrincipal actor, UUID institutionId) {
+        authorizeStaffFormat(actor, institutionId);
+        institutions.findByIdTenantIdAndIdInstitutionId(actor.tenantId(), institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
+        return new InstitutionIdFormatsResponse(
+                findPattern("app.student_code_sequence", actor.tenantId(), institutionId),
+                findPattern("app.staff_code_sequence", actor.tenantId(), institutionId),
+                isLocked(actor.tenantId(), institutionId, "STUDENT"),
+                isLocked(actor.tenantId(), institutionId, "STAFF"));
+    }
+
+    /**
+     * Sets only the Staff ID style. Student ID style stays with the people who create institutions.
+     * Same rules as {@link #set}: the style must be distinctive, must not clash with another institution,
+     * and cannot change once a staff code has been made from it.
+     */
+    @Transactional
+    public InstitutionIdFormatsResponse setStaffFormat(RbacPrincipal actor, UUID institutionId, String staffIdFormat) {
+        authorizeStaffFormat(actor, institutionId);
+        institutions.findByIdTenantIdAndIdInstitutionId(actor.tenantId(), institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
+        InstitutionCodeFormat staffFormat = staffIdFormat == null || staffIdFormat.isBlank()
+                ? null : parse(staffIdFormat, "staffIdFormat");
+        if (staffFormat != null) validateDistinctive(staffFormat, "staffIdFormat");
+        String oldStaff = findPattern("app.staff_code_sequence", actor.tenantId(), institutionId);
+        if (isLocked(actor.tenantId(), institutionId, "STAFF")
+                && (staffFormat == null || !staffFormat.value().equals(oldStaff))) {
+            throw new BusinessRuleViolationException("ID_FORMAT_LOCKED",
+                    "Staff ID style cannot change after the first staff ID has been made.", "staffIdFormat");
+        }
+        if (staffFormat == null) {
+            jdbc.update("DELETE FROM app.staff_code_sequence WHERE tenant_id=? AND institution_id=?",
+                    actor.tenantId(), institutionId);
+        } else {
+            validateNoClash(actor.tenantId(), institutionId, staffFormat, "STAFF", "staffIdFormat");
+            upsertStaffPattern(actor, institutionId, staffFormat.value());
+            jdbc.query("SELECT app.ensure_institution_code_sequence(?,?,?)",
+                    rs -> null, actor.tenantId(), institutionId, "STAFF");
+        }
+        audit.record(new AuditEntry(AuditEventType.INSTITUTION_ID_FORMAT_UPDATED,
+                "STAFF_RECORD_MANAGE", "INSTITUTION", institutionId, institutionId,
+                Map.of("staff_id_format", oldStaff == null ? "" : oldStaff),
+                Map.of("staff_id_format", staffFormat == null ? "" : staffFormat.value()),
+                1, "N", "SUCCESS"));
+        return getStaffFormat(actor, institutionId);
+    }
+
     /**
      * System bootstrap only (TenantManagementService, standalone-tenant auto-provisioning): sets
      * the student ID format for a brand-new institution that has no other institution in the
@@ -165,8 +219,8 @@ public class InstitutionIdFormatService {
         }
         String pattern = findPattern("app.staff_code_sequence", tenantId, institutionId);
         if (pattern == null) {
-            throw new BusinessRuleViolationException("STAFF_CODE_REQUIRED",
-                    "Enter a unique staff code or set the optional Staff ID format in Institution settings.");
+            // Staff ID is optional: with no format set, start the default one so the code is made for them.
+            pattern = createDefaultStaffPattern(tenantId, institutionId);
         }
         Institution institution = institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
@@ -178,6 +232,23 @@ public class InstitutionIdFormatService {
             if (code.length() <= 30 && !staff.existsByIdTenantIdAndStaffCode(tenantId, code)) return code;
         }
         throw new DuplicateResourceException("Could not allocate a unique staff code after 25 sequence values.");
+    }
+
+    /** The Staff ID style used when an institution has not chosen one, for example ABC-ST-26-0001. */
+    static final String DEFAULT_STAFF_ID_FORMAT = "{INST}-ST-{YY}-{SEQ:4}";
+
+    private String createDefaultStaffPattern(UUID tenantId, UUID institutionId) {
+        int created = jdbc.update("""
+                INSERT INTO app.staff_code_sequence
+                    (tenant_id,staff_code_sequence_id,institution_id,pattern,last_value,created_by,updated_by)
+                SELECT i.tenant_id, ?, i.institution_id, ?, 0, i.created_by, i.created_by
+                  FROM app.institution i
+                 WHERE i.tenant_id=? AND i.institution_id=?
+                """, UUID.randomUUID(), DEFAULT_STAFF_ID_FORMAT, tenantId, institutionId);
+        if (created == 0) throw new ResourceNotFoundException("Institution not found.");
+        jdbc.query("SELECT app.ensure_institution_code_sequence(?,?,?)",
+                rs -> null, tenantId, institutionId, "STAFF");
+        return DEFAULT_STAFF_ID_FORMAT;
     }
 
     private InstitutionCodeFormat parse(String value, String field) {

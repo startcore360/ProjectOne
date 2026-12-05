@@ -4,7 +4,9 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
-import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
+import tenantPermissionsReducer, {
+  setTenantPermissions,
+} from "../../../store/slices/tenantPermissionsSlice";
 import { institutionService, type InstitutionItem } from "../api/institutionService";
 import { leaveApproverService } from "../api/leaveApproverService";
 import { roleAssignmentService, type RoleDefinitionItem } from "../api/roleAssignmentService";
@@ -97,7 +99,9 @@ const mockInstitutions: InstitutionItem[] = [
 ];
 
 function renderWithStore(ui: React.ReactElement, tenantId: string = "tenant-1") {
-  const store = configureStore({ reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer } });
+  const store = configureStore({
+    reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
+  });
   store.dispatch(
     setUser({
       id: "u1",
@@ -109,16 +113,22 @@ function renderWithStore(ui: React.ReactElement, tenantId: string = "tenant-1") 
       roleName: null,
       photoUrl: null,
       mustChangePassword: false,
-    })
+    }),
   );
-  store.dispatch(setTenantPermissions({
-    tenantId,
-    userAccountId: "u1",
-    activeRoleCode: "UNIVERSITY_ADMIN",
-    activeRoleName: "University Admin",
-    allowedActions: ["ROLLDOWN_VIEW", "ROLLDOWN_OVERRIDE_SET"],
-  }));
-  return render(<MemoryRouter><Provider store={store}>{ui}</Provider></MemoryRouter>);
+  store.dispatch(
+    setTenantPermissions({
+      tenantId,
+      userAccountId: "u1",
+      activeRoleCode: "UNIVERSITY_ADMIN",
+      activeRoleName: "University Admin",
+      allowedActions: ["ROLLDOWN_VIEW", "ROLLDOWN_OVERRIDE_SET"],
+    }),
+  );
+  return render(
+    <MemoryRouter>
+      <Provider store={store}>{ui}</Provider>
+    </MemoryRouter>,
+  );
 }
 
 describe("Sprint 1 university administration screens (Stories #25 & #26)", () => {
@@ -177,7 +187,9 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     // Open creation modal
     fireEvent.click(screen.getByRole("button", { name: /Register institution \(Draft\)/i }));
 
-    expect(screen.getByRole("heading", { name: "Register institution (Draft)" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: /Register institution \(draft\)/i }),
+    ).toBeInTheDocument();
 
     // Fill form
     fireEvent.change(screen.getByLabelText(/Short code/i), { target: { value: "NBC-03" } });
@@ -185,24 +197,30 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
       target: { value: "Northbridge Institute of Technology" },
     });
     // No pattern to type: "Short code, year and number" is already chosen and shows a real example.
-    expect((screen.getByLabelText(/Student ID style/i) as HTMLSelectElement).value).toBe("{INST}-{YYYY}-{SEQ:4}");
+    expect((screen.getByLabelText(/Student ID style/i) as HTMLSelectElement).value).toBe(
+      "{INST}-{YYYY}-{SEQ:4}",
+    );
     fireEvent.change(screen.getByLabelText(/City/i), { target: { value: "Bengaluru" } });
 
     // Submit
     fireEvent.click(screen.getByRole("button", { name: /Submit & create draft/i }));
 
     await waitFor(() => {
-      expect(institutionService.createDraftInstitution).toHaveBeenCalledWith("tenant-1", expect.objectContaining({
-        institutionCode: "NBC-03",
-        institutionName: "Northbridge Institute of Technology",
-        institutionType: "COLLEGE",
-        studentIdFormat: "{INST}-{YYYY}-{SEQ:4}",
-        staffIdFormat: undefined,
-      }));
-      expect(screen.getAllByText(/Northbridge Institute of Technology/i).length).toBeGreaterThanOrEqual(1);
+      expect(institutionService.createDraftInstitution).toHaveBeenCalledWith(
+        "tenant-1",
+        expect.objectContaining({
+          institutionCode: "NBC-03",
+          institutionName: "Northbridge Institute of Technology",
+          institutionType: "COLLEGE",
+          studentIdFormat: "{INST}-{YYYY}-{SEQ:4}",
+          staffIdFormat: undefined,
+        }),
+      );
+      expect(
+        screen.getAllByText(/Northbridge Institute of Technology/i).length,
+      ).toBeGreaterThanOrEqual(1);
     });
   });
-
 
   it("loads and updates institution ID formats until their generated-code locks apply", async () => {
     vi.mocked(institutionService.getIdFormats).mockResolvedValue({
@@ -219,13 +237,19 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     });
 
     renderWithStore(<InstitutionsPage />);
-    await waitFor(() => expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument(),
+    );
     fireEvent.click(screen.getAllByRole("button", { name: "ID formats" })[0]);
 
     const studentStyle = await screen.findByLabelText(/Student ID style/i);
-    await waitFor(() => expect((studentStyle as HTMLSelectElement).value).toBe("{INST}-{YYYY}-{SEQ:4}"));
+    await waitFor(() =>
+      expect((studentStyle as HTMLSelectElement).value).toBe("{INST}-{YYYY}-{SEQ:4}"),
+    );
     fireEvent.change(studentStyle, { target: { value: "{INST}-{YY}-{SEQ:5}" } });
-    fireEvent.change(screen.getByLabelText(/Staff ID style/i), { target: { value: "{INST}-ST-{YY}-{SEQ:4}" } });
+    fireEvent.change(screen.getByLabelText(/Staff ID style/i), {
+      target: { value: "{INST}-ST-{YY}-{SEQ:4}" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save formats" }));
 
     await waitFor(() => {
@@ -253,6 +277,7 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
 
     const activateBtn = screen.getByRole("button", { name: "Activate" });
     fireEvent.click(activateBtn);
+    fireEvent.click(await screen.findByRole("button", { name: "Activate institution" }));
 
     await waitFor(() => {
       expect(institutionService.activateInstitution).toHaveBeenCalledWith("tenant-1", "inst-2");
@@ -280,10 +305,13 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
 
     const activateBtn = screen.getByRole("button", { name: "Activate" });
     fireEvent.click(activateBtn);
+    fireEvent.click(await screen.findByRole("button", { name: "Activate institution" }));
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Principal's leave approver is not configured for 'Northbridge School of Commerce'/i)
+        screen.getByText(
+          /Principal's leave approver is not configured for 'Northbridge School of Commerce'/i,
+        ),
       ).toBeInTheDocument();
     });
   });
@@ -306,10 +334,10 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     fireEvent.click(blockBtn);
 
     expect(
-      screen.getByRole("heading", { name: /Request to block Northbridge College of Science/i })
+      screen.getByRole("heading", { name: /Request to block Northbridge College of Science/i }),
     ).toBeInTheDocument();
 
-    const reasonInput = screen.getByLabelText(/Reason for blocking \*/i);
+    const reasonInput = screen.getByLabelText(/Reason for blocking/i);
     fireEvent.change(reasonInput, {
       target: { value: "Repeated regulatory non-compliance during state board inspection." },
     });
@@ -321,11 +349,9 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
       expect(institutionService.requestBlock).toHaveBeenCalledWith(
         "tenant-1",
         "inst-1",
-        "Repeated regulatory non-compliance during state board inspection."
+        "Repeated regulatory non-compliance during state board inspection.",
       );
-      expect(
-        screen.getByText(/Block request submitted for VC review/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Block request submitted for VC review/i)).toBeInTheDocument();
     });
   });
 
@@ -347,7 +373,9 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     fireEvent.click(decideBtns[0]);
 
     expect(
-      screen.getByRole("heading", { name: /Review Block Decision: Northbridge College of Science/i })
+      screen.getByRole("heading", {
+        name: /Review Block Decision: Northbridge College of Science/i,
+      }),
     ).toBeInTheDocument();
 
     const notesInput = screen.getByLabelText(/Decision Notes/i);
@@ -363,10 +391,10 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
         "tenant-1",
         "inst-1",
         true,
-        "Executive approval of suspension due to regulatory breach."
+        "Executive approval of suspension due to regulatory breach.",
       );
       expect(
-        screen.getByText(/Institution blocked successfully by executive approval\./i)
+        screen.getByText(/Institution blocked successfully by executive approval\./i),
       ).toBeInTheDocument();
     });
   });
@@ -404,17 +432,21 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
         "tenant-1",
         "inst-1",
         false,
-        "Issues remedied."
+        "Issues remedied.",
       );
       expect(
-        screen.getByText(/Institution block request was rejected by Vice Chancellor: Issues remedied\./i)
+        screen.getByText(
+          /Institution block request was rejected by Vice Chancellor: Issues remedied\./i,
+        ),
       ).toBeInTheDocument();
     });
   });
 
   it("makes the unavailable university user records explicit", () => {
     renderWithStore(<InstitutionUsersPage />);
-    expect(screen.getByText(/University-scope user management is not connected in this version/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/University-scope user management is not connected in this version/i),
+    ).toBeInTheDocument();
     // The page must not offer to create users it cannot create.
     expect(screen.queryByRole("button", { name: /Create user/i })).not.toBeInTheDocument();
   });
@@ -438,14 +470,28 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     renderWithStore(<InstitutionsPage />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Go-live readiness warning:/i)).toBeInTheDocument();
-      expect(screen.getByText(/Vice-Chancellor leave approver has not been configured for this university/i)).toBeInTheDocument();
-      expect(screen.getByText(/Principal leave approver has not been configured for Northbridge School of Commerce/i)).toBeInTheDocument();
+      expect(screen.getByText(/Go-live readiness warning/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /Vice-Chancellor leave approver has not been configured for this university/i,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          /Principal leave approver has not been configured for Northbridge School of Commerce/i,
+        ),
+      ).toBeInTheDocument();
     });
   });
 
   it("opens modal and configures Principal leave approver (Story #45: PRINCIPAL_LEAVE_APPROVER_SET)", async () => {
-    vi.mocked(leaveApproverService.listPrincipalApproverCandidates).mockResolvedValue([{ userAccountId: "00000000-0000-0000-0000-000000000009", displayName: "Asha Rao", email: "asha@example.edu" }]);
+    vi.mocked(leaveApproverService.listPrincipalApproverCandidates).mockResolvedValue([
+      {
+        userAccountId: "00000000-0000-0000-0000-000000000009",
+        displayName: "Asha Rao",
+        email: "asha@example.edu",
+      },
+    ]);
     vi.mocked(leaveApproverService.setPrincipalLeaveApprover).mockResolvedValue({
       leaveApproverSettingId: "setting-1",
       tenantId: "tenant-1",
@@ -469,7 +515,9 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /Configure Leave Approver: Northbridge College of Science/i })
+        screen.getByRole("heading", {
+          name: /Configure Leave Approver: Northbridge College of Science/i,
+        }),
       ).toBeInTheDocument();
     });
 
@@ -486,16 +534,24 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
         {
           approverKind: "MANAGEMENT",
           approverUserId: "00000000-0000-0000-0000-000000000009",
-        }
+        },
       );
       expect(
-        screen.getByText(/Leave approver configured successfully for 'Northbridge College of Science'/i)
+        screen.getByText(
+          /Leave approver configured successfully for 'Northbridge College of Science'/i,
+        ),
       ).toBeInTheDocument();
     });
   });
 
   it("opens modal and configures Vice-Chancellor leave approver (Story #46: VC_LEAVE_APPROVER_SET)", async () => {
-    vi.mocked(leaveApproverService.listVcApproverCandidates).mockResolvedValue([{ userAccountId: "00000000-0000-0000-0000-000000000010", displayName: "Ravi Menon", email: "ravi@example.edu" }]);
+    vi.mocked(leaveApproverService.listVcApproverCandidates).mockResolvedValue([
+      {
+        userAccountId: "00000000-0000-0000-0000-000000000010",
+        displayName: "Ravi Menon",
+        email: "ravi@example.edu",
+      },
+    ]);
     vi.mocked(leaveApproverService.setVcLeaveApprover).mockResolvedValue({
       leaveApproverSettingId: "setting-vc",
       tenantId: "tenant-1",
@@ -514,7 +570,7 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /Configure Vice-Chancellor's Leave Approver/i })
+        screen.getByRole("heading", { name: /Configure Vice-Chancellor's Leave Approver/i }),
       ).toBeInTheDocument();
     });
 
@@ -525,15 +581,12 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
-      expect(leaveApproverService.setVcLeaveApprover).toHaveBeenCalledWith(
-        "tenant-1",
-        {
-          approverKind: "GOVERNING_BODY_APPROVER",
-          approverUserId: "00000000-0000-0000-0000-000000000010",
-        }
-      );
+      expect(leaveApproverService.setVcLeaveApprover).toHaveBeenCalledWith("tenant-1", {
+        approverKind: "GOVERNING_BODY_APPROVER",
+        approverUserId: "00000000-0000-0000-0000-000000000010",
+      });
       expect(
-        screen.getByText(/Vice-Chancellor leave approver configured successfully/i)
+        screen.getByText(/Vice-Chancellor leave approver configured successfully/i),
       ).toBeInTheDocument();
     });
   });
@@ -580,7 +633,9 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     const nameInput = screen.getByLabelText(/Role name/i);
     fireEvent.change(nameInput, { target: { value: "Lab Coordinator" } });
 
-    const submitBtn = within(screen.getByRole("dialog")).getByRole("button", { name: /^Create role$/i });
+    const submitBtn = within(screen.getByRole("dialog")).getByRole("button", {
+      name: /^Create role$/i,
+    });
     fireEvent.click(submitBtn);
 
     await waitFor(() => {
@@ -591,23 +646,38 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
         customScope: "INSTITUTION",
         actionCodes: ["USER_VIEW"],
       });
-      expect(
-        screen.getByText(/Role "Examination Cell Coordinator" created/i)
-      ).toBeInTheDocument();
+      expect(screen.getByText(/Role "Examination Cell Coordinator" created/i)).toBeInTheDocument();
     });
   });
 
   it("ticks a template role's permissions when one is chosen", async () => {
     vi.mocked(roleAssignmentService.listRoles).mockResolvedValue([
-      { roleDefinitionId: "std-1", tenantId: "tenant-1", roleCode: "CLASS_TEACHER", roleName: "Class Teacher", roleLevel: "SCHOOL", roleOrigin: "STANDARD", sensitiveRole: false, status: "ACTIVE" },
+      {
+        roleDefinitionId: "std-1",
+        tenantId: "tenant-1",
+        roleCode: "CLASS_TEACHER",
+        roleName: "Class Teacher",
+        roleLevel: "SCHOOL",
+        roleOrigin: "STANDARD",
+        sensitiveRole: false,
+        status: "ACTIVE",
+      },
     ] as RoleDefinitionItem[]);
-    vi.mocked(roleAssignmentService.getRole).mockResolvedValue({ actionCodes: ["NOT_HELD_ACTION"] } as never);
+    vi.mocked(roleAssignmentService.getRole).mockResolvedValue({
+      actionCodes: ["NOT_HELD_ACTION"],
+    } as never);
     renderWithStore(<RolesPermissionsPage />);
     await screen.findByText("Class Teacher");
     fireEvent.click(screen.getByRole("button", { name: /^Create role$/i }));
-    fireEvent.change(screen.getByLabelText(/Start from a template/i), { target: { value: "std-1" } });
-    await waitFor(() => expect(roleAssignmentService.getRole).toHaveBeenCalledWith("tenant-1", "std-1"));
-    expect(await screen.findByText(/were left out because you do not hold them/i)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Start from a template/i), {
+      target: { value: "std-1" },
+    });
+    await waitFor(() =>
+      expect(roleAssignmentService.getRole).toHaveBeenCalledWith("tenant-1", "std-1"),
+    );
+    expect(
+      await screen.findByText(/were left out because you do not hold them/i),
+    ).toBeInTheDocument();
   });
 
   it("retires custom role via modal (Story #16: ROLE_CUSTOM_MANAGE / Rule 17)", async () => {
@@ -641,7 +711,7 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
 
     await waitFor(() => {
       expect(
-        screen.getByRole("heading", { name: /Retire Examination Cell Coordinator\?/i })
+        screen.getByRole("heading", { name: /Retire Examination Cell Coordinator\?/i }),
       ).toBeInTheDocument();
     });
 
@@ -651,7 +721,7 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     await waitFor(() => {
       expect(roleAssignmentService.retireCustomRole).toHaveBeenCalledWith("tenant-1", "role-1");
       expect(
-        screen.getByText(/retired\. Existing assignments are retained for historical reference/i)
+        screen.getByText(/retired\. Existing assignments are retained for historical reference/i),
       ).toBeInTheDocument();
     });
   });
@@ -720,11 +790,15 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     fireEvent.click(setBtn);
 
     await waitFor(() => {
-      expect(screen.getByRole("heading", { name: /Set role coverage override/i })).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { name: /Set role coverage override/i }),
+      ).toBeInTheDocument();
     });
 
     const reasonInput = screen.getByLabelText(/Reason for this change/i);
-    fireEvent.change(reasonInput, { target: { value: "Statutory delegation during executive travel" } });
+    fireEvent.change(reasonInput, {
+      target: { value: "Statutory delegation during executive travel" },
+    });
 
     const submitBtn = screen.getByRole("button", { name: /^Save Override$/i });
     fireEvent.click(submitBtn);
@@ -737,9 +811,11 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
           missingRoleCode: "VICE_CHANCELLOR",
           permissionKind: "APPROVE",
           reason: "Statutory delegation during executive travel",
-        })
+        }),
       );
-      expect(screen.getByText(/Role coverage override saved for Vice Chancellor/i)).toBeInTheDocument();
+      expect(
+        screen.getByText(/Role coverage override saved for Vice Chancellor/i),
+      ).toBeInTheDocument();
     });
   });
 });

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { Button, Modal, Notice } from "../../../design-system/components";
+import "./RazorpayCheckoutModal.css";
 
 declare global {
   interface Window {
@@ -29,29 +31,6 @@ export default function RazorpayCheckoutModal({ session, onClose, onSubmitted }:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const checkoutOpenRef = useRef(false);
-  const dialogRef = useRef<HTMLElement | null>(null);
-  const onCloseRef = useRef(onClose);
-  useEffect(() => { onCloseRef.current = onClose; });
-
-  // FE-A11Y-002: move focus in, keep Tab inside, close on Escape, give focus back on close.
-  useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null;
-    const dialog = dialogRef.current;
-    const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input, select, textarea, [tabindex]:not([tabindex='-1'])") ?? []);
-    (focusable()[0] ?? dialog)?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !checkoutOpenRef.current) { onCloseRef.current(); return; }
-      if (event.key !== "Tab") return;
-      const items = focusable();
-      if (items.length === 0) return;
-      const first = items[0], last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => { document.removeEventListener("keydown", onKeyDown); opener?.focus?.(); };
-  }, []);
-
   useEffect(() => {
     if (session.provider !== "RAZORPAY" || window.Razorpay) return;
     if (document.querySelector('script[data-edu360-gateway="razorpay"]')) return;
@@ -61,7 +40,7 @@ export default function RazorpayCheckoutModal({ session, onClose, onSubmitted }:
     script.dataset.edu360Gateway = "razorpay";
     script.onerror = () => {
       script.remove();
-      setError("The payment provider could not be loaded. Please try again.");
+      setError("The payment provider could not be loaded. Check your connection and try again.");
     };
     document.body.appendChild(script);
   }, [session.provider]);
@@ -77,18 +56,18 @@ export default function RazorpayCheckoutModal({ session, onClose, onSubmitted }:
     setError("");
     if (session.provider === "STRIPE") {
       if (!session.checkoutUrl) {
-        setError("The secure Stripe checkout URL is missing.");
+        setError("The Stripe checkout link is missing. Close this window and start the payment again.");
         return;
       }
       window.location.assign(session.checkoutUrl);
       return;
     }
     if (!session.keyId) {
-      setError("The Razorpay public key is not configured.");
+      setError("Online payment is not set up for this school yet. Contact the school office.");
       return;
     }
     if (!window.Razorpay) {
-      setError("The payment provider is still loading. Please retry in a moment.");
+      setError("The payment provider is still loading. Wait a moment and try again.");
       return;
     }
     checkoutOpenRef.current = true;
@@ -110,33 +89,41 @@ export default function RazorpayCheckoutModal({ session, onClose, onSubmitted }:
       checkout.open();
     } catch {
       checkoutOpenRef.current = false;
-      setError("Unable to open the secure checkout window.");
+      setError("We could not open the secure payment window. Try again.");
       setLoading(false);
     }
   }
 
+  // The shared Modal handles focus, Tab and Escape (FE-A11Y-002). While the provider's own
+  // window is open, Escape or a backdrop click must not close ours underneath it.
+  function requestClose() {
+    if (checkoutOpenRef.current) return;
+    onClose();
+  }
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
-      <section ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="checkout-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-indigo-600">Secure payment</p>
-            <h2 id="checkout-title" className="mt-1 text-xl font-semibold text-slate-900">{session.provider === "RAZORPAY" ? "Razorpay checkout" : "Stripe checkout"}</h2>
-          </div>
-          <button type="button" aria-label="Close checkout" onClick={closeCheckout} className="rounded-lg px-2 py-1 text-slate-500 hover:bg-slate-100">✕</button>
-        </div>
-        <div className="my-5 rounded-xl bg-slate-50 p-4">
-          <p className="text-sm text-slate-500">Amount payable</p>
-          <p className="mt-1 text-2xl font-semibold text-slate-900">{new Intl.NumberFormat("en-IN", { style: "currency", currency: session.currency }).format(session.amount)}</p>
-          <p className="mt-2 break-all text-xs text-slate-500">Payment reference: {session.paymentId}</p>
-        </div>
-        {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <p className="mb-4 text-xs leading-5 text-slate-500">Payment status is confirmed only after the provider's signed server notification is verified. Do not close or refresh this page until the provider opens.</p>
-        <div className="flex justify-end gap-3">
-          <button type="button" onClick={closeCheckout} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700">Cancel</button>
-          <button type="button" disabled={loading} onClick={() => void openCheckout()} className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700 disabled:opacity-50">{loading ? "Checkout open…" : session.provider === "RAZORPAY" ? "Pay securely" : "Continue to Stripe"}</button>
-        </div>
-      </section>
-    </div>
+    <Modal
+      isOpen
+      onClose={requestClose}
+      size="sm"
+      kicker="Secure payment"
+      title={session.provider === "RAZORPAY" ? "Razorpay checkout" : "Stripe checkout"}
+      footer={
+        <>
+          <Button variant="secondary" onClick={closeCheckout}>Cancel</Button>
+          <Button busy={loading} onClick={() => void openCheckout()}>
+            {loading ? "Checkout open…" : session.provider === "RAZORPAY" ? "Pay securely" : "Continue to Stripe"}
+          </Button>
+        </>
+      }
+    >
+      <div className="razorpay-modal__amount">
+        <p>Amount payable</p>
+        <p className="razorpay-modal__amount-value">{new Intl.NumberFormat("en-IN", { style: "currency", currency: session.currency }).format(session.amount)}</p>
+        <p className="razorpay-modal__reference">Payment reference: {session.paymentId}</p>
+      </div>
+      {error && <Notice tone="danger">{error}</Notice>}
+      <p className="razorpay-modal__note">Your payment is confirmed only after the payment provider sends us a verified confirmation. Do not close or refresh this page until the provider opens.</p>
+    </Modal>
   );
 }

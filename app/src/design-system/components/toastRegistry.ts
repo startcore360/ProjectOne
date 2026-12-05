@@ -12,6 +12,15 @@ export type ToastPosition =
   | "bottom-right"
   | "bottom-left";
 
+/** How long each variant stays on screen (ms). Errors stay longer and always have a close button. */
+export const TOAST_DURATION: Record<ToastVariant, number> = {
+  success: 4000,
+  info: 4000,
+  neutral: 4000,
+  warning: 6000,
+  error: 8000,
+};
+
 export type ToastAction = {
   label: string;
   onClick: () => void;
@@ -37,6 +46,19 @@ class ToastRegistry {
   private toasts: ToastItem[] = [];
   private listeners: Set<ToastListener> = new Set();
   private nextId = 1;
+  private hosts = 0;
+
+  /** A ToastHost registers itself so notices know there is somewhere to pop up. */
+  public registerHost(): () => void {
+    this.hosts += 1;
+    return () => {
+      this.hosts -= 1;
+    };
+  }
+
+  public hasHost(): boolean {
+    return this.hosts > 0;
+  }
 
   public get(): ToastItem[] {
     return [...this.toasts];
@@ -58,11 +80,18 @@ class ToastRegistry {
   }
 
   public show(options: Omit<ToastItem, "id"> & { id?: string }): string {
+    // The same message already on screen is not shown twice (double submit, retry loops,
+    // a hook and a page both reporting one failure).
+    if (!options.id && !options.content) {
+      const same = this.toasts.find((t) =>
+        !t.content && t.variant === options.variant && t.title === options.title && t.description === options.description);
+      if (same) return same.id;
+    }
     const id = options.id ?? `toast-${Date.now()}-${this.nextId++}`;
     const item: ToastItem = {
       ...options,
       id,
-      alertDuration: options.alertDuration ?? (options.variant === "error" ? 6000 : 4000),
+      alertDuration: options.alertDuration ?? TOAST_DURATION[options.variant] ?? TOAST_DURATION.info,
     };
 
     // Keep up to 3 toasts active at once

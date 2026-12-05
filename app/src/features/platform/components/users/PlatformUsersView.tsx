@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState, type FormEvent } from "react";
-import {
+import { PageHeader,
   Button,
   ConfirmDialog,
   DataTable,
@@ -12,7 +12,6 @@ import {
   toast,
 } from "../../../../design-system/components";
 import { CreatedCredentialsModal } from "../../../user-management/components/users/CreatedCredentialsModal";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { PLATFORM_ROLE_LABELS, readErrorMessage } from "../common/types";
 import { useNavigate } from "react-router-dom";
 import { useAppSelector } from "../../../../store/hooks";

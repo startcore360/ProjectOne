@@ -36,24 +36,12 @@
   font-size: .9rem;
 }
 
-.tenant-data-protection__notice {
-  padding: .85rem 1rem;
-  border: 1px solid var(--color-border-divider);
-  border-radius: var(--radius-md);
-  background: var(--color-bg-subtle);
-}
-
 .tenant-data-protection__section-heading {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1rem;
-}
-
-.tenant-data-protection__empty {
-  color: var(--color-text-muted);
-  margin: 0;
 }
 
 .tenant-data-protection .app-table th,

@@ -1,6 +1,14 @@
 import { defineConfig } from "vitest/config";
 import path from "node:path";
+import type { ClientRequest, IncomingMessage } from "node:http";
 import react from "@vitejs/plugin-react";
+
+function preserveTenantHost(proxyReq: ClientRequest, req: IncomingMessage) {
+  const incomingHost = req.headers.host;
+  if (!incomingHost) return;
+  const hostname = new URL(`http://${incomingHost}`).hostname;
+  proxyReq.setHeader("host", `${hostname}:8080`);
+}
 
 export default defineConfig({
   plugins: [react()],
@@ -24,6 +32,23 @@ export default defineConfig({
   // proxy, reached through a wildcard DNS record (*.edu360.com) and a wildcard TLS certificate.
   // See docker/PRODUCTION_TENANT_ROUTING.txt.
   allowedHosts: [".edu360.localhost", ".edu360.local", ".duckdns.org"],
+  proxy: {
+    "/api": {
+      target: "http://127.0.0.1:8080",
+      configure: (proxy) => {
+        proxy.on("proxyReq", preserveTenantHost);
+        proxy.on("proxyReqWs", preserveTenantHost);
+      },
+    },
+    "/v1/ws": {
+      target: "ws://127.0.0.1:8080",
+      ws: true,
+      configure: (proxy) => {
+        proxy.on("proxyReq", preserveTenantHost);
+        proxy.on("proxyReqWs", preserveTenantHost);
+      },
+    },
+  },
 },
   build: {
     rollupOptions: {

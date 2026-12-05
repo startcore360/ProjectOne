@@ -92,8 +92,8 @@ describe("AuditLogView", () => {
     reply(page(0, 1, 1, 1)).reply(page(0, 1, 1, 1));
     render(<AuditLogView />);
     await screen.findByText("Event 0");
-    fireEvent.change(screen.getByLabelText("Tenant ID"), { target: { value: "tenant-123" } });
-    fireEvent.click(screen.getByRole("button", { name: "Apply filters" }));
+    fireEvent.change(screen.getByLabelText("Institution"), { target: { value: "tenant-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
 
     await waitFor(() => expect(mockedApi.get).toHaveBeenLastCalledWith("/platform/audit-logs", {
       params: { page: 0, size: 25, tenantId: "tenant-123" },

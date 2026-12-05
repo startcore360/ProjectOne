@@ -59,6 +59,30 @@ public class WeeklyOffRuleController {
         return ResponseEntity.ok(weeklyOffRuleService.listRules(principal, institutionId));
     }
 
+    @org.springframework.web.bind.annotation.PutMapping("/{ruleId}")
+    @Operation(summary = "Change a weekly-off rule (WEEKLY_OFF_SET)")
+    public ResponseEntity<WeeklyOffRuleResponse> updateRule(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID ruleId,
+            @Valid @RequestBody WeeklyOffRuleRequest request,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        return ResponseEntity.ok(weeklyOffRuleService.updateRule(principal, ruleId, request));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{ruleId}")
+    @Operation(summary = "Remove a weekly-off rule (WEEKLY_OFF_SET)")
+    public ResponseEntity<Void> deleteRule(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID ruleId,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        weeklyOffRuleService.deleteRule(principal, ruleId);
+        return ResponseEntity.noContent().build();
+    }
+
     private RbacPrincipal tenantPrincipal(UUID tenantId, Authentication authentication) {
         return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId, authentication, "WEEKLY_OFF_SET");
     }

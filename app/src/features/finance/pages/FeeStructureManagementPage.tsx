@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
-import { Badge, Button, DataTable, EmptyState, Modal, Notice, PageHeader, Panel, SelectField, Tabs, TextField } from "../../../design-system/components";
+import { Link } from "react-router-dom";
+import { Badge, Button, DataTable, EmptyState, Modal, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, Tabs, TextField, humanizeStatus } from "../../../design-system/components";
+import { API_ERROR_TEXT, getApiErrorMessage } from "../../../lib/apiErrors";
+import { useConfirm } from "../../../hooks";
 import { FeeHandoverPanel } from "../components/FeeHandoverPanel";
 
 type Choice = { id: string; name: string; programId?: string; programYearName?: string; versionNo?: number; effectiveFrom?: string; penaltyPolicyNote?: string };
@@ -9,17 +12,22 @@ type Institution = { institutionId: string; name: string; institutionType: "SCHO
 type PolicyRule = { feePolicyId: string; feeHeadId: string; feeHeadName: string; minAmount: number | string; maxAmount: number | string; prorationMode: string };
 type Setup = { institution: { name: string; institutionType: "SCHOOL" | "COLLEGE" }; academicYears: Choice[]; classes?: Choice[]; programs?: Choice[]; programYears?: Choice[]; semesters?: Choice[]; feeHeads: Choice[]; feePolicies: Choice[]; feeHeadRules?: PolicyRule[] };
 type Structure = { feeStructureId: string; className?: string; programName?: string; programYearName?: string; semesterName?: string; academicYearName?: string; feePolicyName?: string; versionNo: number; status: string; totalAmount: number; installmentCount: number };
-type Line = { feeHeadId: string; amount: string };
-type Installment = { dueDate: string; amount: string };
+// "key" is a stable id for the row so removing a middle row never moves another row's typed values.
+type Line = { key: string; feeHeadId: string; amount: string };
+type Installment = { key: string; dueDate: string; amount: string };
+let rowSeq = 0;
+const nextKey = () => `row-${++rowSeq}`;
+const newLine = (feeHeadId = ""): Line => ({ key: nextKey(), feeHeadId, amount: "" });
+const newInstallment = (): Installment => ({ key: nextKey(), dueDate: "", amount: "" });
 const AMOUNT_ERROR = "Amount must be more than zero.";
 
 type Preview = { eligibleStudents: number; totalPerStudent: number; installmentCount: number };
 
 const money = (n: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(n || 0));
 const errorMessage = (e: unknown, fallback: string) => {
-  const message = (e as { response?: { data?: { message?: string } } })?.response?.data?.message;
-  // The server's catch-all text says nothing useful; our own sentence for this step does.
-  return !message || /business rule constraint/i.test(message) ? fallback : message;
+  const message = getApiErrorMessage(e);
+  // A generic or catch-all message says nothing useful; our own sentence for this step does.
+  return message === API_ERROR_TEXT.generic || /business rule constraint/i.test(message) ? fallback : message;
 };
 /** A policy with no real upper limit stores a huge number; show it as "no upper limit". */
 const NO_LIMIT = 99_999_999;
@@ -37,8 +45,8 @@ export default function FeeStructureManagementPage() {
   const [semesterId, setSemesterId] = useState("");
   const [policyId, setPolicyId] = useState("");
   const [effectiveFrom, setEffectiveFrom] = useState("");
-  const [lines, setLines] = useState<Line[]>([{ feeHeadId: "", amount: "" }]);
-  const [installments, setInstallments] = useState<Installment[]>([{ dueDate: "", amount: "" }]);
+  const [lines, setLines] = useState<Line[]>(() => [newLine()]);
+  const [installments, setInstallments] = useState<Installment[]>(() => [newInstallment()]);
   const [headName, setHeadName] = useState("");
   const [policyName, setPolicyName] = useState("");
   const [policyNote, setPolicyNote] = useState("");
@@ -60,6 +68,7 @@ export default function FeeStructureManagementPage() {
   const [busyAssignment, setBusyAssignment] = useState("");
   const [tab, setTab] = useState("structures");
   const [creating, setCreating] = useState(false);
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const isSchool = setup?.institution.institutionType === "SCHOOL";
   const selectedPolicy = setup?.feePolicies.find((p) => p.id === policyId);
@@ -100,8 +109,8 @@ export default function FeeStructureManagementPage() {
       const nextPolicyId = preferredPolicyId && response.data.feePolicies.some((p) => p.id === preferredPolicyId)
         ? preferredPolicyId : response.data.feePolicies[0]?.id || "";
       setPolicyId(nextPolicyId);
-      setLines([{ feeHeadId: response.data.feeHeads[0]?.id || "", amount: "" }]);
-      setInstallments([{ dueDate: "", amount: "" }]);
+      setLines([newLine(response.data.feeHeads[0]?.id || "")]);
+      setInstallments([newInstallment()]);
     } else if (preferredPolicyId && response.data.feePolicies.some((p) => p.id === preferredPolicyId)) {
       setPolicyId(preferredPolicyId);
     }
@@ -283,6 +292,14 @@ export default function FeeStructureManagementPage() {
 
   async function assignAll(id: string) {
     if (!tenantId || !assignmentPreviews[id]) return;
+    const students = assignmentPreviews[id].eligibleStudents;
+    const go = await confirm({
+      title: "Assign this fee structure to students?",
+      message: `This creates invoices for ${students} eligible ${students === 1 ? "student" : "students"}. Repeating it never creates duplicates.`,
+      confirmLabel: "Assign and create invoices",
+      confirmTone: "primary",
+    });
+    if (!go) return;
     setBusyAssignment(id); setError(""); setNotice("");
     try {
       const result = await api.post("/tenants/" + tenantId + "/fee-structures/" + id + "/assign-all");
@@ -324,20 +341,25 @@ export default function FeeStructureManagementPage() {
     <main className="app-page">
       <PageHeader title="Fee structures"
         description="Decide what each class or programme pays: set the policy, prepare the fees, get a second person to approve, then assign them to students."
-        actions={<>
-          {institutions.length > 0 && (
-            <SelectField autoSingle id="fee-institution" label="Institution" required value={institutionId} onChange={(e) => void changeInstitution(e.target.value)}>
-              <option value="">Choose an institution</option>
-              {institutions.map((i) => <option key={i.institutionId} value={i.institutionId}>{i.name} · {i.institutionType === "SCHOOL" ? "School" : "College"}</option>)}
-            </SelectField>
-          )}
-          <Button onClick={() => setCreating(true)} disabled={!policyReady}>New fee structure</Button>
-        </>} />
-      {loading && <p role="status">Loading institutions and fee setup…</p>}
+        actions={<Button onClick={() => setCreating(true)} disabled={!policyReady}>New fee structure</Button>} />
+      {!policyReady && !loading && institutions.length > 0 && <p className="eds-field__hint">Choose an institution to start a new fee structure.</p>}
+      {institutions.length > 0 && (
+        <div className="app-fee-toolbar">
+          <SelectField autoSingle id="fee-institution" label="Institution" required value={institutionId} onChange={(e) => void changeInstitution(e.target.value)}>
+            <option value="">Choose an institution</option>
+            {institutions.map((i) => <option key={i.institutionId} value={i.institutionId}>{i.name} · {i.institutionType === "SCHOOL" ? "School" : "College"}</option>)}
+          </SelectField>
+        </div>
+      )}
+      {loading && tab !== "structures" && !error && (
+        <div role="status" aria-label="Loading institutions and fee setup">
+          <SkeletonCard><SkeletonText height="1.25rem" width="40%" /><SkeletonText lines={3} height="0.875rem" /></SkeletonCard>
+        </div>
+      )}
       {!loading && !institutions.length && <Notice tone="info">No institutions are available for fee setup. Check your institution assignment or contact your administrator.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
-      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <a href="/admin/users" className="underline font-semibold">Open Users</a>, add a Principal or Management approver, then return here and submit.</Notice>}
+      {approvalBlocked && <Notice tone="warning">{approvalBlocked} <Link to="/admin/users" className="underline font-semibold">Open Users</Link>, add a Principal or Management approver, then return here and submit.</Notice>}
 
       <Tabs ariaLabel="Fee sections" activeId={tab} onChange={setTab} items={[
         { id: "structures", label: "Fee structures", count: structures.length },
@@ -358,7 +380,7 @@ export default function FeeStructureManagementPage() {
                 <td><strong>{item.className || [item.programName, item.semesterName || item.programYearName].filter(Boolean).join(" · ") || "Academic scope"}</strong></td>
                 <td>{item.academicYearName || "Academic year"}</td><td>{item.feePolicyName || "Fee policy"}</td>
                 <td>v{item.versionNo}</td><td>{money(item.totalAmount)}</td>
-                <td><Badge tone={item.status === "LIVE" ? "success" : item.status === "REJECTED" ? "danger" : "neutral"}>{item.status}</Badge></td>
+                <td><Badge tone={item.status === "LIVE" ? "success" : item.status === "REJECTED" ? "danger" : "neutral"}>{humanizeStatus(item.status)}</Badge></td>
                 <td>
                   {item.status === "DRAFT" && <Button size="sm" disabled={saving} onClick={() => void submit(item.feeStructureId)}>Submit</Button>}
                   {item.status === "LIVE" && <div className="app-fee-next">
@@ -399,7 +421,7 @@ export default function FeeStructureManagementPage() {
               <TextField id="edit-policy-note" label="Policy note" value={editPolicyNote} onChange={(e) => setEditPolicyNote(e.target.value)} />
             </div>
             <h3 className="app-fee-heading">Allowed amount for each fee head</h3>
-            {!policyRules.length && <p>This policy has no fee heads yet. Add a fee head when you create a structure; it will be included here.</p>}
+            {!policyRules.length && <EmptyState icon="file-text" title="No fee heads in this policy yet" description="Add a fee head when you create a structure. It will be included here." />}
             {policyRules.length > 0 && <div className="app-fee-rows">
               <div className="app-fee-row app-fee-row--rule app-fee-row--head" aria-hidden="true"><span>Fee head</span><span>Lowest amount (₹)</span><span>Highest amount (₹)</span><span>Proration</span></div>
               {policyRules.map((rule, i) => <div key={rule.feeHeadId} className="app-fee-row app-fee-row--rule">
@@ -430,15 +452,15 @@ export default function FeeStructureManagementPage() {
               <Button type="button" variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button></div>
           </div>
           <h3 className="app-fee-heading">Daily collections</h3>
-          {!report.length ? <p>No collections were recorded in this date range. Change the dates and load again.</p> : (
-            <DataTable pagination={false} headers={["Day", "Method", "Class / programme", "Collected"]}>
-              {report.map((r, i) => <tr key={i}><td>{String(r.day)}</td><td>{String(r.method)}</td><td>{String(r.classOrProgram || "—")}</td><td>{money(Number(r.amount))}</td></tr>)}
+          {!report.length ? <EmptyState icon="file-text" title="No collections in this date range" description="Change the dates and load the reports again." /> : (
+            <DataTable ariaLabel="Daily collections" pageSize={10} showPageSize={false} headers={["Day", "Method", "Class / programme", "Collected"]}>
+              {report.map((r, i) => <tr key={`${String(r.day)}-${String(r.method)}-${String(r.classOrProgram)}-${i}`}><td>{String(r.day)}</td><td>{String(r.method)}</td><td>{String(r.classOrProgram || "—")}</td><td>{money(Number(r.amount))}</td></tr>)}
             </DataTable>
           )}
           <h3 className="app-fee-heading">Dues (overdue first)</h3>
-          {!dues.length ? <p>No outstanding dues were returned for this institution.</p> : (
-            <DataTable pagination={false} headers={["Student", "Class / programme", "Installment", "Due date", "Outstanding", "Status"]}>
-              {dues.map((r, i) => <tr key={i}><td>{String(r.studentName)}</td><td>{String(r.classOrProgram || "—")}</td><td>{String(r.installmentNumber)}</td><td>{String(r.dueDate)}</td><td>{money(Number(r.outstandingAmount))}</td><td>{String(r.status)}</td></tr>)}
+          {!dues.length ? <EmptyState icon="file-text" title="No outstanding dues" description="Nothing is overdue or pending for this institution." /> : (
+            <DataTable ariaLabel="Outstanding dues" pageSize={10} showPageSize={false} headers={["Student", "Class / programme", "Installment", "Due date", "Outstanding", "Status"]}>
+              {dues.map((r, i) => <tr key={`${String(r.studentName)}-${String(r.installmentNumber)}-${i}`}><td>{String(r.studentName)}</td><td>{String(r.classOrProgram || "—")}</td><td>{String(r.installmentNumber)}</td><td>{String(r.dueDate)}</td><td>{money(Number(r.outstandingAmount))}</td><td>{humanizeStatus(String(r.status))}</td></tr>)}
             </DataTable>
           )}
         </Panel>
@@ -485,7 +507,7 @@ export default function FeeStructureManagementPage() {
                   const range = rangeOf(line.feeHeadId);
                   const wrong = outOfRange(line);
                   return (
-                    <div key={i} className="app-fee-row app-fee-row--line">
+                    <div key={line.key} className="app-fee-row app-fee-row--line">
                       <SelectField id={"fee-head-" + i} label="Fee head" value={line.feeHeadId} onChange={(e) => changeLine(i, "feeHeadId", e.target.value)}>
                         <option value="">Choose a fee head</option>{setup.feeHeads.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
                       </SelectField>
@@ -499,7 +521,7 @@ export default function FeeStructureManagementPage() {
                 })}
               </div>
               <div className="app-fee-actions">
-                <Button type="button" variant="secondary" onClick={() => setLines((old) => [...old, { feeHeadId: "", amount: "" }])}>Add fee line</Button>
+                <Button type="button" variant="secondary" onClick={() => setLines((old) => [...old, newLine()])}>Add fee line</Button>
               </div>
               <details className="app-more-fields">
                 <summary>The fee head I need is not in the list</summary>
@@ -514,7 +536,7 @@ export default function FeeStructureManagementPage() {
               <h3 id="fee-step-3" className="app-fee-heading">3. When do they pay?</h3>
               <div className="app-fee-rows">
                 <div className="app-fee-row app-fee-row--installment app-fee-row--head" aria-hidden="true"><span>No.</span><span>Due date</span><span>Amount (₹)</span><span>Paid so far</span><span /></div>
-                {installments.map((item, i) => <div key={i} className="app-fee-row app-fee-row--installment">
+                {installments.map((item, i) => <div key={item.key} className="app-fee-row app-fee-row--installment">
                   <span className="app-fee-no">{i + 1}</span>
                   <TextField id={"installment-date-" + i} label="Due date" type="date" value={item.dueDate} onChange={(e) => changeInstallment(i, "dueDate", e.target.value)} />
                   <TextField id={"installment-amount-" + i} label="Amount" type="number" value={item.amount} min="0" error={badInstallment(item.amount) ? AMOUNT_ERROR : undefined} onChange={(e) => changeInstallment(i, "amount", e.target.value)} />
@@ -523,7 +545,7 @@ export default function FeeStructureManagementPage() {
                 </div>)}
               </div>
               <div className="app-fee-actions">
-                <Button type="button" variant="secondary" onClick={() => setInstallments((old) => [...old, { dueDate: "", amount: "" }])}>Add installment</Button>
+                <Button type="button" variant="secondary" onClick={() => setInstallments((old) => [...old, newInstallment()])}>Add installment</Button>
                 {!totalsMatch && feeTotal > 0 && <Button type="button" variant="tertiary" onClick={matchTotal}>Make the last installment match the total</Button>}
               </div>
             </section>
@@ -549,6 +571,7 @@ export default function FeeStructureManagementPage() {
           </form>
         </Modal>
       )}
+      {confirmDialog}
     </main>
   );
 }

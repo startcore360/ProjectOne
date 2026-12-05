@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import { Button, Notice, PageHeader, Panel, SelectField, TextAreaField, TextField } from "../../../design-system/components";
+import { Button, DataTable, EmptyState, Notice, PageHeader, Panel, SelectField, StatusBadge, TextAreaField, humanizeStatus, TextField } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
@@ -67,6 +67,11 @@ export default function StaffAppraisalPage() {
       .catch(() => { if (active) setSessions([]); });
     return () => { active = false; };
   }, [tenantId, institutionId]);
+
+  const sessionLabel = (id: string) => {
+    const match = sessions.find((session) => session.academicSessionId === id);
+    return match ? `${match.sessionLabel} (${match.academicYear})` : "—";
+  };
 
   const weightedKpiScore = useMemo(() => {
     const totalWeight = kpis.reduce((sum, item) => sum + item.weight, 0);
@@ -140,14 +145,24 @@ export default function StaffAppraisalPage() {
       {feedback && <Notice tone="success">{feedback}</Notice>}
 
       <Panel title="Appraisal cycles" description="Manage the annual appraisal window.">
-        {loading ? <p>Loading cycles…</p> : cycles.length === 0 ? <p>No appraisal cycles are configured for this institution.</p> : (
-          <div className="table-responsive"><table><thead><tr><th>Cycle</th><th>Academic year</th><th>Dates</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody>{cycles.map((cycle) => <tr key={cycle.id}>
-              <td>{cycle.name}</td><td>{cycle.academic_year_id}</td><td>{cycle.start_date} – {cycle.end_date}</td><td>{cycle.status}</td>
-              <td>{cycle.status === "DRAFT" && <Button size="sm" disabled={saving} onClick={() => void setCycleStatus(cycle.id, "OPEN")}>Open</Button>}
-                {cycle.status === "OPEN" && <Button size="sm" variant="secondary" disabled={saving} onClick={() => void setCycleStatus(cycle.id, "CLOSED")}>Close</Button>}</td>
-            </tr>)}</tbody></table></div>
-        )}
+        <DataTable
+          headers={["Cycle", "Academic year", "Dates", "Status", "Actions"]}
+          loading={loading}
+          loadingLabel="Loading appraisal cycles"
+          empty={cycles.length === 0}
+          emptyMessage="No appraisal cycles are set up for this institution yet."
+          ariaLabel="Appraisal cycles"
+          pagination={false}
+        >
+          {cycles.map((cycle) => <tr key={cycle.id}>
+            <td>{cycle.name}</td>
+            <td>{sessionLabel(cycle.academic_year_id)}</td>
+            <td>{cycle.start_date} – {cycle.end_date}</td>
+            <td><StatusBadge status={cycle.status} /></td>
+            <td>{cycle.status === "DRAFT" && <Button size="sm" busy={saving} onClick={() => void setCycleStatus(cycle.id, "OPEN")}>Open</Button>}
+              {cycle.status === "OPEN" && <Button size="sm" variant="secondary" busy={saving} onClick={() => void setCycleStatus(cycle.id, "CLOSED")}>Close</Button>}</td>
+          </tr>)}
+        </DataTable>
       </Panel>
 
       <Panel title="Create annual cycle">
@@ -175,7 +190,7 @@ export default function StaffAppraisalPage() {
 
       <Panel title="KPI scorecard" description="Provisional, editable score dimensions. Replace KPI 1–4 with institution-approved measures when defined.">
         <div className="appraisal-kpi-list">
-          {kpis.map((item, index) => <div className="appraisal-kpi" key={index}>
+          {kpis.map((item, index) => <div className="appraisal-kpi" key={`kpi-${index}`}>
             <TextField id={`kpi-label-${index}`} label={`KPI ${index + 1} label`} value={item.label} onChange={(event) => updateKpi(index, "label", event.target.value)} />
             <label>Score: <strong>{item.score}</strong>/100
               <input aria-label={`${item.label} score`} type="range" min="0" max="100" step="1" value={item.score} onChange={(event) => updateKpi(index, "score", event.target.value)} />
@@ -191,21 +206,22 @@ export default function StaffAppraisalPage() {
 
       <Panel title="Self-evaluation">
         <form onSubmit={(event) => void submitSelfEvaluation(event)} className="form-grid">
-          <label>Open cycle<select value={selectedCycle} onChange={(event) => setSelectedCycle(event.target.value)} required>
+          <SelectField id="selfCycle" label="Open cycle" value={selectedCycle} onChange={(event) => setSelectedCycle(event.target.value)} required>
             <option value="">Select a cycle</option>{cycles.filter((cycle) => cycle.status === "OPEN").map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name}</option>)}
-          </select></label>
+          </SelectField>
           <TextField id="selfScore" label="Self score (0–100)" type="number" min="0" max="100" value={selfScore} onChange={(event) => setSelfScore(event.target.value)} required />
           <Button type="submit" disabled={saving || !selectedCycle}>{saving ? "Submitting…" : "Submit self-evaluation"}</Button>
         </form>
       </Panel>
 
       <Panel title="Appraisal submissions" description="Select a submission to record peer feedback, HOD scoring or the principal review.">
-        <label>Submission<select value={selectedSubmission} onChange={(event) => setSelectedSubmission(event.target.value)}>
-          <option value="">Select a submission</option>{submissions.map((item) => <option key={item.id} value={item.id}>{item.staff_id} · {item.status}</option>)}
-        </select></label>
-        {submissions.length === 0 ? <p>No submissions are available for the selected cycle.</p> : (
-          <div className="table-responsive"><table><thead><tr><th>Staff ID</th><th>Self</th><th>HOD</th><th>Principal</th><th>Final</th><th>Status</th></tr></thead>
-            <tbody>{submissions.map((item) => <tr key={item.id}><td>{item.staff_id}</td><td>{item.self_score ?? "—"}</td><td>{item.hod_score ?? "—"}</td><td>{item.principal_score ?? "—"}</td><td>{item.final_rating ?? "—"}</td><td>{item.status}</td></tr>)}</tbody></table></div>
+        <SelectField id="submissionPick" label="Submission" value={selectedSubmission} onChange={(event) => setSelectedSubmission(event.target.value)}>
+          <option value="">Select a submission</option>{submissions.map((item) => <option key={item.id} value={item.id}>{item.staff_id} · {humanizeStatus(item.status)}</option>)}
+        </SelectField>
+        {submissions.length === 0 ? <EmptyState title="No submissions yet" description="Pick an open cycle above. Submissions appear here once staff send their self-evaluation." /> : (
+          <DataTable headers={["Staff ID", "Self", "HOD", "Principal", "Final", "Status"]} ariaLabel="Appraisal submissions" pagination={false}>
+            {submissions.map((item) => <tr key={item.id}><td>{item.staff_id}</td><td>{item.self_score ?? "—"}</td><td>{item.hod_score ?? "—"}</td><td>{item.principal_score ?? "—"}</td><td>{item.final_rating ?? "—"}</td><td><StatusBadge status={item.status} /></td></tr>)}
+          </DataTable>
         )}
       </Panel>
 
@@ -228,9 +244,9 @@ export default function StaffAppraisalPage() {
       <Panel title="Principal review and promotion readiness">
         <form onSubmit={(event) => void submitPrincipalReview(event)} className="form-grid">
           <TextField id="principalScore" label="Principal score (0–100)" type="number" min="0" max="100" value={principalScore} onChange={(event) => setPrincipalScore(event.target.value)} required />
-          <label>Promotion readiness<select value={promotionReadiness} onChange={(event) => setPromotionReadiness(event.target.value)}>
+          <SelectField id="promotionReadiness" label="Promotion readiness" value={promotionReadiness} onChange={(event) => setPromotionReadiness(event.target.value)}>
             <option value="NOT_ASSESSED">Not assessed</option><option value="READY_FOR_REVIEW">Ready for review</option><option value="NOT_READY">Not ready</option>
-          </select></label>
+          </SelectField>
           <TextAreaField id="principalComments" label="Principal qualitative review" value={principalComments} onChange={(event) => setPrincipalComments(event.target.value)} rows={3} />
           <Button type="submit" disabled={saving || !selectedSubmission}>Save principal review</Button>
         </form>

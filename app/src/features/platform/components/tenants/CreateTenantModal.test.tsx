@@ -39,13 +39,13 @@ describe("CreateTenantModal", () => {
   it("fires blur-triggered format validation when an invalid mobile number is entered and blurred", async () => {
     render(<TestWrapper />);
 
-    const mobileInput = screen.getByLabelText(/Primary contact mobile/i);
-    fireEvent.change(mobileInput, { target: { value: "invalid-phone" } });
+    const mobileInput = screen.getByRole("textbox", { name: /Primary contact mobile/i });
+    fireEvent.change(mobileInput, { target: { value: "12345" } });
     fireEvent.blur(mobileInput);
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(screen.getByRole("alert")).toHaveTextContent("A mobile number for India has 10 digits, for example 9876543210.");
     });
   });
 

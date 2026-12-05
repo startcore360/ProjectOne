@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
-import { Button, MetricCard, SkeletonMetricCard } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
+import { PageHeader, ErrorState, Button, MetricCard, SkeletonMetricCard } from "../../../../design-system/components";
 import {
   readErrorMessage,
   type FetchStatus,

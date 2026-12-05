@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
+import { readErrorMessage } from "../common/types";
 import { platformOpsService, type InvoiceItem } from "../../api/platformOpsService";
 import { usePlatformAccess } from "../../platformAccess";
-import { Button, Notice, Panel, SkeletonText } from "../../../../design-system/components";
+import { PageHeader, Button, Notice, Panel, SkeletonText } from "../../../../design-system/components";
 import { KpiSparkline, getDeterministicSeries } from "../../../../design-system/components/MetricCard";
 import { Icon, type IconName } from "../../../../components/ui/Icon";
 
@@ -111,7 +111,7 @@ export function BillingManagerDashboard() {
       try {
         set(key, await task());
       } catch (error) {
-        set(key, { status: "error", detail: error instanceof Error ? error.message : "Request failed" });
+        set(key, { status: "error", detail: readErrorMessage(error, "Request failed") });
       }
     };
 

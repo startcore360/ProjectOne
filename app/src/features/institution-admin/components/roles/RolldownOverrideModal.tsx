@@ -1,10 +1,12 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Button, Modal, Notice, SelectField, TextAreaField, TextField } from "../../../../design-system/components";
-import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { useEffect, useState } from "react";
 import {
-  rolldownService,
-  type RolldownOverride,
-} from "../../api/rolldownService";
+  FormModal,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "../../../../design-system/components";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { rolldownService, type RolldownOverride } from "../../api/rolldownService";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
 
 export interface RolldownOverrideModalProps {
@@ -17,11 +19,18 @@ export interface RolldownOverrideModalProps {
 }
 
 function toRoleCode(value: string): string {
-  return value.trim().toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return value
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
 }
 
 function formatRoleLabel(value: string): string {
-  return value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return value
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 export function RolldownOverrideModal({
@@ -37,7 +46,6 @@ export function RolldownOverrideModal({
   const [mode, setMode] = useState("ASSIGN");
   const [targetRoleCode, setTargetRoleCode] = useState("CONTROLLER_OF_EXAMINATIONS");
   const [reason, setReason] = useState("");
-  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { permissions } = useTenantAccess();
   const activeRoleCode = permissions?.activeRoleCode;
@@ -58,8 +66,7 @@ export function RolldownOverrideModal({
     setError(null);
   };
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     if (!activeRoleCode) {
       setError("Choose an active role before saving this override.");
       return;
@@ -68,7 +75,6 @@ export function RolldownOverrideModal({
       setError("Enter a reason between 5 and 500 characters.");
       return;
     }
-    setSubmitting(true);
     setError(null);
     try {
       const res = await rolldownService.createOverride(tenantId, activeRoleCode, {
@@ -83,107 +89,76 @@ export function RolldownOverrideModal({
       onClose();
     } catch (err: unknown) {
       setError(getApiErrorMessage(err));
-    } finally {
-      setSubmitting(false);
     }
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
       onClose={() => {
         resetForm();
         onClose();
       }}
-      kicker="ROLE COVERAGE SETTINGS"
+      kicker="Role coverage settings"
       title="Set role coverage override"
-      titleId="override-modal-title"
       description="Approval responsibilities must always be assigned to an eligible role. Only eligible operational work can be withheld until a role is filled."
       size="md"
+      onSubmit={handleSubmit}
+      submitLabel="Save override"
+      error={error}
     >
-      {error && (
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <Notice tone="danger">{error}</Notice>
-        </div>
+      <TextField
+        id="missing-role-code"
+        label="Role without a current holder"
+        required
+        value={formatRoleLabel(missingRoleCode)}
+        onChange={(e) => setMissingRoleCode(toRoleCode(e.target.value))}
+      />
+
+      <div className="app-form-grid">
+        <SelectField
+          id="override-work-type"
+          label="Work type"
+          value={permissionKind}
+          onChange={(e) => setPermissionKind(e.target.value)}
+        >
+          <option value="APPROVE">Approval</option>
+          <option value="OTHER">Operational work</option>
+        </SelectField>
+        <SelectField
+          id="override-handling-mode"
+          label="Handling mode"
+          value={mode}
+          onChange={(e) => setMode(e.target.value)}
+        >
+          <option value="ASSIGN">Assign to a stand-in role</option>
+          <option value="WITHHOLD" disabled={permissionKind === "APPROVE"}>
+            Withhold operational work
+          </option>
+        </SelectField>
+      </div>
+
+      {mode === "ASSIGN" && (
+        <TextField
+          id="target-standin-role"
+          label="Stand-in role"
+          required
+          value={formatRoleLabel(targetRoleCode)}
+          onChange={(e) => setTargetRoleCode(toRoleCode(e.target.value))}
+        />
       )}
 
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <TextField
-            id="missing-role-code"
-            label="Role without a current holder"
-            required
-            value={formatRoleLabel(missingRoleCode)}
-            onChange={(e) => setMissingRoleCode(toRoleCode(e.target.value))}
-          />
-        </div>
-
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)", marginBottom: "var(--space-3)" }}>
-          <SelectField
-            id="override-work-type"
-            label="Work type"
-            value={permissionKind}
-            onChange={(e) => setPermissionKind(e.target.value)}
-          >
-            <option value="APPROVE">Approval</option>
-            <option value="OTHER">Operational work</option>
-          </SelectField>
-          <SelectField
-            id="override-handling-mode"
-            label="Handling mode"
-            value={mode}
-            onChange={(e) => setMode(e.target.value)}
-          >
-            <option value="ASSIGN">Assign to a stand-in role</option>
-            <option value="WITHHOLD" disabled={permissionKind === "APPROVE"}>
-              Withhold operational work
-            </option>
-          </SelectField>
-        </div>
-
-        {mode === "ASSIGN" && (
-          <div style={{ marginBottom: "var(--space-3)" }}>
-            <TextField
-              id="target-standin-role"
-              label="Stand-in role"
-              required
-              value={formatRoleLabel(targetRoleCode)}
-              onChange={(e) => setTargetRoleCode(toRoleCode(e.target.value))}
-            />
-          </div>
-        )}
-
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <TextAreaField
-            id="override-statutory-reason"
-            label="Reason for this change (5–500 characters)"
-            required
-            rows={3}
-            maxLength={500}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Explain why this temporary role coverage change is necessary."
-          />
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              resetForm();
-              onClose();
-            }}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" busy={submitting}>
-            Save Override
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      <TextAreaField
+        id="override-statutory-reason"
+        label="Reason for this change (5–500 characters)"
+        required
+        rows={3}
+        maxLength={500}
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="Explain why this temporary role coverage change is necessary."
+      />
+    </FormModal>
   );
 }
 

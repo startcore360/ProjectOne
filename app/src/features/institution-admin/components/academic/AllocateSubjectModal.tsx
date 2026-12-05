@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Button, Modal, Notice, SelectField } from "../../../../design-system/components";
+import { useEffect, useMemo, useState } from "react";
+import { FormModal, Notice, SelectField } from "../../../../design-system/components";
+import { useInstitutions } from "../../../../hooks";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { InstitutionPicker } from "../InstitutionPicker";
-import { institutionService, type InstitutionItem, type CourseOfferingItem, type SectionItem, type AcademicSessionItem, type SubjectItem } from "../../api/institutionService";
+import {
+  institutionService,
+  type CourseOfferingItem,
+  type SectionItem,
+  type AcademicSessionItem,
+  type SubjectItem,
+} from "../../api/institutionService";
 import { staffService, type TeacherLookupItem } from "../../api/staffService";
 
 export interface AllocateSubjectModalProps {
@@ -18,9 +25,21 @@ export interface AllocateSubjectModalProps {
   saving: boolean;
 }
 
-export function AllocateSubjectModal({ tenantId, isOpen, onClose, onSubmit, saving }: AllocateSubjectModalProps) {
-  const [institutionId, setInstitutionId] = useState("");
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+export function AllocateSubjectModal({
+  tenantId,
+  isOpen,
+  onClose,
+  onSubmit,
+  saving,
+}: AllocateSubjectModalProps) {
+  const {
+    institutions,
+    loading: institutionsLoading,
+    error: institutionsError,
+  } = useInstitutions(tenantId, { enabled: isOpen });
+  const [pickedInstitutionId, setInstitutionId] = useState("");
+  // The first institution is used until the person picks another one.
+  const institutionId = pickedInstitutionId || institutions[0]?.institutionId || "";
   const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
@@ -29,87 +48,114 @@ export function AllocateSubjectModal({ tenantId, isOpen, onClose, onSubmit, savi
   const [courseOfferingId, setCourseOfferingId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [staffAssignmentId, setStaffAssignmentId] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [lookupsLoading, setLookupsLoading] = useState(false);
   const [lookupError, setLookupError] = useState("");
   const [modalError, setModalError] = useState("");
+  const loading = institutionsLoading || lookupsLoading;
+  const lookupMessage =
+    lookupError || (institutionsError ? getApiErrorMessage(institutionsError) : "");
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !institutionId) return undefined;
     let cancelled = false;
-    setLoading(true);
+    setLookupsLoading(true);
     setLookupError("");
-    institutionService.listInstitutions(tenantId)
-      .then((response) => {
-        if (!cancelled) {
-          setInstitutions(response.items ?? []);
-          setInstitutionId((current) => current || response.items?.[0]?.institutionId || "");
-        }
-      })
-      .catch((error: unknown) => { if (!cancelled) setLookupError(getApiErrorMessage(error)); })
-      .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
-  }, [tenantId, isOpen]);
-
-  useEffect(() => {
-    if (!isOpen || !institutionId) {
-      setSessions([]); setSubjects([]); setOfferings([]); setSections([]); setTeachers([]);
-      setCourseOfferingId(""); setSectionId(""); setStaffAssignmentId("");
-      return;
-    }
-    let cancelled = false;
-    setLoading(true);
-    setLookupError("");
-    setCourseOfferingId(""); setSectionId(""); setStaffAssignmentId("");
+    setCourseOfferingId("");
+    setSectionId("");
+    setStaffAssignmentId("");
     Promise.all([
       institutionService.listAcademicSessions(tenantId, institutionId),
       institutionService.listSubjects(tenantId, institutionId),
       institutionService.listCourseOfferings(tenantId, institutionId),
       institutionService.listSections(tenantId, institutionId),
       staffService.teacherLookup(tenantId, institutionId, "SUBJECT_ALLOCATE"),
-    ]).then(([sessionRows, subjectRows, offeringRows, sectionRows, teacherRows]) => {
-      if (cancelled) return;
-      setSessions(sessionRows);
-      setSubjects(subjectRows);
-      setOfferings(offeringRows);
-      setSections(sectionRows.filter((section) => section.status === "ACTIVE"));
-      setTeachers(teacherRows);
-    }).catch((error: unknown) => {
-      if (!cancelled) {
-        setSessions([]); setSubjects([]); setOfferings([]); setSections([]); setTeachers([]);
+    ])
+      .then(([sessionRows, subjectRows, offeringRows, sectionRows, teacherRows]) => {
+        if (cancelled) return;
+        setSessions(sessionRows);
+        setSubjects(subjectRows);
+        setOfferings(offeringRows);
+        setSections(sectionRows.filter((section) => section.status === "ACTIVE"));
+        setTeachers(teacherRows);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setSessions([]);
+        setSubjects([]);
+        setOfferings([]);
+        setSections([]);
+        setTeachers([]);
         setLookupError(getApiErrorMessage(error));
-      }
-    }).finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+      })
+      .finally(() => {
+        if (!cancelled) setLookupsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [tenantId, isOpen, institutionId]);
 
-  const offeringOptions = useMemo(() => offerings.map((offering) => {
-    const subject = subjects.find((item) => item.subjectId === offering.subjectId);
-    const session = sessions.find((item) => item.academicSessionId === offering.academicSessionId);
-    const classOrSemester = offering.classId
-      ? "School class"
-      : offering.semesterId ? "Semester" : "All sections";
-    return {
-      value: offering.courseOfferingId,
-      label: [subject ? `${subject.subjectCode} · ${subject.subjectName}` : "Course offering", session?.sessionLabel, classOrSemester].filter(Boolean).join(" — "),
-    };
-  }), [offerings, subjects, sessions]);
+  const offeringOptions = useMemo(
+    () =>
+      offerings.map((offering) => {
+        const subject = subjects.find((item) => item.subjectId === offering.subjectId);
+        const session = sessions.find(
+          (item) => item.academicSessionId === offering.academicSessionId,
+        );
+        const classOrSemester = offering.classId
+          ? "School class"
+          : offering.semesterId
+            ? "Semester"
+            : "All sections";
+        return {
+          value: offering.courseOfferingId,
+          label: [
+            subject ? `${subject.subjectCode} · ${subject.subjectName}` : "Course offering",
+            session?.sessionLabel,
+            classOrSemester,
+          ]
+            .filter(Boolean)
+            .join(" — "),
+        };
+      }),
+    [offerings, subjects, sessions],
+  );
 
-  const selectedOffering = offerings.find((offering) => offering.courseOfferingId === courseOfferingId);
-  const eligibleSections = sections.filter((section) => selectedOffering
-    && section.academicSessionId === selectedOffering.academicSessionId
-    && (!selectedOffering.classId || section.classId === selectedOffering.classId)
-    && (!selectedOffering.semesterId || section.semesterId === selectedOffering.semesterId));
+  const selectedOffering = offerings.find(
+    (offering) => offering.courseOfferingId === courseOfferingId,
+  );
+  const eligibleSections = sections.filter(
+    (section) =>
+      selectedOffering &&
+      section.academicSessionId === selectedOffering.academicSessionId &&
+      (!selectedOffering.classId || section.classId === selectedOffering.classId) &&
+      (!selectedOffering.semesterId || section.semesterId === selectedOffering.semesterId),
+  );
 
-  const handleSubmit = async (event: FormEvent) => {
-    event.preventDefault();
+  const missing = !institutionId
+    ? "Choose an institution."
+    : !courseOfferingId
+      ? "Choose a course offering."
+      : !staffAssignmentId
+        ? "Choose a teacher."
+        : "";
+
+  const handleSubmit = async () => {
     setModalError("");
-    if (!institutionId || !courseOfferingId || !staffAssignmentId) {
-      setModalError("Choose an institution, course offering and eligible teacher.");
+    if (missing) {
+      setModalError(missing);
       return;
     }
     try {
-      await onSubmit({ institutionId, courseOfferingId, sectionId: sectionId || undefined, staffAssignmentId });
-      setCourseOfferingId(""); setSectionId(""); setStaffAssignmentId("");
+      await onSubmit({
+        institutionId,
+        courseOfferingId,
+        sectionId: sectionId || undefined,
+        staffAssignmentId,
+      });
+      setCourseOfferingId("");
+      setSectionId("");
+      setStaffAssignmentId("");
       onClose();
     } catch (error: unknown) {
       setModalError(getApiErrorMessage(error));
@@ -117,36 +163,87 @@ export function AllocateSubjectModal({ tenantId, isOpen, onClose, onSubmit, savi
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} kicker="ACADEMIC SETUP" title="Allocate a subject to a teacher" description="Choose who teaches a subject, and for which class or section. You can then use it in the timetable." titleId="alloc-modal-title" size="sm">
-      <form onSubmit={handleSubmit} className="app-form" noValidate>
-        {modalError && <Notice tone="danger">{modalError}</Notice>}
-        {lookupError && <Notice tone="danger">{lookupError}</Notice>}
-        <InstitutionPicker id="alloc-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
-        <SelectField id="alloc-course-offering" label="Course offering *" required value={courseOfferingId}
-          disabled={loading || !institutionId || offeringOptions.length === 0}
-          onChange={(event) => { setCourseOfferingId(event.target.value); setSectionId(""); }}>
-          <option value="">{loading ? "Loading course offerings…" : "Choose a course offering"}</option>
-          {offeringOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
-        </SelectField>
-        <SelectField id="alloc-section" label="Section (Optional)" value={sectionId} disabled={!courseOfferingId || eligibleSections.length === 0}
-          onChange={(event) => setSectionId(event.target.value)}>
-          <option value="">No specific section</option>
-          {eligibleSections.map((item) => <option key={item.sectionId} value={item.sectionId}>{item.sectionName}</option>)}
-        </SelectField>
-        <SelectField id="alloc-teacher" label="Teacher *" required value={staffAssignmentId}
-          disabled={loading || !institutionId || teachers.length === 0}
-          onChange={(event) => setStaffAssignmentId(event.target.value)}>
-          <option value="">{loading ? "Loading eligible teachers…" : "Choose a teacher"}</option>
-          {teachers.map((teacher) => <option key={teacher.staffAssignmentId} value={teacher.staffAssignmentId}>{teacher.fullName} · {teacher.designation}{teacher.departmentName ? ` · ${teacher.departmentName}` : ""}</option>)}
-        </SelectField>
-        {!loading && !lookupError && institutionId && offeringOptions.length === 0 && <Notice tone="warning">No course offerings are available for this institution yet.</Notice>}
-        {!loading && !lookupError && institutionId && teachers.length === 0 && <Notice tone="warning">No eligible teaching staff are available for subject allocation.</Notice>}
-        <footer className="app-modal__footer">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" disabled={saving || loading || !institutionId || !courseOfferingId || !staffAssignmentId}>{saving ? "Allocating…" : "Allocate Subject"}</Button>
-        </footer>
-      </form>
-    </Modal>
+    <FormModal
+      isOpen={isOpen}
+      onClose={onClose}
+      kicker="ACADEMIC SETUP"
+      title="Allocate a subject to a teacher"
+      description="Choose who teaches a subject, and for which class or section. You can then use it in the timetable."
+      onSubmit={handleSubmit}
+      submitLabel="Allocate subject"
+      busy={saving}
+      submitDisabled={loading || Boolean(missing)}
+      error={modalError || lookupMessage || null}
+      size="sm"
+    >
+      <InstitutionPicker
+        id="alloc-institution"
+        institutions={institutions}
+        value={institutionId}
+        onChange={setInstitutionId}
+      />
+      <SelectField
+        id="alloc-course-offering"
+        label="Course offering"
+        required
+        value={courseOfferingId}
+        disabled={loading || !institutionId || offeringOptions.length === 0}
+        onChange={(event) => {
+          setCourseOfferingId(event.target.value);
+          setSectionId("");
+        }}
+      >
+        <option value="">
+          {loading ? "Loading course offerings…" : "Choose a course offering"}
+        </option>
+        {offeringOptions.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.label}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        id="alloc-section"
+        label="Section (optional)"
+        value={sectionId}
+        disabled={!courseOfferingId || eligibleSections.length === 0}
+        onChange={(event) => setSectionId(event.target.value)}
+      >
+        <option value="">No specific section</option>
+        {eligibleSections.map((item) => (
+          <option key={item.sectionId} value={item.sectionId}>
+            {item.sectionName}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        id="alloc-teacher"
+        label="Teacher"
+        required
+        value={staffAssignmentId}
+        disabled={loading || !institutionId || teachers.length === 0}
+        onChange={(event) => setStaffAssignmentId(event.target.value)}
+      >
+        <option value="">{loading ? "Loading eligible teachers…" : "Choose a teacher"}</option>
+        {teachers.map((teacher) => (
+          <option key={teacher.staffAssignmentId} value={teacher.staffAssignmentId}>
+            {teacher.fullName} · {teacher.designation}
+            {teacher.departmentName ? ` · ${teacher.departmentName}` : ""}
+          </option>
+        ))}
+      </SelectField>
+      {!loading && !lookupMessage && institutionId && offeringOptions.length === 0 && (
+        <Notice tone="warning" inline>
+          No course offerings are available for this institution yet.
+        </Notice>
+      )}
+      {!loading && !lookupMessage && institutionId && teachers.length === 0 && (
+        <Notice tone="warning" inline>
+          No eligible teaching staff are available for subject allocation.
+        </Notice>
+      )}
+      {!loading && missing ? <p className="eds-field__hint">{missing}</p> : null}
+    </FormModal>
   );
 }
 export default AllocateSubjectModal;

@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import "./AuditLogView.css";
-import { PageHeader } from "../../../../components/layout/PageHeader";
-import {
+import { PageHeader, ErrorState,
   Button,
   Modal,
   Notice,
@@ -10,8 +9,10 @@ import {
   StatusBadge,
   DataTable,
   SearchBox,
+  SelectField,
+  TextField,
+  DateTimeField,
 } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
 import { formatTimestamp, titleCaseOutcome, readErrorMessage, type FetchStatus } from "../common/types";
 import api from "../../../../services/axios";
 import { describeAudit, entityLabel, plainPermission } from "./auditWording";
@@ -103,24 +104,30 @@ export function AuditLogView() {
   }, []);
 
   const [actorsLoading, setActorsLoading] = useState(false);
-  const actorsRequestRef = useRef(0);
-  const loadActors = () => {
-    const requestId = ++actorsRequestRef.current; // FE-UX-016: only the newest request may write
-    setActorsLoading(true);
-    api.get<AuditActor[]>("/platform/audit-logs/actors", {
-      params: draftFilters.tenantId ? { tenantId: draftFilters.tenantId } : {},
-    })
-      ?.then((res) => { if (requestId === actorsRequestRef.current) setActors(Array.isArray(res?.data) ? res.data : []); })
-      ?.catch(() => { if (requestId === actorsRequestRef.current) setActors([]); })
-      ?.finally(() => { if (requestId === actorsRequestRef.current) setActorsLoading(false); });
-  };
+  // Names for the table, so people see "Asha Rao" instead of a long ID. Every actor list that
+  // arrives adds to this map, so one request serves both the dropdown and the table.
+  const [actorNames, setActorNames] = useState<Record<string, string>>({});
 
-  // Load the actor list up front (and again when the school changes) so the dropdown is never empty.
+  // Load the actor list up front (and again when the institution changes) so the dropdown is never empty.
+  const draftTenantId = draftFilters.tenantId;
   useEffect(() => {
+    let active = true; // only the newest request may write (FE-UX-016)
     setActors([]);
-    loadActors();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draftFilters.tenantId]);
+    setActorsLoading(true);
+    api.get<AuditActor[]>("/platform/audit-logs/actors", { params: draftTenantId ? { tenantId: draftTenantId } : {} })
+      ?.then((res) => {
+        if (!active) return;
+        const list = Array.isArray(res?.data) ? res.data : [];
+        setActors(list);
+        setActorNames((current) => ({
+          ...current,
+          ...Object.fromEntries(list.map((a) => [a.actorUserId, a.displayName || a.email || ""])),
+        }));
+      })
+      ?.catch(() => { if (active) setActors([]); })
+      ?.finally(() => { if (active) setActorsLoading(false); });
+    return () => { active = false; };
+  }, [draftTenantId]);
 
   const params = useMemo(() => requestFilters(filters), [filters]);
 
@@ -139,24 +146,12 @@ export function AuditLogView() {
       })
       .catch((err) => {
         if (!active) return;
-        setErrorMessage(readErrorMessage(err, "Could not load audit events."));
+        setErrorMessage(readErrorMessage(err, "Check your connection and try again."));
         setStatus("error");
       });
     return () => { active = false; };
   }, [retryCount, page, params]);
 
-  // Names for the table, so people see "Asha Rao" and a school name instead of long IDs.
-  const [actorNames, setActorNames] = useState<Record<string, string>>({});
-  useEffect(() => {
-    let active = true;
-    api.get<AuditActor[]>("/platform/audit-logs/actors")
-      ?.then((res) => {
-        if (!active || !Array.isArray(res?.data)) return;
-        setActorNames(Object.fromEntries(res.data.map((a) => [a.actorUserId, a.displayName || a.email || ""])));
-      })
-      ?.catch(() => { /* names are a nicety; IDs still show */ });
-    return () => { active = false; };
-  }, []);
   const tenantNames = useMemo(
     () => Object.fromEntries(tenants.map((t) => [t.tenantId, t.tenantName])),
     [tenants],
@@ -201,7 +196,7 @@ export function AuditLogView() {
       const statusCode = (error as { response?: { status?: number } })?.response?.status;
       setExportError(statusCode === 413
         ? "More than 50,000 events match. Narrow the filters before exporting."
-        : readErrorMessage(error, "Could not export audit events."));
+        : readErrorMessage(error, "The audit events could not be exported. Try again."));
     } finally {
       setExporting(false);
     }
@@ -216,75 +211,64 @@ export function AuditLogView() {
       <Panel title="Platform audit events" description="Platform actions only. Each school's own audit log stays private to that school.">
         {status === "error" && (
           <ErrorState
-            message={`Could not load audit events: ${errorMessage}`}
-            action={<Button variant="secondary" onClick={() => { setStatus("loading"); setRetryCount((c) => c + 1); }}>Retry</Button>}
+            title="Audit events could not be loaded"
+            message={errorMessage}
+            action={<Button variant="secondary" onClick={() => { setStatus("loading"); setRetryCount((c) => c + 1); }}>Try again</Button>}
           />
         )}
         <div className="audit-log-filter-grid" aria-label="Audit log filters">
           <SearchBox className="audit-log-filter-search" value={query} onChange={setQuery} placeholder="Search this page" />
-          <label className="audit-log-filter-field">
-            Tenant ID
-            <select
-              className="app-input"
-              aria-label="Tenant ID"
-              value={draftFilters.tenantId}
-              onChange={(e) => {
-                updateDraft("tenantId", e.target.value);
-                updateDraft("actorUserId", "");
-              }}
-            >
-              <option value="">All tenants / Platform-wide</option>
-              {tenants.map((t) => (
-                <option key={t.tenantId} value={t.tenantId}>
-                  {t.tenantName} ({t.subdomain})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="audit-log-filter-field">
-            Actor user ID
-            <select
-              className="app-input"
-              aria-label="Actor user ID"
-              value={draftFilters.actorUserId}
-              onChange={(e) => updateDraft("actorUserId", e.target.value)}
-            >
-              <option value="">{actorsLoading ? "Loading actors…" : "All actors"}</option>
-              {actors.map((a) => (
-                <option key={a.actorUserId} value={a.actorUserId}>
-                  {a.displayName} ({a.email || a.actorKind})
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="audit-log-filter-field">
-            Action code
-            <input className="app-input" aria-label="Action code" value={draftFilters.actionCode} onChange={(e) => updateDraft("actionCode", e.target.value)} />
-          </label>
-          <label className="audit-log-filter-field">
-            Outcome
-            <select className="app-input" aria-label="Outcome" value={draftFilters.outcome} onChange={(e) => updateDraft("outcome", e.target.value)}>
-              <option>All</option>
-              <option value="SUCCESS">Success</option>
-              <option value="DENIED">Denied</option>
-              <option value="FAILED">Failed</option>
-            </select>
-          </label>
-          <label className="audit-log-filter-field">
-            From
-            <input className="app-input" aria-label="From" type="datetime-local" value={draftFilters.from} onChange={(e) => updateDraft("from", e.target.value)} />
-          </label>
-          <label className="audit-log-filter-field">
-            To
-            <input className="app-input" aria-label="To" type="datetime-local" value={draftFilters.to} onChange={(e) => updateDraft("to", e.target.value)} />
-          </label>
+          <SelectField
+            id="audit-filter-tenant"
+            label="Institution"
+            value={draftFilters.tenantId}
+            onChange={(e) => {
+              updateDraft("tenantId", e.target.value);
+              updateDraft("actorUserId", "");
+            }}
+            options={[
+              { value: "", label: "All institutions and platform-wide" },
+              ...tenants.map((t) => ({ value: t.tenantId, label: `${t.tenantName} (${t.subdomain})` })),
+            ]}
+          />
+          <SelectField
+            id="audit-filter-actor"
+            label="Person"
+            value={draftFilters.actorUserId}
+            onChange={(e) => updateDraft("actorUserId", e.target.value)}
+            options={[
+              { value: "", label: actorsLoading ? "Loading people…" : "Everyone" },
+              ...actors.map((a) => ({ value: a.actorUserId, label: `${a.displayName} (${a.email || plainAction(a.actorKind)})` })),
+            ]}
+          />
+          <TextField
+            id="audit-filter-action"
+            label="Action"
+            hint="Part of an action name, for example tenant activate."
+            value={draftFilters.actionCode}
+            onChange={(e) => updateDraft("actionCode", e.target.value)}
+          />
+          <SelectField
+            id="audit-filter-outcome"
+            label="Outcome"
+            value={draftFilters.outcome}
+            onChange={(e) => updateDraft("outcome", e.target.value)}
+            options={[
+              { value: "All", label: "All" },
+              { value: "SUCCESS", label: "Success" },
+              { value: "DENIED", label: "Denied" },
+              { value: "FAILED", label: "Failed" },
+            ]}
+          />
+          <DateTimeField id="audit-filter-from" label="From" value={draftFilters.from} onChange={(e) => updateDraft("from", e.target.value)} />
+          <DateTimeField id="audit-filter-to" label="To" value={draftFilters.to} onChange={(e) => updateDraft("to", e.target.value)} />
           <div className="audit-log-filter-actions">
-            <Button variant="primary" onClick={applyFilters}>Apply filters</Button>
+            <Button variant="primary" onClick={applyFilters}>Search</Button>
             <Button variant="secondary" onClick={exportCsv} busy={exporting} disabled={exporting}>Export CSV</Button>
           </div>
         </div>
         {exportError && (
-          <div style={{ padding: "0 var(--space-5) var(--space-3)" }}>
+          <div className="audit-log-export-error">
             <Notice tone="danger">{exportError}</Notice>
           </div>
         )}
@@ -345,7 +329,7 @@ export function AuditLogView() {
             <div><dt>Actor</dt><dd>{(selectedEvent.actorUserId && actorNames[selectedEvent.actorUserId]) || selectedEvent.actorUserId || selectedEvent.actorKind}</dd></div>
           </dl>
           <h3>Payload</h3>
-          <pre style={{ maxHeight: "22rem", overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+          <pre className="audit-log-payload">
             {selectedEvent.payload ? JSON.stringify(selectedEvent.payload, null, 2) : "No payload recorded."}
           </pre>
         </Modal>

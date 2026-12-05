@@ -2,22 +2,49 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useParams } from "react-router-dom";
 import "./StaffRecordsPage.css";
 import {
-  Badge, Button, DateField, EmptyState, ErrorState, Modal, Notice, PageHeader,
-  Panel, PhoneField, SearchBox, SelectField, SkeletonCard, SkeletonText, Tabs, TextAreaField, TextField, DataTable,
+  Badge,
+  Button,
+  DateField,
+  EmptyState,
+  ErrorState,
+  Modal,
+  Notice,
+  PageHeader,
+  Panel,
+  PhoneField,
+  SearchBox,
+  SelectField,
+  SkeletonCard,
+  SkeletonText,
+  Tabs,
+  TextAreaField,
+  TextField,
+  DataTable,
   ActionMenu,
+  validateEmail,
+  validatePhoneNumber,
 } from "../../../design-system/components";
-import { getApiErrorMessage } from "../../../services/apiHelper";
-import { useFormErrors } from "../../../hooks";
+import { getApiErrorMessage, getApiFieldErrors } from "../../../services/apiHelper";
+import { useFormErrors, useInstitutions } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { FileDrop } from "../../../components/common/FileDrop";
+import { GovernanceUsersPanel } from "../components/staff/GovernanceUsersPanel";
+import { StaffIdFormatModal } from "../components/staff/StaffIdFormatModal";
 import { CreateTopUserModal } from "../../user-management/components/users/CreateTopUserModal";
-import { CreatedCredentialsModal, type ProvisionedUserCredentials } from "../../user-management/components/users/CreatedCredentialsModal";
 import {
-  staffService, type StaffAssignment, type StaffDocument, type StaffProfile,
-  type StaffProfilePayload, type StaffServiceRecord,
+  CreatedCredentialsModal,
+  type ProvisionedUserCredentials,
+} from "../../user-management/components/users/CreatedCredentialsModal";
+import {
+  staffService,
+  type StaffAssignment,
+  type StaffDocument,
+  type StaffProfile,
+  type StaffProfilePayload,
+  type StaffServiceRecord,
 } from "../api/staffService";
-import { institutionService, type InstitutionItem, type DepartmentItem } from "../api/institutionService";
+import { institutionService, type DepartmentItem } from "../api/institutionService";
 import { RoleSelect } from "../components/RoleSelect";
 import { StaffImportModal } from "../components/staff/StaffImportModal";
 import { StaffLeaveTab, StaffPayTab } from "../components/staff/StaffMoneyTabs";
@@ -53,12 +80,47 @@ const yearsOrUndefined = (value: number | string | null | undefined) =>
   value === undefined || value === null || String(value).trim() === "" ? undefined : Number(value);
 
 function humanize(value: string) {
-  return value.replaceAll("_", " ").toLowerCase().split(" ").map((word) => word ? word[0].toUpperCase() + word.slice(1) : "").join(" ");
+  return value
+    .replaceAll("_", " ")
+    .toLowerCase()
+    .split(" ")
+    .map((word) => (word ? word[0].toUpperCase() + word.slice(1) : ""))
+    .join(" ");
 }
 const today = () => getLocalDateString();
+const CREATE_FIELD_IDS: Record<string, string> = {
+  fullName: "new-staff-full-name",
+  staffCode: "new-staff-code",
+  officialEmail: "new-staff-official-email",
+  personalMobile: "new-staff-mobile",
+  joinedOn: "new-staff-joined-on",
+  staffCategory: "new-staff-category",
+  personalEmail: "new-staff-personal-email",
+  dateOfBirth: "new-staff-dob",
+  nationalIdLast4: "new-staff-national-id",
+  emergencyName: "new-staff-emergency-name",
+  emergencyRelationship: "new-staff-emergency-relationship",
+  emergencyMobile: "new-staff-emergency-mobile",
+};
+/** Moves the cursor to the first field with a problem, opening "More details" if it is hidden there. */
+function focusFirstProblem(ids: Record<string, string>, fields: string[]) {
+  const first = fields.find((field) => ids[field]);
+  if (!first) return;
+  window.setTimeout(() => {
+    const element = document.getElementById(ids[first]);
+    element?.closest("details")?.setAttribute("open", "");
+    element?.focus();
+  }, 0);
+}
+const thisYearStart = () => `${new Date().getFullYear()}-01-01`;
+/** Letters, spaces and . ' - only: for a name or a relationship such as "Spouse". */
+const LETTERS_ONLY = /^[\p{L}][\p{L} .'-]*$/u;
 const STAFF_EXPORT: ExportColumn<StaffProfile>[] = [
-  [(p) => p.fullName, "Name"], [(p) => p.staffCode, "Staff ID"], [(p) => (p.staffCategory ? humanize(p.staffCategory) : ""), "Category"],
-  [(p) => p.joinedOn, "Joined on"], [(p) => humanize(p.employmentStatus), "Status"],
+  [(p) => p.fullName, "Name"],
+  [(p) => p.staffCode, "Staff ID"],
+  [(p) => (p.staffCategory ? humanize(p.staffCategory) : ""), "Category"],
+  [(p) => p.joinedOn, "Joined on"],
+  [(p) => humanize(p.employmentStatus), "Status"],
 ];
 
 export default function StaffRecordsPage() {
@@ -67,7 +129,9 @@ export default function StaffRecordsPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const userId = useAppSelector((state) => state.auth.user?.id);
   const { can, permissions } = useTenantAccess();
-  const isAdminRole = ["COLLEGE_ADMIN", "UNIVERSITY_ADMIN", "TENANT_ADMIN"].includes(permissions?.activeRoleCode ?? "");
+  const isAdminRole = ["COLLEGE_ADMIN", "UNIVERSITY_ADMIN", "TENANT_ADMIN"].includes(
+    permissions?.activeRoleCode ?? "",
+  );
   const canManage = can("STAFF_RECORD_MANAGE") || isAdminRole;
   const canVerify = can("STAFF_DOCUMENT_VERIFY") || isAdminRole;
   // Leave figures follow record management; the server still decides who may read attendance.
@@ -80,27 +144,54 @@ export default function StaffRecordsPage() {
   const [query, setQuery] = useState("");
   const [chosenTab, setTab] = useState("");
   const tab = chosenTab || (canViewOverview ? "overview" : "profile");
-  const [dialog, setDialog] = useState<"" | "profile" | "status" | "assignment" | "document" | "service">("");
+  const [dialog, setDialog] = useState<
+    "" | "profile" | "status" | "assignment" | "document" | "service"
+  >("");
   const [state, setState] = useState<LoadState>("idle");
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [listError, setListError] = useState("");
   const [selected, setSelected] = useState<StaffProfile | null>(null);
 
-  const handleSelectStaff = useCallback((id: string) => {
-    setTab("");
-    navigate(`/admin/staff/${id}`);
-  }, [navigate]);
+  useEffect(() => {
+    setDialogError("");
+  }, [dialog]);
+
+  const handleSelectStaff = useCallback(
+    (id: string) => {
+      setTab("");
+      navigate(`/admin/staff/${id}`);
+    },
+    [navigate],
+  );
   const [etag, setEtag] = useState("");
   const [assignments, setAssignments] = useState<StaffAssignment[]>([]);
   const [documents, setDocuments] = useState<StaffDocument[]>([]);
   const [records, setRecords] = useState<StaffServiceRecord[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
-  const [createOpen, setCreateOpen] = useState(() => new URLSearchParams(window.location.search).get("add") === "1");
+  // Errors from a pop-up stay inside that pop-up and are cleared when any pop-up opens or closes.
+  const [dialogError, setDialogError] = useState("");
+  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(
+    null,
+  );
+  const [createOpen, setCreateOpen] = useState(
+    () => new URLSearchParams(window.location.search).get("add") === "1",
+  );
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
-  const [draft, setDraft] = useState<StaffProfilePayload>({ fullName: "", officialEmail: "", employmentStatus: "ACTIVE", joinedOn: today() });
+  const [draft, setDraft] = useState<StaffProfilePayload>({
+    fullName: "",
+    officialEmail: "",
+    employmentStatus: "ACTIVE",
+    joinedOn: today(),
+  });
+  const {
+    fieldErrors: assignErrors,
+    setFieldError: setAssignError,
+    clearFieldError: clearAssignError,
+    clearAll: clearAssignAll,
+    setFieldErrors: setAssignErrors,
+  } = useFormErrors();
   const [profileDraft, setProfileDraft] = useState<StaffProfilePayload | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
   const {
@@ -116,38 +207,52 @@ export default function StaffRecordsPage() {
     setFieldError: setCreateFieldError,
     clearFieldError: clearCreateFieldError,
     clearAll: clearCreateAll,
+    setFieldErrors: setCreateFieldErrors,
     handleApiError: handleCreateApiError,
   } = useFormErrors();
-  const [assignmentDraft, setAssignmentDraft] = useState({ institutionId: "", departmentId: "", designation: "", effectiveFrom: today() });
+  const [assignmentDraft, setAssignmentDraft] = useState({
+    institutionId: "",
+    departmentId: "",
+    designation: "",
+    effectiveFrom: today(),
+  });
   const [savingAssignment, setSavingAssignment] = useState(false);
   const [documentType, setDocumentType] = useState("DEGREE");
-  const [qualificationDraft, setQualificationDraft] = useState({ title: "", awardingInstitution: "", level: "UNDERGRADUATE", awardedOn: "" });
+  const [qualificationDraft, setQualificationDraft] = useState({
+    title: "",
+    awardingInstitution: "",
+    level: "UNDERGRADUATE",
+    awardedOn: "",
+  });
   const [documentFile, setDocumentFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [verifyRemark, setVerifyRemark] = useState("");
   const [serviceDraft, setServiceDraft] = useState({
-    eventType: "OTHER" as "JOINED" | "DESIGNATION_CHANGE" | "TRANSFER" | "CONFIRMATION" | "LEAVE_OF_ABSENCE" | "LEFT" | "OTHER",
-    effectiveOn: today(), details: "",
+    eventType: "OTHER" as
+      | "JOINED"
+      | "DESIGNATION_CHANGE"
+      | "TRANSFER"
+      | "CONFIRMATION"
+      | "LEAVE_OF_ABSENCE"
+      | "LEFT"
+      | "OTHER",
+    effectiveOn: today(),
+    details: "",
   });
   const [savingService, setSavingService] = useState(false);
   const [newStaffCreds, setNewStaffCreds] = useState<ProvisionedUserCredentials | null>(null);
   const [governanceOpen, setGovernanceOpen] = useState(false);
+  const [idStyleOpen, setIdStyleOpen] = useState(false);
+  const [directoryTab, setDirectoryTab] = useState<"staff" | "governance">("staff");
+  const [governanceReload, setGovernanceReload] = useState(0);
   const [staffImportOpen, setStaffImportOpen] = useState(false);
   const [importInstitutionId, setImportInstitutionId] = useState("");
-  const checklistInstitutionId = assignments.find((item) => item.status === "ACTIVE" && item.institutionId)?.institutionId ?? "";
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const checklistInstitutionId =
+    assignments.find((item) => item.status === "ACTIVE" && item.institutionId)?.institutionId ?? "";
+  const { institutions } = useInstitutions(tenantId);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const latestStaffIdRef = useRef<string | null>(staffId ?? null);
-
-  useEffect(() => {
-    if (!tenantId) return;
-    let active = true;
-    institutionService.listInstitutions(tenantId)
-      .then((res) => { if (active) setInstitutions(res.items ?? []); })
-      .catch(() => { if (active) setInstitutions([]); });
-    return () => { active = false; };
-  }, [tenantId]);
 
   useEffect(() => {
     if (!tenantId || !assignmentDraft.institutionId) {
@@ -155,70 +260,88 @@ export default function StaffRecordsPage() {
       return;
     }
     let active = true;
-    institutionService.listDepartments(tenantId, assignmentDraft.institutionId)
-      .then((res) => { if (active) setDepartments(Array.isArray(res) ? res : []); })
-      .catch(() => { if (active) setDepartments([]); });
-    return () => { active = false; };
+    institutionService
+      .listDepartments(tenantId, assignmentDraft.institutionId)
+      .then((res) => {
+        if (active) setDepartments(Array.isArray(res) ? res : []);
+      })
+      .catch(() => {
+        if (active) setDepartments([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [tenantId, assignmentDraft.institutionId]);
 
   const directoryRequestRef = useRef(0);
-  const loadDirectory = useCallback(async (search: string) => {
-    if (!tenantId) return;
-    const requestId = ++directoryRequestRef.current; // FE-UX-042: newest search wins
-    setState("loading");
-    setListError("");
-    try {
-      const result = await staffService.list(tenantId, search.trim());
-      if (requestId !== directoryRequestRef.current) return;
-      setStaff(result.items ?? []);
-      setState("loaded");
-    } catch (error) {
-      if (requestId !== directoryRequestRef.current) return;
-      setStaff([]);
-      setListError(getApiErrorMessage(error));
-      setState("error");
-    }
-  }, [tenantId]);
-
-  const loadProfile = useCallback(async (id: string) => {
-    if (!tenantId) return;
-    latestStaffIdRef.current = id;
-    setDetailLoading(true);
-    setDetailError("");
-    try {
-      const [profile, assignmentRows, documentRows, serviceRows] = await Promise.all([
-        staffService.get(tenantId, id),
-        staffService.listAssignments(tenantId, id),
-        staffService.listDocuments(tenantId, id),
-        staffService.listServiceRecords(tenantId, id),
-      ]);
-      if (latestStaffIdRef.current !== id) return;
-      setSelected(profile.data);
-      setEtag(profile.etag || `"${profile.data.version}"`);
-      setProfileDraft({
-        staffCode: profile.data.staffCode, fullName: profile.data.fullName,
-        dateOfBirth: profile.data.dateOfBirth ?? "", personalEmail: profile.data.personalEmail ?? "",
-        personalMobile: profile.data.personalMobile ?? "", nationalIdLast4: profile.data.nationalIdLast4 ?? "",
-        employmentStatus: profile.data.employmentStatus, joinedOn: profile.data.joinedOn ?? "",
-        leftOn: profile.data.leftOn ?? "",
-        // Without this the Edit form forgot the saved category and asked for it again every time.
-        staffCategory: (profile.data.staffCategory as StaffProfilePayload["staffCategory"]) ?? "",
-        employmentType: (profile.data.employmentType as StaffProfilePayload["employmentType"]) ?? "",
-        qualification: profile.data.qualification ?? "",
-        experienceYears: profile.data.experienceYears ?? "",
-      });
-      setAssignments(assignmentRows);
-      setDocuments(documentRows);
-      setRecords(serviceRows);
-    } catch (error) {
-      if (latestStaffIdRef.current !== id) return;
-      setDetailError(getApiErrorMessage(error));
-    } finally {
-      if (latestStaffIdRef.current === id) {
-        setDetailLoading(false);
+  const loadDirectory = useCallback(
+    async (search: string) => {
+      if (!tenantId) return;
+      const requestId = ++directoryRequestRef.current; // FE-UX-042: newest search wins
+      setState("loading");
+      setListError("");
+      try {
+        const result = await staffService.list(tenantId, search.trim());
+        if (requestId !== directoryRequestRef.current) return;
+        setStaff(result.items ?? []);
+        setState("loaded");
+      } catch (error) {
+        if (requestId !== directoryRequestRef.current) return;
+        setStaff([]);
+        setListError(getApiErrorMessage(error));
+        setState("error");
       }
-    }
-  }, [tenantId]);
+    },
+    [tenantId],
+  );
+
+  const loadProfile = useCallback(
+    async (id: string) => {
+      if (!tenantId) return;
+      latestStaffIdRef.current = id;
+      setDetailLoading(true);
+      setDetailError("");
+      try {
+        const [profile, assignmentRows, documentRows, serviceRows] = await Promise.all([
+          staffService.get(tenantId, id),
+          staffService.listAssignments(tenantId, id),
+          staffService.listDocuments(tenantId, id),
+          staffService.listServiceRecords(tenantId, id),
+        ]);
+        if (latestStaffIdRef.current !== id) return;
+        setSelected(profile.data);
+        setEtag(profile.etag || `"${profile.data.version}"`);
+        setProfileDraft({
+          staffCode: profile.data.staffCode,
+          fullName: profile.data.fullName,
+          dateOfBirth: profile.data.dateOfBirth ?? "",
+          personalEmail: profile.data.personalEmail ?? "",
+          personalMobile: profile.data.personalMobile ?? "",
+          nationalIdLast4: profile.data.nationalIdLast4 ?? "",
+          employmentStatus: profile.data.employmentStatus,
+          joinedOn: profile.data.joinedOn ?? "",
+          leftOn: profile.data.leftOn ?? "",
+          // Without this the Edit form forgot the saved category and asked for it again every time.
+          staffCategory: (profile.data.staffCategory as StaffProfilePayload["staffCategory"]) ?? "",
+          employmentType:
+            (profile.data.employmentType as StaffProfilePayload["employmentType"]) ?? "",
+          qualification: profile.data.qualification ?? "",
+          experienceYears: profile.data.experienceYears ?? "",
+        });
+        setAssignments(assignmentRows);
+        setDocuments(documentRows);
+        setRecords(serviceRows);
+      } catch (error) {
+        if (latestStaffIdRef.current !== id) return;
+        setDetailError(getApiErrorMessage(error));
+      } finally {
+        if (latestStaffIdRef.current === id) {
+          setDetailLoading(false);
+        }
+      }
+    },
+    [tenantId],
+  );
 
   useEffect(() => {
     if (tenantId && !staffId) void loadDirectory("");
@@ -239,26 +362,66 @@ export default function StaffRecordsPage() {
   const createStaff = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId) return;
-    if (!draft.fullName?.trim()) { setCreateError("Enter the staff member’s full name."); return; }
+    const problems: Record<string, string> = {};
+    if (!draft.fullName?.trim()) problems.fullName = "Enter the staff member’s full name.";
+    const officialEmailProblem = validateEmail(draft.officialEmail ?? "", true);
+    if (officialEmailProblem) problems.officialEmail = officialEmailProblem;
+    const mobileProblem = validatePhoneNumber(draft.personalMobile ?? "", false);
+    if (mobileProblem) problems.personalMobile = mobileProblem;
+    const personalEmailProblem = validateEmail(draft.personalEmail ?? "", false);
+    if (personalEmailProblem) problems.personalEmail = personalEmailProblem;
+    if (draft.joinedOn) {
+      if (draft.joinedOn > today()) problems.joinedOn = "The joining date cannot be in the future.";
+      else if (draft.joinedOn < thisYearStart())
+        problems.joinedOn = `The joining date must be in ${new Date().getFullYear()}.`;
+    }
+    if (draft.dateOfBirth && draft.dateOfBirth > today())
+      problems.dateOfBirth = "The date of birth cannot be in the future.";
+    if (draft.nationalIdLast4 && draft.nationalIdLast4.length !== 4)
+      problems.nationalIdLast4 = "Enter exactly four letters or digits.";
+    if (emergency.name.trim() && !LETTERS_ONLY.test(emergency.name.trim()))
+      problems.emergencyName = "Use letters only in the name.";
+    if (emergency.relationship.trim() && !LETTERS_ONLY.test(emergency.relationship.trim()))
+      problems.emergencyRelationship = "Use letters only, for example Spouse or Father.";
+    const emergencyMobileProblem = validatePhoneNumber(emergency.mobile, false);
+    if (emergencyMobileProblem) problems.emergencyMobile = emergencyMobileProblem;
+    if ((emergency.name.trim() || emergency.relationship.trim()) && !emergency.mobile.trim())
+      problems.emergencyMobile = "Enter the emergency contact’s mobile number.";
+    if (Object.keys(problems).length > 0) {
+      setCreateFieldErrors(problems);
+      setCreateError("Some details need fixing. Check the fields marked in red.");
+      focusFirstProblem(CREATE_FIELD_IDS, Object.keys(problems));
+      return;
+    }
     setCreating(true);
     setCreateError("");
     clearCreateAll();
     try {
       const created = await staffService.create(tenantId, {
-        ...draft, fullName: draft.fullName.trim(), officialEmail: draft.officialEmail?.trim(),
+        ...draft,
+        fullName: draft.fullName.trim(),
+        officialEmail: draft.officialEmail?.trim(),
         staffCode: draft.staffCode?.trim() || undefined,
         personalEmail: draft.personalEmail?.trim() || undefined,
         personalMobile: draft.personalMobile?.trim() || undefined,
         nationalIdLast4: draft.nationalIdLast4?.trim() || undefined,
-        dateOfBirth: draft.dateOfBirth || undefined, joinedOn: draft.joinedOn || undefined,
+        dateOfBirth: draft.dateOfBirth || undefined,
+        joinedOn: draft.joinedOn || undefined,
         employmentType: draft.employmentType || undefined,
         qualification: draft.qualification?.trim() || undefined,
         experienceYears: yearsOrUndefined(draft.experienceYears),
         institutionId: importInstitutionId || institutions[0]?.institutionId || undefined,
       });
       if (emergency.name || emergency.mobile) {
-        await api.put(`/tenants/${tenantId}/staff/${created.staff.id}/emergency-contact`, emergency)
-          .catch(() => setFeedback({ tone: "danger", message: "The account was created, but the emergency contact was not saved. Add it on the staff record." }));
+        await api
+          .put(`/tenants/${tenantId}/staff/${created.staff.id}/emergency-contact`, emergency)
+          .catch(() =>
+            setFeedback({
+              tone: "danger",
+              message:
+                "The account was created, but the emergency contact was not saved. Add it on the staff record.",
+            }),
+          );
         setEmergency({ name: "", relationship: "", mobile: "" });
       }
       setCreateOpen(false);
@@ -276,8 +439,15 @@ export default function StaffRecordsPage() {
       });
     } catch (error) {
       handleCreateApiError(error);
-      setCreateError(getApiErrorMessage(error));
-    } finally { setCreating(false); }
+      focusFirstProblem(CREATE_FIELD_IDS, Object.keys(getApiFieldErrors(error)));
+      setCreateError(
+        Object.keys(getApiFieldErrors(error)).length > 0
+          ? "Some details need fixing. Check the fields marked in red."
+          : getApiErrorMessage(error),
+      );
+    } finally {
+      setCreating(false);
+    }
   };
 
   const saveProfile = async (event: FormEvent) => {
@@ -285,16 +455,19 @@ export default function StaffRecordsPage() {
     if (!tenantId || !selected || !profileDraft || !etag) return;
     setSavingProfile(true);
     setFeedback(null);
+    setDialogError("");
     clearEditAll();
     try {
       const result = await staffService.update(tenantId, selected.id, etag, {
-        ...profileDraft, fullName: profileDraft.fullName?.trim(),
+        ...profileDraft,
+        fullName: profileDraft.fullName?.trim(),
         staffCode: profileDraft.staffCode?.trim() || undefined,
         personalEmail: profileDraft.personalEmail?.trim() || "",
         personalMobile: profileDraft.personalMobile?.trim() || "",
         nationalIdLast4: profileDraft.nationalIdLast4?.trim() || "",
         dateOfBirth: profileDraft.dateOfBirth || undefined,
-        joinedOn: profileDraft.joinedOn || undefined, leftOn: profileDraft.leftOn || undefined,
+        joinedOn: profileDraft.joinedOn || undefined,
+        leftOn: profileDraft.leftOn || undefined,
         employmentType: profileDraft.employmentType ?? "",
         qualification: profileDraft.qualification?.trim() ?? "",
         experienceYears: yearsOrUndefined(profileDraft.experienceYears),
@@ -307,61 +480,175 @@ export default function StaffRecordsPage() {
     } catch (error) {
       handleEditApiError(error);
       const statusCode = (error as { response?: { status?: number } })?.response?.status;
-      setFeedback({ tone: "danger", message: statusCode === 409 || statusCode === 412
-        ? "This staff profile changed after you opened it. Reload the record before saving."
-        : getApiErrorMessage(error) });
-    } finally { setSavingProfile(false); }
+      setDialogError(
+        statusCode === 409 || statusCode === 412
+          ? "This staff profile changed after you opened it. Reload the record before saving."
+          : getApiErrorMessage(error),
+      );
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  /** Saves only the status (and the leaving date), so nothing else on the profile is re-sent or cleared. */
+  const saveStatus = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!tenantId || !selected || !profileDraft || !etag) return;
+    const nextStatus = profileDraft.employmentStatus ?? "ACTIVE";
+    if (nextStatus === "LEFT" && !profileDraft.leftOn) {
+      setEditFieldError("leftOn", "Enter the date the person left service.");
+      return;
+    }
+    setSavingProfile(true);
+    setFeedback(null);
+    setDialogError("");
+    clearEditAll();
+    try {
+      const result = await staffService.update(tenantId, selected.id, etag, {
+        employmentStatus: nextStatus,
+        ...(nextStatus === "LEFT" ? { leftOn: profileDraft.leftOn } : {}),
+      });
+      setSelected(result.data);
+      setEtag(result.etag || `"${result.data.version}"`);
+      setProfileDraft({
+        ...profileDraft,
+        employmentStatus: result.data.employmentStatus,
+        leftOn: result.data.leftOn ?? "",
+      });
+      setDialog("");
+      setFeedback({
+        tone: "success",
+        message:
+          nextStatus === "ACTIVE"
+            ? "Staff status set to Active. Their sign-in works again."
+            : `Staff status set to ${nextStatus === "LEFT" ? "Left service" : "Inactive"}. Their sign-in is switched off.`,
+      });
+      await loadDirectory(query);
+    } catch (error) {
+      handleEditApiError(error);
+      const statusCode = (error as { response?: { status?: number } })?.response?.status;
+      setDialogError(
+        statusCode === 409 || statusCode === 412
+          ? "This staff profile changed after you opened it. Reload the record before saving."
+          : getApiErrorMessage(error),
+      );
+    } finally {
+      setSavingProfile(false);
+    }
   };
 
   const addAssignment = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !selected) return;
-    if (!assignmentDraft.designation.trim()) { setFeedback({ tone: "danger", message: "Enter a designation." }); return; }
+    clearAssignAll();
+    if (!assignmentDraft.designation.trim()) {
+      setAssignError("designation", "Enter the designation, for example Vice Principal.");
+      setDialogError("Some details need fixing. Check the fields marked in red.");
+      return;
+    }
+    if (!assignmentDraft.effectiveFrom) {
+      setAssignError("effectiveFrom", "Choose the date this assignment starts.");
+      setDialogError("Some details need fixing. Check the fields marked in red.");
+      return;
+    }
     setSavingAssignment(true);
     setFeedback(null);
+    setDialogError("");
     try {
       await staffService.addAssignment(tenantId, selected.id, {
         institutionId: assignmentDraft.institutionId.trim() || undefined,
         departmentId: assignmentDraft.departmentId.trim() || undefined,
-        designation: assignmentDraft.designation.trim(), effectiveFrom: assignmentDraft.effectiveFrom,
+        designation: assignmentDraft.designation.trim(),
+        effectiveFrom: assignmentDraft.effectiveFrom,
       });
-      setAssignmentDraft({ institutionId: "", departmentId: "", designation: "", effectiveFrom: today() });
+      setAssignmentDraft({
+        institutionId: "",
+        departmentId: "",
+        designation: "",
+        effectiveFrom: today(),
+      });
       // FE-ERROR-008: the assignment is saved; a failed refresh must not read as a failed save.
       let refreshed = true;
-      try { setAssignments(await staffService.listAssignments(tenantId, selected.id)); await loadDirectory(query); } catch { refreshed = false; }
+      try {
+        setAssignments(await staffService.listAssignments(tenantId, selected.id));
+        await loadDirectory(query);
+      } catch {
+        refreshed = false;
+      }
       setDialog("");
-      setFeedback(refreshed ? { tone: "success", message: "Staff assignment added." } : { tone: "danger", message: "Staff assignment added. Saved, but the list could not be refreshed. Reload the page to see it." });
-    } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
-    finally { setSavingAssignment(false); }
+      setFeedback(
+        refreshed
+          ? { tone: "success", message: "Staff assignment added." }
+          : {
+              tone: "danger",
+              message:
+                "Staff assignment added. Saved, but the list could not be refreshed. Reload the page to see it.",
+            },
+      );
+    } catch (error) {
+      const fields = getApiFieldErrors(error);
+      if (Object.keys(fields).length > 0) {
+        setAssignErrors(fields);
+        setDialogError("Some details need fixing. Check the fields marked in red.");
+      } else {
+        setDialogError(getApiErrorMessage(error));
+      }
+    } finally {
+      setSavingAssignment(false);
+    }
   };
 
   const uploadDocument = async (event: FormEvent) => {
     event.preventDefault();
-    if (!tenantId || !selected || !documentFile) { setFeedback({ tone: "danger", message: "Choose a document file first." }); return; }
+    if (!tenantId || !selected || !documentFile) {
+      setDialogError("Choose a document file first.");
+      return;
+    }
     setUploading(true);
     setFeedback(null);
+    setDialogError("");
     try {
-      const institutionId = assignments.find((item) => item.status === "ACTIVE")?.institutionId ?? undefined;
+      const institutionId =
+        assignments.find((item) => item.status === "ACTIVE")?.institutionId ?? undefined;
       const file = await staffService.uploadDocument(tenantId, documentFile, institutionId);
       if (file.scanStatus !== "CLEAN" || file.status !== "ACTIVE") {
-        throw new Error("The file is still being scanned or was rejected. Refresh the directory after scanning finishes.");
+        throw new Error(
+          "The file is still being scanned or was rejected. Refresh the directory after scanning finishes.",
+        );
       }
       await staffService.attachDocument(tenantId, selected.id, {
-        documentType, fileId: file.fileId,
-        ...(documentType === "DEGREE" && qualificationDraft.title.trim() && qualificationDraft.awardingInstitution.trim() ? {
-          qualificationTitle: qualificationDraft.title.trim(),
-          awardingInstitution: qualificationDraft.awardingInstitution.trim(),
-          qualificationLevel: qualificationDraft.level,
-          awardedOn: qualificationDraft.awardedOn || undefined,
-        } : {}),
+        documentType,
+        fileId: file.fileId,
+        ...(documentType === "DEGREE" &&
+        qualificationDraft.title.trim() &&
+        qualificationDraft.awardingInstitution.trim()
+          ? {
+              qualificationTitle: qualificationDraft.title.trim(),
+              awardingInstitution: qualificationDraft.awardingInstitution.trim(),
+              qualificationLevel: qualificationDraft.level,
+              awardedOn: qualificationDraft.awardedOn || undefined,
+            }
+          : {}),
       });
       setDocuments(await staffService.listDocuments(tenantId, selected.id));
       setDocumentFile(null);
-      setQualificationDraft({ title: "", awardingInstitution: "", level: "UNDERGRADUATE", awardedOn: "" });
+      setQualificationDraft({
+        title: "",
+        awardingInstitution: "",
+        level: "UNDERGRADUATE",
+        awardedOn: "",
+      });
       setDialog("");
-      setFeedback({ tone: "success", message: "Document scanned and attached. Verification must be completed by another authorized person." });
-    } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
-    finally { setUploading(false); }
+      setFeedback({
+        tone: "success",
+        message:
+          "Document scanned and attached. Verification must be completed by another authorized person.",
+      });
+    } catch (error) {
+      setDialogError(getApiErrorMessage(error));
+    } finally {
+      setUploading(false);
+    }
   };
 
   const verifyDocument = async (document: StaffDocument, decision: "VERIFIED" | "REJECTED") => {
@@ -369,62 +656,192 @@ export default function StaffRecordsPage() {
     setVerifyingId(document.id);
     setFeedback(null);
     try {
-      await staffService.verifyDocument(tenantId, document.id, { verificationStatus: decision, remark: verifyRemark.trim() || undefined });
+      await staffService.verifyDocument(tenantId, document.id, {
+        verificationStatus: decision,
+        remark: verifyRemark.trim() || undefined,
+      });
       let refreshed = true;
-      try { setDocuments(await staffService.listDocuments(tenantId, document.staffProfileId)); } catch { refreshed = false; }
+      try {
+        setDocuments(await staffService.listDocuments(tenantId, document.staffProfileId));
+      } catch {
+        refreshed = false;
+      }
       setVerifyRemark("");
-      setFeedback(refreshed ? { tone: "success", message: `Document marked ${humanize(decision).toLowerCase()}.` } : { tone: "danger", message: `Document marked ${humanize(decision).toLowerCase()}. Saved, but the list could not be refreshed. Reload the page to see it.` });
-    } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
-    finally { setVerifyingId(null); }
+      setFeedback(
+        refreshed
+          ? { tone: "success", message: `Document marked ${humanize(decision).toLowerCase()}.` }
+          : {
+              tone: "danger",
+              message: `Document marked ${humanize(decision).toLowerCase()}. Saved, but the list could not be refreshed. Reload the page to see it.`,
+            },
+      );
+    } catch (error) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(error) });
+    } finally {
+      setVerifyingId(null);
+    }
   };
 
   const addServiceRecord = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !selected) return;
-    if (!serviceDraft.details.trim()) { setFeedback({ tone: "danger", message: "Enter the service record details." }); return; }
+    if (!serviceDraft.details.trim()) {
+      setDialogError("Enter the service record details.");
+      return;
+    }
     setSavingService(true);
     setFeedback(null);
+    setDialogError("");
     try {
-      await staffService.addServiceRecord(tenantId, selected.id, { ...serviceDraft, details: serviceDraft.details.trim() });
+      await staffService.addServiceRecord(tenantId, selected.id, {
+        ...serviceDraft,
+        details: serviceDraft.details.trim(),
+      });
       let refreshed = true;
-      try { setRecords(await staffService.listServiceRecords(tenantId, selected.id)); } catch { refreshed = false; }
+      try {
+        setRecords(await staffService.listServiceRecords(tenantId, selected.id));
+      } catch {
+        refreshed = false;
+      }
       setServiceDraft({ eventType: "OTHER", effectiveOn: today(), details: "" });
       setDialog("");
-      setFeedback(refreshed ? { tone: "success", message: "Service history entry added." } : { tone: "danger", message: "Service history entry added. Saved, but the list could not be refreshed. Reload the page to see it." });
-    } catch (error) { setFeedback({ tone: "danger", message: getApiErrorMessage(error) }); }
-    finally { setSavingService(false); }
+      setFeedback(
+        refreshed
+          ? { tone: "success", message: "Service history entry added." }
+          : {
+              tone: "danger",
+              message:
+                "Service history entry added. Saved, but the list could not be refreshed. Reload the page to see it.",
+            },
+      );
+    } catch (error) {
+      setDialogError(getApiErrorMessage(error));
+    } finally {
+      setSavingService(false);
+    }
   };
 
-  if (!tenantId) return <div className="app-page"><PageHeader title="Staff" description="View staff profiles and the institutions they are assigned to." /><ErrorState title="Tenant context unavailable" message="Sign in with an institution account to access staff records." /></div>;
+  if (!tenantId)
+    return (
+      <div className="app-page">
+        <PageHeader
+          title="Staff"
+          description="View staff profiles and the institutions they are assigned to."
+        />
+        <ErrorState
+          title="Tenant context unavailable"
+          message="Sign in with an institution account to access staff records."
+        />
+      </div>
+    );
 
   const institutionId = importInstitutionId || institutions[0]?.institutionId || "";
-  const shown = staff.filter((p) => (!statusFilter || p.employmentStatus === statusFilter) && (!categoryFilter || p.staffCategory === categoryFilter));
+  const shown = staff.filter(
+    (p) =>
+      (!statusFilter || p.employmentStatus === statusFilter) &&
+      (!categoryFilter || p.staffCategory === categoryFilter),
+  );
   const staffInstitution = checklistInstitutionId || institutionId;
-  const institutionName = (id?: string | null) => id ? institutions.find((item) => item.institutionId === id)?.institutionName ?? "Another institution" : "All institutions";
+  const institutionName = (id?: string | null) =>
+    id
+      ? (institutions.find((item) => item.institutionId === id)?.institutionName ??
+        "Another institution")
+      : "All institutions";
   const header = staffId ? (
     <PageHeader
       title={selected?.fullName ?? "Staff member"}
-      description={selected ? `${selected.staffCode} · ${humanize(selected.employmentStatus)}` : "Staff record"}
-      actions={<>{canManage && selected && <Button onClick={() => { setTab("profile"); setDialog("profile"); }}>Edit profile</Button>}{canManage && selected && <Button variant="secondary" onClick={() => setDialog("status")}>Change status</Button>}<Button variant="secondary" onClick={() => navigate("/admin/staff")}>Back to staff</Button></>}
+      description={
+        selected ? `${selected.staffCode} · ${humanize(selected.employmentStatus)}` : "Staff record"
+      }
+      actions={
+        <>
+          {canManage && selected && (
+            <Button
+              onClick={() => {
+                setTab("profile");
+                setDialog("profile");
+              }}
+            >
+              Edit profile
+            </Button>
+          )}
+          {canManage && selected && (
+            <Button variant="secondary" onClick={() => setDialog("status")}>
+              Change status
+            </Button>
+          )}
+          <Button variant="secondary" onClick={() => navigate("/admin/staff")}>
+            Back to staff
+          </Button>
+        </>
+      }
     />
   ) : (
     <PageHeader
       title="Staff"
       description="Find a staff member and open their record."
-      actions={<>
-        {canManage && <Button onClick={() => setCreateOpen(true)}>Add staff member</Button>}
-        <details className="app-menu">
-          <summary className="eds-button eds-button--secondary">Export</summary>
-          <div className="app-menu__list">
-            <Button variant="tertiary" disabled={!shown.length} onClick={() => { if (!printAsPdf("Staff", STAFF_EXPORT, shown)) setFeedback({ tone: "danger", message: "Allow pop-ups for this site to save the PDF." }); }}>Save as PDF</Button>
-            <Button variant="tertiary" disabled={!shown.length} onClick={() => downloadCsv("staff", STAFF_EXPORT, shown)}>Download for Excel</Button>
-          </div>
-        </details>
-        <ActionMenu label="More" items={[
-          ...(canManage ? [{ label: "Add staff from a file", disabled: !institutionId, onSelect: () => { setImportInstitutionId(institutionId); setStaffImportOpen(true); } }, { label: "Add management user", onSelect: () => setGovernanceOpen(true) }] : []),
-          ...(institutionId ? [{ label: "People readiness", onSelect: () => navigate("/admin/institutions/" + institutionId + "/people-readiness") }] : []),
-        ]} />
-      </>}
+      actions={
+        <>
+          {canManage && <Button onClick={() => setCreateOpen(true)}>Add staff member</Button>}
+          <details className="app-menu">
+            <summary className="eds-button eds-button--secondary">Export</summary>
+            <div className="app-menu__list">
+              <Button
+                variant="tertiary"
+                disabled={!shown.length}
+                onClick={() => {
+                  if (!printAsPdf("Staff", STAFF_EXPORT, shown))
+                    setFeedback({
+                      tone: "danger",
+                      message: "Allow pop-ups for this site to save the PDF.",
+                    });
+                }}
+              >
+                Save as PDF
+              </Button>
+              <Button
+                variant="tertiary"
+                disabled={!shown.length}
+                onClick={() => downloadCsv("staff", STAFF_EXPORT, shown)}
+              >
+                Download for Excel
+              </Button>
+            </div>
+          </details>
+          <ActionMenu
+            label="More"
+            items={[
+              ...(canManage
+                ? [
+                    {
+                      label: "Add staff from a file",
+                      disabled: !institutionId,
+                      onSelect: () => {
+                        setImportInstitutionId(institutionId);
+                        setStaffImportOpen(true);
+                      },
+                    },
+                    { label: "Add management user", onSelect: () => setGovernanceOpen(true) },
+                    {
+                      label: "Staff ID style",
+                      disabled: !institutionId,
+                      onSelect: () => setIdStyleOpen(true),
+                    },
+                  ]
+                : []),
+              ...(institutionId
+                ? [
+                    {
+                      label: "People readiness",
+                      onSelect: () =>
+                        navigate("/admin/institutions/" + institutionId + "/people-readiness"),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        </>
+      }
     />
   );
 
@@ -433,113 +850,461 @@ export default function StaffRecordsPage() {
       {header}
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
       {!staffId && (
-        <section className="app-panel" aria-label="Staff list">
-          <form className="app-filter-bar" role="search" onSubmit={(event) => { event.preventDefault(); void loadDirectory(query); }}>
-            <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search staff name or code" />
-            {institutions.length > 1 && <SelectField autoSingle id="staff-active-institution" label="Institution" value={institutionId} onChange={(e) => setImportInstitutionId(e.target.value)} options={institutions.map((item) => ({ value: item.institutionId, label: item.institutionName }))} />}
-            <SelectField id="staff-filter-category" label="Category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} options={[{ value: "", label: "All categories" }, { value: "TEACHING", label: "Teaching" }, { value: "NON_TEACHING", label: "Non-teaching" }, { value: "CONTRACT", label: "Contract" }]} />
-            <SelectField id="staff-filter-status" label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} options={[{ value: "", label: "All" }, { value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }, { value: "LEFT", label: "Left service" }]} />
-            <Button type="submit" busy={state === "loading"}>Search</Button>
-          </form>
-          {state === "loading" && <SkeletonCard><SkeletonText height="1rem" width="55%" /><SkeletonText lines={5} /></SkeletonCard>}
-          {state === "error" && <ErrorState title="Could not load staff" message={listError} action={<Button variant="secondary" onClick={() => void loadDirectory(query)}>Retry</Button>} />}
-          {state === "loaded" && staff.length === 0 && (
-            <EmptyState
-              title={query ? "No matching staff records" : "Your staff directory is empty"}
-              description={query ? "Try a different name or staff code, or clear your search." : "Add your first staff member to start the list."}
-              icon="users"
-              action={!query && canManage ? <Button onClick={() => setCreateOpen(true)}>Add staff member</Button> : undefined}
-            />
-          )}
-          {state === "loaded" && staff.length > 0 && (
-            <DataTable headers={["Name", "Staff ID", "Category", "Joined on", "Status"]} ariaLabel="Staff directory" empty={!shown.length} emptyMessage="No staff match these filters.">
-              {shown.map((person) => (
-                <tr key={person.id} role="button" tabIndex={0} aria-label={`Open ${person.fullName}`} style={{ cursor: "pointer" }} onClick={() => handleSelectStaff(person.id)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") handleSelectStaff(person.id); }}>
-                  <td><strong>{person.fullName}</strong></td>
-                  <td>{person.staffCode}</td>
-                  <td>{person.staffCategory ? humanize(person.staffCategory) : "Not set"}</td>
-                  <td>{person.joinedOn ?? "—"}</td>
-                  <td><Badge tone={person.employmentStatus === "ACTIVE" ? "success" : "neutral"}>{humanize(person.employmentStatus)}</Badge></td>
-                </tr>
-              ))}
-            </DataTable>
-          )}
+        <Tabs
+          ariaLabel="Staff directory sections"
+          activeId={directoryTab}
+          onChange={(id) => setDirectoryTab(id as "staff" | "governance")}
+          items={[
+            { id: "staff", label: "Staff" },
+            { id: "governance", label: "Governance" },
+          ]}
+        />
+      )}
+      {!staffId && directoryTab === "governance" && (
+        <section className="app-panel" aria-label="Governance users">
+          <GovernanceUsersPanel
+            tenantId={tenantId}
+            canAdd={canManage}
+            onAdd={() => setGovernanceOpen(true)}
+            reloadKey={governanceReload}
+          />
         </section>
+      )}
+      {!staffId && directoryTab === "staff" && (
+        <>
+          <section className="app-panel" aria-label="Find staff">
+            <form
+              className="app-filter-bar"
+              role="search"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void loadDirectory(query);
+              }}
+            >
+              <SearchBox
+                label="Search"
+                value={query}
+                onChange={setQuery}
+                placeholder="Search staff name or code"
+              />
+              {institutions.length > 1 && (
+                <SelectField
+                  autoSingle
+                  id="staff-active-institution"
+                  label="Institution"
+                  value={institutionId}
+                  onChange={(e) => setImportInstitutionId(e.target.value)}
+                  options={institutions.map((item) => ({
+                    value: item.institutionId,
+                    label: item.institutionName,
+                  }))}
+                />
+              )}
+              <SelectField
+                id="staff-filter-category"
+                label="Category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                options={[
+                  { value: "", label: "All categories" },
+                  { value: "TEACHING", label: "Teaching" },
+                  { value: "NON_TEACHING", label: "Non-teaching" },
+                  { value: "CONTRACT", label: "Contract" },
+                ]}
+              />
+              <SelectField
+                id="staff-filter-status"
+                label="Status"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                options={[
+                  { value: "", label: "All" },
+                  { value: "ACTIVE", label: "Active" },
+                  { value: "INACTIVE", label: "Inactive" },
+                  { value: "LEFT", label: "Left service" },
+                ]}
+              />
+              <Button type="submit" busy={state === "loading"}>
+                Search
+              </Button>
+            </form>
+          </section>
+          <Panel
+            title="Staff list"
+            description={
+              state === "loaded"
+                ? `${shown.length} ${shown.length === 1 ? "staff member" : "staff members"}. Select a row to open the record.`
+                : "Select a row to open the record."
+            }
+          >
+            {state === "loading" && (
+              <SkeletonCard>
+                <SkeletonText height="1rem" width="55%" />
+                <SkeletonText lines={5} />
+              </SkeletonCard>
+            )}
+            {state === "error" && (
+              <ErrorState
+                title="Could not load staff"
+                message={listError}
+                action={
+                  <Button variant="secondary" onClick={() => void loadDirectory(query)}>
+                    Retry
+                  </Button>
+                }
+              />
+            )}
+            {state === "loaded" && staff.length === 0 && (
+              <EmptyState
+                title={query ? "No matching staff records" : "Your staff directory is empty"}
+                description={
+                  query
+                    ? "Try a different name or staff code, or clear your search."
+                    : "Add your first staff member to start the list."
+                }
+                icon="users"
+                action={
+                  !query && canManage ? (
+                    <Button onClick={() => setCreateOpen(true)}>Add staff member</Button>
+                  ) : undefined
+                }
+              />
+            )}
+            {state === "loaded" && staff.length > 0 && (
+              <DataTable
+                headers={["Name", "Staff ID", "Category", "Joined on", "Status"]}
+                ariaLabel="Staff directory"
+                empty={!shown.length}
+                emptyMessage="No staff match these filters."
+              >
+                {shown.map((person) => (
+                  <tr
+                    key={person.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open ${person.fullName}`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() => handleSelectStaff(person.id)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") handleSelectStaff(person.id);
+                    }}
+                  >
+                    <td>
+                      <strong>{person.fullName}</strong>
+                    </td>
+                    <td>{person.staffCode}</td>
+                    <td>{person.staffCategory ? humanize(person.staffCategory) : "Not set"}</td>
+                    <td>{person.joinedOn ?? "—"}</td>
+                    <td>
+                      <Badge tone={person.employmentStatus === "ACTIVE" ? "success" : "neutral"}>
+                        {humanize(person.employmentStatus)}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </DataTable>
+            )}
+          </Panel>
+        </>
       )}
 
       {staffId && (
         <>
-          {!selected && !detailLoading && !detailError && <EmptyState title="Staff profile unavailable" description="This staff record could not be opened with your role." icon="users" />}
-          {detailLoading && <SkeletonCard><SkeletonText height="1.25rem" width="55%" /><SkeletonText lines={5} /></SkeletonCard>}
-          {detailError && <ErrorState title="Could not load staff details" message={detailError} action={selected ? <Button variant="secondary" onClick={() => void loadProfile(selected.id)}>Retry</Button> : undefined} />}
+          {!selected && !detailLoading && !detailError && (
+            <EmptyState
+              title="Staff profile unavailable"
+              description="This staff record could not be opened with your role."
+              icon="users"
+            />
+          )}
+          {detailLoading && (
+            <SkeletonCard>
+              <SkeletonText height="1.25rem" width="55%" />
+              <SkeletonText lines={5} />
+            </SkeletonCard>
+          )}
+          {detailError && (
+            <ErrorState
+              title="Could not load staff details"
+              message={detailError}
+              action={
+                selected ? (
+                  <Button variant="secondary" onClick={() => void loadProfile(selected.id)}>
+                    Retry
+                  </Button>
+                ) : undefined
+              }
+            />
+          )}
           {selected && !detailLoading && !detailError && (
             <>
-              <Tabs ariaLabel="Staff record sections" activeId={tab} onChange={setTab} items={[
-                ...(canViewOverview ? [{ id: "overview", label: "Overview" }] : []),
-                { id: "profile", label: "Profile" },
-                { id: "leave", label: "Leave" },
-                ...(canViewSalary ? [{ id: "pay", label: "Salary" }] : []),
-                { id: "assignments", label: "Assignments", count: assignments.length },
-                { id: "documents", label: "Documents", count: documents.length },
-                { id: "history", label: "Service history" },
-                { id: "checklist", label: "Joining checklist" },
-                { id: "access", label: "Sign-in & roles" },
-              ]} />
-              {tab === "overview" && canViewOverview && <StaffOverviewTab tenantId={tenantId!} staffId={selected.id} />}
-              {tab === "leave" && <StaffLeaveTab tenantId={tenantId!} institutionId={staffInstitution} staffId={selected.id} />}
-              {tab === "pay" && canViewSalary && <StaffPayTab tenantId={tenantId!} institutionId={staffInstitution} staffId={selected.id} />}
-              {tab === "profile" && <EmergencyContactPanel url={`/tenants/${tenantId}/staff/${selected.id}/emergency-contact`} canEdit={canManage} />}
-              {tab === "checklist" && (              checklistInstitutionId ? <StaffOnboardingChecklistPanel tenantId={tenantId!} institutionId={checklistInstitutionId} staffId={selected.id} /> : <Notice tone="info" inline>This staff member has no active institution assignment, so an institution checklist cannot be shown. Add an institution assignment first or contact your Admin.</Notice>)}
-              {tab === "profile" && ([
-                ["Personal", [["Full name", selected.fullName], ["Staff ID", selected.staffCode], ["Date of birth", selected.dateOfBirth], ["National ID (last four)", selected.nationalIdLast4]]],
-                ["Contact", [["Personal email", selected.personalEmail], ["Mobile number", selected.personalMobile]]],
-                ["Employment", [["Status", humanize(selected.employmentStatus)], ["Category", selected.staffCategory ? humanize(selected.staffCategory) : ""], ["Employment type", selected.employmentType ? humanize(selected.employmentType) : ""], ["Qualification", selected.qualification], ["Experience (years)", selected.experienceYears], ["Joined on", selected.joinedOn], ["Left on", selected.leftOn]]],
-              ] as [string, [string, string | number | null | undefined][]][]).map(([heading, fields]) => (
-                <Panel key={heading} title={heading}>
-                  <dl className="app-definition-grid app-form">{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value ?? "—"}</dd></div>)}</dl>
+              <Tabs
+                ariaLabel="Staff record sections"
+                activeId={tab}
+                onChange={setTab}
+                items={[
+                  ...(canViewOverview ? [{ id: "overview", label: "Overview" }] : []),
+                  { id: "profile", label: "Profile" },
+                  { id: "leave", label: "Leave" },
+                  ...(canViewSalary ? [{ id: "pay", label: "Salary" }] : []),
+                  { id: "assignments", label: "Assignments", count: assignments.length },
+                  { id: "documents", label: "Documents", count: documents.length },
+                  { id: "history", label: "Service history" },
+                  { id: "checklist", label: "Joining checklist" },
+                  { id: "access", label: "Sign-in & roles" },
+                ]}
+              />
+              {tab === "overview" && canViewOverview && (
+                <StaffOverviewTab tenantId={tenantId!} staffId={selected.id} />
+              )}
+              {tab === "leave" && (
+                <StaffLeaveTab
+                  tenantId={tenantId!}
+                  institutionId={staffInstitution}
+                  staffId={selected.id}
+                />
+              )}
+              {tab === "pay" && canViewSalary && (
+                <StaffPayTab
+                  tenantId={tenantId!}
+                  institutionId={staffInstitution}
+                  staffId={selected.id}
+                />
+              )}
+              {tab === "profile" && (
+                <EmergencyContactPanel
+                  url={`/tenants/${tenantId}/staff/${selected.id}/emergency-contact`}
+                  canEdit={canManage}
+                />
+              )}
+              {tab === "checklist" &&
+                (checklistInstitutionId ? (
+                  <StaffOnboardingChecklistPanel
+                    tenantId={tenantId!}
+                    institutionId={checklistInstitutionId}
+                    staffId={selected.id}
+                  />
+                ) : (
+                  <Notice tone="info" inline>
+                    This staff member has no active institution assignment, so an institution
+                    checklist cannot be shown. Add an institution assignment first or contact your
+                    Admin.
+                  </Notice>
+                ))}
+              {tab === "profile" &&
+                (
+                  [
+                    [
+                      "Personal",
+                      [
+                        ["Full name", selected.fullName],
+                        ["Staff ID", selected.staffCode],
+                        ["Date of birth", selected.dateOfBirth],
+                        ["National ID (last four)", selected.nationalIdLast4],
+                      ],
+                    ],
+                    [
+                      "Contact",
+                      [
+                        ["Personal email", selected.personalEmail],
+                        ["Mobile number", selected.personalMobile],
+                      ],
+                    ],
+                    [
+                      "Employment",
+                      [
+                        ["Status", humanize(selected.employmentStatus)],
+                        [
+                          "Category",
+                          selected.staffCategory ? humanize(selected.staffCategory) : "",
+                        ],
+                        [
+                          "Employment type",
+                          selected.employmentType ? humanize(selected.employmentType) : "",
+                        ],
+                        ["Qualification", selected.qualification],
+                        ["Experience (years)", selected.experienceYears],
+                        ["Joined on", selected.joinedOn],
+                        ["Left on", selected.leftOn],
+                      ],
+                    ],
+                  ] as [string, [string, string | number | null | undefined][]][]
+                ).map(([heading, fields]) => (
+                  <Panel key={heading} title={heading}>
+                    <dl className="app-definition-grid app-form">
+                      {fields.map(([label, value]) => (
+                        <div key={label}>
+                          <dt>{label}</dt>
+                          <dd>{value ?? "—"}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </Panel>
+                ))}
+
+              {tab === "assignments" && (
+                <Panel
+                  action={
+                    canManage ? (
+                      <Button onClick={() => setDialog("assignment")}>Add assignment</Button>
+                    ) : undefined
+                  }
+                  title="Assignments"
+                  description="Assign the staff member to an institution or department with an effective date."
+                >
+                  {assignments.length === 0 ? (
+                    <EmptyState
+                      title="No assignments recorded"
+                      description="A staff profile must have an active assignment to appear in an institution or department directory."
+                    />
+                  ) : (
+                    <DataTable
+                      headers={[
+                        "Designation",
+                        "Institution",
+                        "Department",
+                        "Effective from",
+                        "Status",
+                      ]}
+                      ariaLabel="Staff institution assignments"
+                      empty={assignments.length === 0}
+                    >
+                      {assignments.map((item) => (
+                        <tr key={item.id}>
+                          <td>{item.designation}</td>
+                          <td>{institutionName(item.institutionId)}</td>
+                          <td>
+                            {departments.find((d) => d.departmentId === item.departmentId)
+                              ?.departmentName ?? "—"}
+                          </td>
+                          <td>{item.effectiveFrom}</td>
+                          <td>
+                            <Badge tone={item.status === "ACTIVE" ? "success" : "neutral"}>
+                              {humanize(item.status)}
+                            </Badge>
+                          </td>
+                        </tr>
+                      ))}
+                    </DataTable>
+                  )}
                 </Panel>
-              ))}
+              )}
 
-              {tab === "assignments" && <Panel action={canManage ? <Button onClick={() => setDialog("assignment")}>Add assignment</Button> : undefined} title="Assignments" description="Assign the staff member to an institution or department with an effective date.">
-                {assignments.length === 0 ? <EmptyState title="No assignments recorded" description="A staff profile must have an active assignment to appear in an institution or department directory." /> : (
-                  <DataTable headers={["Designation", "Institution", "Department", "Effective from", "Status"]} ariaLabel="Staff institution assignments" empty={assignments.length === 0}>
-                    {assignments.map((item) => <tr key={item.id}><td>{item.designation}</td><td>{institutionName(item.institutionId)}</td><td>{departments.find((d) => d.departmentId === item.departmentId)?.departmentName ?? "—"}</td><td>{item.effectiveFrom}</td><td><Badge tone={item.status === "ACTIVE" ? "success" : "neutral"}>{humanize(item.status)}</Badge></td></tr>)}
-                  </DataTable>
-                )}
-                
-              </Panel>}
+              {tab === "documents" && (
+                <Panel
+                  action={
+                    canManage ? (
+                      <Button onClick={() => setDialog("document")}>Add document</Button>
+                    ) : undefined
+                  }
+                  title="Documents"
+                  description="Upload supporting documents for scanning and attach them to this profile. An authorized second person must verify them."
+                >
+                  {documents.length === 0 ? (
+                    <EmptyState
+                      title="No documents attached"
+                      description="Add a degree certificate, identity proof or other supporting document."
+                      icon="book"
+                    />
+                  ) : (
+                    <DataTable
+                      headers={["Document", "Status", "Review"]}
+                      ariaLabel="Staff documents"
+                    >
+                      {documents.map((doc) => (
+                        <tr key={doc.id}>
+                          <td>{humanize(doc.documentType)}</td>
+                          <td>{humanize(doc.verificationStatus)}</td>
+                          <td>
+                            {canVerify &&
+                            doc.verificationStatus === "UPLOADED" &&
+                            doc.createdBy !== userId ? (
+                              <span className="app-action-group">
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={verifyingId === doc.id}
+                                  onClick={() => void verifyDocument(doc, "VERIFIED")}
+                                >
+                                  Verify
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="tertiary"
+                                  disabled={verifyingId === doc.id}
+                                  onClick={() => void verifyDocument(doc, "REJECTED")}
+                                >
+                                  Reject
+                                </Button>
+                              </span>
+                            ) : doc.createdBy === userId &&
+                              doc.verificationStatus === "UPLOADED" ? (
+                              "Awaiting independent review"
+                            ) : (
+                              "—"
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </DataTable>
+                  )}
 
-              {tab === "documents" && <Panel action={canManage ? <Button onClick={() => setDialog("document")}>Add document</Button> : undefined} title="Documents" description="Upload supporting documents for scanning and attach them to this profile. An authorized second person must verify them.">
-                {documents.length === 0 ? <EmptyState title="No documents attached" description="Add a degree certificate, identity proof or other supporting document." icon="book" /> : (
-                  <DataTable headers={["Document", "Status", "Review"]} ariaLabel="Staff documents">
-                    {documents.map((doc) => <tr key={doc.id}>
-                      <td>{humanize(doc.documentType)}</td><td>{humanize(doc.verificationStatus)}</td>
-                      <td>{canVerify && doc.verificationStatus === "UPLOADED" && doc.createdBy !== userId ? (
-                        <span className="app-action-group">
-                          <Button size="sm" variant="secondary" disabled={verifyingId === doc.id} onClick={() => void verifyDocument(doc, "VERIFIED")}>Verify</Button>
-                          <Button size="sm" variant="tertiary" disabled={verifyingId === doc.id} onClick={() => void verifyDocument(doc, "REJECTED")}>Reject</Button>
-                        </span>
-                      ) : doc.createdBy === userId && doc.verificationStatus === "UPLOADED" ? "Awaiting independent review" : "—"}</td>
-                    </tr>)}
-                  </DataTable>
-                )}
-                
-                {canVerify && documents.some((doc) => doc.verificationStatus === "UPLOADED" && doc.createdBy !== userId) && <TextField id="staff-doc-remark" label="Verification note (optional)" value={verifyRemark} onChange={(e) => setVerifyRemark(e.target.value)} />}
-              </Panel>}
+                  {canVerify &&
+                    documents.some(
+                      (doc) => doc.verificationStatus === "UPLOADED" && doc.createdBy !== userId,
+                    ) && (
+                      <TextField
+                        id="staff-doc-remark"
+                        label="Verification note (optional)"
+                        value={verifyRemark}
+                        onChange={(e) => setVerifyRemark(e.target.value)}
+                      />
+                    )}
+                </Panel>
+              )}
 
-              {tab === "history" && <Panel action={canManage ? <Button onClick={() => setDialog("service")}>Add record</Button> : undefined} title="Service history" description="Record employment events and other staff service history.">
-                {records.length === 0 ? <EmptyState title="No service history yet" description="Use Add record to create the first one." icon="clock" /> : (
-                  <DataTable headers={["Event", "Effective on", "Details"]} ariaLabel="Staff service history">
-                    {records.map((record) => <tr key={record.id}><td>{humanize(record.eventType)}</td><td>{record.effectiveOn}</td><td>{record.details}</td></tr>)}
-                  </DataTable>
-                )}
-                
-              </Panel>}
+              {tab === "history" && (
+                <Panel
+                  action={
+                    canManage ? (
+                      <Button onClick={() => setDialog("service")}>Add record</Button>
+                    ) : undefined
+                  }
+                  title="Service history"
+                  description="Record employment events and other staff service history."
+                >
+                  {records.length === 0 ? (
+                    <EmptyState
+                      title="No service history yet"
+                      description="Use Add record to create the first one."
+                      icon="clock"
+                    />
+                  ) : (
+                    <DataTable
+                      headers={["Event", "Effective on", "Details"]}
+                      ariaLabel="Staff service history"
+                    >
+                      {records.map((record) => (
+                        <tr key={record.id}>
+                          <td>{humanize(record.eventType)}</td>
+                          <td>{record.effectiveOn}</td>
+                          <td>{record.details}</td>
+                        </tr>
+                      ))}
+                    </DataTable>
+                  )}
+                </Panel>
+              )}
 
               {tab === "access" && (
                 <>
                   <PersonRolesCard userAccountId={selected.userAccountId} />
-                  <SignInAccountCard userAccountId={selected.userAccountId} noAccountText="This staff member has no sign-in account yet." name={selected.fullName} email={selected.personalEmail ?? undefined} />
+                  <SignInAccountCard
+                    userAccountId={selected.userAccountId}
+                    noAccountText="This staff member has no sign-in account yet."
+                    name={selected.fullName}
+                    email={selected.personalEmail ?? undefined}
+                  />
                 </>
               )}
             </>
@@ -547,7 +1312,36 @@ export default function StaffRecordsPage() {
         </>
       )}
 
-      {tenantId && importInstitutionId && <StaffImportModal tenantId={tenantId} institutionId={importInstitutionId} isOpen={staffImportOpen} onClose={() => setStaffImportOpen(false)} onComplete={() => { void loadDirectory(""); }} />}
+      {tenantId && importInstitutionId && (
+        <StaffImportModal
+          tenantId={tenantId}
+          institutionId={importInstitutionId}
+          isOpen={staffImportOpen}
+          onClose={() => setStaffImportOpen(false)}
+          onComplete={() => {
+            void loadDirectory("");
+          }}
+        />
+      )}
+      {tenantId && institutionId && (
+        <StaffIdFormatModal
+          tenantId={tenantId}
+          institutionId={institutionId}
+          institutionCode={
+            institutions.find((item) => item.institutionId === institutionId)?.institutionCode ??
+            "INST"
+          }
+          institutionName={
+            institutions.find((item) => item.institutionId === institutionId)?.institutionName ?? ""
+          }
+          isOpen={idStyleOpen}
+          onClose={() => setIdStyleOpen(false)}
+          onSaved={(message) => {
+            setIdStyleOpen(false);
+            setFeedback({ tone: "success", message });
+          }}
+        />
+      )}
       {tenantId && (
         <CreateTopUserModal
           tenantId={tenantId}
@@ -555,7 +1349,15 @@ export default function StaffRecordsPage() {
           onClose={() => setGovernanceOpen(false)}
           onCreated={(topUser) => {
             setGovernanceOpen(false);
-            setNewStaffCreds({ displayName: topUser.displayName, email: topUser.email, temporaryPassword: topUser.temporaryPassword, message: topUser.message, twoStepLoginRequired: topUser.twoStepLoginRequired });
+            setGovernanceReload((value) => value + 1);
+            setDirectoryTab("governance");
+            setNewStaffCreds({
+              displayName: topUser.displayName,
+              email: topUser.email,
+              temporaryPassword: topUser.temporaryPassword,
+              message: topUser.message,
+              twoStepLoginRequired: topUser.twoStepLoginRequired,
+            });
           }}
         />
       )}
@@ -568,161 +1370,452 @@ export default function StaffRecordsPage() {
         description="Share this temporary password securely with the staff member. It will only be shown once."
       />
 
-      <Modal isOpen={dialog === "profile"} onClose={() => setDialog("")} title="Edit profile" description={selected?.fullName ?? ""} size="lg">
-        {profileDraft && <form onSubmit={saveProfile} className="app-form">
-                  {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
-                  <div className="app-form-grid">
-                    <TextField id="staff-edit-code" label="Staff code" value={profileDraft.staffCode ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, staffCode: e.target.value })} disabled={!canManage} />
-                    <TextField
-                      id="staff-edit-name"
-                      label="Full name"
-                      required
-                      value={profileDraft.fullName ?? ""}
-                      onChange={(e) => setProfileDraft({ ...profileDraft, fullName: e.target.value })}
-                      disabled={!canManage}
-                      fieldName="fullName"
-                      error={editFieldErrors.fullName}
-                      setFieldError={setEditFieldError}
-                      clearFieldError={clearEditFieldError}
-                    />
-                    <TextField
-                      id="staff-edit-email"
-                      label="Personal email"
-                      type="email"
-                      value={profileDraft.personalEmail ?? ""}
-                      onChange={(e) => setProfileDraft({ ...profileDraft, personalEmail: e.target.value })}
-                      disabled={!canManage}
-                      fieldName="personalEmail"
-                      error={editFieldErrors.personalEmail}
-                      setFieldError={setEditFieldError}
-                      clearFieldError={clearEditFieldError}
-                    />
-                    <PhoneField
-                      id="staff-edit-mobile"
-                      label="Mobile number"
-                      value={profileDraft.personalMobile ?? ""}
-                      onChange={(e) => {
-                        setProfileDraft({ ...profileDraft, personalMobile: e.target.value });
-                        clearEditFieldError("personalMobile");
-                      }}
-                      disabled={!canManage}
-                      fieldName="personalMobile"
-                      error={editFieldErrors.personalMobile}
-                      setFieldError={setEditFieldError}
-                      clearFieldError={clearEditFieldError}
-                    />
-                    <DateField id="staff-edit-dob" label="Date of birth" value={profileDraft.dateOfBirth ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, dateOfBirth: e.target.value })} disabled={!canManage} />
-                    <TextField id="staff-edit-national" label="National ID (last four only)" maxLength={4} value={profileDraft.nationalIdLast4 ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, nationalIdLast4: e.target.value.replace(/\D/g, "") })} disabled={!canManage} />
-                    <SelectField id="staff-edit-status" label="Employment status" value={profileDraft.employmentStatus ?? "ACTIVE"} onChange={(e) => setProfileDraft({ ...profileDraft, employmentStatus: e.target.value })} disabled={!canManage}
-                      options={[{ value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }, { value: "LEFT", label: "Left service" }]} />
-                    <SelectField id="staff-edit-category" label="Staff leave category"
-                      value={profileDraft.staffCategory ?? ""}
-                      onChange={(e) => setProfileDraft({ ...profileDraft, staffCategory: e.target.value as StaffProfilePayload["staffCategory"] })}
-                      disabled={!canManage}
-                      hint="Set this explicitly. Do not infer it from the designation. Leave requests and accruals are blocked until it is set."
-                      options={[
-                        { value: "", label: "Set the staff category first" },
-                        { value: "TEACHING", label: "Teaching" },
-                        { value: "NON_TEACHING", label: "Non-teaching" },
-                        { value: "CONTRACT", label: "Contract" },
-                      ]} />
-                    <SelectField id="staff-edit-employment-type" label="Employment type" value={profileDraft.employmentType ?? ""}
-                      onChange={(e) => setProfileDraft({ ...profileDraft, employmentType: e.target.value as StaffProfilePayload["employmentType"] })}
-                      disabled={!canManage} options={EMPLOYMENT_TYPE_OPTIONS} />
-                    <TextField id="staff-edit-qualification" label="Highest qualification" maxLength={200} value={profileDraft.qualification ?? ""}
-                      onChange={(e) => setProfileDraft({ ...profileDraft, qualification: e.target.value })} disabled={!canManage} placeholder="For example MSc Mathematics" />
-                    <TextField id="staff-edit-experience" label="Experience (years)" type="number" min="0" max="60" step="0.5" value={profileDraft.experienceYears ?? ""}
-                      onChange={(e) => setProfileDraft({ ...profileDraft, experienceYears: e.target.value })} disabled={!canManage} />
-                    <DateField id="staff-edit-joined" label="Joined on" value={profileDraft.joinedOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, joinedOn: e.target.value })} disabled={!canManage} />
-                    <DateField id="staff-edit-left" label="Left on" value={profileDraft.leftOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, leftOn: e.target.value })} disabled={!canManage} />
-                  </div>
-                  <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={savingProfile}>Save profile</Button></footer>
-                  
-                </form>}
-      </Modal>
-      <Modal isOpen={dialog === "status"} onClose={() => setDialog("")} title="Change staff status" description={selected?.fullName ?? ""}>
+      <Modal
+        isOpen={dialog === "profile"}
+        onClose={() => setDialog("")}
+        title="Edit profile"
+        description={selected?.fullName ?? ""}
+        size="lg"
+      >
         {profileDraft && (
           <form onSubmit={saveProfile} className="app-form">
-            {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
-            <SelectField id="staff-new-status" label="New status" value={profileDraft.employmentStatus ?? "ACTIVE"} onChange={(e) => setProfileDraft({ ...profileDraft, employmentStatus: e.target.value })}
-              options={[{ value: "ACTIVE", label: "Active" }, { value: "INACTIVE", label: "Inactive" }, { value: "LEFT", label: "Left service" }]} />
-            {profileDraft.employmentStatus === "LEFT" && (
-              <DateField id="staff-new-left-on" label="Left on" required value={profileDraft.leftOn ?? ""} onChange={(e) => setProfileDraft({ ...profileDraft, leftOn: e.target.value })} />
-            )}
+            {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+            <div className="app-form-grid">
+              <TextField
+                id="staff-edit-code"
+                label="Staff code"
+                value={profileDraft.staffCode ?? ""}
+                onChange={(e) => setProfileDraft({ ...profileDraft, staffCode: e.target.value })}
+                disabled={!canManage}
+                fieldName="staffCode"
+                error={editFieldErrors.staffCode}
+                clearFieldError={clearEditFieldError}
+              />
+              <TextField
+                id="staff-edit-name"
+                label="Full name"
+                required
+                value={profileDraft.fullName ?? ""}
+                onChange={(e) => setProfileDraft({ ...profileDraft, fullName: e.target.value })}
+                disabled={!canManage}
+                fieldName="fullName"
+                error={editFieldErrors.fullName}
+                setFieldError={setEditFieldError}
+                clearFieldError={clearEditFieldError}
+              />
+              <TextField
+                id="staff-edit-email"
+                label="Personal email"
+                type="email"
+                value={profileDraft.personalEmail ?? ""}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, personalEmail: e.target.value })
+                }
+                disabled={!canManage}
+                fieldName="personalEmail"
+                error={editFieldErrors.personalEmail}
+                setFieldError={setEditFieldError}
+                clearFieldError={clearEditFieldError}
+              />
+              <PhoneField
+                id="staff-edit-mobile"
+                label="Mobile number"
+                value={profileDraft.personalMobile ?? ""}
+                onChange={(e) => {
+                  setProfileDraft({ ...profileDraft, personalMobile: e.target.value });
+                  clearEditFieldError("personalMobile");
+                }}
+                disabled={!canManage}
+                fieldName="personalMobile"
+                error={editFieldErrors.personalMobile}
+                setFieldError={setEditFieldError}
+                clearFieldError={clearEditFieldError}
+              />
+              <DateField
+                id="staff-edit-dob"
+                label="Date of birth"
+                value={profileDraft.dateOfBirth ?? ""}
+                onChange={(e) => setProfileDraft({ ...profileDraft, dateOfBirth: e.target.value })}
+                disabled={!canManage}
+              />
+              <TextField
+                id="staff-edit-national"
+                label="National ID (last four only)"
+                maxLength={4}
+                value={profileDraft.nationalIdLast4 ?? ""}
+                onChange={(e) =>
+                  setProfileDraft({
+                    ...profileDraft,
+                    nationalIdLast4: e.target.value.replace(/\D/g, ""),
+                  })
+                }
+                disabled={!canManage}
+              />
+              <SelectField
+                id="staff-edit-status"
+                label="Employment status"
+                value={profileDraft.employmentStatus ?? "ACTIVE"}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, employmentStatus: e.target.value })
+                }
+                disabled={!canManage}
+                options={[
+                  { value: "ACTIVE", label: "Active" },
+                  { value: "INACTIVE", label: "Inactive" },
+                  { value: "LEFT", label: "Left service" },
+                ]}
+              />
+              <SelectField
+                id="staff-edit-category"
+                label="Staff leave category"
+                value={profileDraft.staffCategory ?? ""}
+                onChange={(e) =>
+                  setProfileDraft({
+                    ...profileDraft,
+                    staffCategory: e.target.value as StaffProfilePayload["staffCategory"],
+                  })
+                }
+                disabled={!canManage}
+                hint="Set this explicitly. Do not infer it from the designation. Leave requests and accruals are blocked until it is set."
+                options={[
+                  { value: "", label: "Set the staff category first" },
+                  { value: "TEACHING", label: "Teaching" },
+                  { value: "NON_TEACHING", label: "Non-teaching" },
+                  { value: "CONTRACT", label: "Contract" },
+                ]}
+              />
+              <SelectField
+                id="staff-edit-employment-type"
+                label="Employment type"
+                value={profileDraft.employmentType ?? ""}
+                onChange={(e) =>
+                  setProfileDraft({
+                    ...profileDraft,
+                    employmentType: e.target.value as StaffProfilePayload["employmentType"],
+                  })
+                }
+                disabled={!canManage}
+                options={EMPLOYMENT_TYPE_OPTIONS}
+              />
+              <TextField
+                id="staff-edit-qualification"
+                label="Highest qualification"
+                maxLength={200}
+                value={profileDraft.qualification ?? ""}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, qualification: e.target.value })
+                }
+                disabled={!canManage}
+                placeholder="For example MSc Mathematics"
+              />
+              <TextField
+                id="staff-edit-experience"
+                label="Experience (years)"
+                type="number"
+                min="0"
+                max="60"
+                step="0.5"
+                value={profileDraft.experienceYears ?? ""}
+                onChange={(e) =>
+                  setProfileDraft({ ...profileDraft, experienceYears: e.target.value })
+                }
+                disabled={!canManage}
+              />
+              <DateField
+                id="staff-edit-joined"
+                label="Joined on"
+                max={today()}
+                hint="Cannot be a future date."
+                value={profileDraft.joinedOn ?? ""}
+                onChange={(e) => setProfileDraft({ ...profileDraft, joinedOn: e.target.value })}
+                disabled={!canManage}
+                fieldName="joinedOn"
+                error={editFieldErrors.joinedOn}
+                clearFieldError={clearEditFieldError}
+              />
+              <DateField
+                id="staff-edit-left"
+                label="Left on"
+                value={profileDraft.leftOn ?? ""}
+                onChange={(e) => setProfileDraft({ ...profileDraft, leftOn: e.target.value })}
+                disabled={!canManage}
+                fieldName="leftOn"
+                error={editFieldErrors.leftOn}
+                clearFieldError={clearEditFieldError}
+              />
+            </div>
             <footer className="app-modal__footer">
-              <Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button>
-              <Button type="submit" busy={savingProfile}>Save status</Button>
+              <Button type="button" variant="secondary" onClick={() => setDialog("")}>
+                Cancel
+              </Button>
+              <Button type="submit" busy={savingProfile}>
+                Save profile
+              </Button>
             </footer>
           </form>
         )}
       </Modal>
-      <Modal isOpen={dialog === "assignment"} onClose={() => setDialog("")} title="Add assignment" description={selected?.fullName ?? ""} size="lg">
-        {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
-        <form onSubmit={addAssignment} className="app-form">
-                  <div className="app-form-grid">
-                    <SelectField
-                      id="staff-inst-id"
-                      label="Institution (optional)"
-                      value={assignmentDraft.institutionId}
-                      onChange={(e) => setAssignmentDraft({ ...assignmentDraft, institutionId: e.target.value, departmentId: "" })}
-                    >
-                      <option value="">All institutions</option>
-                      {institutions.map((inst) => (
-                        <option key={inst.institutionId} value={inst.institutionId}>
-                          {inst.institutionName}
-                        </option>
-                      ))}
-                    </SelectField>
-                    <SelectField
-                      id="staff-dept-id"
-                      label="Department (optional)"
-                      value={assignmentDraft.departmentId}
-                      onChange={(e) => setAssignmentDraft({ ...assignmentDraft, departmentId: e.target.value })}
-                      disabled={!assignmentDraft.institutionId}
-                    >
-                      <option value="">No department</option>
-                      {departments.map((dept) => (
-                        <option key={dept.departmentId} value={dept.departmentId}>
-                          {dept.departmentName} ({dept.departmentCode})
-                        </option>
-                      ))}
-                    </SelectField>
-                    <TextField id="staff-designation" label="Designation" required value={assignmentDraft.designation} onChange={(e) => setAssignmentDraft({ ...assignmentDraft, designation: e.target.value })} />
-                    <DateField id="staff-assignment-start" label="Effective from" required value={assignmentDraft.effectiveFrom} onChange={(e) => setAssignmentDraft({ ...assignmentDraft, effectiveFrom: e.target.value })} />
-                  </div>
-                  <div className="app-inline-actions"><Button type="submit" variant="secondary" busy={savingAssignment}>Add assignment</Button></div>
-                </form>
+      <Modal
+        isOpen={dialog === "status"}
+        onClose={() => setDialog("")}
+        title="Change staff status"
+        description={selected?.fullName ?? ""}
+      >
+        {profileDraft && (
+          <form onSubmit={saveStatus} className="app-form">
+            {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+            <SelectField
+              id="staff-new-status"
+              label="New status"
+              value={profileDraft.employmentStatus ?? "ACTIVE"}
+              onChange={(e) =>
+                setProfileDraft({ ...profileDraft, employmentStatus: e.target.value })
+              }
+              options={[
+                { value: "ACTIVE", label: "Active" },
+                { value: "INACTIVE", label: "Inactive" },
+                { value: "LEFT", label: "Left service" },
+              ]}
+            />
+            {profileDraft.employmentStatus === "LEFT" && (
+              <DateField
+                id="staff-new-left-on"
+                label="Left on"
+                required
+                max={today()}
+                value={profileDraft.leftOn ?? ""}
+                onChange={(e) => {
+                  setProfileDraft({ ...profileDraft, leftOn: e.target.value });
+                  clearEditFieldError("leftOn");
+                }}
+                error={editFieldErrors.leftOn}
+              />
+            )}
+            <footer className="app-modal__footer">
+              <Button type="button" variant="secondary" onClick={() => setDialog("")}>
+                Cancel
+              </Button>
+              <Button type="submit" busy={savingProfile}>
+                Save status
+              </Button>
+            </footer>
+          </form>
+        )}
       </Modal>
-      <Modal isOpen={dialog === "document"} onClose={() => setDialog("")} title="Add document" description={selected?.fullName ?? ""} size="lg">
-        {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+      <Modal
+        isOpen={dialog === "assignment"}
+        onClose={() => setDialog("")}
+        title="Add assignment"
+        description={selected?.fullName ?? ""}
+        size="lg"
+      >
+        {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+        <form onSubmit={addAssignment} className="app-form" noValidate>
+          <div className="app-form-grid">
+            <SelectField
+              id="staff-inst-id"
+              label="Institution (optional)"
+              value={assignmentDraft.institutionId}
+              onChange={(e) =>
+                setAssignmentDraft({
+                  ...assignmentDraft,
+                  institutionId: e.target.value,
+                  departmentId: "",
+                })
+              }
+            >
+              <option value="">All institutions</option>
+              {institutions.map((inst) => (
+                <option key={inst.institutionId} value={inst.institutionId}>
+                  {inst.institutionName}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="staff-dept-id"
+              label="Department (optional)"
+              value={assignmentDraft.departmentId}
+              onChange={(e) =>
+                setAssignmentDraft({ ...assignmentDraft, departmentId: e.target.value })
+              }
+              disabled={!assignmentDraft.institutionId}
+            >
+              <option value="">No department</option>
+              {departments.map((dept) => (
+                <option key={dept.departmentId} value={dept.departmentId}>
+                  {dept.departmentName} ({dept.departmentCode})
+                </option>
+              ))}
+            </SelectField>
+            <TextField
+              id="staff-designation"
+              label="Designation"
+              required
+              value={assignmentDraft.designation}
+              onChange={(e) =>
+                setAssignmentDraft({ ...assignmentDraft, designation: e.target.value })
+              }
+              fieldName="designation"
+              error={assignErrors.designation}
+              clearFieldError={clearAssignError}
+            />
+            <DateField
+              id="staff-assignment-start"
+              label="Effective from"
+              required
+              value={assignmentDraft.effectiveFrom}
+              onChange={(e) =>
+                setAssignmentDraft({ ...assignmentDraft, effectiveFrom: e.target.value })
+              }
+              fieldName="effectiveFrom"
+              error={assignErrors.effectiveFrom}
+              clearFieldError={clearAssignError}
+            />
+          </div>
+          <div className="app-inline-actions">
+            <Button type="submit" variant="secondary" busy={savingAssignment}>
+              Add assignment
+            </Button>
+          </div>
+        </form>
+      </Modal>
+      <Modal
+        isOpen={dialog === "document"}
+        onClose={() => setDialog("")}
+        title="Add document"
+        description={selected?.fullName ?? ""}
+        size="lg"
+      >
+        {dialogError && <Notice tone="danger">{dialogError}</Notice>}
         <form onSubmit={uploadDocument} className="app-form">
-                  <div className="app-form-grid">
-                    <SelectField id="staff-doc-type" label="Document type" value={documentType} onChange={(e) => setDocumentType(e.target.value)} options={[{ value: "DEGREE", label: "Degree certificate" }, { value: "ID_PROOF", label: "Identity proof" }, { value: "OTHER", label: "Other" }]} />
-                    <FileDrop label="Choose file" onFile={setDocumentFile} accept=".pdf,.png,.jpg,.jpeg" maxBytes={10_485_760} />
-                    {documentType === "DEGREE" && <>
-                      <TextField id="staff-qualification-title" label="Qualification (optional)" value={qualificationDraft.title} onChange={(e) => setQualificationDraft({ ...qualificationDraft, title: e.target.value })} />
-                      <TextField id="staff-qualification-awarder" label="Awarding institution (optional)" value={qualificationDraft.awardingInstitution} onChange={(e) => setQualificationDraft({ ...qualificationDraft, awardingInstitution: e.target.value })} />
-                      <SelectField id="staff-qualification-level" label="Qualification level" value={qualificationDraft.level} onChange={(e) => setQualificationDraft({ ...qualificationDraft, level: e.target.value })} options={[{ value: "CERTIFICATE", label: "Certificate" }, { value: "DIPLOMA", label: "Diploma" }, { value: "UNDERGRADUATE", label: "Undergraduate" }, { value: "POSTGRADUATE", label: "Postgraduate" }, { value: "DOCTORATE", label: "Doctorate" }, { value: "OTHER", label: "Other" }]} />
-                      <DateField id="staff-qualification-awarded" label="Awarded on" value={qualificationDraft.awardedOn} onChange={(e) => setQualificationDraft({ ...qualificationDraft, awardedOn: e.target.value })} />
-                    </>}
-                  </div>
-                  <div className="app-inline-actions"><Button type="submit" variant="secondary" busy={uploading} disabled={!documentFile}>Upload and attach</Button></div>
-                </form>
+          <div className="app-form-grid">
+            <SelectField
+              id="staff-doc-type"
+              label="Document type"
+              value={documentType}
+              onChange={(e) => setDocumentType(e.target.value)}
+              options={[
+                { value: "DEGREE", label: "Degree certificate" },
+                { value: "ID_PROOF", label: "Identity proof" },
+                { value: "OTHER", label: "Other" },
+              ]}
+            />
+            <FileDrop
+              label="Choose file"
+              onFile={setDocumentFile}
+              accept=".pdf,.png,.jpg,.jpeg"
+              maxBytes={10_485_760}
+            />
+            {documentType === "DEGREE" && (
+              <>
+                <TextField
+                  id="staff-qualification-title"
+                  label="Qualification (optional)"
+                  value={qualificationDraft.title}
+                  onChange={(e) =>
+                    setQualificationDraft({ ...qualificationDraft, title: e.target.value })
+                  }
+                />
+                <TextField
+                  id="staff-qualification-awarder"
+                  label="Awarding institution (optional)"
+                  value={qualificationDraft.awardingInstitution}
+                  onChange={(e) =>
+                    setQualificationDraft({
+                      ...qualificationDraft,
+                      awardingInstitution: e.target.value,
+                    })
+                  }
+                />
+                <SelectField
+                  id="staff-qualification-level"
+                  label="Qualification level"
+                  value={qualificationDraft.level}
+                  onChange={(e) =>
+                    setQualificationDraft({ ...qualificationDraft, level: e.target.value })
+                  }
+                  options={[
+                    { value: "CERTIFICATE", label: "Certificate" },
+                    { value: "DIPLOMA", label: "Diploma" },
+                    { value: "UNDERGRADUATE", label: "Undergraduate" },
+                    { value: "POSTGRADUATE", label: "Postgraduate" },
+                    { value: "DOCTORATE", label: "Doctorate" },
+                    { value: "OTHER", label: "Other" },
+                  ]}
+                />
+                <DateField
+                  id="staff-qualification-awarded"
+                  label="Awarded on"
+                  value={qualificationDraft.awardedOn}
+                  onChange={(e) =>
+                    setQualificationDraft({ ...qualificationDraft, awardedOn: e.target.value })
+                  }
+                />
+              </>
+            )}
+          </div>
+          <div className="app-inline-actions">
+            <Button type="submit" variant="secondary" busy={uploading} disabled={!documentFile}>
+              Upload and attach
+            </Button>
+          </div>
+        </form>
       </Modal>
-      <Modal isOpen={dialog === "service"} onClose={() => setDialog("")} title="Add service record" description={selected?.fullName ?? ""} size="lg">
-        {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+      <Modal
+        isOpen={dialog === "service"}
+        onClose={() => setDialog("")}
+        title="Add service record"
+        description={selected?.fullName ?? ""}
+        size="lg"
+      >
+        {dialogError && <Notice tone="danger">{dialogError}</Notice>}
         <form onSubmit={addServiceRecord} className="app-form">
-                  <div className="app-form-grid">
-                    <SelectField id="staff-service-event" label="Event type" value={serviceDraft.eventType} onChange={(e) => setServiceDraft({ ...serviceDraft, eventType: e.target.value as typeof serviceDraft.eventType })} options={EVENT_OPTIONS} />
-                    <DateField id="staff-service-date" label="Effective date" required value={serviceDraft.effectiveOn} onChange={(e) => setServiceDraft({ ...serviceDraft, effectiveOn: e.target.value })} />
-                  </div>
-                  <TextAreaField id="staff-service-details" label="Details" required rows={3} value={serviceDraft.details} onChange={(e) => setServiceDraft({ ...serviceDraft, details: e.target.value })} />
-                  <div className="app-inline-actions"><Button type="submit" variant="secondary" busy={savingService}>Add service record</Button></div>
-                </form>
+          <div className="app-form-grid">
+            <SelectField
+              id="staff-service-event"
+              label="Event type"
+              value={serviceDraft.eventType}
+              onChange={(e) =>
+                setServiceDraft({
+                  ...serviceDraft,
+                  eventType: e.target.value as typeof serviceDraft.eventType,
+                })
+              }
+              options={EVENT_OPTIONS}
+            />
+            <DateField
+              id="staff-service-date"
+              label="Effective date"
+              required
+              value={serviceDraft.effectiveOn}
+              onChange={(e) => setServiceDraft({ ...serviceDraft, effectiveOn: e.target.value })}
+            />
+          </div>
+          <TextAreaField
+            id="staff-service-details"
+            label="Details"
+            required
+            rows={3}
+            value={serviceDraft.details}
+            onChange={(e) => setServiceDraft({ ...serviceDraft, details: e.target.value })}
+          />
+          <div className="app-inline-actions">
+            <Button type="submit" variant="secondary" busy={savingService}>
+              Add service record
+            </Button>
+          </div>
+        </form>
       </Modal>
 
-      <Modal isOpen={createOpen} onClose={() => setCreateOpen(false)} title="Add staff member" kicker="STAFF RECORDS" description="Creates the person’s sign-in account and staff record." size="lg">
-        <form onSubmit={createStaff} className="app-form">
+      <Modal
+        isOpen={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Add staff member"
+        kicker="STAFF RECORDS"
+        description="Creates the person’s sign-in account and staff record."
+        size="lg"
+      >
+        <form onSubmit={createStaff} className="app-form" noValidate>
           {createError && <Notice tone="danger">{createError}</Notice>}
           <div className="app-form-grid">
             <TextField
@@ -736,7 +1829,16 @@ export default function StaffRecordsPage() {
               setFieldError={setCreateFieldError}
               clearFieldError={clearCreateFieldError}
             />
-            <TextField id="new-staff-code" label="Staff ID (optional)" value={draft.staffCode ?? ""} onChange={(e) => setDraft({ ...draft, staffCode: e.target.value })} hint="Leave empty to create it automatically when your ID style is set." />
+            <TextField
+              id="new-staff-code"
+              label="Staff ID (optional)"
+              value={draft.staffCode ?? ""}
+              onChange={(e) => setDraft({ ...draft, staffCode: e.target.value })}
+              hint="Leave empty and the system makes one for you, for example ABC-ST-26-0001."
+              fieldName="staffCode"
+              error={createFieldErrors.staffCode}
+              clearFieldError={clearCreateFieldError}
+            />
             <TextField
               id="new-staff-official-email"
               label="Official email (login)"
@@ -749,7 +1851,14 @@ export default function StaffRecordsPage() {
               setFieldError={setCreateFieldError}
               clearFieldError={clearCreateFieldError}
             />
-            <RoleSelect id="new-staff-role" label="Role (optional)" tenantId={tenantId ?? ""} value={draft.initialRoleCode ?? ""} onChange={(roleCode) => setDraft({ ...draft, initialRoleCode: roleCode })} hint="What this person can do. You can change it later." />
+            <RoleSelect
+              id="new-staff-role"
+              label="Role (optional)"
+              tenantId={tenantId ?? ""}
+              value={draft.initialRoleCode ?? ""}
+              onChange={(roleCode) => setDraft({ ...draft, initialRoleCode: roleCode })}
+              hint="What this person can do. You can change it later."
+            />
             <PhoneField
               id="new-staff-mobile"
               label="Mobile number"
@@ -763,50 +1872,168 @@ export default function StaffRecordsPage() {
               setFieldError={setCreateFieldError}
               clearFieldError={clearCreateFieldError}
             />
-            <DateField id="new-staff-joined-on" label="Joined on" value={draft.joinedOn ?? ""} onChange={(e) => setDraft({ ...draft, joinedOn: e.target.value })} />
-            <SelectField id="new-staff-category" label="Staff leave category"
+            <DateField
+              id="new-staff-joined-on"
+              label="Joined on"
+              min={thisYearStart()}
+              max={today()}
+              hint={`Between 1 Jan ${new Date().getFullYear()} and today.`}
+              value={draft.joinedOn ?? ""}
+              onChange={(e) => setDraft({ ...draft, joinedOn: e.target.value })}
+              fieldName="joinedOn"
+              error={createFieldErrors.joinedOn}
+              clearFieldError={clearCreateFieldError}
+            />
+            <SelectField
+              id="new-staff-category"
+              label="Staff leave category"
+              error={createFieldErrors.staffCategory}
               value={draft.staffCategory ?? ""}
-              onChange={(e) => setDraft({ ...draft, staffCategory: e.target.value as StaffProfilePayload["staffCategory"] })}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  staffCategory: e.target.value as StaffProfilePayload["staffCategory"],
+                })
+              }
               options={[
                 { value: "", label: "Set the staff category first" },
                 { value: "TEACHING", label: "Teaching" },
                 { value: "NON_TEACHING", label: "Non-teaching" },
                 { value: "CONTRACT", label: "Contract" },
               ]}
-              hint="Needed before this person can apply for leave." />
+              hint="Needed before this person can apply for leave."
+            />
           </div>
-          <details className="app-more-fields">
+          <details
+            className="app-more-fields"
+            open={
+              Boolean(
+                createFieldErrors.personalEmail ||
+                createFieldErrors.dateOfBirth ||
+                createFieldErrors.nationalIdLast4 ||
+                createFieldErrors.employmentType ||
+                createFieldErrors.qualification ||
+                createFieldErrors.experienceYears ||
+                createFieldErrors.emergencyName ||
+                createFieldErrors.emergencyRelationship ||
+                createFieldErrors.emergencyMobile,
+              ) || undefined
+            }
+          >
             <summary>More details (optional)</summary>
             <div className="app-form-grid">
-            <SelectField id="new-staff-employment-type" label="Employment type" value={draft.employmentType ?? ""}
-              onChange={(e) => setDraft({ ...draft, employmentType: e.target.value as StaffProfilePayload["employmentType"] })}
-              options={EMPLOYMENT_TYPE_OPTIONS} />
-            <TextField id="new-staff-qualification" label="Highest qualification" maxLength={200} value={draft.qualification ?? ""}
-              onChange={(e) => setDraft({ ...draft, qualification: e.target.value })} placeholder="For example MSc Mathematics" />
-            <TextField id="new-staff-experience" label="Experience (years)" type="number" min="0" max="60" step="0.5" value={draft.experienceYears ?? ""}
-              onChange={(e) => setDraft({ ...draft, experienceYears: e.target.value })} />
-            <TextField
-              id="new-staff-personal-email"
-              label="Personal email (optional)"
-              hint="Can be used as a second login once it is verified."
-              type="email"
-              value={draft.personalEmail ?? ""}
-              onChange={(e) => setDraft({ ...draft, personalEmail: e.target.value })}
-              fieldName="personalEmail"
-              error={createFieldErrors.personalEmail}
-              setFieldError={setCreateFieldError}
-              clearFieldError={clearCreateFieldError}
-            />
-            <DateField id="new-staff-dob" label="Date of birth" value={draft.dateOfBirth ?? ""} onChange={(e) => setDraft({ ...draft, dateOfBirth: e.target.value })} />
-            <TextField id="new-staff-national-id" label="National ID (last four only)" maxLength={4} value={draft.nationalIdLast4 ?? ""} onChange={(e) => setDraft({ ...draft, nationalIdLast4: e.target.value.replace(/\D/g, "") })} />
-            <TextField id="new-staff-emergency-name" label="Emergency contact name" maxLength={150} value={emergency.name} onChange={(e) => setEmergency({ ...emergency, name: e.target.value })} />
-            <TextField id="new-staff-emergency-relationship" label="Emergency contact relationship" maxLength={60} value={emergency.relationship} onChange={(e) => setEmergency({ ...emergency, relationship: e.target.value })} />
-            <PhoneField id="new-staff-emergency-mobile" label="Emergency contact mobile" value={emergency.mobile} onChange={(e) => setEmergency({ ...emergency, mobile: e.target.value })} />
+              <SelectField
+                id="new-staff-employment-type"
+                label="Employment type"
+                value={draft.employmentType ?? ""}
+                onChange={(e) =>
+                  setDraft({
+                    ...draft,
+                    employmentType: e.target.value as StaffProfilePayload["employmentType"],
+                  })
+                }
+                options={EMPLOYMENT_TYPE_OPTIONS}
+              />
+              <TextField
+                id="new-staff-qualification"
+                label="Highest qualification"
+                maxLength={200}
+                value={draft.qualification ?? ""}
+                onChange={(e) => setDraft({ ...draft, qualification: e.target.value })}
+                placeholder="For example MSc Mathematics"
+              />
+              <TextField
+                id="new-staff-experience"
+                label="Experience (years)"
+                type="number"
+                min="0"
+                max="60"
+                step="0.5"
+                value={draft.experienceYears ?? ""}
+                onChange={(e) => setDraft({ ...draft, experienceYears: e.target.value })}
+              />
+              <TextField
+                id="new-staff-personal-email"
+                label="Personal email (optional)"
+                hint="Can be used as a second login once it is verified."
+                type="email"
+                value={draft.personalEmail ?? ""}
+                onChange={(e) => setDraft({ ...draft, personalEmail: e.target.value })}
+                fieldName="personalEmail"
+                error={createFieldErrors.personalEmail}
+                setFieldError={setCreateFieldError}
+                clearFieldError={clearCreateFieldError}
+              />
+              <DateField
+                id="new-staff-dob"
+                label="Date of birth"
+                max={today()}
+                value={draft.dateOfBirth ?? ""}
+                onChange={(e) => setDraft({ ...draft, dateOfBirth: e.target.value })}
+                fieldName="dateOfBirth"
+                error={createFieldErrors.dateOfBirth}
+                clearFieldError={clearCreateFieldError}
+              />
+              <TextField
+                id="new-staff-national-id"
+                label="National ID (last four only)"
+                maxLength={4}
+                value={draft.nationalIdLast4 ?? ""}
+                onChange={(e) =>
+                  setDraft({ ...draft, nationalIdLast4: e.target.value.replace(/\D/g, "") })
+                }
+                fieldName="nationalIdLast4"
+                error={createFieldErrors.nationalIdLast4}
+                clearFieldError={clearCreateFieldError}
+              />
+              <TextField
+                id="new-staff-emergency-name"
+                label="Emergency contact name"
+                maxLength={150}
+                value={emergency.name}
+                onChange={(e) => {
+                  setEmergency({ ...emergency, name: e.target.value });
+                  clearCreateFieldError("emergencyName");
+                }}
+                error={createFieldErrors.emergencyName}
+              />
+              <TextField
+                id="new-staff-emergency-relationship"
+                label="Emergency contact relationship"
+                maxLength={60}
+                placeholder="For example, Spouse"
+                hint="Letters only."
+                value={emergency.relationship}
+                onChange={(e) => {
+                  setEmergency({ ...emergency, relationship: e.target.value });
+                  clearCreateFieldError("emergencyRelationship");
+                }}
+                error={createFieldErrors.emergencyRelationship}
+              />
+              <PhoneField
+                id="new-staff-emergency-mobile"
+                label="Emergency contact mobile"
+                value={emergency.mobile}
+                onChange={(e) => {
+                  setEmergency({ ...emergency, mobile: e.target.value });
+                  clearCreateFieldError("emergencyMobile");
+                }}
+                error={createFieldErrors.emergencyMobile}
+              />
             </div>
           </details>
           <footer className="app-modal__footer">
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</Button>
-            <Button type="submit" busy={creating}>Create staff account and profile</Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setCreateOpen(false)}
+              disabled={creating}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" busy={creating}>
+              Create staff account and profile
+            </Button>
           </footer>
         </form>
       </Modal>

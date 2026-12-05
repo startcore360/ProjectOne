@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { Icon, type IconName } from "../../../../components/ui/Icon";
-import { Button, Panel } from "../../../../design-system/components";
+import { PageHeader, Button, Panel } from "../../../../design-system/components";
 import { KpiSparkline } from "../../../../design-system/components/MetricCard";
 import { useAppSelector } from "../../../../store/hooks";
 import { platformTenantService, type TenantItem } from "../../api/platformTenantService";

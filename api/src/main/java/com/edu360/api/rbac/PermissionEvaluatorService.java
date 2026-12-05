@@ -94,6 +94,17 @@ public class PermissionEvaluatorService {
     );
 
     /**
+     * TPA-17: in a STANDALONE SCHOOL the tenant-wide Management and Governing Body Approver posts are the fallback
+     * for confidential grievances (for example when the Principal is the one accused). Only a tenant-wide, standard,
+     * sensitive assignment counts. Nothing is granted here: a tenant that is not a standalone school has no
+     * grievance rows in app.role_action for these roles (migration 143 writes them per tenant), so the grant check
+     * below still denies them there. The database rule (fn_complaint_guard) checks the tenant type as well.
+     */
+    private static final Set<String> POT05_STANDALONE_FALLBACK_ROLE_CODES = Set.of(
+            "MANAGEMENT", "GOVERNING_BODY_APPROVER"
+    );
+
+    /**
      * TPA-01 "Gains": actions an owner post does not hold in its starting grant list but may use,
      * so an owner can run the whole institution from day one (docs/TOP_POST_AUTHORITY_RULES.md,
      * Fees rows 87-112; Decision C). Personal and locked fee rows (FEE_PAY_ONLINE, FEE_VIEW_OWN,
@@ -271,7 +282,9 @@ public class PermissionEvaluatorService {
         // active standard role and reject all other roles before consulting their action rows.
         if (POT05_CONFIDENTIAL_ACTIONS.contains(actionCode)
                 && (activeRole == null
-                    || !isPot05AuthorizedRole(activeRole.getRoleCode())
+                    || !(isPot05AuthorizedRole(activeRole.getRoleCode())
+                         || (POT05_STANDALONE_FALLBACK_ROLE_CODES.contains(activeRole.getRoleCode())
+                             && active.getScopeType() == ScopeType.TENANT))
                     || activeRole.getRoleOrigin() != RoleOrigin.STANDARD
                     || !activeRole.getRoleCode().equals(activeRole.getBaseStandardRole())
                     || !activeRole.isSensitiveRole())) {
@@ -588,6 +601,11 @@ public class PermissionEvaluatorService {
         // by the Management-step roll-down. Neither receives general top-post coverage.
         if (("GOVERNING_BODY_APPROVER".equals(roleCode) || "FINANCE_DIRECTOR".equals(roleCode))
                 && ("CONCESSION_APPROVE".equals(actionCode) || "SCHOLARSHIP_LIST_APPROVE".equals(actionCode))) {
+            return a.getScopeType() == ScopeType.TENANT;
+        }
+        // TPA-17: the Governing Body Approver may cover the institution for confidential grievances when it holds the
+        // grant (standalone schools only; the grant rows exist only there) and is tenant-wide.
+        if ("GOVERNING_BODY_APPROVER".equals(roleCode) && POT05_CONFIDENTIAL_ACTIONS.contains(actionCode)) {
             return a.getScopeType() == ScopeType.TENANT;
         }
         return switch (roleCode) {

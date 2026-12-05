@@ -50,7 +50,7 @@ describe("CreateUserModal - Duplicate Error Field Highlighting", () => {
 
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: "Anita Sharma" } });
     fireEvent.change(screen.getByLabelText(/Email address/i), { target: { value: "anita.sharma@northbridge.edu.in" } });
-    fireEvent.change(screen.getByLabelText(/Mobile number/i), { target: { value: "+919876543210" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Mobile number/i }), { target: { value: "9876543210" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Create user" }));
 
@@ -86,12 +86,12 @@ describe("CreateUserModal - Duplicate Error Field Highlighting", () => {
 
     fireEvent.change(screen.getByLabelText(/Full name/i), { target: { value: "Anita Sharma" } });
     fireEvent.change(screen.getByLabelText(/Email address/i), { target: { value: "anita.sharma@northbridge.edu.in" } });
-    fireEvent.change(screen.getByLabelText(/Mobile number/i), { target: { value: "+919876543210" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Mobile number/i }), { target: { value: "9876543210" } });
 
     fireEvent.click(screen.getByRole("button", { name: "Create user" }));
 
     await waitFor(() => {
-      const mobileInput = screen.getByLabelText(/Mobile number/i);
+      const mobileInput = screen.getByRole("textbox", { name: /Mobile number/i });
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
     });
 
@@ -105,13 +105,13 @@ describe("CreateUserModal - Duplicate Error Field Highlighting", () => {
   it("fires blur-triggered format validation when an invalid mobile number is entered and blurred", async () => {
     render(<CreateUserModal tenantId={tenantId} isOpen onClose={vi.fn()} onCreated={vi.fn()} />);
 
-    const mobileInput = screen.getByLabelText(/Mobile number/i);
-    fireEvent.change(mobileInput, { target: { value: "invalid-phone" } });
+    const mobileInput = screen.getByRole("textbox", { name: /Mobile number/i });
+    fireEvent.change(mobileInput, { target: { value: "12345" } });
     fireEvent.blur(mobileInput);
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(screen.getByRole("alert")).toHaveTextContent("A mobile number for India has 10 digits, for example 9876543210.");
     });
   });
 

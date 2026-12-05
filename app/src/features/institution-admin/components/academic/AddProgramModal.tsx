@@ -1,5 +1,5 @@
-﻿import { useState, type FormEvent } from "react";
-import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+﻿import { useState } from "react";
+import { FormModal, SelectField, TextField } from "../../../../design-system/components";
 import { suggestShortCode } from "../../lib/idFormat";
 
 export interface DepartmentOption {
@@ -38,8 +38,7 @@ export function AddProgramModal({
   const [durationYears, setDurationYears] = useState(4);
   const [semestersPerYear, setSemestersPerYear] = useState(2);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async () => {
     await onSubmit({
       departmentId: deptId || departments[0]?.departmentId || "",
       programCode: progCode.trim(),
@@ -53,80 +52,74 @@ export function AddProgramModal({
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
       onClose={onClose}
-      title="Add Degree Program"
-      titleId="add-prog-title"
+      title="Add degree program"
       description="Add a degree program under a department."
-      size="md"
+      onSubmit={handleSubmit}
+      submitLabel="Create program"
+      busy={submitting}
+      error={error}
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        {error && (
-          <div style={{ marginBottom: "1rem" }}>
-            <Notice tone="danger">{error}</Notice>
-          </div>
-        )}
-        <SelectField
-          id="prog-dept-select"
-          label="Owning Department"
-          value={deptId || departments[0]?.departmentId || ""}
-          onChange={(e) => setDeptId(e.target.value)}
-        >
-          {departments.map((d) => (
-            <option key={d.departmentId} value={d.departmentId}>
-              {d.departmentCode} — {d.departmentName}
-            </option>
-          ))}
-        </SelectField>
+      <SelectField
+        id="prog-dept-select"
+        label="Owning department"
+        value={deptId || departments[0]?.departmentId || ""}
+        onChange={(e) => setDeptId(e.target.value)}
+      >
+        {departments.map((d) => (
+          <option key={d.departmentId} value={d.departmentId}>
+            {d.departmentCode} — {d.departmentName}
+          </option>
+        ))}
+      </SelectField>
+      <TextField
+        id="prog-name-input"
+        label="Programme name"
+        required
+        value={progName}
+        onChange={(e) => {
+          setProgName(e.target.value);
+          if (!codeEdited) setProgCode(suggestShortCode(e.target.value));
+        }}
+        placeholder="e.g. Bachelor of Technology in Computer Science"
+      />
+      <TextField
+        id="prog-code-input"
+        label="Short code"
+        required
+        value={progCode}
+        onChange={(e) => {
+          setProgCode(e.target.value.toUpperCase());
+          setCodeEdited(true);
+        }}
+        placeholder="e.g. BTCS"
+        hint="A short name used in lists and reports. We suggest one from the name; change it if you like."
+      />
+      <div className="app-form-grid">
         <TextField
-          id="prog-name-input"
-          label="Programme name"
+          id="prog-duration-input"
+          label="Years"
+          type="number"
+          min={1}
+          max={10}
           required
-          value={progName}
-          onChange={(e) => {
-            setProgName(e.target.value);
-            if (!codeEdited) setProgCode(suggestShortCode(e.target.value));
-          }}
-          placeholder="e.g. Bachelor of Technology in Computer Science"
+          value={String(durationYears)}
+          onChange={(e) => setDurationYears(Number(e.target.value))}
         />
         <TextField
-          id="prog-code-input"
-          label="Short code"
+          id="prog-sems-input"
+          label="Semesters per year"
+          type="number"
+          min={1}
+          max={6}
           required
-          value={progCode}
-          onChange={(e) => { setProgCode(e.target.value.toUpperCase()); setCodeEdited(true); }}
-          placeholder="e.g. BTCS"
-          hint="A short name used in lists and reports. We suggest one from the name; change it if you like."
+          value={String(semestersPerYear)}
+          onChange={(e) => setSemestersPerYear(Number(e.target.value))}
         />
-        <div className="app-form-grid">
-          <TextField
-            id="prog-duration-input"
-            label="Years"
-            type="number"
-            required
-            value={String(durationYears)}
-            onChange={(e) => setDurationYears(Number(e.target.value))}
-          />
-          <TextField
-            id="prog-sems-input"
-            label="Semesters per year"
-            type="number"
-            required
-            value={String(semestersPerYear)}
-            onChange={(e) => setSemestersPerYear(Number(e.target.value))}
-          />
-        </div>
-        <footer>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" busy={submitting}>
-            Create Program
-          </Button>
-        </footer>
-      </form>
-    </Modal>
+      </div>
+    </FormModal>
   );
 }
 

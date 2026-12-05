@@ -88,5 +88,7 @@ export function StatusBadge({ value, status, label, children, className = "" }: 
   );
 }
 
-// Alias for Status
+/** @deprecated Alias of `StatusBadge`; use `StatusBadge` in new code. */
 export const Status = StatusBadge;
+
+export default StatusBadge;

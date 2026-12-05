@@ -38,6 +38,21 @@ public class PayrollWorkflowService {
     @Autowired(required = false)
     public void setApprovalCountPublisher(ApprovalCountPublisher publisher) { this.approvalCounts = publisher; }
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
+
+    /** Approver roles for a standalone school, or null for every other tenant type (legacy path). */
+    private java.util.List<String> standaloneRoles(UUID tenantId, UUID institutionId, String activeRole) {
+        return standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY, activeRole);
+    }
+
     @Transactional
     public WorkflowResult submit(UUID tenantId, TenantPrincipal principal, UUID institutionId, UUID runId) {
         Run run = run(tenantId, institutionId, runId);
@@ -54,7 +69,9 @@ public class PayrollWorkflowService {
                     "There are no staff salary lines to approve. Check approved salary assignments and attendance first.");
         }
         String activeRole = activeRole();
-        String approverRole = approverRole(tenantId, institutionId, run.institutionType(), activeRole);
+        java.util.List<String> standaloneRoles = standaloneRoles(tenantId, institutionId, activeRole);
+        String approverRole = standaloneRoles != null ? standaloneRoles.get(0)
+                : approverRole(tenantId, institutionId, run.institutionType(), activeRole);
         UUID approvalId = UUID.randomUUID();
         java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
         jdbc.update("""
@@ -67,13 +84,17 @@ public class PayrollWorkflowService {
                 "PAYROLL_RUN_" + (isSchool(run.institutionType()) ? "SCHOOL" : "COLLEGE"),
                 "PAYROLL_RUN", runId, principal.userAccountId(), activeRole, "PENDING", 1,
                 now, principal.userAccountId(), now, principal.userAccountId());
-        jdbc.update("""
+        if (standaloneRoles != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+        } else {
+            jdbc.update("""
                 INSERT INTO app.approval_step
                   (tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,decision,
                    created_at,created_by,updated_at,updated_by,row_version)
                 VALUES (?,?,?,?,?,?,?,?,?,?,1)
                 """, tenantId, UUID.randomUUID(), approvalId, 1, approverRole, "PENDING",
                 now, principal.userAccountId(), now, principal.userAccountId());
+        }
         int changed = jdbc.update("""
                 UPDATE app.payroll_run
                    SET status='SUBMITTED',submitted_at=now(),approval_request_id=?,row_version=row_version+1
@@ -84,8 +105,10 @@ public class PayrollWorkflowService {
         if (approvalCounts != null) approvalCounts.publishForRole(tenantId, institutionId, approverRole);
         audit.record(AuditEventType.APPROVAL, null, principal.userAccountId().toString(), null,
                 "Payroll run submitted for independent approval.");
-        return new WorkflowResult(runId, "SUBMITTED",
-                "Payroll is waiting for a different authorised approver. You will be able to lock it after approval.");
+        return new WorkflowResult(runId, "SUBMITTED", standaloneRoles != null
+                ? "Payroll was sent for approval to " + com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(standaloneRoles)
+                        + ". You will be able to lock it after approval."
+                : "Payroll is waiting for a different authorised approver. You will be able to lock it after approval.");
     }
 
     @Transactional
@@ -176,7 +199,9 @@ public class PayrollWorkflowService {
                 "PAYROLL_UNLOCK_ALREADY_PENDING",
                 "An unlock request is already awaiting a decision for this month. Check the Approvals inbox.");
         String activeRole = activeRole();
-        String approverRole = approverRole(tenantId, institutionId, run.institutionType(), activeRole);
+        java.util.List<String> standaloneRoles = standaloneRoles(tenantId, institutionId, activeRole);
+        String approverRole = standaloneRoles != null ? standaloneRoles.get(0)
+                : approverRole(tenantId, institutionId, run.institutionType(), activeRole);
         UUID unlockId = UUID.randomUUID(), approvalId = UUID.randomUUID();
         java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
         jdbc.update("""
@@ -196,18 +221,24 @@ public class PayrollWorkflowService {
                 VALUES (?,?,?,?,?,'PENDING',?,?)
                 """, tenantId, unlockId, runId, institutionId, request.reason().trim(),
                 principal.userAccountId(), approvalId);
-        jdbc.update("""
+        if (standaloneRoles != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+        } else {
+            jdbc.update("""
                 INSERT INTO app.approval_step
                   (tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,decision,
                    created_at,created_by,updated_at,updated_by,row_version)
                 VALUES (?,?,?,?,?,?,?,?,?,?,1)
                 """, tenantId, UUID.randomUUID(), approvalId, 1, approverRole, "PENDING",
                 now, principal.userAccountId(), now, principal.userAccountId());
+        }
         if (approvalCounts != null) approvalCounts.publishForRole(tenantId, institutionId, approverRole);
         audit.record(AuditEventType.APPROVAL, null, principal.userAccountId().toString(), null,
                 "Payroll unlock request submitted for independent approval.");
-        return new WorkflowResult(runId, "UNLOCK_PENDING",
-                "The unlock request is waiting for a different authorised approver. The month remains locked until approval.");
+        return new WorkflowResult(runId, "UNLOCK_PENDING", standaloneRoles != null
+                ? "The unlock request was sent for approval to " + com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(standaloneRoles)
+                        + ". The month remains locked until approval."
+                : "The unlock request is waiting for a different authorised approver. The month remains locked until approval.");
     }
 
     private void appendLedger(UUID tenantId, UUID institutionId, UUID runId, LedgerLine line,

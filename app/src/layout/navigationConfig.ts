@@ -66,11 +66,12 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // people
   T({ label: "Students", to: "/admin/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
   T({ label: "Staff", to: "/admin/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
-  T({ label: "Users & roles", to: "/admin/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users, levels: ["university"] }),
+  T({ label: "Users & roles", to: "/admin/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users }),
   T({ label: "Roles & permissions", to: "/admin/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
   T({ label: "Missing roles", to: "/admin/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
 
   // classes
+  T({ label: "Setup guide", to: "/admin/setup/guide", icon: "check-circle", important: true, group: GROUP.classes, anyOf: A.academicStructure, levels: ["school"] }),
   T({ label: { school: "Classes & structure", default: "Academic structure" }, to: "/admin/setup/structure", icon: "grid", important: true, group: GROUP.classes, anyOf: A.academicStructure }),
   T({ label: "Class teachers", to: "/admin/setup/class-teacher", icon: "edit", important: false, group: GROUP.classes, anyOf: A.classTeacherAssignment }),
   T({ label: "Mentors", to: "/admin/setup/mentor", icon: "edit", important: false, group: GROUP.classes, anyOf: A.mentorAssignment }),
@@ -84,7 +85,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Marks entry", to: "/academic/marks", icon: "edit", important: false, group: GROUP.exams, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.exams, anyOf: A.reportCards }),
   T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.exams, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
-  T({ label: "Academic governance", to: "/admin/setup/academic-governance", icon: "book", important: false, group: GROUP.exams, anyOf: A.academicGovernance, levels: ["university", "college"] }),
+  T({ label: "Academic governance", to: "/admin/setup/academic-governance", icon: "book", important: false, group: GROUP.exams, anyOf: A.academicGovernance, levels: ["university", "college", "school"] }),
 
   // admissions
   T({ label: "Applicant portal", to: "/admissions/apply", icon: "file-text", important: true, group: GROUP.admissions, anyOf: A.applicantPortal }),

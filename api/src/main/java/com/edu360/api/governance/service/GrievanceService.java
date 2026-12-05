@@ -188,17 +188,20 @@ public class GrievanceService {
                 JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id
                  AND rd.role_definition_id=ura.role_definition_id
                 WHERE active.tenant_id=? AND active.user_account_id=?
-                  AND ura.scope_type='INSTITUTION' AND ura.institution_id=?
                   AND ura.status='ACTIVE' AND ura.effective_from<=now()
                   AND (ura.effective_to IS NULL OR ura.effective_to>now())
                   AND rd.status='ACTIVE' AND rd.role_origin='STANDARD' AND rd.is_sensitive_role=true
                   AND rd.base_standard_role=rd.role_code
-                  AND rd.role_code IN ('INTERNAL_COMPLAINTS_COMMITTEE','PRINCIPAL_COLLEGE','SCHOOL_PRINCIPAL')
+                  AND ((ura.scope_type='INSTITUTION' AND ura.institution_id=?
+                        AND rd.role_code IN ('INTERNAL_COMPLAINTS_COMMITTEE','PRINCIPAL_COLLEGE','SCHOOL_PRINCIPAL'))
+                    -- TPA-17: in a standalone school, tenant-wide Management or Governing Body Approver can investigate
+                    OR (ura.scope_type='TENANT' AND rd.role_code IN ('MANAGEMENT','GOVERNING_BODY_APPROVER')
+                        AND app.fn_is_standalone_school(active.tenant_id)))
                 """, rs -> rs.next() ? rs.getInt(1) : 0,
                 principal.tenantId(), investigatorUserId, current.institutionId());
         if (authorizedInvestigator == 0) {
             throw new BusinessRuleViolationException("INVESTIGATOR_NOT_AUTHORIZED",
-                    "The investigator must hold an active institution-scoped ICC or Principal role.");
+                    "The investigator must hold an active institution-scoped ICC or Principal role (in a standalone school, Management or the Governing Body Approver can also investigate).");
         }
         Boolean immediateHod = jdbc.queryForObject("""
                 SELECT EXISTS(

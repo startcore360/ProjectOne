@@ -73,11 +73,11 @@ export default function ProfilePage() {
   const [photoSuccess, setPhotoSuccess] = useState(false);
   const objectUrlRef = useRef<string | null>(null);
 
-  const setDisplayedPhoto = (url: string | null) => {
+  const setDisplayedPhoto = useCallback((url: string | null) => {
     if (objectUrlRef.current) URL.revokeObjectURL(objectUrlRef.current);
     objectUrlRef.current = url;
     setPhotoObjectUrl(url);
-  };
+  }, []);
 
   const photoMountedRef = useRef(true);
   useEffect(() => {
@@ -88,7 +88,7 @@ export default function ProfilePage() {
     };
   }, []);
 
-  const loadPhoto = async (hasPhoto: boolean) => {
+  const loadPhoto = useCallback(async (hasPhoto: boolean) => {
     if (!hasPhoto) {
       setDisplayedPhoto(null);
       return;
@@ -103,9 +103,9 @@ export default function ProfilePage() {
     } finally {
       setPhotoLoading(false);
     }
-  };
+  }, [setDisplayedPhoto]);
 
-  const fetchProfile = () => {
+  const fetchProfile = useCallback(() => {
     profileService
       .get()
       .then(({ data }) => {
@@ -117,13 +117,12 @@ export default function ProfilePage() {
         setLoadError(friendlyError(err, "Could not load your profile. Please try again."));
       })
       .finally(() => setLoading(false));
-  };
+  }, [loadPhoto]);
 
+  // Loads once when the page opens; "Try again" calls fetchProfile directly.
   useEffect(() => {
     fetchProfile();
-    // Load once on mount; Retry calls fetchProfile directly.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [fetchProfile]);
 
   const retry = () => {
     setLoading(true);
@@ -255,7 +254,7 @@ export default function ProfilePage() {
           message={loadError}
           action={
             <Button variant="secondary" onClick={retry}>
-              Retry
+              Try again
             </Button>
           }
         />
@@ -309,7 +308,7 @@ export default function ProfilePage() {
         onConfirm={confirmNavigation}
         title="Discard unsaved changes?"
         message="Your profile edits have not been saved. Leave this page and discard them?"
-        kicker="UNSAVED PROFILE"
+        kicker="Unsaved profile"
         confirmLabel="Discard changes"
         cancelLabel="Keep editing"
         confirmTone="danger"

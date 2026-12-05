@@ -30,6 +30,7 @@ public class CalendarDayStatusService {
   boolean examDay=events.stream().anyMatch(e->"EXAM_DAY".equals(e.getEventType()));
   int day=date.getDayOfWeek().getValue(),occurrence=(date.getDayOfMonth()-1)/7+1;
   boolean weeklyOff=weeklyOffRuleRepository.findByTenantIdAndInstitutionIdOrderByDayOfWeekAsc(tenantId,institutionId).stream()
+   .filter(r->!"HALF_DAY".equals(r.getDayType()))
    .filter(r->r.getDayOfWeek()!=null&&r.getDayOfWeek()==day)
    .filter(r->r.getEffectiveFrom()!=null&&!r.getEffectiveFrom().isAfter(date))
    .filter(r->r.getEffectiveTo()==null||!r.getEffectiveTo().isBefore(date))

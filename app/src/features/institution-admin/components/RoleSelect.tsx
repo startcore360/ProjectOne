@@ -22,7 +22,17 @@ export interface RoleSelectProps {
  * so a school never sees college roles. If the list cannot be loaded the only choice is "no role yet" and the
  * person can assign one afterwards; nobody is ever asked to guess a code.
  */
-export function RoleSelect({ id, label, tenantId, value, onChange, hint, disabled, required, emptyLabel = "No role yet (assign later)" }: RoleSelectProps) {
+export function RoleSelect({
+  id,
+  label,
+  tenantId,
+  value,
+  onChange,
+  hint,
+  disabled,
+  required,
+  emptyLabel = "No role yet (assign later)",
+}: RoleSelectProps) {
   const [roles, setRoles] = useState<RoleDefinitionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -35,12 +45,26 @@ export function RoleSelect({ id, label, tenantId, value, onChange, hint, disable
     Promise.all([
       // Wrapped so a failing or missing lookup can only mean "no roles listed", never a broken form.
       Promise.resolve().then(() => roleAssignmentService.listRoles(tenantId)),
-      Promise.resolve().then(() => institutionService.getHierarchy(tenantId)).then((h) => h.tenantType as string).catch(() => null),
+      Promise.resolve()
+        .then(() => institutionService.getHierarchy(tenantId))
+        .then((h) => h.tenantType as string)
+        .catch(() => null),
     ])
-      .then(([list, tenantType]) => { if (active) setRoles(selectableRoles(list ?? [], tenantType)); })
-      .catch(() => { if (active) { setRoles([]); setFailed(true); } })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then(([list, tenantType]) => {
+        if (active) setRoles(selectableRoles(list ?? [], tenantType));
+      })
+      .catch(() => {
+        if (active) {
+          setRoles([]);
+          setFailed(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [tenantId]);
 
   return (
@@ -55,7 +79,9 @@ export function RoleSelect({ id, label, tenantId, value, onChange, hint, disable
     >
       <option value="">{loading ? "Loading roles…" : emptyLabel}</option>
       {roles.map((role) => (
-        <option key={role.roleCode} value={role.roleCode}>{role.roleName}</option>
+        <option key={role.roleCode} value={role.roleCode}>
+          {role.roleName}
+        </option>
       ))}
     </SelectField>
   );

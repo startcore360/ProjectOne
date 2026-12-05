@@ -12,12 +12,20 @@ vi.mock("../api/studentApi", () => ({
 }));
 
 const guardians: GuardianLink[] = [];
-const props = { tenantId: "tenant-1", studentId: "student-1", guardians, onClose: vi.fn(), onSaved: vi.fn() };
+const props = {
+  tenantId: "tenant-1",
+  studentId: "student-1",
+  guardians,
+  onClose: vi.fn(),
+  onSaved: vi.fn(),
+};
 
 describe("GuardianManagerModal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(studentApi.linkGuardian).mockResolvedValue({ data: { studentGuardianLinkId: "link-1" } } as never);
+    vi.mocked(studentApi.linkGuardian).mockResolvedValue({
+      data: { studentGuardianLinkId: "link-1" },
+    } as never);
     vi.mocked(studentApi.guardianPreferences).mockResolvedValue({ data: {} } as never);
   });
 
@@ -26,18 +34,26 @@ describe("GuardianManagerModal", () => {
     render(<GuardianManagerModal {...props} />);
 
     await user.type(screen.getByLabelText("Full name (Required)"), "Meera Rao");
-    await user.type(screen.getByLabelText("Mobile number (Required)"), "+919876543210");
+    await user.type(screen.getByLabelText("Mobile number (Required)"), "9876543210");
     await user.type(screen.getByLabelText("Email"), "meera@example.com");
     await user.selectOptions(screen.getByLabelText("Relationship"), "MOTHER");
     await user.click(screen.getByLabelText("Authorized for contact"));
     await user.click(screen.getByLabelText("Emergency contact"));
     await user.click(screen.getByRole("button", { name: "Save guardian" }));
 
-    await waitFor(() => expect(studentApi.linkGuardian).toHaveBeenCalledWith("tenant-1", "student-1", {
-      fullName: "Meera Rao", mobile: "+919876543210", email: "meera@example.com", relationship: "MOTHER", isPrimary: true,
-    }));
+    await waitFor(() =>
+      expect(studentApi.linkGuardian).toHaveBeenCalledWith("tenant-1", "student-1", {
+        fullName: "Meera Rao",
+        mobile: "+919876543210",
+        email: "meera@example.com",
+        relationship: "MOTHER",
+        isPrimary: true,
+      }),
+    );
     expect(studentApi.guardianPreferences).toHaveBeenCalledWith("tenant-1", "student-1", "link-1", {
-      contactAuthorized: false, emergencyContact: true, primary: true,
+      contactAuthorized: false,
+      emergencyContact: true,
+      primary: true,
     });
     expect(props.onSaved).toHaveBeenCalledOnce();
     expect(props.onClose).toHaveBeenCalledOnce();
@@ -45,11 +61,13 @@ describe("GuardianManagerModal", () => {
 
   it("shows GUARDIAN_ACCOUNT_NOT_FOUND and keeps the modal open for retry", async () => {
     const user = userEvent.setup();
-    vi.mocked(studentApi.linkGuardian).mockRejectedValueOnce(new Error("GUARDIAN_ACCOUNT_NOT_FOUND"));
+    vi.mocked(studentApi.linkGuardian).mockRejectedValueOnce(
+      new Error("GUARDIAN_ACCOUNT_NOT_FOUND"),
+    );
     render(<GuardianManagerModal {...props} />);
 
     await user.type(screen.getByLabelText("Full name (Required)"), "Unknown Guardian");
-    await user.type(screen.getByLabelText("Mobile number (Required)"), "+919876543210");
+    await user.type(screen.getByLabelText("Mobile number (Required)"), "9876543210");
     await user.click(screen.getByRole("button", { name: "Save guardian" }));
 
     expect(await screen.findByText("GUARDIAN_ACCOUNT_NOT_FOUND")).toBeTruthy();
@@ -61,10 +79,12 @@ describe("GuardianManagerModal", () => {
 
   it("does not claim success when the preferences update fails and permits retry", async () => {
     const user = userEvent.setup();
-    vi.mocked(studentApi.guardianPreferences).mockRejectedValueOnce(new Error("preferences unavailable"));
+    vi.mocked(studentApi.guardianPreferences).mockRejectedValueOnce(
+      new Error("preferences unavailable"),
+    );
     render(<GuardianManagerModal {...props} />);
     await user.type(screen.getByLabelText("Full name (Required)"), "Meera Rao");
-    await user.type(screen.getByLabelText("Mobile number (Required)"), "+919876543210");
+    await user.type(screen.getByLabelText("Mobile number (Required)"), "9876543210");
     await user.click(screen.getByRole("button", { name: "Save guardian" }));
 
     expect(await screen.findByText("preferences unavailable")).toBeTruthy();
@@ -76,9 +96,33 @@ describe("GuardianManagerModal", () => {
 
   it("prevents a fourth non-blocked guardian from being added", () => {
     const three: GuardianLink[] = [
-      { studentGuardianLinkId: "1", guardianProfileId: "g1", guardianName: "A", guardianMobile: "+911111111111", relationship: "FATHER", isPrimary: true, status: "ACTIVE" },
-      { studentGuardianLinkId: "2", guardianProfileId: "g2", guardianName: "B", guardianMobile: "+912222222222", relationship: "MOTHER", isPrimary: false, status: "ACTIVE" },
-      { studentGuardianLinkId: "3", guardianProfileId: "g3", guardianName: "C", guardianMobile: "+913333333333", relationship: "OTHER", isPrimary: false, status: "PENDING" },
+      {
+        studentGuardianLinkId: "1",
+        guardianProfileId: "g1",
+        guardianName: "A",
+        guardianMobile: "+911111111111",
+        relationship: "FATHER",
+        isPrimary: true,
+        status: "ACTIVE",
+      },
+      {
+        studentGuardianLinkId: "2",
+        guardianProfileId: "g2",
+        guardianName: "B",
+        guardianMobile: "+912222222222",
+        relationship: "MOTHER",
+        isPrimary: false,
+        status: "ACTIVE",
+      },
+      {
+        studentGuardianLinkId: "3",
+        guardianProfileId: "g3",
+        guardianName: "C",
+        guardianMobile: "+913333333333",
+        relationship: "OTHER",
+        isPrimary: false,
+        status: "PENDING",
+      },
     ];
     render(<GuardianManagerModal {...props} guardians={three} />);
     expect(screen.getByRole("button", { name: "Save guardian" })).toBeDisabled();
@@ -93,7 +137,9 @@ describe("GuardianManagerModal", () => {
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "A mobile number for India has 10 digits, for example 9876543210.",
+      );
     });
   });
 
@@ -105,7 +151,9 @@ describe("GuardianManagerModal", () => {
 
     await waitFor(() => {
       expect(nameInput).toHaveAttribute("aria-invalid", "true");
-      expect(document.getElementById("guardian-name-error")).toHaveTextContent("Full name is required.");
+      expect(document.getElementById("guardian-name-error")).toHaveTextContent(
+        "Full name is required.",
+      );
     });
 
     const emailInput = screen.getByLabelText("Email");
@@ -114,17 +162,21 @@ describe("GuardianManagerModal", () => {
 
     await waitFor(() => {
       expect(emailInput).toHaveAttribute("aria-invalid", "true");
-      expect(document.getElementById("guardian-email-error")).toHaveTextContent("Enter a valid email address.");
+      expect(document.getElementById("guardian-email-error")).toHaveTextContent(
+        "Enter a valid email address.",
+      );
     });
   });
 
   it("shows the new main guardian's one-time password before closing, then refreshes the list", async () => {
     const user = userEvent.setup();
-    vi.mocked(studentApi.linkGuardian).mockResolvedValueOnce({ data: { studentGuardianLinkId: "link-2", hasLogin: true, temporaryPassword: "Temp-Pass-123" } } as never);
+    vi.mocked(studentApi.linkGuardian).mockResolvedValueOnce({
+      data: { studentGuardianLinkId: "link-2", hasLogin: true, temporaryPassword: "Temp-Pass-123" },
+    } as never);
     render(<GuardianManagerModal {...props} />);
 
     await user.type(screen.getByLabelText("Full name (Required)"), "Meera Rao");
-    await user.type(screen.getByLabelText("Mobile number (Required)"), "+919876543210");
+    await user.type(screen.getByLabelText("Mobile number (Required)"), "9876543210");
     await user.type(screen.getByLabelText("Email"), "meera@example.com");
     await user.click(screen.getByRole("button", { name: "Save guardian" }));
 

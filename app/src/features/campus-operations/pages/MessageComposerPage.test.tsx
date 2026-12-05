@@ -1,6 +1,7 @@
-import { describe,it,expect,vi } from "vitest";
+import { beforeEach,describe,it,expect,vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import MessageComposerPage from "./MessageComposerPage";
+import { clearInstitutionsCache } from "../../../hooks";
 const mockState = vi.hoisted(() => ({ auth: { user: { tenantId: "tenant-1" } }, institutionType: "SCHOOL", tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["MESSAGE_SEND","DELIVERY_FAILURES_VIEW"] } } }));
 vi.mock("../../../store/hooks",()=>({useAppSelector:(fn:(state:typeof mockState)=>unknown)=>fn(mockState)}));
 vi.mock("../api/campusOperationsApi",()=>({campusOperationsApi:{dispatch:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER",message:"Messages are saved but not sent yet. Ask your Admin to connect a provider."}),dispatchGroup:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER"}),dispatchHistory:vi.fn().mockResolvedValue([]),messageTemplates:vi.fn().mockResolvedValue([{id:"template-1",template_code:"PARENT_UPDATE",channel:"IN_APP",subject:null,body:"Hello {{child_name}}"}]),messageAudiences:vi.fn().mockResolvedValue([{value:"class-1",label:"Grade 7"}]),saveMessageTemplate:vi.fn().mockResolvedValue({status:"SAVED"})}}));
@@ -8,6 +9,7 @@ vi.mock("../../user-management/api/userManagementService",()=>({userManagementSe
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "inst-1"}));
 vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn().mockImplementation(async()=>({items:[{institutionId:"inst-1",institutionType:mockState.institutionType}]}))}}));
 describe("MessageComposerPage",()=>{
+  beforeEach(()=>{clearInstitutionsCache();});
   it("shows composer and empty dispatch history",async()=>{
     render(<MessageComposerPage/>);
     expect(screen.getByText("Communications & Dispatch")).toBeInTheDocument();

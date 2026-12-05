@@ -18,7 +18,15 @@ export interface StaffPickerProps {
  * Find a staff member by typing a few letters of their name or staff ID, then choose them from the list.
  * The internal id is never shown or typed. Replaces boxes that asked for a "staff profile ID" or a "user UUID".
  */
-export function StaffPicker({ id, tenantId, value, onChange, valueKind = "profile", label = "Staff member", required }: StaffPickerProps) {
+export function StaffPicker({
+  id,
+  tenantId,
+  value,
+  onChange,
+  valueKind = "profile",
+  label = "Staff member",
+  required,
+}: StaffPickerProps) {
   const [query, setQuery] = useState("");
   const [rows, setRows] = useState<StaffProfile[]>([]);
   const [loading, setLoading] = useState(false);
@@ -27,15 +35,31 @@ export function StaffPicker({ id, tenantId, value, onChange, valueKind = "profil
   useEffect(() => {
     if (!tenantId) return undefined;
     let active = true;
-    const timer = setTimeout(() => {
-      setLoading(true);
-      setFailed(false);
-      staffService.list(tenantId, query.trim())
-        .then((res) => { if (active) setRows(res.items ?? []); })
-        .catch(() => { if (active) { setRows([]); setFailed(true); } })
-        .finally(() => { if (active) setLoading(false); });
-    }, query ? 300 : 0);
-    return () => { active = false; clearTimeout(timer); };
+    const timer = setTimeout(
+      () => {
+        setLoading(true);
+        setFailed(false);
+        staffService
+          .list(tenantId, query.trim())
+          .then((res) => {
+            if (active) setRows(res.items ?? []);
+          })
+          .catch(() => {
+            if (active) {
+              setRows([]);
+              setFailed(true);
+            }
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
+      },
+      query ? 300 : 0,
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
   }, [tenantId, query]);
 
   const valueOf = (row: StaffProfile) => (valueKind === "user" ? row.userAccountId : row.id);
@@ -50,13 +74,31 @@ export function StaffPicker({ id, tenantId, value, onChange, valueKind = "profil
 
   return (
     <div className="app-form">
-      <TextField id={`${id}-search`} label={`Find ${label.toLowerCase()}`} value={query} onChange={(event) => setQuery(event.target.value)}
-        placeholder="Name or staff ID" />
-      <SelectField id={id} label={label} required={required} value={value} hint={hint}
-        onChange={(event) => onChange(event.target.value, rows.find((row) => valueOf(row) === event.target.value))}>
+      <TextField
+        id={`${id}-search`}
+        label={`Find ${label.toLowerCase()}`}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Name or staff ID"
+      />
+      <SelectField
+        id={id}
+        label={label}
+        required={required}
+        value={value}
+        hint={hint}
+        onChange={(event) =>
+          onChange(
+            event.target.value,
+            rows.find((row) => valueOf(row) === event.target.value),
+          )
+        }
+      >
         <option value="">Choose a person</option>
         {choices.map((row) => (
-          <option key={row.id} value={valueOf(row) ?? ""}>{row.fullName} · {row.staffCode}</option>
+          <option key={row.id} value={valueOf(row) ?? ""}>
+            {row.fullName} · {row.staffCode}
+          </option>
         ))}
       </SelectField>
     </div>

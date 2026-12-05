@@ -17,13 +17,23 @@ export default function ProgramDetailPage() {
 
   return (
     <DetailFrame
-      title="Program details" description="See the main details of this degree program."
+      title="Program details"
+      description="See the main details of this degree program."
       backTo="/admin/setup/structure"
       backLabel="Academic structure"
       load={load}
       fields={[
-        "programId", "institutionId", "departmentId", "programCode", "programName",
-        "degreeLevel", "durationYears", "semestersPerYear", "totalCredits", "curriculumVersion", "status",
+        "programId",
+        "institutionId",
+        "departmentId",
+        "programCode",
+        "programName",
+        "degreeLevel",
+        "durationYears",
+        "semestersPerYear",
+        "totalCredits",
+        "curriculumVersion",
+        "status",
       ]}
     />
   );

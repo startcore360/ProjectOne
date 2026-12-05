@@ -16,9 +16,13 @@ const onlyInstitutionByTenant = new Map<string, string>();
  *    asking which one (InstitutionPicker).
  */
 export function useActiveInstitutionId(): string {
-  const roleInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");
+  const roleInstitutionId = useAppSelector(
+    (s) => s.tenantPermissions?.current?.institutionId ?? "",
+  );
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const [onlyInstitutionId, setOnlyInstitutionId] = useState(() => onlyInstitutionByTenant.get(tenantId) ?? "");
+  const [onlyInstitutionId, setOnlyInstitutionId] = useState(
+    () => onlyInstitutionByTenant.get(tenantId) ?? "",
+  );
 
   useEffect(() => {
     if (roleInstitutionId || !tenantId) return undefined;
@@ -38,7 +42,9 @@ export function useActiveInstitutionId(): string {
       .catch(() => {
         // Leave it empty; the page shows its own "no institution" message and the person can retry.
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [roleInstitutionId, tenantId]);
 
   return roleInstitutionId || onlyInstitutionId;

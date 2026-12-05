@@ -1,8 +1,8 @@
-import { type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useState, type ReactNode } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { cn } from "../../lib/utils";
 import Toast from "./Toast";
-import type { ToastPosition, ToastVariant } from "./toastRegistry";
+import { toastRegistry, type ToastPosition, type ToastVariant } from "./toastRegistry";
 
 export interface NoticeProps {
   tone?: "info" | "danger" | "success" | "warning";
@@ -12,7 +12,7 @@ export interface NoticeProps {
   className?: string;
   style?: React.CSSProperties;
   /**
-   * When true (default for tone="success"), renders as an elevated top popup toast message floating upon the screen.
+   * When true (default for tone="success" and tone="danger"), renders as an elevated top popup toast message floating upon the screen.
    */
   popup?: boolean;
   /**
@@ -37,7 +37,7 @@ export interface NoticeProps {
    */
   autoDismiss?: boolean;
   /**
-   * Duration in ms before auto-dismissing. Defaults to 4000ms.
+   * Duration in ms before auto-dismissing. Defaults by tone (~4s, danger ~8s; see TOAST_DURATION).
    */
   duration?: number;
 }
@@ -58,6 +58,22 @@ const VARIANT_MAP: Record<NonNullable<NoticeProps["tone"]>, ToastVariant> = {
   danger: "error",
 };
 
+/** Plain text of a message, used to give the same message the same toast (so it never shows twice). */
+function textOf(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join("");
+  if (isValidElement<{ children?: ReactNode }>(node)) return Children.toArray(node.props.children).map(textOf).join("");
+  return "";
+}
+
+/**
+ * Which message goes where (one home per message, never both):
+ * - success / danger = the result of something you just did: a toast (top, one shared stack, same text shown once).
+ * - warning / info = the state of the page or help text: stays in the page. Use `inline` on a danger notice
+ *   for a failure that must stay on screen (for example "could not load", with a Try again button).
+ * - a wrong field = red text under the field, never a toast.
+ */
 export function Notice({
   tone = "info",
   title,
@@ -71,18 +87,46 @@ export function Notice({
   position = "top",
   onDismiss,
   autoDismiss = true,
-  duration = 4000,
+  duration,
 }: NoticeProps) {
-  const isPopup = !inline && Boolean(alert || popup || asToast);
+  // Results of an action (success, error) pop up as a toast so they are easy to spot; guidance (info, warning)
+  // stays in the page. `inline` or `popup={false}` keeps any notice in the page.
+  const wantsPopup = alert || popup || asToast || (popup === undefined && (tone === "success" || tone === "danger"));
+  const isPopup = !inline && popup !== false && Boolean(wantsPopup);
+  const variant = VARIANT_MAP[tone] ?? "info";
+  const message = `${title ?? ""} ${textOf(children)}`.trim();
+  // Pop-ups go to the shared toast stack. Only when no stack is on the page (a small test, an isolated screen) does
+  // the toast draw itself where the notice is. It never shows both places: the page copy disappears the moment the stack takes the message.
+  const [routed, setRouted] = useState(() => toastRegistry.hasHost());
+  useEffect(() => {
+    if (!isPopup) return;
+    // The stack may have mounted in the same commit as this notice (app start): hand over to it.
+    if (!routed) {
+      if (toastRegistry.hasHost()) setRouted(true);
+      return;
+    }
+    toastRegistry.show({
+      id: message ? `notice:${variant}:${message.slice(0, 160)}` : undefined,
+      variant,
+      popup: true,
+      content: title ? <><strong>{title}</strong> {children}</> : children,
+      alertDuration: duration,
+      onDismiss,
+    });
+    // The message text decides identity; re-running for new children objects would repeat the toast.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPopup, routed, variant, message]);
 
   if (isPopup) {
+    if (routed) return null;
     return (
       <Toast
         alert
-        variant={VARIANT_MAP[tone] ?? "info"}
+        variant={variant}
         content={title ? <><strong>{title}</strong> {children}</> : children}
         position={position}
-        alertDuration={autoDismiss ? duration : undefined}
+        autoDismiss={autoDismiss}
+        alertDuration={duration}
         onDismiss={onDismiss}
         className={className}
         style={style}

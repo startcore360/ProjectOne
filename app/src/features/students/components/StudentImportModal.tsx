@@ -1,9 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, DataTable, Modal, Notice, SelectField, TextAreaField } from "../../../design-system/components";
+import {
+  Badge,
+  Button,
+  DataTable,
+  Modal,
+  Notice,
+  SelectField,
+  TextAreaField,
+} from "../../../design-system/components";
 import { FileDrop } from "../../../components/common/FileDrop";
 import { getApiErrorMessage } from "../../../services/apiHelper";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import {
+  institutionService,
+  type InstitutionItem,
+} from "../../institution-admin/api/institutionService";
 import {
   userManagementService,
   type ImportJobResponse,
@@ -22,11 +33,19 @@ export interface StudentImportModalProps {
 /** Plain-words wrapper: what happened, whether anything was saved, what to do, who to ask. */
 function friendlyFailure(action: "check" | "import", cause: unknown): string {
   const detail = getApiErrorMessage(cause);
-  const saved = action === "check" ? "Nothing was added to your school yet." : "Some rows may already have been added. Open the Students list to see them before you try again.";
+  const saved =
+    action === "check"
+      ? "Nothing was added to your school yet."
+      : "Some rows may already have been added. Open the Students list to see them before you try again.";
   return `${detail} ${saved} Try again in a minute. If it keeps happening, ask your School Admin, or contact EDU 360 support from the Support page and tell them what you were doing and the time.`;
 }
 
-export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete }: StudentImportModalProps) {
+export function StudentImportModal({
+  tenantId,
+  isOpen,
+  onClose,
+  onImportComplete,
+}: StudentImportModalProps) {
   const [csvContent, setCsvContent] = useState("");
   const [institutionId, setInstitutionId] = useState("");
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -41,7 +60,8 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
     if (!isOpen) return;
     let cancelled = false;
     setInstitutionsError("");
-    institutionService.listInstitutions(tenantId)
+    institutionService
+      .listInstitutions(tenantId)
       .then((response) => {
         if (cancelled) return;
         const items = response.items ?? [];
@@ -56,7 +76,9 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
           );
         }
       });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [tenantId, isOpen]);
 
   const reset = () => {
@@ -81,7 +103,9 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
     } catch (cause) {
-      setError(`We could not prepare the template. ${getApiErrorMessage(cause)} Try again. If it keeps happening, contact EDU 360 support from the Support page.`);
+      setError(
+        `We could not prepare the template. ${getApiErrorMessage(cause)} Try again. If it keeps happening, contact EDU 360 support from the Support page.`,
+      );
     } finally {
       setBusy("");
     }
@@ -92,7 +116,10 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
     reset();
     const reader = new FileReader();
     reader.onload = (e) => setCsvContent((e.target?.result as string) || "");
-    reader.onerror = () => setError("We could not read this file. Save it again as CSV from Excel (File > Save As > CSV) and choose it again.");
+    reader.onerror = () =>
+      setError(
+        "We could not read this file. Save it again as CSV from Excel (File > Save As > CSV) and choose it again.",
+      );
     reader.readAsText(file);
   };
 
@@ -108,7 +135,12 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
     setBusy("check");
     reset();
     try {
-      const { data } = await userManagementService.createUserImport(tenantId, csvContent, institutionId, KIND);
+      const { data } = await userManagementService.createUserImport(
+        tenantId,
+        csvContent,
+        institutionId,
+        KIND,
+      );
       setJob(data);
       if (data.errorRows > 0) {
         const errorsRes = await userManagementService.listImportErrors(tenantId, data.importJobId);
@@ -138,7 +170,9 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
 
   const clean = job != null && job.errorRows === 0;
   const added = finished?.validRows ?? 0;
-  const failedAfterCheck = finished ? Math.max(0, (finished.errorRows ?? 0) - (job?.errorRows ?? 0)) : 0;
+  const failedAfterCheck = finished
+    ? Math.max(0, (finished.errorRows ?? 0) - (job?.errorRows ?? 0))
+    : 0;
 
   return (
     <Modal
@@ -152,32 +186,54 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
     >
       <div className="app-steps">
         <section className="app-step" aria-labelledby="si-step-1">
-          <h3 id="si-step-1"><Badge tone="info">Step 1</Badge> Get the template</h3>
-          <p>Open it in Excel. Put one student on each row, with the guardian's details on the same row. Write class and section exactly as in Classes &amp; structure. Save as CSV.</p>
-          <Button type="button" variant="secondary" onClick={downloadTemplate} busy={busy === "template"}>
+          <h3 id="si-step-1">
+            <Badge tone="info">Step 1</Badge> Get the template
+          </h3>
+          <p>
+            Open it in Excel. Put one student on each row, with the guardian's details on the same
+            row. Write class and section exactly as in Classes &amp; structure. Save as CSV.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={downloadTemplate}
+            busy={busy === "template"}
+          >
             Download template
           </Button>
         </section>
 
-        <section className="app-step" aria-labelledby="si-step-2" hidden={institutions.length === 1}>
+        <section
+          className="app-step"
+          aria-labelledby="si-step-2"
+          hidden={institutions.length === 1}
+        >
           <h3 id="si-step-2">Choose where they join</h3>
-          <SelectField autoSingle
+          <SelectField
+            autoSingle
             id="student-import-institution"
             label="School or college"
             value={institutionId}
-            onChange={(e) => { setInstitutionId(e.target.value); reset(); }}
+            onChange={(e) => {
+              setInstitutionId(e.target.value);
+              reset();
+            }}
             disabled={institutions.length === 0}
           >
             <option value="">Select…</option>
             {institutions.map((item) => (
-              <option key={item.institutionId} value={item.institutionId}>{item.institutionName}</option>
+              <option key={item.institutionId} value={item.institutionId}>
+                {item.institutionName}
+              </option>
             ))}
           </SelectField>
           {institutionsError && <Notice tone="danger">{institutionsError}</Notice>}
         </section>
 
         <section className="app-step" aria-labelledby="si-step-3">
-          <h3 id="si-step-3"><Badge tone="info">Step 2</Badge> Upload the filled file</h3>
+          <h3 id="si-step-3">
+            <Badge tone="info">Step 2</Badge> Upload the filled file
+          </h3>
           <FileDrop label="CSV file" accept=".csv,text/csv" onFile={onFile} />
           <details className="app-more-fields">
             <summary>No file? Paste the rows instead</summary>
@@ -186,7 +242,10 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
               label="CSV text"
               rows={4}
               value={csvContent}
-              onChange={(e) => { setCsvContent(e.target.value); reset(); }}
+              onChange={(e) => {
+                setCsvContent(e.target.value);
+                reset();
+              }}
               className="font-mono text-xs"
             />
           </details>
@@ -196,52 +255,79 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
 
         {!job && !finished && (
           <section className="app-step" aria-labelledby="si-step-check">
-            <h3 id="si-step-check"><Badge tone="info">Step 3</Badge> Check and add</h3>
+            <h3 id="si-step-check">
+              <Badge tone="info">Step 3</Badge> Check and add
+            </h3>
             <p>We check every row and show what to fix before anything is added.</p>
           </section>
         )}
 
         {!job && !finished && (
           <footer className="app-modal__footer">
-            <Button type="button" variant="secondary" onClick={onClose} disabled={busy !== ""}>Cancel</Button>
-            <Button type="button" onClick={check} busy={busy === "check"} disabled={!csvContent.trim() || !institutionId}>
+            <Button type="button" variant="secondary" onClick={onClose} disabled={busy !== ""}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={check}
+              busy={busy === "check"}
+              disabled={!csvContent.trim() || !institutionId}
+            >
               Check my file
             </Button>
           </footer>
         )}
 
         {job && !finished && (
-          <section aria-live="polite" style={{ borderTop: "1px solid var(--color-border-divider)", paddingTop: "var(--space-3)" }}>
-            <h3 style={{ fontSize: "0.9375rem", margin: "0 0 var(--space-2)" }}>Check result</h3>
+          <section aria-live="polite" className="app-form">
+            <h3 className="app-form-section__title">Check result</h3>
             {clean ? (
               <Notice tone="success" inline>
-                All {job.totalRows} rows look good. Press Add to create {job.totalRows === 1 ? "the student" : "these students"} and link their guardians.
+                All {job.totalRows} rows look good. Press Add to create{" "}
+                {job.totalRows === 1 ? "the student" : "these students"} and link their guardians.
               </Notice>
             ) : (
               <Notice tone="warning">
-                {job.validRows} of {job.totalRows} rows are ready. {job.errorRows} {job.errorRows === 1 ? "row needs" : "rows need"} fixing before they can be added.
-                Read what to do next to each row below. You can add the ready rows now and upload the fixed rows later.
+                {job.validRows} of {job.totalRows} rows are ready. {job.errorRows}{" "}
+                {job.errorRows === 1 ? "row needs" : "rows need"} fixing before they can be added.
+                Read what to do next to each row below. You can add the ready rows now and upload
+                the fixed rows later.
               </Notice>
             )}
 
             {rowErrors.length > 0 && (
-              <div style={{ margin: "var(--space-3) 0" }}>
-                <DataTable headers={["Row in your file", "What is wrong, and what to do"]} className="max-h-[220px] overflow-y-auto">
+              <div className="app-form">
+                <DataTable
+                  headers={["Row in your file", "What is wrong, and what to do"]}
+                  className="max-h-[220px] overflow-y-auto"
+                >
                   {rowErrors.map((err) => (
                     <tr key={err.id}>
-                      <td><strong>Row {err.rowNumber}</strong><div style={{ color: "var(--color-text-muted)", fontSize: "0.75rem" }}>{err.fieldName || "row"}</div></td>
+                      <td>
+                        <strong>Row {err.rowNumber}</strong>
+                        <div className="app-hint">{err.fieldName || "row"}</div>
+                      </td>
                       <td>{err.errorMessage}</td>
                     </tr>
                   ))}
                 </DataTable>
-                <p style={{ color: "var(--color-text-muted)", fontSize: "0.8125rem", marginTop: "var(--space-2)" }}>
-                  Still stuck? Ask your School Admin, or contact EDU 360 support from the Support page and send them the row number.
+                <p className="app-hint">
+                  Still stuck? Ask your School Admin, or contact EDU 360 support from the Support
+                  page and send them the row number.
                 </p>
               </div>
             )}
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", flexWrap: "wrap" }}>
-              <Button type="button" variant="secondary" onClick={() => { reset(); setCsvContent(""); }} disabled={busy === "import"}>
+            <div className="app-inline-actions timetable-form-actions">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  reset();
+                  setCsvContent("");
+                }}
+                disabled={busy === "import"}
+              >
                 {clean ? "Choose another file" : "Fix my file first"}
               </Button>
               <Button
@@ -259,18 +345,23 @@ export function StudentImportModal({ tenantId, isOpen, onClose, onImportComplete
         )}
 
         {finished && (
-          <section aria-live="polite" style={{ borderTop: "1px solid var(--color-border-divider)", paddingTop: "var(--space-3)" }}>
+          <section aria-live="polite" className="app-form">
             <Notice tone={failedAfterCheck > 0 ? "warning" : "success"} inline>
               {added} {added === 1 ? "student was" : "students were"} added with their guardians.
               {failedAfterCheck > 0 &&
                 ` ${failedAfterCheck} could not be added at the last moment. Nothing half-finished was saved for them. Open the Students list, then upload those rows again.`}
             </Notice>
-            <p style={{ color: "var(--color-text-muted)", fontSize: "0.8125rem" }}>
-              Admission numbers were kept from your file or created for you. Next: set up fees so invoices can be raised for these students.
+            <p className="app-hint">
+              Admission numbers were kept from your file or created for you. Next: set up fees so
+              invoices can be raised for these students.
             </p>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-              <Link to="/finance/structures" onClick={onClose}>Set up fees</Link>
-              <Button type="button" onClick={onClose}>Done</Button>
+            <div className="app-inline-actions timetable-form-actions">
+              <Link to="/finance/structures" onClick={onClose}>
+                Set up fees
+              </Link>
+              <Button type="button" onClick={onClose}>
+                Done
+              </Button>
             </div>
           </section>
         )}

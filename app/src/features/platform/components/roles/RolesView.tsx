@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState } from "react";
-import {
+import { PageHeader,
   Button,
   ConfirmDialog,
   DataTable,
@@ -10,7 +10,6 @@ import {
   SkeletonPage,
   StatusBadge,
 } from "../../../../design-system/components";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { useAppDispatch, useAppSelector } from "../../../../store/hooks";
 import { PLATFORM_ROLE_LABELS, formatTimestamp, readErrorMessage } from "../common/types";
 import { loadPlatformPermissions, usePlatformAccess } from "../../platformAccess";

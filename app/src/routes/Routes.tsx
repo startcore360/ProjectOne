@@ -12,6 +12,7 @@ import PrivateRoute from "./PrivateRoute";
 import PublicRoute from "./PublicRoute";
 import ActionGate from "./ActionGate";
 import SectionHub from "./SectionHub";
+import NotFoundPage from "./NotFoundPage";
 import TenantUserRoute from "./TenantUserRoute";
 import { TENANT_ROUTE_ACTIONS } from "./tenantRouteActions";
 import { isSharedLandingHost } from "../lib/tenantHost";
@@ -126,15 +127,16 @@ const RolesPermissionsPage = lazy(() => import("../features/institution-admin/pa
 
 // Lazy-loaded institution setup pages
 const AcademicGovernancePage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.AcademicGovernancePage })));
+const SchoolSetupGuidePage = lazy(() => import("../features/institution-admin/pages/SchoolSetupGuidePage"));
 const AcademicStructurePage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.AcademicStructurePage })));
 const InstitutionHierarchyPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.InstitutionHierarchyPage })));
-const CalendarEventsPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.CalendarEventsPage })));
+const CalendarEventsPage = lazy(() => import("../features/institution-admin/pages/CalendarRoutePages").then((m) => ({ default: m.CalendarTab })));
 const DelegationsApprovalsPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.DelegationsApprovalsPage })));
 const ClassTeacherAssignmentPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.ClassTeacherAssignmentPage })));
 const MentorAssignmentPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.MentorAssignmentPage })));
 const StudentLoginSwitchPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.StudentLoginSwitchPage })));
 const TermLockPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.TermLockPage })));
-const WeeklyOffRulesPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.WeeklyOffRulesPage })));
+const WeeklyOffRulesPage = lazy(() => import("../features/institution-admin/pages/CalendarRoutePages").then((m) => ({ default: m.WeeklyOffTab })));
 
 // Lazy-loaded user management pages
 const UserListPage = lazy(() => import("../features/user-management/pages/UserManagementPages").then((m) => ({ default: m.UserListPage })));
@@ -261,6 +263,7 @@ export default function AppRoutes() {
               <Route path="/admin/setup/student-login" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.studentLogin}><StudentLoginSwitchPage /></ActionGate>} />
               <Route path="/admin/setup/calendar-events" element={<Navigate to="/calendar?tab=events" replace />} />
               <Route path="/admin/setup/weekly-off" element={<Navigate to="/calendar?tab=weekly-off" replace />} />
+              <Route path="/admin/setup/guide" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><SchoolSetupGuidePage /></ActionGate>} />
               <Route path="/admin/setup/structure" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicStructurePage /></ActionGate>} />
               <Route path="/admin/setup/term-lock" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.termLock}><TermLockPage /></ActionGate>} />
               <Route path="/admin/setup/check-in-location" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInLocation}><CheckInLocationSettingsPage /></ActionGate>} />
@@ -419,7 +422,7 @@ export default function AppRoutes() {
       <Route path="/tenants/students" element={<PrefixRedirect from="/tenants/students" />} />
       <Route path="/tenants/users/*" element={<PrefixRedirect from="/tenants/users" />} />
       <Route path="/tenants/users" element={<PrefixRedirect from="/tenants/users" />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
 }

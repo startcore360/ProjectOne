@@ -9,7 +9,17 @@ describe("StepInHistoryPanel", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("lists who stepped in, the work and the reason", async () => {
-    vi.mocked(api.get).mockResolvedValue({ data: [{ who: "Asha Rao", area: "Fees and collection", reason: "Accountant on leave", startedAt: "2026-12-03T10:00:00Z", expiresAt: "2026-12-03T10:29:00Z" }] });
+    vi.mocked(api.get).mockResolvedValue({
+      data: [
+        {
+          who: "Asha Rao",
+          area: "Fees and collection",
+          reason: "Accountant on leave",
+          startedAt: "2026-12-03T10:00:00Z",
+          expiresAt: "2026-12-03T10:29:00Z",
+        },
+      ],
+    });
     render(<StepInHistoryPanel tenantId="t1" />);
     expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
     expect(screen.getByText("Fees and collection")).toBeInTheDocument();

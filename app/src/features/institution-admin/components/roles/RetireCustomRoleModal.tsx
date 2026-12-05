@@ -1,9 +1,7 @@
 ﻿import { useState } from "react";
 import { Button, Modal, Notice } from "../../../../design-system/components";
-import {
-  roleAssignmentService,
-  type RoleDefinitionItem,
-} from "../../api/roleAssignmentService";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { roleAssignmentService, type RoleDefinitionItem } from "../../api/roleAssignmentService";
 
 export interface RetireCustomRoleModalProps {
   tenantId: string;
@@ -23,16 +21,22 @@ export function RetireCustomRoleModal({
 
   if (!role) return null;
 
+  const close = () => {
+    if (retiring) return;
+    setError(null);
+    onClose();
+  };
+
   const handleRetire = async () => {
+    if (!role.roleDefinitionId) return;
     setRetiring(true);
     setError(null);
     try {
-      if (!role.roleDefinitionId) return;
       const res = await roleAssignmentService.retireCustomRole(tenantId, role.roleDefinitionId);
       onRetired(res);
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to retire this role. Please try again.");
+      setError(getApiErrorMessage(err));
     } finally {
       setRetiring(false);
     }
@@ -41,30 +45,33 @@ export function RetireCustomRoleModal({
   return (
     <Modal
       isOpen={!!role}
-      onClose={onClose}
-      kicker="RETIRE ROLE · Rule 17"
+      onClose={close}
+      kicker="Retire role"
       title={`Retire ${role.roleName}?`}
       description="Nobody new can be given this role. People who already hold it keep their history."
       titleId="retire-role-modal-title"
       size="sm"
-    >
-      <div className="app-form">
-        <p className="app-panel__status-label">
-          Per statutory audit Rule 17, custom roles cannot be deleted. Retiring marks the role as{" "}
-          <code>RETIRED</code> and prevents new assignments, while preserving all historical user
-          assignments.
-        </p>
-
-        {error && <Notice tone="danger">{error}</Notice>}
-
-        <div className="app-form__actions">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={retiring}>
+      footer={
+        <>
+          <Button type="button" variant="secondary" onClick={close} disabled={retiring}>
             Cancel
           </Button>
           <Button type="button" variant="danger" onClick={handleRetire} busy={retiring}>
-            Confirm Retirement
+            Confirm retirement
           </Button>
-        </div>
+        </>
+      }
+    >
+      <div className="app-form">
+        <p className="app-panel__status-label">
+          Custom roles cannot be deleted, so the audit trail stays complete. Retiring the role stops
+          new assignments and keeps every past assignment.
+        </p>
+        {error && (
+          <Notice tone="danger" inline>
+            {error}
+          </Notice>
+        )}
       </div>
     </Modal>
   );

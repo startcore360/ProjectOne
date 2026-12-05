@@ -26,9 +26,9 @@ function backendMessage(err: unknown): string | null {
 function friendlyError(err: unknown): string {
   const status = axios.isAxiosError(err) ? err.response?.status : undefined;
   if (status === 404 || (status !== undefined && status >= 500)) {
-    return "Could not save your profile. Please try again.";
+    return "Could not save your profile. Try again.";
   }
-  return backendMessage(err) ?? "Could not save your profile. Please try again.";
+  return backendMessage(err) ?? "Could not save your profile. Try again.";
 }
 
 export interface ProfileDetailsTabProps {
@@ -77,9 +77,9 @@ export function ProfileDetailsTab({ profile, isPlatform, onSaved, onDirtyChange 
 
   const validate = (): FieldErrors => {
     const errors: FieldErrors = {};
-    if (!displayName.trim()) errors.displayName = "Display name must not be blank";
+    if (!displayName.trim()) errors.displayName = "Enter your display name.";
     if (!isPlatform && !isGuardian && mobile && !/^\+?[1-9]\d{6,14}$/.test(mobile)) {
-      errors.mobile = "Mobile must be a valid E.164-style number";
+      errors.mobile = "Enter a valid mobile number with the country code, for example +919876543210.";
     }
     return errors;
   };
@@ -171,7 +171,7 @@ export function ProfileDetailsTab({ profile, isPlatform, onSaved, onDirtyChange 
       ) : (
         <form onSubmit={submit} noValidate className="app-profile-form">
           {Object.keys(fieldErrors).length > 0 && (
-            <Notice tone="danger">Please correct the highlighted fields below.</Notice>
+            <Notice tone="danger">Fix the highlighted fields below.</Notice>
           )}
           {saveError && <Notice tone="danger">{saveError}</Notice>}
           <div className="app-profile-form__grid">

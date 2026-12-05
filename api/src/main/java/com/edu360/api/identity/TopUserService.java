@@ -55,6 +55,8 @@ public class TopUserService {
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.edu360.api.auth.TemporaryPasswordVault temporaryPasswordVault;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final UserAccountRepository userAccountRepository;
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final TenantRepository tenantRepository;
@@ -62,6 +64,43 @@ public class TopUserService {
     private final KeycloakAdminClient keycloakAdminClient;
     private final RoleAssignmentService roleAssignmentService;
     private final AuditLogService auditLogService;
+
+    /** One governance / top user as shown in the Governance tab of the Staff screen. */
+    public record TopUserListItem(UUID userAccountId, String displayName, String email, String mobile,
+            String roleCode, String roleName, UserAccountStatus status) {}
+
+    /**
+     * The people holding a top governance role (Management, Data Protection Contact, Vice Chancellor,
+     * Governing Body Approver) in this tenant. They have a sign-in account and a role but no staff record,
+     * so the Staff directory cannot show them. Same permission as creating them.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<TopUserListItem> listTopUsers(RbacPrincipal principal, UUID tenantId) {
+        Objects.requireNonNull(principal, "principal is required");
+        if (!principal.tenantId().equals(tenantId)) {
+            throw new ResourceNotFoundException("Tenant not found or does not match authenticated context");
+        }
+        permissionEvaluatorService.authorize(principal, "TENANT_TOP_USERS_CREATE", RbacScope.tenant(), RbacTarget.NONE);
+        if (jdbc == null) return java.util.List.of();
+        return jdbc.query("""
+                SELECT ua.user_account_id, ua.display_name, ua.email, ua.mobile, ua.status,
+                       COALESCE(rd.base_standard_role, rd.role_code) AS role_code, rd.role_name
+                  FROM app.user_role_assignment ura
+                  JOIN app.role_definition rd
+                    ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                  JOIN app.user_account ua
+                    ON ua.tenant_id=ura.tenant_id AND ua.user_account_id=ura.user_account_id
+                 WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND ura.scope_type='TENANT'
+                   AND COALESCE(rd.base_standard_role, rd.role_code) IN
+                       ('MANAGEMENT','DATA_PROTECTION_CONTACT','VICE_CHANCELLOR','GOVERNING_BODY_APPROVER')
+                   AND ura.effective_from<=now() AND (ura.effective_to IS NULL OR ura.effective_to>now())
+                 ORDER BY ua.display_name, ua.user_account_id
+                """, (rs, row) -> new TopUserListItem(
+                        rs.getObject("user_account_id", UUID.class), rs.getString("display_name"),
+                        rs.getString("email"), rs.getString("mobile"), rs.getString("role_code"),
+                        rs.getString("role_name"), UserAccountStatus.valueOf(rs.getString("status"))),
+                tenantId);
+    }
 
     @Transactional
     public TopUserResponse createTopUser(RbacPrincipal principal, UUID tenantId, TopUserCreateRequest request) {

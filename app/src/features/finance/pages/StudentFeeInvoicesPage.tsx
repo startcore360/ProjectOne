@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
-import { Badge, Button, DataTable, Notice, PageHeader, Panel, SelectField, TextField } from "../../../design-system/components";
+import { Button, DataTable, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import StaffInvoiceList from "../components/StaffInvoiceList";
 
@@ -107,7 +107,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
           </div>
         </div>
       </form>
-      {accountsLoading && <Notice tone="info">Loading your fee accounts…</Notice>}
+      {accountsLoading && <div role="status" aria-label="Loading your fee accounts"><SkeletonCard><SkeletonText height="1rem" width="50%" /></SkeletonCard></div>}
       {accountsError && <Notice tone="danger">{accountsError}</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       <Panel title="Installment schedule">
@@ -127,7 +127,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
             <td>{money(invoice.lateFeeAmount)}</td>
             <td>{money(invoice.paidAmount)}</td>
             <td><strong>{money(invoice.outstandingAmount)}</strong></td>
-            <td><Badge tone={invoice.status === "PAID" ? "success" : invoice.status === "OVERDUE" ? "danger" : "neutral"}>{invoice.status}</Badge></td>
+            <td><StatusBadge value={invoice.status} /></td>
           </tr>)}
         </DataTable>
       </Panel>

@@ -28,16 +28,22 @@ describe("StepInDialog", () => {
     renderDialog();
     const button = screen.getByRole("button", { name: "Step in and continue" });
     expect(button).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/why are you stepping in/i), { target: { value: "abc" } });
+    fireEvent.change(screen.getByLabelText(/why are you stepping in/i), {
+      target: { value: "abc" },
+    });
     expect(button).toBeDisabled();
-    fireEvent.change(screen.getByLabelText(/why are you stepping in/i), { target: { value: "Teacher is absent" } });
+    fireEvent.change(screen.getByLabelText(/why are you stepping in/i), {
+      target: { value: "Teacher is absent" },
+    });
     expect(button).toBeEnabled();
   });
 
   it("records the step-in for the action with the reason, then tells the page to continue", async () => {
     post.mockResolvedValue({ data: { expiresAt: "2026-12-02T12:00:00Z" } });
     const { onSteppedIn } = renderDialog();
-    fireEvent.change(screen.getByLabelText(/why are you stepping in/i), { target: { value: "  Teacher is absent  " } });
+    fireEvent.change(screen.getByLabelText(/why are you stepping in/i), {
+      target: { value: "  Teacher is absent  " },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Step in and continue" }));
     await waitFor(() => expect(onSteppedIn).toHaveBeenCalled());
     expect(post).toHaveBeenCalledWith("/tenants/tenant-1/handovers/step-ins", {

@@ -1,13 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Badge, Button, DataTable, Modal, Notice, SelectField, TextAreaField } from "../../../../design-system/components";
+import { useId, useState, type FormEvent } from "react";
+import { Badge, Button, DataTable, ErrorState, Modal, Notice, SelectField, TextAreaField } from "../../../../design-system/components";
 import { FileDrop } from "../../../../components/common/FileDrop";
+import { useInstitutions } from "../../../../hooks";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
-import { institutionService, type InstitutionItem } from "../../../institution-admin/api/institutionService";
 import {
   userManagementService,
   type ImportJobResponse,
   type ImportRowErrorResponse,
 } from "../../api/userManagementService";
+import "../../userManagement.css";
 
 export interface BulkUploadModalProps {
   tenantId: string;
@@ -22,10 +23,15 @@ export function BulkUploadModal({
   onClose,
   onImportComplete,
 }: BulkUploadModalProps) {
+  const formId = `bulk-upload-${useId()}`;
   const [csvContent, setCsvContent] = useState("");
   const [institutionId, setInstitutionId] = useState("");
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
-  const [institutionsError, setInstitutionsError] = useState("");
+  const {
+    institutions,
+    loading: institutionsLoading,
+    error: institutionsFailure,
+    reload: reloadInstitutions,
+  } = useInstitutions(tenantId, { enabled: isOpen });
   const [validating, setValidating] = useState(false);
   const [starting, setStarting] = useState(false);
   const [downloadingTemplate, setDownloadingTemplate] = useState(false);
@@ -35,16 +41,21 @@ export function BulkUploadModal({
   const [completedMessage, setCompletedMessage] = useState<string | null>(null);
   const [signInSheetState, setSignInSheetState] = useState<"idle" | "loading" | "empty" | "success" | "error" | "denied">("idle");
   const [signInSheetError, setSignInSheetError] = useState<string | null>(null);
+  const busy = validating || starting;
 
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
-    setInstitutionsError("");
-    institutionService.listInstitutions(tenantId)
-      .then((response) => { if (!cancelled) setInstitutions(response.items ?? []); })
-      .catch((cause: unknown) => { if (!cancelled) setInstitutionsError(getApiErrorMessage(cause)); });
-    return () => { cancelled = true; };
-  }, [tenantId, isOpen]);
+  // Closing or cancelling starts the next opening from a clean slate.
+  const close = () => {
+    if (busy) return;
+    setCsvContent("");
+    setInstitutionId("");
+    setError(null);
+    setJob(null);
+    setRowErrors([]);
+    setCompletedMessage(null);
+    setSignInSheetState("idle");
+    setSignInSheetError(null);
+    onClose();
+  };
 
   const handleDownloadTemplate = async () => {
     setDownloadingTemplate(true);
@@ -67,12 +78,13 @@ export function BulkUploadModal({
     }
   };
 
-  const handleFile = (file: File | null) => {
+  const handleFile = (file: File | null) => {
     if (file) {
       const reader = new FileReader();
       reader.onload = (event) => {
         setCsvContent((event.target?.result as string) || "");
       };
+      reader.onerror = () => setError("We could not read this file. Choose it again, or paste the rows instead.");
       reader.readAsText(file);
     }
   };
@@ -80,7 +92,7 @@ export function BulkUploadModal({
   const handlePreValidate = async (e: FormEvent) => {
     e.preventDefault();
     if (!csvContent.trim()) {
-      setError("Please select a CSV file or paste CSV content.");
+      setError("Choose a CSV file or paste the rows first.");
       return;
     }
     setValidating(true);
@@ -117,7 +129,11 @@ export function BulkUploadModal({
       setJob(data);
       setSignInSheetState(data.signInSheetAvailable ? "idle" : "empty");
       setSignInSheetError(null);
-      setCompletedMessage(`Import completed successfully under ${mode} mode!`);
+      setCompletedMessage(
+        mode === "CLEAN_ONLY"
+          ? "Import finished. Every row in your file was added."
+          : "Import finished. The rows that were ready were added; the rows with errors were skipped."
+      );
       onImportComplete();
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -182,27 +198,58 @@ export function BulkUploadModal({
   };
 
   const finished = job?.status === "COMPLETED";
+  const cleanOnlyBlocked = Boolean(job && job.errorRows > 0);
+
+  const footer = finished ? (
+    <Button type="button" onClick={close}>Done</Button>
+  ) : (
+    <>
+      <Button type="button" variant="secondary" onClick={close} disabled={busy}>Cancel</Button>
+      {!job && (
+        <Button type="submit" form={formId} busy={validating} disabled={!csvContent.trim()}>Check the file</Button>
+      )}
+      {job && (
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={cleanOnlyBlocked || starting}
+            busy={starting}
+            onClick={() => handleStartImport("CLEAN_ONLY")}
+          >
+            Import clean only
+          </Button>
+          <Button type="button" disabled={job.validRows === 0 || starting} busy={starting} onClick={() => handleStartImport("GOOD_ROWS_ONLY")}>
+            Import {job.validRows} good {job.validRows === 1 ? "row" : "rows"}
+          </Button>
+        </>
+      )}
+    </>
+  );
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={close}
       title="Add many user accounts"
       titleId="bulk-upload-title"
-      description="Three steps. This workflow does not create student profiles or enrolments. To add students with their guardians, open Students and choose Add students from a file."
+      description="Three steps. This does not create student profiles or enrolments. To add students with their guardians, open Students and choose Add students from a file."
       size="lg"
+      closeOnBackdrop={!busy}
+      footer={footer}
     >
-      <form className="app-form" onSubmit={handlePreValidate}>
+      <form id={formId} className="app-form" onSubmit={handlePreValidate}>
         <div className="app-steps">
           <section className="app-step" aria-labelledby="bulk-step-1">
-            <h3 id="bulk-step-1"><Badge tone="info">Step 1</Badge> Get the template</h3>
+            <h3 id="bulk-step-1" className="um-step-title"><Badge tone="info">Step 1</Badge> Get the template</h3>
             <p>One account per row. The template has the column names and sample rows.</p>
             <Button type="button" variant="secondary" onClick={handleDownloadTemplate} busy={downloadingTemplate}>
-              Download CSV Template
+              Download CSV template
             </Button>
           </section>
 
           <section className="app-step" aria-labelledby="bulk-step-2">
-            <h3 id="bulk-step-2"><Badge tone="info">Step 2</Badge> Upload the filled file</h3>
+            <h3 id="bulk-step-2" className="um-step-title"><Badge tone="info">Step 2</Badge> Upload the filled file</h3>
             <FileDrop label="CSV file" accept=".csv,text/csv" onFile={handleFile} />
             <details className="app-more-fields">
               <summary>No file? Paste the rows instead</summary>
@@ -215,56 +262,67 @@ export function BulkUploadModal({
                 placeholder="email,fullName,userType,mobile,nationalIdLast4,roleCode"
               />
             </details>
-            <SelectField
-              autoSingle
-              id="bulk-institution"
-              label="Institution (optional)"
-              value={institutionId}
-              onChange={(e) => setInstitutionId(e.target.value)}
-              disabled={institutions.length === 0}
-            >
-              <option value="">All institutions</option>
-              {institutions.map((item) => (
-                <option key={item.institutionId} value={item.institutionId}>{item.institutionName} · {item.institutionCode}</option>
-              ))}
-            </SelectField>
-            {institutionsError && <Notice tone="danger">{institutionsError}</Notice>}
+            {institutionsFailure ? (
+              <ErrorState
+                title="Could not load institutions"
+                message={getApiErrorMessage(institutionsFailure)}
+                action={<Button type="button" variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>}
+              />
+            ) : (
+              <SelectField
+                autoSingle
+                id="bulk-institution"
+                label="Institution (optional)"
+                value={institutionId}
+                onChange={(e) => setInstitutionId(e.target.value)}
+                disabled={institutionsLoading || institutions.length === 0}
+              >
+                <option value="">{institutionsLoading ? "Loading institutions…" : "All institutions"}</option>
+                {institutions.map((item) => (
+                  <option key={item.institutionId} value={item.institutionId}>{item.institutionName} · {item.institutionCode}</option>
+                ))}
+              </SelectField>
+            )}
           </section>
 
           <section className="app-step" aria-labelledby="bulk-step-3" aria-live="polite">
-            <h3 id="bulk-step-3"><Badge tone="info">Step 3</Badge> Check and add</h3>
+            <h3 id="bulk-step-3" className="um-step-title"><Badge tone="info">Step 3</Badge> Check and add</h3>
             {!job && <p>We check every row first. Nothing is saved until you press Import.</p>}
-            {error && <Notice tone="danger">{error}</Notice>}
-            {completedMessage && <Notice tone="success">{completedMessage}</Notice>}
+            {error && <Notice tone="danger" inline>{error}</Notice>}
+            {completedMessage && <Notice tone="success" inline>{completedMessage}</Notice>}
 
             {job && (
               <>
-                <h4 className="app-form-section__title">Pre-validation results</h4>
-                <p>
+                <h4 className="app-form-section__title">Check results</h4>
+                <p className="um-stat-row">
                   <Badge tone="neutral">{job.totalRows} rows</Badge>{" "}
                   <Badge tone="success">{job.validRows} ready</Badge>{" "}
                   <Badge tone={job.errorRows > 0 ? "danger" : "neutral"}>{job.errorRows} to fix</Badge>
                 </p>
                 {rowErrors.length > 0 && (
-                  <DataTable headers={["Row #", "Field", "Error Code", "Message"]}>
+                  <DataTable headers={["Row", "Column", "What to fix"]}>
                     {rowErrors.map((err) => (
                       <tr key={err.id}>
                         <td>{err.rowNumber}</td>
                         <td><strong>{err.fieldName || "—"}</strong></td>
-                        <td><Badge tone="neutral">{err.errorCode}</Badge></td>
                         <td>{err.errorMessage}</td>
                       </tr>
                     ))}
                   </DataTable>
                 )}
-                <p><strong>Privacy notice:</strong> Unmasked 12-digit Aadhaar numbers are rejected. Only masked 4-digit national IDs are accepted and persisted.</p>
+                {!finished && cleanOnlyBlocked && (
+                  <p className="um-meta">
+                    Import clean only is off because some rows have errors. Fix the file and check it again, or import just the good rows.
+                  </p>
+                )}
+                <p className="um-meta"><strong>Privacy:</strong> Full 12-digit Aadhaar numbers are rejected. Only the last 4 digits of a national ID are accepted and saved.</p>
               </>
             )}
 
             {finished && (job?.signInSheetAvailable ? (
               <>
                 <Notice tone="warning" inline>
-                  This sheet contains temporary passwords. This is shown once. Keep it private and hand each row only to the person named. The sheet expires after 10 minutes. If it is lost or expires, use Reset password from Users. Contact your Admin for help.
+                  This sheet contains temporary passwords and is shown once. Keep it private and hand each row only to the person named. The sheet expires after 10 minutes. If it is lost or expires, use Reset password from Users, or ask your admin for help.
                 </Notice>
                 <Button
                   type="button"
@@ -273,11 +331,11 @@ export function BulkUploadModal({
                   busy={signInSheetState === "loading"}
                   disabled={signInSheetState === "loading" || signInSheetState === "success"}
                 >
-                  Share / download sign-in sheet (PDF)
+                  Share or download the sign-in sheet (PDF)
                 </Button>
                 {signInSheetState === "success" && (
                   <Notice tone="success" inline>
-                    The sign-in sheet was shared or downloaded. Hand each row only to the person named; do not forward the full sheet. Contact your Admin if someone cannot sign in.
+                    The sign-in sheet was shared or downloaded. Hand each row only to the person named; do not forward the full sheet. Ask your admin if someone cannot sign in.
                   </Notice>
                 )}
                 {signInSheetState === "error" && (
@@ -287,47 +345,17 @@ export function BulkUploadModal({
                 )}
                 {signInSheetState === "denied" && (
                   <Notice tone="danger" inline>
-                    {signInSheetError || "Access denied. Only the person who ran this import and still has import permission can download the sheet. Contact your Admin if this is unexpected."}
+                    {signInSheetError || "You cannot download this sheet. Only the person who ran this import, and who still has import permission, can. Ask your admin if this is unexpected."}
                   </Notice>
                 )}
               </>
             ) : (
               <Notice tone="info" inline>
-                No temporary sign-in credentials were created by this import, so there is no sign-in sheet to download. Use Reset password from Users for anyone who needs access, or contact your Admin.
+                This import created no temporary passwords, so there is no sign-in sheet. Use Reset password from Users for anyone who needs access, or ask your admin.
               </Notice>
             ))}
           </section>
         </div>
-
-        <footer className="app-modal__footer">
-          {finished ? (
-            <Button type="button" onClick={onClose}>Done</Button>
-          ) : (
-            <>
-              <Button type="button" variant="secondary" onClick={onClose} disabled={validating || starting}>Cancel</Button>
-              {!job && (
-                <Button type="submit" busy={validating} disabled={!csvContent.trim()}>Pre-validate CSV</Button>
-              )}
-              {job && (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={job.errorRows > 0 || starting}
-                    busy={starting}
-                    onClick={() => handleStartImport("CLEAN_ONLY")}
-                    title={job.errorRows > 0 ? "Fix the errors before importing a clean file" : "Import only clean file"}
-                  >
-                    Import clean only {job.errorRows > 0 ? "(Disabled: errors present)" : ""}
-                  </Button>
-                  <Button type="button" disabled={job.validRows === 0 || starting} busy={starting} onClick={() => handleStartImport("GOOD_ROWS_ONLY")}>
-                    Import {job.validRows} good {job.validRows === 1 ? "row" : "rows"}
-                  </Button>
-                </>
-              )}
-            </>
-          )}
-        </footer>
       </form>
     </Modal>
   );

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearInstitutionsCache } from "../../../../hooks";
 import { institutionService } from "../../../institution-admin/api/institutionService";
 import { userManagementService } from "../../api/userManagementService";
 import { StudentFamilyImportModal } from "./StudentFamilyImportModal";
@@ -19,6 +20,7 @@ vi.mock("../../api/userManagementService", () => ({
 describe("StudentFamilyImportModal", () => {
   afterEach(() => vi.clearAllMocks());
   beforeEach(() => {
+    clearInstitutionsCache();
     Object.defineProperty(URL, "createObjectURL", { configurable: true, value: vi.fn(() => "blob:student-template") });
     Object.defineProperty(URL, "revokeObjectURL", { configurable: true, value: vi.fn() });
   });
@@ -32,8 +34,8 @@ describe("StudentFamilyImportModal", () => {
     } as never);
     render(<StudentFamilyImportModal tenantId="tenant-1" isOpen onClose={vi.fn()} onImportComplete={vi.fn()} />);
 
-    await waitFor(() => expect(screen.getByLabelText("School or College *")).toBeInTheDocument());
-    fireEvent.change(screen.getByLabelText("School or College *"), { target: { value: "college-1" } });
+    await waitFor(() => expect(screen.getByLabelText("School or College (Required)")).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText("School or College (Required)"), { target: { value: "college-1" } });
     expect(screen.getByText(/College template selected automatically/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download CSV" }));
 
@@ -44,7 +46,7 @@ describe("StudentFamilyImportModal", () => {
     vi.mocked(institutionService.listInstitutions).mockResolvedValueOnce({ items: [] } as never);
     render(<StudentFamilyImportModal tenantId="tenant-1" isOpen onClose={vi.fn()} onImportComplete={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Or paste CSV text"), { target: { value: "studentName\nA Student" } });
-    const submit = await screen.findByRole("button", { name: "Pre-validate rows" });
+    const submit = await screen.findByRole("button", { name: "Check the rows" });
     expect(submit).toBeDisabled();
     fireEvent.click(submit);
     expect(userManagementService.createUserImport).not.toHaveBeenCalled();

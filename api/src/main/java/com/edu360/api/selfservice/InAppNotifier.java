@@ -32,8 +32,15 @@ public class InAppNotifier {
 
     /** Best-effort in-app delivery in an independent transaction. */
     public void notify(UUID tenantId, UUID recipientUserId, UUID institutionId,
-            String triggerCode, String title, String body, String entityType,
-            UUID entityId, UUID actorUserId, String priorityClass, String dedupeKey) {
+            String triggerCode, String rawTitle, String rawBody, String entityType,
+            UUID entityId, UUID actorUserId, String rawPriority, String rawDedupeKey) {
+        // The table only accepts NORMAL, SECURITY and EMERGENCY and a non-empty body; anything else (for example
+        // "HIGH") used to be refused by the database and swallowed here, so no notification was ever stored.
+        final String priorityClass = rawPriority != null
+                && java.util.Set.of("NORMAL", "SECURITY", "EMERGENCY").contains(rawPriority) ? rawPriority : "NORMAL";
+        final String title = clip(rawTitle, 200);
+        final String body = clip(rawBody == null || rawBody.isBlank() ? rawTitle : rawBody, 2000);
+        final String dedupeKey = clip(rawDedupeKey, 200);
         try {
             AtomicReference<UserNotification> created = new AtomicReference<>();
             isolatedTransaction.executeWithoutResult(status -> {
@@ -48,7 +55,7 @@ public class InAppNotifier {
                         "notificationId", notification.getId().getNotificationId().toString(),
                         "triggerCode", triggerCode, "title", title == null ? "" : title,
                         "body", body == null ? "" : body,
-                        "priorityClass", priorityClass == null ? "NORMAL" : priorityClass,
+                        "priorityClass", priorityClass,
                         "entityType", entityType == null ? "" : entityType,
                         "entityId", entityId == null ? "" : entityId.toString(),
                         "createdAt", Instant.now().toString()));
@@ -59,5 +66,9 @@ public class InAppNotifier {
             log.warn("In-app notification failed; business operation remains independent [tenant={}, trigger={}]",
                     tenantId, triggerCode, ex);
         }
+    }
+
+    private static String clip(String value, int max) {
+        return value == null || value.length() <= max ? value : value.substring(0, max);
     }
 }

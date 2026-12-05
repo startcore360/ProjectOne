@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { PendingCredentials } from "./PendingCredentials";
 import { Button, ConfirmDialog, Notice, Panel } from "../../design-system/components";
 import { useAppSelector } from "../../store/hooks";
-import { institutionService } from "../../features/institution-admin/api/institutionService";
+import { useFeedback, useInstitutions } from "../../hooks";
 import { userManagementService } from "../../features/user-management/api/userManagementService";
 import { getApiErrorMessage } from "../../services/apiHelper";
-
-type Banner = { tone: "success" | "danger"; message: string } | null;
 
 /**
  * Sign-in help for one person: reset the password or unlock the account.
@@ -14,19 +12,15 @@ type Banner = { tone: "success" | "danger"; message: string } | null;
  */
 export function SignInAccountCard({ userAccountId, noAccountText, buttons = true, name = "This person", email }: { userAccountId: string | null | undefined; noAccountText: string; buttons?: boolean; name?: string; email?: string }) {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const [institutionId, setInstitutionId] = useState("");
   const [confirming, setConfirming] = useState<"reset" | "unlock" | null>(null);
   const [busy, setBusy] = useState(false);
-  const [banner, setBanner] = useState<Banner>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const notify = useFeedback();
   const [password, setPassword] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!tenantId || !userAccountId) return;
-    let active = true;
-    // The server needs one institution to check the permission against; with one school it is that school.
-    institutionService.listInstitutions(tenantId).then((response) => { if (active) setInstitutionId(response.items?.[0]?.institutionId ?? ""); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [tenantId, userAccountId]);
+  // The server needs one institution to check the permission against; with one school it is that school.
+  const { institutions } = useInstitutions(tenantId, { enabled: Boolean(userAccountId) });
+  const institutionId = institutions[0]?.institutionId ?? "";
 
   if (!tenantId) return null;
   if (!userAccountId) {
@@ -34,18 +28,18 @@ export function SignInAccountCard({ userAccountId, noAccountText, buttons = true
   }
 
   const run = async () => {
-    setBusy(true); setBanner(null);
+    setBusy(true); setErrorMessage("");
     try {
       if (confirming === "reset") {
         const { data } = await userManagementService.resetPassword(tenantId, userAccountId, institutionId);
         setPassword(data.temporaryPassword);
       } else {
         const { data } = await userManagementService.unlockUser(tenantId, userAccountId, institutionId);
-        setBanner({ tone: "success", message: data.message });
+        notify.success(data.message);
       }
       setConfirming(null);
     } catch (cause) {
-      setBanner({ tone: "danger", message: getApiErrorMessage(cause) });
+      setErrorMessage(getApiErrorMessage(cause));
       setConfirming(null);
     } finally { setBusy(false); }
   };
@@ -56,7 +50,7 @@ export function SignInAccountCard({ userAccountId, noAccountText, buttons = true
         <Button variant="secondary" disabled={!institutionId} onClick={() => setConfirming("unlock")}>Unlock account</Button>
         <Button variant="secondary" disabled={!institutionId} onClick={() => setConfirming("reset")}>Reset password</Button>
       </div>}>
-      {banner && <Notice tone={banner.tone}>{banner.message}</Notice>}
+      {errorMessage && <Notice tone="danger" inline>{errorMessage}</Notice>}
       <PendingCredentials name={name} email={email} reloadKey={`${institutionId}|${password}`}
         load={async () => institutionId ? (await userManagementService.showTemporaryPassword(tenantId, userAccountId, institutionId)).data.temporaryPassword : null} />
       {buttons && <p className="app-note">Reset gives a new temporary password and stops the old one at once. Unlock lets someone who entered a wrong password too many times try again.</p>}

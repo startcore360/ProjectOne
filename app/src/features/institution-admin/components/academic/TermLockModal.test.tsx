@@ -7,9 +7,9 @@ describe("UnlockTermModal", () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<UnlockTermModal isOpen onClose={vi.fn()} onSubmit={onSubmit} unlocking={false} />);
 
-    const reason = screen.getByLabelText(/Statutory Justification/i) as HTMLTextAreaElement;
-    const confirm = screen.getByRole("button", { name: /Confirm Unlock/i }) as HTMLButtonElement;
-    const duration = screen.getByLabelText(/Unlock Duration/i) as HTMLInputElement;
+    const reason = screen.getByLabelText(/Reason for unlocking/i) as HTMLTextAreaElement;
+    const confirm = screen.getByRole("button", { name: /Confirm unlock/i }) as HTMLButtonElement;
+    const duration = screen.getByLabelText(/Unlock duration/i) as HTMLInputElement;
 
     expect(confirm.disabled).toBe(true);
     expect(duration.value).toBe("72");

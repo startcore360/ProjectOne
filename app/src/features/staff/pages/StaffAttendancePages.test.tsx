@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { API_ERROR_TEXT } from "../../../lib/apiErrors";
 import type { ReactNode } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
@@ -47,7 +48,7 @@ describe("C13 staff attendance screens", () => {
     } } as never);
     renderAt("/institutions/:institutionId/register", <StaffAttendanceRegisterPage />);
     expect(screen.getByText(/Loading attendance register/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByText("No attendance rows yet")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/No attendance rows yet/)).toBeInTheDocument());
     expect(screen.getByText("Not yet in")).toBeInTheDocument();
     expect(screen.getByText("4")).toBeInTheDocument();
   });
@@ -105,7 +106,9 @@ describe("C13 staff attendance screens", () => {
   it("shows a recoverable error state for monthly report failures", async () => {
     vi.mocked(api.get).mockRejectedValue(new Error("Network unavailable"));
     renderAt("/institutions/:institutionId/report", <StaffAttendanceMonthlyReportPage />);
-    await waitFor(() => expect(screen.getByText("Network unavailable")).toBeInTheDocument());
+    // Raw Error text is never shown; the shared helper gives a plain sentence instead.
+    await waitFor(() => expect(screen.getByText(API_ERROR_TEXT.generic)).toBeInTheDocument());
+    expect(screen.queryByText("Network unavailable")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 

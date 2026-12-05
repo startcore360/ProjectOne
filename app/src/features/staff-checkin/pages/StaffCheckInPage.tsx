@@ -9,7 +9,6 @@ import {
   PageHeader,
   Panel,
   PermissionDeniedState,
-  Spinner,
 } from "../../../design-system/components";
 import { getPermissionDenialDetails, type PermissionDenialDetails } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
@@ -35,6 +34,7 @@ import {
   type CaptureFailureKind,
   type PositionFix,
 } from "../lib/deviceCapture";
+import { LoadingBlock } from "../components/LoadingBlock";
 import "../StaffCheckIn.css";
 
 type Phase = "idle" | "starting" | "live" | "capturing" | "uploading" | "submitting";
@@ -43,10 +43,15 @@ type Phase = "idle" | "starting" | "live" | "capturing" | "uploading" | "submitt
 const MAX_FIX_AGE_MS = 60_000;
 const HISTORY_PAGE = 10;
 
-const CAPTURE_HELP: Record<CaptureFailureKind, { title: string; help: string }> = {
+const CAPTURE_HELP: Record<CaptureFailureKind, { title: string; help: string; steps?: string[] }> = {
   "camera-denied": {
     title: "Camera access is blocked",
-    help: "Allow the camera for this site in your browser settings (the camera or lock icon next to the address), then press Try again.",
+    help: "To turn it back on:",
+    steps: [
+      "Select the lock or camera icon next to the web address.",
+      "Set Camera to Allow.",
+      "Press Try again below.",
+    ],
   },
   "camera-missing": {
     title: "No camera found",
@@ -66,7 +71,12 @@ const CAPTURE_HELP: Record<CaptureFailureKind, { title: string; help: string }> 
   },
   "location-denied": {
     title: "Location access is blocked",
-    help: "Allow location for this site in your browser settings and turn on precise location, then press Try again.",
+    help: "To turn it back on:",
+    steps: [
+      "Select the lock or location icon next to the web address.",
+      "Set Location to Allow, and turn on precise location if your device asks.",
+      "Press Try again below.",
+    ],
   },
   "location-unavailable": {
     title: "Your location is not available",
@@ -81,6 +91,16 @@ const CAPTURE_HELP: Record<CaptureFailureKind, { title: string; help: string }> 
     help: "Use a current version of Chrome, Edge, Safari or Firefox, then try again.",
   },
 };
+
+function CaptureProblem({ kind }: { kind: CaptureFailureKind }) {
+  const view = CAPTURE_HELP[kind];
+  return (
+    <Notice tone="danger" inline>
+      <strong>{view.title}.</strong> {view.help}
+      {view.steps && <ol className="checkin-steps">{view.steps.map((step) => <li key={step}>{step}</li>)}</ol>}
+    </Notice>
+  );
+}
 
 function asCaptureError(error: unknown, fallback: CaptureFailureKind): CaptureError {
   return error instanceof CaptureError ? error : new CaptureError(fallback, "Capture failed.");
@@ -330,11 +350,7 @@ export default function StaffCheckInPage() {
         )}
       </div>
 
-      {captureError && (
-        <Notice tone="danger" inline>
-          <strong>{CAPTURE_HELP[captureError.kind].title}.</strong> {CAPTURE_HELP[captureError.kind].help}
-        </Notice>
-      )}
+      {captureError && <CaptureProblem kind={captureError.kind} />}
 
       {(phase === "live" || busy) && (
         <dl className="checkin-facts" aria-live="polite">
@@ -349,11 +365,7 @@ export default function StaffCheckInPage() {
         </dl>
       )}
 
-      {locationError && (
-        <Notice tone="danger" inline>
-          <strong>{CAPTURE_HELP[locationError.kind].title}.</strong> {CAPTURE_HELP[locationError.kind].help}
-        </Notice>
-      )}
+      {locationError && <CaptureProblem kind={locationError.kind} />}
 
       {problem && (
         <Notice tone="danger" inline>
@@ -362,6 +374,9 @@ export default function StaffCheckInPage() {
         </Notice>
       )}
 
+      {(phase === "idle" || phase === "starting") && !captureError && (
+        <Notice tone="info" inline>We use your camera and location only to confirm you are at school. Your browser will ask for permission when you press Start camera.</Notice>
+      )}
       <div className="checkin-actions">
         {phase === "idle" || phase === "starting" ? (
           <Button onClick={() => void startCapture()} busy={phase === "starting"}>
@@ -408,7 +423,7 @@ export default function StaffCheckInPage() {
   );
 
   const renderToday = () => {
-    if (historyState === "loading") return <Spinner label="Loading today's check-in…" />;
+    if (historyState === "loading") return <LoadingBlock label="Loading today's check-in…" />;
     if (historyState === "denied" && denial) return <PermissionDeniedState details={denial} />;
     if (historyState === "noProfile" || consentError?.status === 404) {
       return <NoStaffProfileNotice school={isSchoolRoleCode(roleCode)} feature="Daily check-in" />;
@@ -430,7 +445,7 @@ export default function StaffCheckInPage() {
         </Notice>
       );
     }
-    if (consentState === "loading") return <Spinner label="Loading…" />;
+    if (consentState === "loading") return <LoadingBlock label="Loading…" />;
     if (consentState === "error") {
       return (
         <ErrorState
@@ -463,7 +478,7 @@ export default function StaffCheckInPage() {
           ) : undefined}
         >
           {historyState === "loading" ? (
-            <Spinner label="Loading your check-ins…" />
+            <LoadingBlock label="Loading your check-ins…" />
           ) : historyState !== "ready" ? (
             <p className="checkin-muted">Your history is not available.</p>
           ) : history.length === 0 ? (

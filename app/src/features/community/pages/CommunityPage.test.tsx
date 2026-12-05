@@ -7,6 +7,7 @@ import authReducer, { setUser } from "../../../store/slices/authSlice";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { communityApi, type CommunityEvent } from "../api/communityApi";
+import { clearInstitutionsCache } from "../../../hooks";
 import CommunityPage from "./CommunityPage";
 
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
@@ -31,7 +32,7 @@ function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="CO
 
 describe("CommunityPage",()=>{
   beforeEach(()=>{
-    vi.clearAllMocks();
+    vi.clearAllMocks();clearInstitutionsCache();
     vi.mocked(communityApi.studentTagCandidates).mockResolvedValue([]);
     vi.mocked(communityApi.eventStudentTagCandidates).mockResolvedValue([]);
     vi.mocked(communityApi.gallery).mockResolvedValue([]);

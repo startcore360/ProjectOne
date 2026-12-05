@@ -122,7 +122,7 @@ export function EntitlementEditor({ isOpen, target, targetId, targetName, isProd
           {Array.from({ length: 5 }, (_, index) => <SkeletonCard key={index} />)}
         </div>
       ) : loadError ? (
-        <Notice tone="danger">{loadError}</Notice>
+        <Notice tone="danger" inline>{loadError}</Notice>
       ) : modules.length === 0 ? (
         <Notice tone="info">No modules are available.</Notice>
       ) : (

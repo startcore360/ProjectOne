@@ -1,8 +1,14 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Button, CheckboxField, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+import { useEffect, useState } from "react";
+import {
+  CheckboxField,
+  FormModal,
+  SelectField,
+  TextField,
+} from "../../../../design-system/components";
 import { useFormErrors } from "../../../../hooks";
 import { IdFormatField } from "../IdFormatField";
 import { suggestInstitutionCode } from "../../lib/idFormat";
+import "../../institutionAdmin.css";
 import {
   institutionService,
   type InstitutionItem,
@@ -21,8 +27,10 @@ const ALL_KIND_OPTIONS: Array<{ value: InstitutionType; label: string }> = [
  *  Before this, the kind dropdown always offered both regardless of the tenant's own type, which
  *  the backend (InstitutionService.createDraft) now rejects for a mismatched STANDALONE_* tenant. */
 function kindOptionsFor(tenantType: TenantKind): Array<{ value: InstitutionType; label: string }> {
-  if (tenantType === "STANDALONE_SCHOOL") return ALL_KIND_OPTIONS.filter((o) => o.value === "SCHOOL");
-  if (tenantType === "STANDALONE_COLLEGE") return ALL_KIND_OPTIONS.filter((o) => o.value === "COLLEGE");
+  if (tenantType === "STANDALONE_SCHOOL")
+    return ALL_KIND_OPTIONS.filter((o) => o.value === "SCHOOL");
+  if (tenantType === "STANDALONE_COLLEGE")
+    return ALL_KIND_OPTIONS.filter((o) => o.value === "COLLEGE");
   return ALL_KIND_OPTIONS;
 }
 
@@ -52,7 +60,6 @@ export function CreateInstitutionModal({
   const [principalEmail, setPrincipalEmail] = useState("");
   const [studentIdFormat, setStudentIdFormat] = useState("{INST}-{YYYY}-{SEQ:4}");
   const [staffIdFormat, setStaffIdFormat] = useState("");
-  const [submitting, setSubmitting] = useState(false);
 
   const {
     fieldErrors,
@@ -69,7 +76,8 @@ export function CreateInstitutionModal({
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
-    institutionService.getHierarchy(tenantId)
+    institutionService
+      .getHierarchy(tenantId)
       .then((hierarchy) => {
         if (!active) return;
         const kind = hierarchy.tenantType as TenantKind;
@@ -81,7 +89,9 @@ export function CreateInstitutionModal({
         // Leave tenantType null: the dropdown falls back to showing both kinds, and the backend
         // still enforces the real rule either way - this lookup is only a UI convenience.
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [isOpen, tenantId]);
 
   const resetForm = () => {
@@ -100,14 +110,12 @@ export function CreateInstitutionModal({
     clearAll();
   };
 
-  const handleCreate = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleCreate = async () => {
     // Client-side required check
     if (!instCode.trim() || !instName.trim() || !studentIdFormat.trim()) {
       setFormError("Please fill in the short code, the name and how student IDs should look.");
       return;
     }
-    setSubmitting(true);
     clearAll();
     try {
       const res = await institutionService.createDraftInstitution(tenantId, {
@@ -128,192 +136,174 @@ export function CreateInstitutionModal({
       onClose();
     } catch (err: unknown) {
       handleApiError(err);
-    } finally {
-      setSubmitting(false);
     }
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
       onClose={() => {
         resetForm();
         onClose();
       }}
-      title="Register institution (Draft)"
-      titleId="modal-title"
+      title="Register institution (draft)"
       description="A new institution starts as a draft and goes live once the Vice Chancellor approves it."
       size="md"
+      onSubmit={handleCreate}
+      submitLabel="Submit & create draft"
+      error={formError}
     >
-      {formError && (
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <Notice tone="danger">{formError}</Notice>
-        </div>
-      )}
+      <div className="app-form-grid">
+        <SelectField
+          id="inst-type"
+          label="Institution kind"
+          required
+          disabled={kindOptions.length === 1}
+          value={instType}
+          onChange={(e) => setInstType(e.target.value as InstitutionType)}
+          options={kindOptions}
+          error={fieldErrors.institutionType}
+          hint={
+            tenantType === "STANDALONE_SCHOOL"
+              ? "This tenant is registered as a School, so only School institutions can be created."
+              : tenantType === "STANDALONE_COLLEGE"
+                ? "This tenant is registered as a College, so only College institutions can be created."
+                : undefined
+          }
+        />
 
-      <form onSubmit={handleCreate}>
-        <div className="app-form-grid" style={{ marginBottom: "var(--space-3)" }}>
-          <SelectField
-            id="inst-type"
-            label="Institution kind"
-            required
-            disabled={kindOptions.length === 1}
-            value={instType}
-            onChange={(e) => setInstType(e.target.value as InstitutionType)}
-            options={kindOptions}
-            error={fieldErrors.institutionType}
-            hint={
-              tenantType === "STANDALONE_SCHOOL"
-                ? "This tenant is registered as a School, so only School institutions can be created."
-                : tenantType === "STANDALONE_COLLEGE"
-                  ? "This tenant is registered as a College, so only College institutions can be created."
-                  : undefined
-            }
-          />
-
-          <TextField
-            id="inst-code"
-            label="Short code"
-            required
-            value={instCode}
-            onChange={(e) => { setInstCode(e.target.value.toUpperCase()); setCodeEdited(true); clearFieldError("institutionCode"); }}
-            placeholder="e.g. NBC-01"
-            hint="Used inside student and staff IDs. We suggest one from the name; change it if you like."
-            fieldName="institutionCode"
-            error={fieldErrors.institutionCode}
-            setFieldError={setFieldError}
-            clearFieldError={clearFieldError}
-          />
-        </div>
-
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <TextField
-            id="inst-name"
-            label="Institution name"
-            required
-            value={instName}
-            onChange={(e) => {
-              setInstName(e.target.value);
-              if (!codeEdited) setInstCode(suggestInstitutionCode(e.target.value));
-              clearFieldError("institutionName");
-            }}
-            placeholder="e.g. Northbridge College of Engineering"
-            fieldName="institutionName"
-            error={fieldErrors.institutionName}
-            setFieldError={setFieldError}
-            clearFieldError={clearFieldError}
-          />
-        </div>
-
-
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <IdFormatField
-            id="inst-student-id-format"
-            kind="student"
-            label="Student ID style"
-            required
-            value={studentIdFormat}
-            onChange={(pattern) => { setStudentIdFormat(pattern); clearFieldError("studentIdFormat"); }}
-            institutionCode={instCode.trim()}
-            error={fieldErrors.studentIdFormat}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <IdFormatField
-            id="inst-staff-id-format"
-            kind="staff"
-            label="Staff ID style (optional)"
-            value={staffIdFormat}
-            onChange={(pattern) => { setStaffIdFormat(pattern); clearFieldError("staffIdFormat"); }}
-            institutionCode={instCode.trim()}
-            error={fieldErrors.staffIdFormat}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <TextField
-            id="inst-address"
-            label="Primary Address"
-            value={addressLine}
-            onChange={(e) => { setAddressLine(e.target.value); clearFieldError("addressLine"); }}
-            placeholder="Campus address"
-            error={fieldErrors.addressLine}
-          />
-        </div>
-
-        <div
-          className="app-form-grid"
-          style={{
-            gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-            marginBottom: "var(--space-3)",
+        <TextField
+          id="inst-code"
+          label="Short code"
+          required
+          value={instCode}
+          onChange={(e) => {
+            setInstCode(e.target.value.toUpperCase());
+            setCodeEdited(true);
+            clearFieldError("institutionCode");
           }}
-        >
-          <TextField
-            id="inst-city"
-            label="City"
-            value={city}
-            onChange={(e) => { setCity(e.target.value); clearFieldError("city"); }}
-            placeholder="Bengaluru"
-            error={fieldErrors.city}
-          />
-          <TextField
-            id="inst-state"
-            label="State"
-            value={stateName}
-            onChange={(e) => { setStateName(e.target.value); clearFieldError("stateName"); }}
-            placeholder="Karnataka"
-            error={fieldErrors.stateName}
-          />
-          <TextField
-            id="inst-postal"
-            label="Postal Code"
-            value={postalCode}
-            onChange={(e) => { setPostalCode(e.target.value); clearFieldError("postalCode"); }}
-            placeholder="560001"
-            error={fieldErrors.postalCode}
-          />
-        </div>
+          placeholder="e.g. NBC-01"
+          hint="Used inside student and staff IDs. We suggest one from the name; change it if you like."
+          fieldName="institutionCode"
+          error={fieldErrors.institutionCode}
+          setFieldError={setFieldError}
+          clearFieldError={clearFieldError}
+        />
+      </div>
 
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <TextField
-            id="inst-principal"
-            label="Principal / Head Email"
-            type="email"
-            value={principalEmail}
-            onChange={(e) => { setPrincipalEmail(e.target.value); clearFieldError("principalInviteEmail"); }}
-            placeholder="principal@northbridge.edu.in"
-            fieldName="principalInviteEmail"
-            error={fieldErrors.principalInviteEmail}
-            setFieldError={setFieldError}
-            clearFieldError={clearFieldError}
-          />
-        </div>
+      <TextField
+        id="inst-name"
+        label="Institution name"
+        required
+        value={instName}
+        onChange={(e) => {
+          setInstName(e.target.value);
+          if (!codeEdited) setInstCode(suggestInstitutionCode(e.target.value));
+          clearFieldError("institutionName");
+        }}
+        placeholder="e.g. Northbridge College of Engineering"
+        fieldName="institutionName"
+        error={fieldErrors.institutionName}
+        setFieldError={setFieldError}
+        clearFieldError={clearFieldError}
+      />
 
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <CheckboxField
-            id="inst-external-uni"
-            checked={externalUni}
-            onChange={(e) => setExternalUni(e.target.checked)}
-            label="External University Affiliation Mode (Operates under outside syllabus body)"
-          />
-        </div>
+      <IdFormatField
+        id="inst-student-id-format"
+        kind="student"
+        label="Student ID style"
+        required
+        value={studentIdFormat}
+        onChange={(pattern) => {
+          setStudentIdFormat(pattern);
+          clearFieldError("studentIdFormat");
+        }}
+        institutionCode={instCode.trim()}
+        error={fieldErrors.studentIdFormat}
+      />
+      <IdFormatField
+        id="inst-staff-id-format"
+        kind="staff"
+        label="Staff ID style (optional)"
+        value={staffIdFormat}
+        onChange={(pattern) => {
+          setStaffIdFormat(pattern);
+          clearFieldError("staffIdFormat");
+        }}
+        institutionCode={instCode.trim()}
+        error={fieldErrors.staffIdFormat}
+      />
+      <TextField
+        id="inst-address"
+        label="Primary address"
+        value={addressLine}
+        onChange={(e) => {
+          setAddressLine(e.target.value);
+          clearFieldError("addressLine");
+        }}
+        placeholder="Campus address"
+        error={fieldErrors.addressLine}
+      />
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              resetForm();
-              onClose();
-            }}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" busy={submitting}>
-            Submit &amp; create draft
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      <div className="ia-form-grid-auto">
+        <TextField
+          id="inst-city"
+          label="City"
+          value={city}
+          onChange={(e) => {
+            setCity(e.target.value);
+            clearFieldError("city");
+          }}
+          placeholder="Bengaluru"
+          error={fieldErrors.city}
+        />
+        <TextField
+          id="inst-state"
+          label="State"
+          value={stateName}
+          onChange={(e) => {
+            setStateName(e.target.value);
+            clearFieldError("stateName");
+          }}
+          placeholder="Karnataka"
+          error={fieldErrors.stateName}
+        />
+        <TextField
+          id="inst-postal"
+          label="Postal code"
+          value={postalCode}
+          onChange={(e) => {
+            setPostalCode(e.target.value);
+            clearFieldError("postalCode");
+          }}
+          placeholder="560001"
+          error={fieldErrors.postalCode}
+        />
+      </div>
+
+      <TextField
+        id="inst-principal"
+        label="Principal or head email"
+        type="email"
+        value={principalEmail}
+        onChange={(e) => {
+          setPrincipalEmail(e.target.value);
+          clearFieldError("principalInviteEmail");
+        }}
+        placeholder="principal@northbridge.edu.in"
+        fieldName="principalInviteEmail"
+        error={fieldErrors.principalInviteEmail}
+        setFieldError={setFieldError}
+        clearFieldError={clearFieldError}
+      />
+
+      <CheckboxField
+        id="inst-external-uni"
+        checked={externalUni}
+        onChange={(e) => setExternalUni(e.target.checked)}
+        label="External university affiliation (follows an outside syllabus body)"
+      />
+    </FormModal>
   );
 }
 

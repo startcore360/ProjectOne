@@ -334,6 +334,60 @@ class PermissionEvaluatorServiceTest {
         assertThat(decision.allowed()).isTrue();
     }
 
+    // ---- TPA-17: Management / Governing Body Approver handle grievances in a standalone school ----
+
+    private void configureTenantWidePost(String roleCode, boolean standard, boolean granted, UUID assignmentInstitution) {
+        evaluator = new PermissionEvaluatorService(actionCatalogRepository, userRoleAssignmentRepository,
+                roleActionRepository, roleDefinitionRepository, null, null);
+        when(actionCatalogRepository.findById("GRIEVANCE_CASE_VIEW"))
+                .thenReturn(Optional.of(action("GRIEVANCE_CASE_VIEW", false)));
+        when(userRoleAssignmentRepository.findAllByIdTenantIdAndUserAccountIdAndStatusOrderByEffectiveFromAsc(
+                TENANT_ID, USER_ACCOUNT_ID, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(activeAssignment(assignmentInstitution)));
+        when(roleDefinitionRepository.findById(new RoleDefinitionId(TENANT_ID, ROLE_DEFINITION_ID)))
+                .thenReturn(Optional.of(RoleDefinition.builder()
+                        .id(new RoleDefinitionId(TENANT_ID, ROLE_DEFINITION_ID))
+                        .roleCode(roleCode).roleName(roleCode)
+                        .roleOrigin(standard ? RoleOrigin.STANDARD : RoleOrigin.CUSTOM).roleLevel(RoleLevel.SCHOOL)
+                        .baseStandardRole(standard ? roleCode : null).sensitiveRole(true)
+                        .status(RoleDefinitionStatus.ACTIVE).build()));
+        org.mockito.Mockito.lenient().when(roleActionRepository.existsByIdTenantIdAndRoleDefinitionIdAndActionCode(
+                TENANT_ID, ROLE_DEFINITION_ID, "GRIEVANCE_CASE_VIEW")).thenReturn(granted);
+    }
+
+    @Test
+    void tenantWideManagementAndGoverningBodyMayHandleGrievancesWhenTheSchoolGrantedIt() {
+        for (String roleCode : List.of("MANAGEMENT", "GOVERNING_BODY_APPROVER")) {
+            configureTenantWidePost(roleCode, true, true, null);
+            PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                    "GRIEVANCE_CASE_VIEW", RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+            assertThat(decision.allowed()).as(roleCode).isTrue();
+        }
+    }
+
+    @Test
+    void managementWithoutTheGrantStillCannotSeeGrievances() {
+        configureTenantWidePost("MANAGEMENT", true, false, null);
+        PermissionDecision decision = evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID),
+                "GRIEVANCE_CASE_VIEW", RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+        assertThat(decision.allowed()).isFalse();
+        assertThat(decision.reasonCode()).isEqualTo("ACTION_NOT_GRANTED");
+    }
+
+    @Test
+    void aCustomManagementRoleIsNeverTreatedAsTheFallback() {
+        configureTenantWidePost("MANAGEMENT", false, true, null);
+        assertThat(evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID), "GRIEVANCE_CASE_VIEW",
+                RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE).reasonCode()).isEqualTo("POT05_ROLE_FORBIDDEN");
+    }
+
+    @Test
+    void anInstitutionScopedManagementAssignmentIsNeverTreatedAsTheFallback() {
+        configureTenantWidePost("MANAGEMENT", true, true, INSTITUTION_ID);
+        assertThat(evaluator.can(new RbacPrincipal(TENANT_ID, USER_ACCOUNT_ID), "GRIEVANCE_CASE_VIEW",
+                RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE).reasonCode()).isEqualTo("POT05_ROLE_FORBIDDEN");
+    }
+
     @Test
     void confidentialGrievanceActionsCannotBeAddedToCustomRoles() {
         assertThat(PermissionEvaluatorService.isLockedForCustomRoles("GRIEVANCE_CASE_VIEW")).isTrue();

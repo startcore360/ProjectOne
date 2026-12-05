@@ -41,7 +41,9 @@ export function InstitutionPicker({
   emptyLabel = "Choose an institution",
   kinds,
 }: InstitutionPickerProps) {
-  const options = kinds ? institutions.filter((item) => kinds.includes(item.institutionType)) : institutions;
+  const options = kinds
+    ? institutions.filter((item) => kinds.includes(item.institutionType))
+    : institutions;
   const only = options.length === 1 ? options[0] : null;
 
   useEffect(() => {
@@ -49,7 +51,12 @@ export function InstitutionPicker({
   }, [only, value, onChange]);
 
   // One school or college: nothing to choose or show. Screen readers still hear which one is in use.
-  if (only) return <span className="sr-only">{label}: <strong>{only.institutionName}</strong></span>;
+  if (only)
+    return (
+      <span className="sr-only">
+        {label}: <strong>{only.institutionName}</strong>
+      </span>
+    );
 
   return (
     <SelectField

@@ -8,20 +8,19 @@ import {
   SelectField,
   CheckboxField,
   Notice,
-  Spinner,
+  ErrorState,
+  SkeletonCard,
+  SkeletonText,
   Badge,
   Modal,
   SearchBox,
   Tabs,
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
+import { feedback, useInstitutions } from "../../../hooks";
 import { campusOperationsApi, type Notice as NoticeType } from "../api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { RoleChecklist } from "../../institution-admin/components/RoleChecklist";
-import {
-  institutionService,
-  type InstitutionItem,
-} from "../../institution-admin/api/institutionService";
 
 export default function NoticeBulletinPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
@@ -38,7 +37,7 @@ export default function NoticeBulletinPage() {
   const canPublishUrgent = actions.includes("NOTICE_EMERGENCY");
   const canView = actions.includes("SELF_SERVICE_VIEW") || canPublish || canPublishUrgent;
 
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenant);
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);
   const [items, setItems] = useState<NoticeType[]>([]);
   const [loading, setLoading] = useState(true);
@@ -63,21 +62,8 @@ export default function NoticeBulletinPage() {
   const [approving, setApproving] = useState<NoticeType | null>(null);
   const [approveReason, setApproveReason] = useState("");
 
-  useEffect(() => {
-    if (!tenant) return;
-    void institutionService
-      .listInstitutions(tenant)
-      .then((res) => {
-        const list = res?.items ?? [];
-        setInstitutions(list);
-        if (!selectedInstitution && list.length > 0) {
-          setSelectedInstitution(activeInstitution || list[0].institutionId);
-        }
-      })
-      .catch(() => {});
-  }, [tenant, activeInstitution, selectedInstitution]);
-
-  const effectiveInstitution = selectedInstitution || activeInstitution;
+  // Until the person picks one: their own institution, else the first one in the list.
+  const effectiveInstitution = selectedInstitution || activeInstitution || institutions[0]?.institutionId || "";
   const isCollege = institutions.find((item) => item.institutionId === effectiveInstitution)?.institutionType === "COLLEGE";
   const noticeAudienceOptions = [
     { value: "INSTITUTION", label: "Whole institution" },
@@ -103,7 +89,7 @@ export default function NoticeBulletinPage() {
     try {
       setItems(await campusOperationsApi.notices(tenant, effectiveInstitution));
     } catch {
-      setError("Notices could not be loaded. Check your institution access or connection, then contact your Admin if the problem continues.");
+      setError("We could not load the notices. Check your connection and institution access, then try again.");
     } finally {
       setLoading(false);
     }
@@ -116,7 +102,7 @@ export default function NoticeBulletinPage() {
   useEffect(() => {
     if (!tenant || !effectiveInstitution || !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) { setAudienceOptions([]); setAudienceId(""); return; }
     campusOperationsApi.noticeAudiences(tenant, effectiveInstitution, audienceKind).then((options) => { setAudienceOptions(options); setAudienceId(""); })
-      .catch(() => { setAudienceOptions([]); setAudienceId(""); setError("Audience choices could not be loaded. Check institution access and contact your Admin."); });
+      .catch(() => { setAudienceOptions([]); setAudienceId(""); setError("We could not load the audience choices. Close this window and try again, or contact your Admin."); });
   }, [tenant, effectiveInstitution, audienceKind]);
 
   const payload = () => ({
@@ -131,30 +117,30 @@ export default function NoticeBulletinPage() {
     if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before saving."); return; }
     setBusy(true); setError(""); setSuccessMsg("");
     try { await campusOperationsApi.saveNoticeDraft(tenant, payload()); resetForm(); setSuccessMsg("Draft saved. It is not visible to recipients until published."); await load(); }
-    catch { setError("The draft could not be saved. Check the audience and institution access, then contact your Admin."); }
+    catch (err) { setError(feedback.formError(err, "The draft could not be saved. Check the audience and your institution access, then try again.")); }
     finally { setBusy(false); }
   };
   const publish = async () => {
     if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before publishing."); return; }
     if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before publishing."); return; }
     setBusy(true); setError(""); setSuccessMsg("");
-    try { const draft = await campusOperationsApi.saveNoticeDraft(tenant, payload()); const result = await campusOperationsApi.publishNoticeDraft(tenant, effectiveInstitution, draft.noticeId); resetForm(); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The notice was submitted for approval. A different authorised person must approve it before publication." : "The notice was published to its selected audience."); await load(); }
-    catch { setError("The notice could not be published. It may remain a draft; check its audience and permissions, then contact your Admin."); await load(); }
+    try { const draft = await campusOperationsApi.saveNoticeDraft(tenant, payload()); const result = await campusOperationsApi.publishNoticeDraft(tenant, effectiveInstitution, draft.noticeId); resetForm(); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The notice was submitted for approval. It will go out once another person with notice-publishing access (not you) approves it under “Waiting for approval”." : "The notice was published to its selected audience."); await load(); }
+    catch (err) { setError(feedback.formError(err, "The notice could not be published. It may still be saved as a draft. Check the audience, then try again.")); await load(); }
     finally { setBusy(false); }
   };
   const approve = async (notice: NoticeType, reasonText: string) => {
     if (!tenant || !effectiveInstitution) return;
     const reason = reasonText; if (!reason?.trim()) return;
     setBusy(true); setError(""); setSuccessMsg("");
-    try { await campusOperationsApi.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published to its selected audience. Review the read-receipt count as recipients acknowledge it; contact your Admin if it is not visible."); await load(); }
-    catch { setError("The notice could not be approved. Its preparer cannot approve it; ask another authorised approver or contact your Admin."); }
+    try { await campusOperationsApi.approveNotice(tenant, effectiveInstitution, notice.notice_id, reason.trim()); setSuccessMsg("The notice was approved and published to its selected audience."); await load(); }
+    catch (err) { setError(feedback.formError(err, "The notice could not be approved. The person who prepared it cannot approve it, so ask another approver.")); }
     finally { setBusy(false); }
   };
   const publishSavedDraft = async (notice: NoticeType) => {
     if (!tenant || !effectiveInstitution) return;
     setBusy(true); setError(""); setSuccessMsg("");
     try { const result = await campusOperationsApi.publishNoticeDraft(tenant, effectiveInstitution, notice.notice_id); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The draft was submitted for approval." : "The draft was published."); await load(); }
-    catch { setError("The draft could not be published. Check its status and your access, then contact your Admin."); }
+    catch (err) { setError(feedback.formError(err, "The draft could not be published. Check its status and your access, then try again.")); }
     finally { setBusy(false); }
   };
 
@@ -186,6 +172,10 @@ export default function NoticeBulletinPage() {
       />
 
       {!canView && <Notice tone="warning">You do not have permission to view notices for this institution. Ask your Admin to grant notice or self-service access.</Notice>}
+      {Boolean(institutionsError) && (
+        <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
+          action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
+      )}
       {error && <Notice tone="danger">{error}</Notice>}
       {successMsg && <Notice tone="success">{successMsg}</Notice>}
       {waitingForMe.length > 0 && (
@@ -207,7 +197,9 @@ export default function NoticeBulletinPage() {
           </div>
 
           {loading ? (
-            <div className="notice-loading"><Spinner label="Loading notices" /></div>
+            <div className="notice-loading" role="status" aria-label="Loading notices">
+              {[0, 1, 2].map((n) => <SkeletonCard key={n}><SkeletonText height="1.25rem" width="40%" /><SkeletonText lines={2} height="0.875rem" /></SkeletonCard>)}
+            </div>
           ) : visible.length === 0 ? (
             <EmptyState
               title={items.length === 0 ? "No notices yet" : "No notices match"}
@@ -237,11 +229,11 @@ export default function NoticeBulletinPage() {
                       <span className="notice-card__actions">
                         {notice.status === "DRAFT" && notice.created_by === currentUserId && canPublish && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>Publish draft</Button>}
                         {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => { setApproveReason(""); setApproving(notice); }} busy={busy}>Approve and publish</Button>}
-                        {notice.status === "PENDING_APPROVAL" && notice.created_by === currentUserId && <span className="notice-card__meta">A different person must approve it.</span>}
+                        {notice.status === "PENDING_APPROVAL" && notice.created_by === currentUserId && <span className="notice-card__meta">Waiting for approval. Another person who can publish notices here (for example the Principal or another admin) must approve it. You cannot approve your own notice.</span>}
                         {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
                           <Button size="sm" variant="secondary" onClick={async () => {
                             try { await campusOperationsApi.acknowledge(tenant, effectiveInstitution, notice.notice_id); await load(); }
-                            catch { setError("The read acknowledgment could not be saved. Check your connection and notice access, then contact your Admin if it continues."); }
+                            catch (err) { setError(feedback.formError(err, "We could not save your read confirmation. Check your connection and try again.")); }
                           }}>Acknowledge notice</Button>
                         )}
                         {notice.requires_acknowledgment && notice.status === "PUBLISHED" && notice.acknowledged && <Badge tone="success">Read acknowledgment recorded</Badge>}
@@ -273,6 +265,7 @@ export default function NoticeBulletinPage() {
           {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter" tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
           <div className="notice-options">
             <CheckboxField id="notice-approval-required" label="Needs a second person's approval before it is published" checked={approvalRequired} onChange={(event) => setApprovalRequired(event.target.checked)} />
+            {approvalRequired && <p className="eds-field__hint">The notice stays hidden from recipients. Another person with notice-publishing access in this institution, not you, must approve it. They will see it under “Waiting for approval”.</p>}
             <CheckboxField id="notice-ack" label="Ask readers to confirm they have read it" checked={requiresAcknowledgment} onChange={(event) => setRequiresAcknowledgment(event.target.checked)} />
             {canPublishUrgent && <CheckboxField id="notice-urgent" label="Urgent alert" checked={urgent} onChange={(event) => setUrgent(event.target.checked)} />}
           </div>

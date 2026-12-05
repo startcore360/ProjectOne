@@ -55,7 +55,7 @@ describe("FeePaymentPortalPage", () => {
       }),
     ));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByText(/confirmed only after the provider's signed server notification/)).toBeInTheDocument();
+    expect(screen.getByText(/confirmed only after the payment provider sends us a verified confirmation/)).toBeInTheDocument();
   });
 
   it("reuses the same idempotency key when a checkout request is retried after a transient failure", async () => {

@@ -41,6 +41,22 @@ public class InstitutionIdFormatController {
         return ResponseEntity.ok(service.set(principal(authentication, tenantId), institutionId, request));
     }
 
+    /** Staff ID style only, for the School or College Admin who manages staff records. */
+    @GetMapping("/staff")
+    public ResponseEntity<InstitutionIdFormatsResponse> getStaff(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, Authentication authentication) {
+        return ResponseEntity.ok(service.getStaffFormat(principal(authentication, tenantId), institutionId));
+    }
+
+    @PutMapping("/staff")
+    public ResponseEntity<InstitutionIdFormatsResponse> setStaff(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, @RequestBody StaffFormatRequest request, Authentication authentication) {
+        return ResponseEntity.ok(service.setStaffFormat(principal(authentication, tenantId), institutionId,
+                request == null ? null : request.staffIdFormat()));
+    }
+
+    public record StaffFormatRequest(@jakarta.validation.constraints.Size(max = 60) String staffIdFormat) {}
+
     private static RbacPrincipal principal(Authentication authentication, UUID tenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)) {
             throw new UnauthorizedException("Tenant authentication is required.");

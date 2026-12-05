@@ -3,18 +3,17 @@ import {
   PageHeader,
   MetricCard,
   Notice,
-  Spinner,
+  ErrorState,
   Panel,
+  SkeletonMetricCard,
   SelectField,
   Button,
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
+import { feedback, useInstitutions } from "../../../hooks";
+import "./campusOperations.css";
 import { campusOperationsApi } from "../api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
-import {
-  institutionService,
-  type InstitutionItem,
-} from "../../institution-admin/api/institutionService";
 
 type DashboardResult = { key: string; data: Record<string, unknown> };
 type DashboardFailure = { key: string; message: string };
@@ -23,27 +22,14 @@ export default function ExecutiveDashboardPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const activeInstitution = useActiveInstitutionId();
 
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenant);
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);
   const [result, setResult] = useState<DashboardResult | null>(null);
   const [failure, setFailure] = useState<DashboardFailure | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    if (!tenant) return;
-    void institutionService
-      .listInstitutions(tenant)
-      .then((res) => {
-        const items = res?.items ?? [];
-        setInstitutions(items);
-        if (!selectedInstitution && items.length > 0) {
-          setSelectedInstitution(activeInstitution || items[0].institutionId);
-        }
-      })
-      .catch(() => {});
-  }, [tenant, activeInstitution, selectedInstitution]);
-
-  const effectiveInstitution = selectedInstitution || activeInstitution;
+  // Until the person picks one: their own institution, else the first one in the list.
+  const effectiveInstitution = selectedInstitution || activeInstitution || institutions[0]?.institutionId || "";
   const key = `${tenant}:${effectiveInstitution}`;
   const data = result?.key === key ? result.data : {};
   const error = failure?.key === key ? failure.message : "";
@@ -61,11 +47,7 @@ export default function ExecutiveDashboardPage() {
         setResult({ key, data: metrics });
         setFailure(null);
       } catch (err: unknown) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "Dashboard is unavailable. Ensure the read-only reporting connection (edu_report) is configured.";
-        setFailure({ key, message: msg });
+        setFailure({ key, message: feedback.formError(err, "The indicators are not available right now. Try again in a moment, or contact your administrator if this keeps happening.") });
       } finally {
         setRefreshing(false);
       }
@@ -92,29 +74,27 @@ export default function ExecutiveDashboardPage() {
         title="Reports"
         description="See the key indicators and governance figures for your institution. This page is for viewing only."
         actions={
-          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center" }}>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void loadMetrics(true)}
-              disabled={loading || refreshing || !effectiveInstitution}
-              busy={refreshing}
-            >
-              Refresh indicators
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void loadMetrics(true)}
+            disabled={loading || refreshing || !effectiveInstitution}
+            busy={refreshing}
+          >
+            Refresh indicators
+          </Button>
         }
       />
 
       <Panel
-        title="Dashboard Scope"
+        title="Institution"
         description="Select the institution branch to review real-time executive indicators."
       >
-        <div style={{ maxWidth: "420px" }}>
+        <div className="exec-scope">
           {institutions.length > 0 ? (
             <SelectField autoSingle
               id="exec-inst-select"
-              label="Selected Institution Branch"
+              label="Institution"
               value={effectiveInstitution}
               onChange={(e) => setSelectedInstitution(e.target.value)}
               options={institutions.map((i) => ({
@@ -123,8 +103,8 @@ export default function ExecutiveDashboardPage() {
               }))}
             />
           ) : (
-            <p style={{ margin: 0, fontSize: "var(--fs-body-sm)", color: "var(--color-text-muted)" }}>
-              Active scope: <strong>{effectiveInstitution || "Default institution"}</strong>
+            <p className="exec-scope__note">
+              Your institution is selected automatically.
             </p>
           )}
         </div>
@@ -136,30 +116,33 @@ export default function ExecutiveDashboardPage() {
         </Notice>
       )}
 
-      {loading && (
-        <div style={{ display: "flex", justifyContent: "center", padding: "var(--space-6)" }}>
-          <Spinner />
-        </div>
+      {Boolean(institutionsError) && (
+        <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
+          action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
       )}
 
       {error && (
-        <Notice tone="warning">
-          <strong>Reporting note:</strong> {error}
-        </Notice>
+        <ErrorState
+          title="Indicators did not load"
+          message={error}
+          action={<Button variant="secondary" size="sm" onClick={() => void loadMetrics(true)} busy={refreshing}>Try again</Button>}
+        />
       )}
 
       <Panel
         title="Institutional indicators"
         description="Key performance metrics updated in near real-time from active registrations."
       >
-        <div className="kpi-grid">
+        <div className="kpi-grid" role={loading ? "status" : undefined} aria-busy={loading || undefined} aria-label={loading ? "Loading indicators" : undefined}>
           {Object.entries(labels).map(([metric, config]) => (
-            <MetricCard
-              key={metric}
-              label={config.label}
-              value={data[metric] === undefined ? "—" : String(data[metric])}
-              unit={data[metric] !== undefined ? config.unit : undefined}
-            />
+            loading ? <SkeletonMetricCard key={metric} /> : (
+              <MetricCard
+                key={metric}
+                label={config.label}
+                value={data[metric] === undefined ? "—" : String(data[metric])}
+                unit={data[metric] !== undefined ? config.unit : undefined}
+              />
+            )
           ))}
         </div>
       </Panel>

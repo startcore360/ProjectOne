@@ -43,7 +43,6 @@ export interface PromotionRunItem {
   createdAt: string;
 }
 
-
 export interface PromotionStudentDecision {
   promotionRunItemId: string;
   enrollmentId: string;
@@ -60,7 +59,15 @@ export interface PromotionStudentDecision {
 }
 export interface PromotionPreview {
   promotionRunId: string;
-  sections: { sourceSectionId: string; sectionName: string; students: PromotionStudentDecision[]; promotedCount: number; detainedCount: number; heldBackCount: number; graduatingCount: number }[];
+  sections: {
+    sourceSectionId: string;
+    sectionName: string;
+    students: PromotionStudentDecision[];
+    promotedCount: number;
+    detainedCount: number;
+    heldBackCount: number;
+    graduatingCount: number;
+  }[];
   promotedCount: number;
   detainedCount: number;
   heldBackCount: number;
@@ -89,30 +96,43 @@ export const academicService = {
   },
   createProgramRules: async (
     tenantId: string,
-    req: { institutionId?: string; programId?: string; rules: string; effectiveFrom: string }
+    req: { institutionId?: string; programId?: string; rules: string; effectiveFrom: string },
   ): Promise<ProgramRuleSetItem> => {
-    const res = await api.post<ProgramRuleSetItem>(`/v1/tenants/${tenantId}/program-rule-sets`, req);
+    const res = await api.post<ProgramRuleSetItem>(
+      `/v1/tenants/${tenantId}/program-rule-sets`,
+      req,
+    );
     return res.data;
   },
 
   // Grading schemes
-  listGradingSchemes: async (tenantId: string, institutionId?: string): Promise<GradingSchemeItem[]> => {
+  listGradingSchemes: async (
+    tenantId: string,
+    institutionId?: string,
+  ): Promise<GradingSchemeItem[]> => {
     const params = institutionId ? `?institutionId=${institutionId}` : "";
-    const res = await api.get<GradingSchemeItem[]>(`/v1/tenants/${tenantId}/grading-schemes${params}`);
+    const res = await api.get<GradingSchemeItem[]>(
+      `/v1/tenants/${tenantId}/grading-schemes${params}`,
+    );
     return res.data;
   },
   createGradingScheme: async (
     tenantId: string,
-    req: { institutionId?: string; schemeName: string; effectiveFrom: string }
+    req: { institutionId?: string; schemeName: string; effectiveFrom: string },
   ): Promise<GradingSchemeItem> => {
     const res = await api.post<GradingSchemeItem>(`/v1/tenants/${tenantId}/grading-schemes`, req);
     return res.data;
   },
 
   // Subject allocations
-  listSubjectAllocations: async (tenantId: string, institutionId?: string): Promise<SubjectAllocationItem[]> => {
+  listSubjectAllocations: async (
+    tenantId: string,
+    institutionId?: string,
+  ): Promise<SubjectAllocationItem[]> => {
     const params = institutionId ? `?institutionId=${institutionId}` : "";
-    const res = await api.get<SubjectAllocationItem[]>(`/v1/tenants/${tenantId}/subject-allocations${params}`);
+    const res = await api.get<SubjectAllocationItem[]>(
+      `/v1/tenants/${tenantId}/subject-allocations${params}`,
+    );
     return res.data;
   },
   allocateSubject: async (
@@ -123,53 +143,79 @@ export const academicService = {
       sectionId?: string;
       subjectGroupId?: string;
       staffAssignmentId: string;
-    }
+    },
   ): Promise<SubjectAllocationItem> => {
-    const res = await api.post<SubjectAllocationItem>(`/v1/tenants/${tenantId}/subject-allocations`, req);
+    const res = await api.post<SubjectAllocationItem>(
+      `/v1/tenants/${tenantId}/subject-allocations`,
+      req,
+    );
     return res.data;
   },
 
   // Promotion runs
-  listPromotionRuns: async (tenantId: string, institutionId?: string): Promise<PromotionRunItem[]> => {
+  listPromotionRuns: async (
+    tenantId: string,
+    institutionId?: string,
+  ): Promise<PromotionRunItem[]> => {
     const params = institutionId ? `?institutionId=${institutionId}` : "";
-    const res = await api.get<PromotionRunItem[]>(`/v1/tenants/${tenantId}/promotion-runs${params}`);
+    const res = await api.get<PromotionRunItem[]>(
+      `/v1/tenants/${tenantId}/promotion-runs${params}`,
+    );
     return res.data;
   },
   createPromotionRun: async (
     tenantId: string,
-    req: { institutionId: string; fromSessionId: string; toSessionId: string }
+    req: { institutionId: string; fromSessionId: string; toSessionId: string },
   ): Promise<PromotionRunItem> => {
     const res = await api.post<PromotionRunItem>(`/v1/tenants/${tenantId}/promotion-runs`, req);
     return res.data;
   },
   submitPromotionRun: async (tenantId: string, id: string): Promise<PromotionRunItem> => {
-    const res = await api.post<PromotionRunItem>(`/v1/tenants/${tenantId}/promotion-runs/${id}/submission`);
+    const res = await api.post<PromotionRunItem>(
+      `/v1/tenants/${tenantId}/promotion-runs/${id}/submission`,
+    );
     return res.data;
   },
   decidePromotionRun: async (
     tenantId: string,
     id: string,
-    decision: { decision: string; comment?: string }
+    decision: { decision: string; comment?: string },
   ): Promise<PromotionRunItem> => {
-    const res = await api.post<PromotionRunItem>(`/v1/tenants/${tenantId}/promotion-runs/${id}/decisions`, decision);
+    const res = await api.post<PromotionRunItem>(
+      `/v1/tenants/${tenantId}/promotion-runs/${id}/decisions`,
+      decision,
+    );
     return res.data;
   },
 
   previewPromotionRun: async (tenantId: string, id: string): Promise<PromotionPreview> => {
-    const res = await api.get<PromotionPreview>(`/v1/tenants/${tenantId}/promotion-runs/${id}/preview`);
+    const res = await api.get<PromotionPreview>(
+      `/v1/tenants/${tenantId}/promotion-runs/${id}/preview`,
+    );
     return res.data;
   },
-  overridePromotionDecision: async (tenantId: string, runId: string, itemId: string,
-    req: { decision: PromotionStudentDecision["decision"]; reason: string }): Promise<PromotionStudentDecision> => {
-    const res = await api.post<PromotionStudentDecision>(`/v1/tenants/${tenantId}/promotion-runs/${runId}/students/${itemId}/override`, req);
+  overridePromotionDecision: async (
+    tenantId: string,
+    runId: string,
+    itemId: string,
+    req: { decision: PromotionStudentDecision["decision"]; reason: string },
+  ): Promise<PromotionStudentDecision> => {
+    const res = await api.post<PromotionStudentDecision>(
+      `/v1/tenants/${tenantId}/promotion-runs/${runId}/students/${itemId}/override`,
+      req,
+    );
     return res.data;
   },
   applyPromotionRun: async (tenantId: string, id: string): Promise<PromotionExecutionResult> => {
-    const res = await api.post<PromotionExecutionResult>(`/v1/tenants/${tenantId}/promotion-runs/${id}/execution`);
+    const res = await api.post<PromotionExecutionResult>(
+      `/v1/tenants/${tenantId}/promotion-runs/${id}/execution`,
+    );
     return res.data;
   },
   undoPromotionRun: async (tenantId: string, id: string): Promise<PromotionExecutionResult> => {
-    const res = await api.post<PromotionExecutionResult>(`/v1/tenants/${tenantId}/promotion-runs/${id}/undo`);
+    const res = await api.post<PromotionExecutionResult>(
+      `/v1/tenants/${tenantId}/promotion-runs/${id}/undo`,
+    );
     return res.data;
   },
 
@@ -183,9 +229,12 @@ export const academicService = {
   changeStudentStatus: async (
     tenantId: string,
     studentId: string,
-    req: { status: string; reason: string }
+    req: { status: string; reason: string },
   ): Promise<StudentStatusItem> => {
-    const res = await api.post<StudentStatusItem>(`/v1/tenants/${tenantId}/students/${studentId}/status-changes`, req);
+    const res = await api.post<StudentStatusItem>(
+      `/v1/tenants/${tenantId}/students/${studentId}/status-changes`,
+      req,
+    );
     return res.data;
   },
 };

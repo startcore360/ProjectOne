@@ -123,7 +123,7 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
     await waitFor(() => {
       expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument();
       expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
-      expect(screen.getByText(/Authored by: REGISTRAR/i)).toBeInTheDocument();
+      expect(screen.getByText(/Posted by: Registrar/i)).toBeInTheDocument();
     });
   });
 
@@ -134,7 +134,7 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument();
     });
 
-    const leavesTab = screen.getByRole("tab", { name: /Leave Balances & History/i });
+    const leavesTab = screen.getByRole("tab", { name: /Leave balances and history/i });
     fireEvent.click(leavesTab);
 
     await waitFor(() => {
@@ -148,7 +148,7 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
   it("allows staff to submit a leave request and refreshes the history", async () => {
     renderWithStore(<SelfServicePage />);
     await waitFor(() => expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("tab", { name: /Leave Balances & History/i }));
+    fireEvent.click(screen.getByRole("tab", { name: /Leave balances and history/i }));
     await waitFor(() => expect(screen.getByRole("heading", { name: "Apply for leave" })).toBeInTheDocument());
 
     fireEvent.change(await screen.findByLabelText(/Leave type/), { target: { value: "lt-1" } });
@@ -193,12 +193,12 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
     });
 
-    const leavesTab = screen.getByRole("tab", { name: /Leave Balances & History/i });
+    const leavesTab = screen.getByRole("tab", { name: /Leave balances and history/i });
     fireEvent.click(leavesTab);
 
     await waitFor(() => {
       expect(screen.getByText("Leave records could not be loaded. Please try again.")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: /Retry/i })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Try again/i })).toBeInTheDocument();
     });
   });
 });

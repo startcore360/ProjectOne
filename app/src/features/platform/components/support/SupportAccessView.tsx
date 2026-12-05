@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { Icon } from "../../../../components/ui/Icon";
-import { Panel, StatusBadge, DataTable, Button, Notice } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
+import { PageHeader, ErrorState, Panel, StatusBadge, DataTable, Button, Notice } from "../../../../design-system/components";
 import {
   platformOpsService,
   type SupportAccessGrantItem,
@@ -38,7 +36,7 @@ export function SupportAccessView() {
       });
       setTickets(ticketMap);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load support access grants");
+      setError(readErrorMessage(err, "Failed to load support access grants"));
     } finally {
       setLoading(false);
     }
@@ -55,7 +53,7 @@ export function SupportAccessView() {
       void platformOpsService.endCurrentSupportSession().then(() => {
         window.sessionStorage.removeItem(SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY);
         setMessage("The read-only support session has ended.");
-      }).catch((err: unknown) => setError(err instanceof Error ? err.message : "Could not end support session."));
+      }).catch((err: unknown) => setError(readErrorMessage(err, "Could not end support session.")));
     };
     window.addEventListener("message", onSupportSessionEnd);
     return () => window.removeEventListener("message", onSupportSessionEnd);
@@ -92,7 +90,7 @@ export function SupportAccessView() {
       setMessage(`Opened a read-only session for ${ticketNumber}. It expires at ${new Date(res.expiresAt).toLocaleTimeString()}.`);
     } catch (err: unknown) {
       opened.close();
-      setError(err instanceof Error ? err.message : "Could not assume session");
+      setError(readErrorMessage(err, "Could not assume session"));
     }
   };
 

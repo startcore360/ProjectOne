@@ -7,7 +7,7 @@ import {
   RoleWorkspace,
 } from "../components";
 import { GuardianChildSwitcher } from "../../user-management/components/common/GuardianChildSwitcher";
-import { PageHeader } from "../../../components/layout/PageHeader";
+import { PageHeader } from "../../../design-system/components";
 import ApplicantPortalPage from "../../admissions/pages/ApplicantPortalPage";
 import { renderGreeting, formatGreetingName } from "../../../utils/greeting";
 import { useSupportSession } from "../../support/useSupportSession";

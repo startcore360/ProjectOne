@@ -1,4 +1,5 @@
 import { render, screen, waitFor } from "@testing-library/react";
+import { API_ERROR_TEXT } from "../../../../lib/apiErrors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { platformOpsService } from "../../api/platformOpsService";
 import { platformTenantService } from "../../api/platformTenantService";
@@ -62,7 +63,7 @@ describe("ReportsView parallel data loading", () => {
     render(<ReportsView />);
 
     await waitFor(() => {
-      expect(screen.getByText("Active Tenants")).toBeInTheDocument();
+      expect(screen.getByText("Active tenants")).toBeInTheDocument();
       expect(screen.getByText("Apex University")).toBeInTheDocument();
     });
 
@@ -84,10 +85,12 @@ describe("ReportsView parallel data loading", () => {
 
     // Report metrics still render correctly
     await waitFor(() => {
-      expect(screen.getByText("Active Tenants")).toBeInTheDocument();
+      expect(screen.getByText("Active tenants")).toBeInTheDocument();
     });
 
     // Visible error indicator is displayed for failed tenant dataset, not silent
-    expect(screen.getByText("Network timeout loading tenants")).toBeInTheDocument();
+    // (raw Error text is never shown; the shared helper gives a plain sentence instead)
+    expect(screen.getByText(API_ERROR_TEXT.generic)).toBeInTheDocument();
+    expect(screen.queryByText("Network timeout loading tenants")).not.toBeInTheDocument();
   });
 });

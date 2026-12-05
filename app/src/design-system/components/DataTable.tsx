@@ -1,4 +1,6 @@
-﻿import { Children, cloneElement, isValidElement, useState, useSyncExternalStore, type HTMLAttributes, type ReactElement, type ReactNode } from "react";
+﻿import { Children, cloneElement, isValidElement, useState, type HTMLAttributes, type ReactElement, type ReactNode } from "react";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { maxWidthQuery } from "../breakpoints";
 import Button from "./Button";
 import { Modal } from "./Modal";
 import { Pagination } from "./Pagination";
@@ -32,14 +34,7 @@ export interface DataTableProps {
 type Detail = { title: string; fields: { label: string; value: string }[] };
 const INTERACTIVE = "a,button,summary,input,select,textarea,label,details,[role=button]";
 
-function useMobileQuery() {
-  const mq = typeof window !== "undefined" ? window.matchMedia("(max-width: 640px)") : null;
-  return useSyncExternalStore(
-    (cb) => { mq?.addEventListener("change", cb); return () => mq?.removeEventListener("change", cb); },
-    () => mq?.matches ?? false,
-    () => false,
-  );
-}
+const MOBILE_QUERY = maxWidthQuery("sm");
 
 export function DataTable({
   headers, children, empty, emptyMessage = "No matching records.", className = "",
@@ -48,7 +43,7 @@ export function DataTable({
   pageSize = 10, showPageSize = true, pageSizeOptions = [10, 25, 50], rowDetails = false,
 }: DataTableProps) {
   const [detail, setDetail] = useState<Detail | null>(null);
-  const isMobile = useMobileQuery();
+  const isMobile = useMediaQuery(MOBILE_QUERY);
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedPageSize, setSelectedPageSize] = useState(pageSize);
   if (loading) {

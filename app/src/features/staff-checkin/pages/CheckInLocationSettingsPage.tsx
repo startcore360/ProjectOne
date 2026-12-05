@@ -8,14 +8,13 @@ import {
   Panel,
   PermissionDeniedState,
   SelectField,
-  Spinner,
   TextField,
 } from "../../../design-system/components";
 import { getPermissionDenialDetails, type PermissionDenialDetails } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import { useInstitutions } from "../../../hooks";
 import { CHECKIN_LIMITS, staffCheckInApi, type LocationConfigResponse } from "../api/staffCheckInApi";
 import {
   readServerProblem,
@@ -28,6 +27,7 @@ import {
 import { CaptureError, getPosition } from "../lib/deviceCapture";
 import { describePoint, searchPlaces, type Place } from "../lib/mapProvider";
 import { LocationMap } from "../components/LocationMap";
+import { LoadingBlock } from "../components/LoadingBlock";
 import "../StaffCheckIn.css";
 
 const EMPTY_FORM: LocationFormValues = {
@@ -74,7 +74,6 @@ export default function CheckInLocationSettingsPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const activeInstitutionId = useActiveInstitutionId();
   const [pickedInstitutionId, setPickedInstitutionId] = useState("");
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const institutionId = activeInstitutionId || pickedInstitutionId;
 
   const [loadState, setLoadState] = useState<LoadState>("idle");
@@ -95,15 +94,9 @@ export default function CheckInLocationSettingsPage() {
   const [addressBusy, setAddressBusy] = useState(false);
   const addressRequest = useRef<AbortController | null>(null);
 
-  // A tenant-wide role has no institution of its own: offer a picker by name.
-  useEffect(() => {
-    if (activeInstitutionId || !tenantId) return undefined;
-    let active = true;
-    institutionService.listInstitutions(tenantId)
-      .then((res) => { if (active) setInstitutions(res?.items ?? []); })
-      .catch(() => { if (active) setInstitutions([]); });
-    return () => { active = false; };
-  }, [activeInstitutionId, tenantId]);
+  // A tenant-wide role has no institution of its own: offer a picker by name (shared, cached list).
+  const institutionList = useInstitutions(tenantId, { enabled: !activeInstitutionId });
+  const institutions = institutionList.institutions;
 
   /** Ask the map service what is at this point and put the answer in the address box. */
   const lookupAddress = useCallback(async (latitude: number, longitude: number) => {
@@ -263,11 +256,15 @@ export default function CheckInLocationSettingsPage() {
     if (!institutionId) {
       return institutions.length > 0 ? (
         <InstitutionPicker id="checkin-location-institution" institutions={institutions} value={pickedInstitutionId} onChange={setPickedInstitutionId} />
+      ) : institutionList.error ? (
+        <ErrorState title="Could not load your institutions" message="Check your connection and try again." action={<Button variant="secondary" onClick={() => void institutionList.reload()}>Retry</Button>} />
+      ) : institutionList.loading ? (
+        <LoadingBlock label="Finding your institution…" lines={2} />
       ) : (
-        <p className="checkin-muted">Finding your institution…</p>
+        <p className="checkin-muted">No institutions were found for your account.</p>
       );
     }
-    if (loadState === "loading" || loadState === "idle") return <Spinner label="Loading check-in settings…" />;
+    if (loadState === "loading" || loadState === "idle") return <LoadingBlock label="Loading check-in settings…" />;
     if (loadState === "denied" && denial) return <PermissionDeniedState details={denial} />;
     if (loadState === "error") {
       return <ErrorState title="Could not load check-in settings" message={loadError} action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>} />;

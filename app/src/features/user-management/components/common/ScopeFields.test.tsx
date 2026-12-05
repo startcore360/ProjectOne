@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearInstitutionsCache } from "../../../../hooks";
 import { ScopeFields } from "./ScopeFields";
 import type { ActingScope } from "../../api/userManagementService";
 import { institutionService } from "../../../institution-admin/api/institutionService";
@@ -15,6 +16,7 @@ const tenantId = "tenant-1";
 
 describe("ScopeFields", () => {
   beforeEach(() => {
+    clearInstitutionsCache();
     vi.clearAllMocks();
     vi.mocked(institutionService.listInstitutions).mockResolvedValue({
       items: [{

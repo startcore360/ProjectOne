@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import NoticeBulletinPage from "./NoticeBulletinPage";
 import { campusOperationsApi } from "../api/campusOperationsApi";
+import { clearInstitutionsCache } from "../../../hooks";
 
 const mockState = vi.hoisted(() => ({ auth: { user: { id: "me", tenantId: "tenant-1" } }, institutionType: "SCHOOL", tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["NOTICE_PUBLISH_INSTITUTION"] as string[] } } }));
 vi.mock("../../../store/hooks", () => ({ useAppSelector: (fn: (state: typeof mockState) => unknown) => fn(mockState) }));
@@ -19,6 +20,7 @@ const openCompose = async () => { fireEvent.click((await screen.findAllByRole("b
 describe("NoticeBulletinPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearInstitutionsCache(); // the shared institution list is cached per tab; start each test fresh
     mockState.institutionType = "SCHOOL";
     mockState.tenantPermissions.current.allowedActions = ["NOTICE_PUBLISH_INSTITUTION"];
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([] as never);

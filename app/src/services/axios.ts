@@ -32,10 +32,10 @@ if (typeof window !== "undefined" && window.location.hash.includes("support_sess
   }
 }
 
-// Tenant identity is resolved by the request hostname. Local development keeps the API on
-// port 8080; deployed builds always call /api on the active tenant's own origin.
+// Tenant identity is resolved by the request hostname. Vite proxies local /api calls to port 8080
+// while preserving that hostname; deployed builds use the active tenant's same-origin /api.
 const inferredBaseUrl = import.meta.env.DEV
-  ? `${window.location.protocol}//${window.location.hostname}:8080/api`
+  ? "/api"
   : `${window.location.origin}/api`;
 // Keep the explicit API override for local development only. Production must remain same-origin
 // so each tenant request reaches the reverse proxy for the hostname in the browser address bar.

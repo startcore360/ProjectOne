@@ -54,3 +54,30 @@ Every request goes here first. An item is removed only when it is finished **and
 - [ ] Check in browser: Staff header has Add staff member, Export and More (Add from a file, Add management user, People readiness)
 - [ ] Same one-main-button plus menus pattern on other pages with 4+ header buttons (find them)
 - [ ] Check in browser, phone: top bar shows the area (School admin) not the page name; smaller page title; compact action button
+
+## Standalone school: hierarchy, approvals, notifications (plan approved 2026-12-05)
+Plan file: C:\Users\manoj.gowda\.claude\plans\pasted-content-id-3e45-unders-valiant-neumann-of-528ac6b9-cfa3-47d8-94dc-9aa885bff902.md
+- [x] Phase 0: StandaloneSchoolPolicy gate + decision log entry + baseline tests green
+- [x] Phase 1: database (guard, grants, Office/Admin Manager role, fallback overrides)
+- [x] Phase 2 (done): payroll, salary, bank, fee structure, concession, promotion, bulk attendance, attendance fix, guardian, certificate, community posts/events, exam timetable (migration 139). LEFT: scholarship list (blocked by open decision OD-30), notices (own status flow, School Admin loses direct publish only through the database trigger)
+- [x] Phase 3 (done): notifications to approvers and requester, My requests list, cancel a request, readable labels in the inbox. LEFT: BLOCKED status (today the request is refused with a clear message)
+- [x] Phase 4 (done): bell shows waiting-approval row, My requests tab and cancel in the inbox, ApprovalInboxPage tests. LEFT: BLOCKED badge
+- [x] Management and Governing Body Approver can see their screens (migration 138; sign out and in again)
+- [ ] Phase 5: build receipt cancel, late fine cancel, fee month unlock, school result withdrawal (own brief first)
+- [ ] Check in browser: each flow end to end on a standalone school tenant
+
+## Easy school setup (plan: guided setup, bulk entry, simple bell schedule, grid, copy last year, timetable fix)
+- [ ] Stage 1 Setup guide (/admin/setup/guide): built, tests pass; check in browser (after dev-restart), light and dark, phone width
+- [ ] Stage 2 Simple bell schedule (5 questions, live preview, edit one period)
+- [ ] Stage 3 Bulk classes and sections (single add/edit stays)
+- [ ] Stage 4 Subjects and teachers grid; subject edit and archive
+- [ ] Stage 5 Copy last year
+- [ ] Stage 6 Timetable: plain pre-check, instant red clashes, undo move
+
+## Notifications everywhere + desktop alerts (approved 2026-12-05, option 1 "everything")
+- [x] Root cause found: the database table only knew the trigger code WELCOME, so every notification was refused and swallowed (migration 142 registers all codes; priority "HIGH" is now sent as NORMAL)
+- [x] One background job (EventNotificationJob, every minute, all tenant types, no double sends): approvals waiting and decided, notices, results, fees due and overdue, payments, grievances (no details), new accounts, admission applications
+- [x] Desktop alerts: button in the bell asks permission, on/off switch, alert opens the right screen (only when the tab is in the background)
+- [ ] Restart the backend (.\dev-restart.ps1) and check in the browser: notices, fee overdue, grievance, approval each reach the right person and a desktop alert shows
+- [x] Grievances: Management and Governing Body Approver can handle them in a standalone school (migration 143, decision TPA-17); check in browser with a Management login
+- [ ] Later: real push when the app is closed (needs a background worker and push key), email and SMS

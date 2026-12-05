@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
+import { readErrorMessage } from "../common/types";
 import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
 import { platformOpsService, type SupportTicketItem } from "../../api/platformOpsService";
 import { usePlatformAccess } from "../../platformAccess";
-import { Button, Notice, SkeletonText } from "../../../../design-system/components";
+import { PageHeader, Button, Notice, SkeletonText } from "../../../../design-system/components";
 import { KpiSparkline, getDeterministicSeries } from "../../../../design-system/components/MetricCard";
 import { Icon, type IconName } from "../../../../components/ui/Icon";
 
@@ -100,7 +100,7 @@ export function PlatformAdminDashboard() {
     const load = async (key: string, permitted: boolean, task: () => Promise<MetricState>) => {
       if (!permitted) { set(key, { status: "denied" }); return; }
       try { set(key, await task()); }
-      catch (error) { set(key, { status: "error", detail: error instanceof Error ? error.message : "Request failed" }); }
+      catch (error) { set(key, { status: "error", detail: readErrorMessage(error, "Request failed") }); }
     };
     const tenantRead = canAny(["TENANT_CREATE", "TENANT_SETTINGS", "TENANT_ACTIVATE", "TENANT_SUSPEND_ARCHIVE", "INVOICE_MANAGE", "SUPPORT_TICKET_MANAGE"]);
     let tenantsPromise: Promise<TenantItem[]> | undefined;

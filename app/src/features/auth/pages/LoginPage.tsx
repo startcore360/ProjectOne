@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
+import "../authPolish.css";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import { Button, Kicker, LinkButton, PasswordField, TextField } from "../../../design-system/components";
@@ -462,7 +463,7 @@ export default function LoginPage() {
         </p>
         {typeof window !== "undefined" &&
           (isTunnelHost(window.location.hostname) || !isSharedLandingHost(window.location.hostname)) && (
-          <div className="auth-options" style={{ justifyContent: "center", marginTop: "var(--space-3)" }}>
+          <div className="auth-options auth-options--centered">
             <a href={buildSharedLandingUrl(window.location)} className="app-text-link">
               Not your institution? Switch institution
             </a>

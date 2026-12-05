@@ -36,8 +36,10 @@ public class EmergencyContactController {
     private final TeacherSectionAccess teacherAccess;
 
     public record Contact(
-            @Size(max = 150) String name,
-            @Size(max = 60) String relationship,
+            @Size(max = 150, message = "Use at most 150 characters.")
+            @Pattern(regexp = "^$|^[\\p{L} .'-]+$", message = "Use letters only in the name.") String name,
+            @Size(max = 60, message = "Use at most 60 characters.")
+            @Pattern(regexp = "^$|^[\\p{L} .'-]+$", message = "Use letters only, for example Spouse or Father.") String relationship,
             @Pattern(regexp = "^$|^\\+[1-9][0-9]{7,14}$", message = "Use the country code, for example +919876543210.") String mobile) {}
 
     private static final String STUDENT_SELECT = "SELECT institution_id, emergency_contact_name AS name, emergency_contact_relationship AS relationship, emergency_contact_mobile AS mobile FROM app.student_profile WHERE tenant_id=? AND student_profile_id=?";

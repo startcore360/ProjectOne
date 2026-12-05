@@ -60,6 +60,30 @@ public class CalendarEventController {
         return ResponseEntity.ok(calendarEventService.listLocalEvents(principal, institutionId));
     }
 
+    @org.springframework.web.bind.annotation.PutMapping("/{eventId}")
+    @Operation(summary = "Change a local holiday or event (CALENDAR_LOCAL_SET)")
+    public ResponseEntity<CalendarEventResponse> updateLocalEvent(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID eventId,
+            @Valid @RequestBody CalendarEventRequest request,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        return ResponseEntity.ok(calendarEventService.updateLocalEvent(principal, eventId, request));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{eventId}")
+    @Operation(summary = "Remove a local holiday or event (CALENDAR_LOCAL_SET)")
+    public ResponseEntity<Void> deleteLocalEvent(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID eventId,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        calendarEventService.deleteLocalEvent(principal, eventId);
+        return ResponseEntity.noContent().build();
+    }
+
     private RbacPrincipal tenantPrincipal(UUID tenantId, Authentication authentication) {
         return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId, authentication, "CALENDAR_LOCAL_SET");
     }

@@ -2,11 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   Badge, Button, CheckboxField, EmptyState, Notice, PageHeader, Panel, SelectField,
-  Spinner, StatusBadge, Tabs, TextAreaField, TextField,
+  ErrorState, SkeletonCard, SkeletonText, StatusBadge, Tabs, TextAreaField, TextField,
 } from "../../../design-system/components";
+import { useConfirm, useInstitutions } from "../../../hooks";
+import "./community.css";
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
-import { institutionService } from "../../institution-admin/api/institutionService";
 import { communityApi, type Audience, type CommunityEvent, type CommunityPost, type StudentTagCandidate } from "../api/communityApi";
 
 type Section = "feed" | "events" | "moderation";
@@ -20,7 +21,9 @@ export default function CommunityPage() {
   const activeRole = useAppSelector((s) => s.tenantPermissions.current?.activeRoleCode ?? "");
   const institution = useActiveInstitutionId();
   const [searchParams] = useSearchParams();
-  const [institutionType, setInstitutionType] = useState<"SCHOOL" | "COLLEGE">("COLLEGE");
+  const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenant);
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const institutionType: "SCHOOL" | "COLLEGE" = institutions.find((item) => item.institutionId === institution)?.institutionType ?? "COLLEGE";
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [events, setEvents] = useState<CommunityEvent[]>([]);
@@ -134,16 +137,6 @@ export default function CommunityPage() {
       .finally(()=>{if(active)setStudentTagsLoading(false);});
     return ()=>{active=false;};
   },[tenant,institution,audienceChoice]);
-
-  useEffect(() => {
-    if (!tenant || !institution) return;
-    let active=true;
-    institutionService.listInstitutions(tenant).then((r) => {
-      const found=r.items?.find((item)=>item.institutionId===institution);
-      if(active&&found) setInstitutionType(found.institutionType);
-    }).catch(()=>{});
-    return ()=>{active=false;};
-  },[tenant,institution]);
 
   const submitPost = async () => {
     if(!tenant||!institution||!postText.trim()||!audienceChoice) { setError("The post was not submitted because text or an audience is missing. Next: complete both fields and retry. Contact your institution Admin if the audience list is incorrect."); return; }
@@ -311,6 +304,15 @@ export default function CommunityPage() {
 
   const monthStart=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);
   const daysInMonth=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
+  const eventsByDay=useMemo(()=>{
+    const map=new Map<number,CommunityEvent[]>();
+    for(const event of events){
+      const date=new Date(event.starts_at);
+      if(date.getFullYear()!==calendarMonth.getFullYear()||date.getMonth()!==calendarMonth.getMonth())continue;
+      map.set(date.getDate(),[...(map.get(date.getDate())??[]),event]);
+    }
+    return map;
+  },[events,calendarMonth]);
   const calendarCells=Array.from({length:Math.ceil((monthStart.getDay()+daysInMonth)/7)*7},(_,index)=>index-monthStart.getDay()+1);
   const monthLabel=calendarMonth.toLocaleDateString(undefined,{month:"long",year:"numeric"});
 
@@ -335,6 +337,10 @@ export default function CommunityPage() {
       .finally(()=>{if(active)setGalleryTagsLoading(false);});
     return ()=>{active=false;};
   },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status,currentEventManager]);
+  const confirmThen = async (options:{title:string;message:string;confirmLabel:string},action:()=>Promise<unknown>) => {
+    if(!(await confirm({...options,confirmTone:"danger"})))return new Promise<never>(()=>{}); // cancelled: never settle, so the success and error handlers chained after this call do not run
+    return action();
+  };
   const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
 
   return (
@@ -347,20 +353,21 @@ export default function CommunityPage() {
       {success&&<Notice tone="success" inline>{success}</Notice>}
       {denied&&<Panel title="Access restricted" description="Your current role cannot open this Community area. Contact your institution Admin to review role access."><span /></Panel>}
       <Tabs items={tabs} activeId={section} onChange={(id)=>setSection(id as Section)} ariaLabel="Community sections" />
-      {loading?<Panel title="Loading Community"><Spinner label="Loading posts, audiences and events" /></Panel>:null}
+      {loading?<Panel title="Loading Community"><div role="status" aria-label="Loading posts, audiences and events"><SkeletonCard /><SkeletonText lines={3} /></div></Panel>:null}
+      {Boolean(institutionsError)&&<ErrorState title="Institution type did not load" message="We could not confirm whether this is a school or a college, so the wording below may be wrong. Try again." action={<Button variant="secondary" size="sm" onClick={reloadInstitutions}>Try again</Button>} />}
 
       {!loading&&section==="feed"&&<>
         {isParent&&<Panel title="Children's photo consent" description="Only linked, verified guardians can grant or withdraw consent. Consent changes are recorded with who and when.">
           {children.length===0?<EmptyState title="No linked children" description="No active guardian links were found for this institution. Contact your institution Admin if a link is missing." icon="users"/>:
-            children.map((child)=><div key={child.student_profile_id} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+            children.map((child)=><div key={child.student_profile_id} className="community-row">
               <strong>{child.full_name}</strong>
               <p>Community photos: {child.community_consent?"Consent recorded":"No current consent"}</p>
-              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              <div className="community-actions">
                 <Button size="sm" variant="secondary" disabled={busy||child.community_consent} onClick={()=>void updatePhotoConsent(child.student_profile_id,"COMMUNITY","GRANTED")}>Allow Community photos</Button>
                 <Button size="sm" variant="tertiary" disabled={busy||!child.community_consent||!consentReason.trim()} onClick={()=>void updatePhotoConsent(child.student_profile_id,"COMMUNITY","WITHDRAWN")}>Withdraw Community consent</Button>
               </div>
               <p>Event gallery photos: {child.event_gallery_consent?"Consent recorded":"No current consent"}</p>
-              <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+              <div className="community-actions">
                 <Button size="sm" variant="secondary" disabled={busy||child.event_gallery_consent} onClick={()=>void updatePhotoConsent(child.student_profile_id,"EVENT_GALLERY","GRANTED")}>Allow event gallery photos</Button>
                 <Button size="sm" variant="tertiary" disabled={busy||!child.event_gallery_consent||!consentReason.trim()} onClick={()=>void updatePhotoConsent(child.student_profile_id,"EVENT_GALLERY","WITHDRAWN")}>Withdraw gallery consent</Button>
               </div>
@@ -376,9 +383,9 @@ export default function CommunityPage() {
            <fieldset className="community-student-tag-picker" aria-describedby="community-student-tag-help">
              <legend>Tag students in this post (optional)</legend>
              <p id="community-student-tag-help">Only students in the selected audience are listed. Only first names and class are shown; tags require current guardian photo consent.</p>
-             {studentTagsLoading?<p role="status">Loading students and photo-consent status…</p>:studentTagCandidates.length===0?<p>No active students are available in this audience for tagging. Why: no active enrolment matched the audience. Next: review the audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:studentTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+             {studentTagsLoading?<p role="status">Loading students and photo-consent status…</p>:studentTagCandidates.length===0?<p>No active students are available in this audience for tagging. Why: no active enrolment matched the audience. Next: review the audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:studentTagCandidates.map((candidate)=><label key={candidate.student_profile_id} className="community-tag">
                <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={selectedStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setSelectedStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
-               <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Photo consent recorded":"No current photo consent — ask a linked guardian to grant consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
+               <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small>{candidate.photo_consent?"Photo consent recorded":"No current photo consent — ask a linked guardian to grant consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
              </label>)}
            </fieldset>
           <Button onClick={()=>void submitPost()} busy={busy} disabled={!postText.trim()||!audienceChoice||(!canDirect&&!canSubmit)}> {canDirect&&(!canSubmit||direct)?"Publish post":"Submit for approval"} </Button>
@@ -386,38 +393,38 @@ export default function CommunityPage() {
         {!canDirect&&!canSubmit&&<Notice tone="info" inline>You can read the posts available to your audience. Publishing is not enabled for your current role; contact your institution Admin if you need it.</Notice>}
         {posts.length===0?<EmptyState title="No posts yet" description="Posts shared with your permitted audiences will appear here." icon="users" />:
           posts.map((post)=><Panel key={post.community_post_id} title={post.is_pinned?"Pinned post":"Community post"} description={formatDate(post.published_at)}>
-            <p style={{whiteSpace:"pre-wrap"}}>{post.post_text}</p>
-            {(post.attachments??[]).length>0&&<div style={{display:"grid",gap:6,marginTop:8}}>
+            <p className="community-text">{post.post_text}</p>
+            {(post.attachments??[]).length>0&&<div className="community-stack">
               <strong>Attachments</strong>
               {(post.attachments??[]).map((file)=><Button key={file.file_id} size="sm" variant="tertiary" onClick={()=>void downloadAttachment(file.file_id,file.original_filename)}>
                 {file.original_filename||"Download attachment"}
               </Button>)}
             </div>}
             <p><Badge>{readable(post.audience_kind)}</Badge> <span>{post.likes} likes · {post.comments} comments</span></p>
-            <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <div className="community-actions">
               {canComment&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void like(post)}>Like</Button>}
               <Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void showComments(post)}>{expandedPost===post.community_post_id?"Hide comments":"View comments"}</Button>
-              {canApprovePost&&<div style={{display:"grid",gap:6}}>
+              {canApprovePost&&<div className="community-stack--tight">
                 <TextField id={`community-pin-reason-${post.community_post_id}`} label={post.is_pinned?"Reason to unpin":"Reason to pin"} value={pinReason} onChange={(e)=>setPinReason(e.target.value)} maxLength={1000}/>
                 <Button size="sm" variant="secondary" disabled={busy||!pinReason.trim()} onClick={()=>void communityApi.pin(tenant,institution,post.community_post_id,!post.is_pinned,pinReason.trim()).then(()=>{setPinReason("");setSuccess(post.is_pinned?"The post was unpinned because the moderation decision changed. Next: review its new feed position. Contact your institution Admin if the change is incorrect.":"The post was pinned because it was marked important. Next: review it at the top of the permitted feed. Contact your institution Admin if the change is incorrect.");return load();}).catch(()=>setError("The pin change could not be saved. Check your approval permission; contact your institution Admin if it continues."))}>{post.is_pinned?"Unpin post":"Pin post"}</Button>
               </div>}
             </div>
-            {expandedPost===post.community_post_id&&<div style={{display:"grid",gap:8,marginTop:12}}>
+            {expandedPost===post.community_post_id&&<div className="community-stack">
               {(postComments[post.community_post_id]??[]).length===0?<EmptyState title="No comments yet" description="Comments for this post will appear here." icon="users"/>:
-                (postComments[post.community_post_id]??[]).map((item)=><div key={item.community_comment_id} style={{padding:"8px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+                (postComments[post.community_post_id]??[]).map((item)=><div key={item.community_comment_id} className="community-row">
                   <p>{item.comment_text}</p>
                   <small>{formatDate(item.created_at)}</small>
-                  {canComment&&<div style={{display:"grid",gap:6,marginTop:6}}>
+                  {canComment&&<div className="community-stack">
                     <TextField id={`comment-report-${item.community_comment_id}`} label="Report this comment" value={commentReportReason[item.community_comment_id]??""} onChange={(e)=>setCommentReportReason((old)=>({...old,[item.community_comment_id]:e.target.value}))} maxLength={1000}/>
                     <Button size="sm" variant="tertiary" disabled={busy||!(commentReportReason[item.community_comment_id]??"").trim()} onClick={()=>void reportComment(item.community_comment_id)}>Report comment</Button>
                   </div>}
                 </div>)}
             </div>}
-            {canComment&&<div style={{display:"grid",gap:8,marginTop:12}}>
+            {canComment&&<div className="community-stack">
               <TextField id={`community-comment-${post.community_post_id}`} label="Add a comment" value={commentText[post.community_post_id]??""} onChange={(e)=>setCommentText((old)=>({...old,[post.community_post_id]:e.target.value}))} maxLength={3000} />
               <Button size="sm" disabled={busy||!(commentText[post.community_post_id]??"").trim()} onClick={()=>void comment(post)}>Comment</Button>
             </div>}
-            {canComment&&<div style={{display:"grid",gap:8,marginTop:12}}>
+            {canComment&&<div className="community-stack">
               <TextField id={`community-report-${post.community_post_id}`} label="Report a concern" value={reportText[post.community_post_id]??""} onChange={(e)=>setReportText((old)=>({...old,[post.community_post_id]:e.target.value}))} maxLength={1000} />
               <Button size="sm" variant="tertiary" disabled={busy||!(reportText[post.community_post_id]??"").trim()} onClick={()=>void report(post)}>Report post</Button>
             </div>}
@@ -441,8 +448,8 @@ export default function CommunityPage() {
         <Tabs items={[{id:"list",label:"List"},{id:"calendar",label:"Calendar"}]} activeId={eventView} onChange={(id)=>setEventView(id as "list"|"calendar")} ariaLabel="Event views"/>
         {events.length===0?<EmptyState title="No events scheduled" description="Approved events for your permitted audiences will appear here." icon="calendar" />:
           eventView==="list"?<Panel title="Events and academic calendar" description="Approved events are shown from the existing academic calendar integration.">
-            {events.map((event)=><div key={event.community_event_id} style={{padding:"12px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
-              <div style={{display:"flex",justifyContent:"space-between",gap:12,flexWrap:"wrap"}}>
+            {events.map((event)=><div key={event.community_event_id} className="community-row">
+              <div className="community-split">
                 <strong>{event.title}</strong><StatusBadge value={event.status}/>
               </div>
               <p>{formatDate(event.starts_at)} – {formatDate(event.ends_at)} · {event.place}</p>
@@ -450,46 +457,46 @@ export default function CommunityPage() {
               {event.capacity&&<p>Seat limit: {event.capacity}</p>}
               <p>{event.confirmed_rsvp_count??0} confirmed · {event.waitlist_count??0} waiting</p>
               {event.calendar_event_id&&<Badge>Academic calendar</Badge>}
-              <div style={{display:"flex",gap:8,marginTop:8}}>
+              <div className="community-actions">
                 <Button size="sm" variant="secondary" onClick={()=>setSelectedEvent(event.community_event_id)}>Event details</Button>
                 {canRsvp&&event.status==="APPROVED"&&(!event.my_rsvp_status||event.my_rsvp_status==="CANCELLED")&&<Button size="sm" disabled={busy} onClick={()=>void rsvp(event)}>RSVP</Button>}
                 {canRsvp&&event.status==="APPROVED"&&event.my_rsvp_status&&event.my_rsvp_status!=="CANCELLED"&&<><Badge>{event.my_rsvp_status==="WAITLISTED"?"Waiting list":"Registered"}</Badge><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(event)}>Cancel RSVP</Button></>}
               </div>
             </div>)}
           </Panel>:<Panel title={monthLabel} description="Events published to the existing academic calendar.">
-            <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:8,marginBottom:12}}>
+            <div className="community-calendar-nav">
               <Button size="sm" variant="secondary" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()-1,1))}>Previous month</Button>
               <strong>{monthLabel}</strong>
               <Button size="sm" variant="secondary" onClick={()=>setCalendarMonth(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1))}>Next month</Button>
             </div>
-            <div style={{overflowX:"auto"}}><div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4,minWidth:520}}>
-              {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day)=><strong key={day} style={{textAlign:"center",padding:6}}>{day}</strong>)}
-              {calendarCells.map((day,index)=><div key={index} style={{minHeight:78,border:"1px solid var(--eds-border, #ddd)",borderRadius:8,padding:5,background:day<1||day>daysInMonth?"var(--eds-surface-muted, transparent)":"transparent"}}>
-                {day>0&&day<=daysInMonth&&<><strong>{day}</strong>{events.filter((event)=>{const date=new Date(event.starts_at);return date.getFullYear()===calendarMonth.getFullYear()&&date.getMonth()===calendarMonth.getMonth()&&date.getDate()===day;}).map((event)=><Button key={event.community_event_id} size="sm" variant="tertiary" block onClick={()=>setSelectedEvent(event.community_event_id)}>{event.title}</Button>)}</>}
+            <div className="community-calendar-scroll"><div className="community-calendar">
+              {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"].map((day)=><strong key={day} className="community-calendar__head">{day}</strong>)}
+              {calendarCells.map((day)=><div key={day} className={day<1||day>daysInMonth?"community-calendar__cell community-calendar__cell--blank":"community-calendar__cell"}>
+                {day>0&&day<=daysInMonth&&<><strong>{day}</strong>{(eventsByDay.get(day)??[]).map((event)=><Button key={event.community_event_id} size="sm" variant="tertiary" block onClick={()=>setSelectedEvent(event.community_event_id)}>{event.title}</Button>)}</>}
               </div>)}
             </div></div>
           </Panel>}
         {currentEvent&&<Panel title="Event details" description="Registration, attendance and post-event gallery">
           <p>{currentEvent.title}</p><p>{currentEvent.description}</p><p>{formatDate(currentEvent.starts_at)} · {currentEvent.place}</p>
           {canRsvp&&currentEvent.status==="APPROVED"&&(!currentEvent.my_rsvp_status||currentEvent.my_rsvp_status==="CANCELLED")&&<Button size="sm" disabled={busy} onClick={()=>void rsvp(currentEvent)}>RSVP for this event</Button>}
-          {canRsvp&&currentEvent.status==="APPROVED"&&currentEvent.my_rsvp_status&&currentEvent.my_rsvp_status!=="CANCELLED"&&<div style={{display:"flex",gap:8,alignItems:"center"}}><Badge>{currentEvent.my_rsvp_status==="WAITLISTED"?"Waiting list":"Registered"}</Badge><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(currentEvent)}>Cancel RSVP</Button></div>}
+          {canRsvp&&currentEvent.status==="APPROVED"&&currentEvent.my_rsvp_status&&currentEvent.my_rsvp_status!=="CANCELLED"&&<div className="community-actions"><Badge>{currentEvent.my_rsvp_status==="WAITLISTED"?"Waiting list":"Registered"}</Badge><Button size="sm" variant="tertiary" disabled={busy} onClick={()=>void cancelRsvp(currentEvent)}>Cancel RSVP</Button></div>}
           {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void completeEvent()}>Mark event complete</Button>}
           {currentEventManager&&currentEvent.status==="APPROVED"&&<Button size="sm" variant="secondary" disabled={busy} onClick={()=>void sendReminder()}>Send reminder</Button>}
-          {currentEventManager&&currentEvent.status==="APPROVED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
+          {currentEventManager&&currentEvent.status==="APPROVED"&&<div className="community-stack">
             <strong>Attendance</strong>
             <SelectField id="community-attendee" label="Confirmed attendee" value={selectedAttendee} onChange={(e)=>setSelectedAttendee(e.target.value)} options={attendees.map((a)=>({value:a.user_account_id,label:a.display_name}))}/>
             <SelectField id="community-attendance-status" label="Attendance status" value={attendanceStatus} onChange={(e)=>setAttendanceStatus(e.target.value)} options={[{value:"PRESENT",label:"Present"},{value:"ABSENT",label:"Absent"},{value:"EXCUSED",label:"Excused"}]}/>
             <Button size="sm" disabled={busy||!selectedAttendee} onClick={()=>void saveAttendance()}>Save attendance</Button>
           </div>}
-          {currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
+          {currentEvent.status==="COMPLETED"&&<div className="community-stack">
             <strong>Post-event gallery</strong>
-            {galleryItems.length===0?<p>No approved gallery photos are available for this event yet.</p>:galleryItems.map((item)=><div key={item.gallery_item_id} style={{display:"grid",gap:6}}>
-              {item.previewUrl&&<img src={item.previewUrl} alt={item.caption||"Approved event gallery photo"} style={{width:"100%",maxWidth:260,maxHeight:180,objectFit:"cover",borderRadius:8}}/>}
+            {galleryItems.length===0?<p>No approved gallery photos are available for this event yet.</p>:galleryItems.map((item)=><div key={item.gallery_item_id} className="community-stack--tight">
+              {item.previewUrl&&<img src={item.previewUrl} alt={item.caption||"Approved event gallery photo"} className="community-photo"/>}
               <span>{item.caption||item.original_filename||"Event photo"}</span>
               <Button size="sm" variant="tertiary" onClick={()=>void downloadAttachment(item.file_id,item.original_filename)}>Download photo</Button>
             </div>)}
           </div>}
-          {currentEventManager&&currentEvent.status==="COMPLETED"&&<div style={{display:"grid",gap:8,marginTop:12}}>
+          {currentEventManager&&currentEvent.status==="COMPLETED"&&<div className="community-stack">
             <strong>Post-event gallery</strong>
             <TextField id="community-gallery-file" label="Gallery photo" type="file" accept="image/*" onChange={(e)=>setGalleryFile(e.target.files?.[0]??null)}/>
             <TextField id="community-gallery-caption" label="Caption (optional)" value={galleryCaption} onChange={(e)=>setGalleryCaption(e.target.value)} maxLength={1000}/>
@@ -497,9 +504,9 @@ export default function CommunityPage() {
             <fieldset className="community-student-tag-picker" aria-describedby="community-gallery-tag-help">
               <legend>Tag students in this gallery photo (optional)</legend>
               <p id="community-gallery-tag-help">Only students in this event's audience are listed. Only first names and class are shown; tags require current guardian gallery-photo consent.</p>
-              {galleryTagsLoading?<p role="status">Loading students and photo-consent status…</p>:galleryTagCandidates.length===0?<p>No active students are available in this event audience for tagging. Why: no active enrolment matched the event audience. Next: review the event audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:galleryTagCandidates.map((candidate)=><label key={candidate.student_profile_id} style={{display:"flex",gap:8,alignItems:"flex-start",padding:"6px 0"}}>
+              {galleryTagsLoading?<p role="status">Loading students and photo-consent status…</p>:galleryTagCandidates.length===0?<p>No active students are available in this event audience for tagging. Why: no active enrolment matched the event audience. Next: review the event audience and current guardian consent records. Contact your institution Admin if a student should be listed.</p>:galleryTagCandidates.map((candidate)=><label key={candidate.student_profile_id} className="community-tag">
                 <input type="checkbox" aria-label={"Tag " + candidate.first_name + ", " + candidate.class_name} checked={galleryStudentTags.includes(candidate.student_profile_id)} disabled={busy||!candidate.photo_consent} onChange={(e)=>setGalleryStudentTags((old)=>e.target.checked?[...old,candidate.student_profile_id]:old.filter((id)=>id!==candidate.student_profile_id))}/>
-                <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small style={{display:"block"}}>{candidate.photo_consent?"Gallery photo consent recorded":"No current gallery consent — ask a linked guardian to grant gallery consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
+                <span><strong>{candidate.first_name}</strong> — {candidate.class_name}<small>{candidate.photo_consent?"Gallery photo consent recorded":"No current gallery consent — ask a linked guardian to grant gallery consent before tagging; contact your institution Admin if the consent record is incorrect."}</small></span>
               </label>)}
             </fieldset>
             <Button size="sm" disabled={busy||!galleryFile||!galleryConsent||galleryTagsLoading} onClick={()=>void addGallery()}>Add gallery photo</Button>
@@ -510,25 +517,26 @@ export default function CommunityPage() {
 
       {!loading&&section==="moderation"&&canModerate&&<Panel title="Moderation queue" description="Configured language matches and reported content are reviewed here. Matching content is flagged, not silently deleted.">
         {queue.length===0?<EmptyState title="Queue is clear" description="New reports and configured word-filter matches will appear here." icon="shield"/>:
-          queue.map((item,index)=><div key={`${item.object_type}-${item.object_id}`} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+          queue.map((item,index)=><div key={`${item.object_type}-${item.object_id}`} className="community-row">
             <strong>{readable(item.object_type)} awaiting review</strong><p>{item.flag_reason} · {formatDate(item.created_at)}</p>{item.target_type&&<p><strong>Reported content ({readable(item.target_type)}):</strong> {item.content_excerpt?.slice(0,280)||"Content is no longer available."}</p>}
             <TextField id={`moderation-reason-${index}`} label="Moderation decision reason" value={moderationReason} onChange={(e)=>setModerationReason(e.target.value)} maxLength={1000}/>
-            {item.object_type==="REPORT"&&<div style={{display:"flex",gap:8}}><Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"ACTIONED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was marked actioned because a moderation decision was recorded. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome was not saved because the moderation update failed. Next: refresh the queue and retry with a reason. Contact your institution Admin if it remains open."))}>Action report</Button><Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"DISMISSED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was dismissed because the moderation review found no action was required. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome was not saved because the moderation request may have changed or the reason is missing. Next: refresh the moderation queue, choose an open report and enter an outcome reason. Contact your institution Admin if the report should remain available."))}>Dismiss report</Button></div>}
-            {item.object_type==="COMMENT"&&<Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.object_id,moderationReason,true).then(()=>{setModerationReason("");setSuccess("The comment was hidden because a moderation reason was recorded. It remains stored. Next: review it in the hidden-comments list. Contact your institution Admin if the action is incorrect.");return load();}).catch(()=>setError("The comment was not hidden because the moderation update failed. Next: confirm a reason and retry. Contact your institution Admin if it remains visible."))}>Hide comment</Button>}
-            {item.object_type==="POST"&&canApprovePost&&<Button size="sm" variant="danger" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.rejectPost(tenant,institution,item.object_id,moderationReason).then(()=>{setModerationReason("");setSuccess("The post was rejected because a moderation reason was recorded. Next: review the updated queue and approval history. Contact your institution Admin if the decision is incorrect.");return load();}).catch(()=>setError("The post was not rejected because the post-approval update failed or your role lacks approval authority. Next: check the approval queue and retry with a reason. Contact your institution Admin if it remains pending."))}>Reject post</Button>}
+            {item.object_type==="REPORT"&&<div className="community-actions"><Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"ACTIONED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was marked actioned because a moderation decision was recorded. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome was not saved because the moderation update failed. Next: refresh the queue and retry with a reason. Contact your institution Admin if it remains open."))}>Action report</Button><Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.resolveReport(tenant,institution,item.object_id,"DISMISSED",moderationReason).then(()=>{setModerationReason("");setSuccess("The report was dismissed because the moderation review found no action was required. Next: review the updated queue. Contact your institution Admin if the outcome needs correction.");return load();}).catch(()=>setError("The report outcome was not saved because the moderation request may have changed or the reason is missing. Next: refresh the moderation queue, choose an open report and enter an outcome reason. Contact your institution Admin if the report should remain available."))}>Dismiss report</Button></div>}
+            {item.object_type==="COMMENT"&&<Button size="sm" disabled={busy||!moderationReason.trim()} onClick={()=>void confirmThen({title:"Hide this comment?",message:"The comment is hidden from everyone but stays stored for review.",confirmLabel:"Hide comment"},()=>communityApi.hideComment(tenant,institution,item.object_id,moderationReason,true)).then(()=>{setModerationReason("");setSuccess("The comment was hidden because a moderation reason was recorded. It remains stored. Next: review it in the hidden-comments list. Contact your institution Admin if the action is incorrect.");return load();}).catch(()=>setError("The comment was not hidden because the moderation update failed. Next: confirm a reason and retry. Contact your institution Admin if it remains visible."))}>Hide comment</Button>}
+            {item.object_type==="POST"&&canApprovePost&&<Button size="sm" variant="danger" disabled={busy||!moderationReason.trim()} onClick={()=>void confirmThen({title:"Reject this post?",message:"The post will be rejected and will not appear in the feed. Your reason is kept in the record.",confirmLabel:"Reject post"},()=>communityApi.rejectPost(tenant,institution,item.object_id,moderationReason)).then(()=>{setModerationReason("");setSuccess("The post was rejected because a moderation reason was recorded. Next: review the updated queue and approval history. Contact your institution Admin if the decision is incorrect.");return load();}).catch(()=>setError("The post was not rejected because the post-approval update failed or your role lacks approval authority. Next: check the approval queue and retry with a reason. Contact your institution Admin if it remains pending."))}>Reject post</Button>}
           </div>)}
-        <div style={{marginTop:18}}>
+        <div className="community-section-gap">
           <strong>Hidden comments retained for review</strong>
-          {hiddenComments.length===0?<p>No hidden comments are awaiting review.</p>:hiddenComments.map((item)=><div key={item.community_comment_id} style={{padding:"10px 0",borderBottom:"1px solid var(--eds-border, #ddd)"}}>
+          {hiddenComments.length===0?<p>No hidden comments are awaiting review.</p>:hiddenComments.map((item)=><div key={item.community_comment_id} className="community-row">
             <p>{item.comment_text}</p><p>Hidden: {formatDate(item.hidden_at)} · Reason: {item.hide_reason}</p>
             <Button size="sm" variant="secondary" disabled={busy||!moderationReason.trim()} onClick={()=>void communityApi.hideComment(tenant,institution,item.community_comment_id,moderationReason,false).then(()=>{setModerationReason("");setSuccess("The comment was restored because the moderation decision was reversed. Next: review it under the original post. Contact your institution Admin if the change is incorrect.");return load();}).catch(()=>setError("The comment was not restored because the moderation update failed. Next: confirm a reason and retry. Contact your institution Admin if it remains hidden."))}>Unhide comment</Button>
           </div>)}
         </div>
-        <div style={{marginTop:16,display:"grid",gap:8}}>
+        <div className="community-section-gap">
           <TextField id="community-word-filter" label="Add a moderation word filter" value={wordFilter} onChange={(e)=>setWordFilter(e.target.value)} maxLength={100}/>
           <Button size="sm" disabled={busy||wordFilter.trim().length<2} onClick={()=>void addWordFilter()}>Save word filter</Button>
         </div>
       </Panel>}
+      {confirmDialog}
     </main>
   );
 }

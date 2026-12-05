@@ -107,7 +107,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessRuleViolationException.class)
     public ResponseEntity<Map<String, Object>> handleBusinessRuleViolation(BusinessRuleViolationException ex, HttpServletRequest request) {
         HttpStatus status = businessRuleStatus(ex.getErrorCode());
-        return buildResponse(status, ex.getErrorCode(), ex.getMessage(), request);
+        ResponseEntity<Map<String, Object>> base = buildResponse(status, ex.getErrorCode(), ex.getMessage(), request);
+        if (ex.getFieldName() != null && !ex.getFieldName().isBlank()) {
+            Map<String, Object> body = new HashMap<>(base.getBody());
+            body.put("fieldErrors", Map.of(ex.getFieldName(), ex.getMessage()));
+            return ResponseEntity.status(status).body(body);
+        }
+        return base;
     }
 
     @ExceptionHandler(UnauthorizedException.class)

@@ -386,6 +386,8 @@ public class OwnerSummaryService {
                 "SELECT count(*) FROM app.institution_attendance_location WHERE tenant_id=:tenantId AND institution_id=:institutionId", p);
         boolean leavePolicy = flag("leavePolicy", "SELECT count(*) FROM app.staff_leave_policy WHERE tenant_id=:tenantId AND is_active=true" + institutionFilter("institution_id", institutionId, p), p);
         String structurePath = "/university/setup/structure";
+        // Schools: classes and subjects start on the school setup guide, which walks through the rest in order.
+        String schoolGuidePath = "/university/setup/guide";
         String institutionList = "/university/institutions";
         String institutionDetail = institutionId == null ? institutionList : institutionList + "/" + institutionId;
         String leavePolicyPath = institutionId == null ? institutionList : institutionDetail + "/leave-policy";
@@ -395,8 +397,8 @@ public class OwnerSummaryService {
             steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the semesters used by each program."));
             steps.add(new SetupStep("subjects", "Courses", subjects, structurePath, "Add the courses taught in each program and semester."));
         } else {
-            steps.add(new SetupStep("classes", "Class and Section", flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add classes and their sections."));
-            steps.add(new SetupStep("subjects", "Subjects", subjects, structurePath, "Add the subjects taught in each class."));
+            steps.add(new SetupStep("classes", "Class and Section", flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), schoolGuidePath, "Add classes and their sections."));
+            steps.add(new SetupStep("subjects", "Subjects", subjects, schoolGuidePath, "Add the subjects taught in each class."));
         }
         steps.add(new SetupStep("staff", college ? "Faculty added" : "Staff added", staff != null && staff > 0, "/university/staff", "Add staff and complete their profiles."));
         steps.add(new SetupStep("staff_category", "Staff category set", category, "/university/staff", "Classify teaching, non-teaching and contract staff."));

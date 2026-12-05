@@ -409,3 +409,22 @@ instructions being carried out. No code was written or modified as part of this 
 - **Decision (Product Owner):** the tenant-wide School Admin or College Admin of a standalone tenant may change what a standard role does in their own institution, and reset it to default. This builds TPA-03 for standalone tenants only.
 - **Limits:** their own role cannot be changed. Locked permissions and approval actions cannot be added or removed (CR-03, CR-10). Nobody adds or removes a permission they do not hold (CR-04). University tenants are unchanged.
 - **Changes:** only this tenant's app.role_action rows. The platform standard list is not touched and is what reset restores. Changes are audit logged. No database migration.
+
+### TPA-16 — Standalone school approval hierarchy (2026-12-05)
+
+- **Decision (Product Owner):** a STANDALONE_SCHOOL tenant follows its own approval ladder. Colleges, universities and university-group schools are not changed.
+- **Payroll** (salary change, monthly run, unlock, bank change): Principal first. If the Principal is the requester, Management. If Management is the requester, the Governing Body Approver.
+- **Money items** (payroll, fee structure, concession, scholarship, receipt cancel, late fine, fee month unlock): after the first approver, Management approves as a final step. If there is no Management post the Governing Body Approver acts; if there is neither, the step is skipped. Nobody acts at two steps.
+- **Concession and scholarship:** Principal then Management. This replaces the Management-first rule (PO-T04) for standalone schools only.
+- **Records** (exam timetable, attendance correction, bulk attendance upload, guardian change, promotion, certificate, withdraw a published result): Vice Principal first. The Principal when there is no Vice Principal or the Vice Principal is the requester.
+- **Notices and community posts:** teachers, staff and the School Admin need the Principal. Management publishes directly.
+- **No send-back:** an approver rejects with a reason and the requester submits again.
+- **Missing posts** use the standalone school fallback table (docs/STANDALONE_SCHOOL_HIERARCHY.md).
+- **Changes:** PAYROLL_APPROVE_TOTALS may be held by Management and the Governing Body Approver of a standalone school (Decision D and OPEN_ITEMS #16 no longer apply there). The Vice Principal gets five more approval actions. The School Admin no longer publishes notices directly. New optional role Office / Admin Manager, with no approval rights.
+- **Flagged:** receipt cancellation, late fine cancellation, fee month unlock and school result withdrawal are not built yet (Phase 5 of the plan).
+
+### TPA-17 — Grievance handling in a standalone school (2026-12-05)
+- **Decision (user, option "Management as the fallback"):** in a STANDALONE SCHOOL the tenant-wide Management and Governing Body Approver can view, assign, hold hearings on, resolve and see evidence for confidential grievance cases, next to the Principal. They can also be the investigator. This covers a case where the Principal is the accused.
+- **Still excluded (PO-T05 unchanged):** the accused person, and the accused's immediate Head of Department, see nothing. Custom roles never get these actions. Colleges, universities and university-group schools are unchanged (the grants are per-tenant rows; the database rule checks the tenant type).
+- **Where:** `sql/143_v41_standalone_grievance_fallback.sql` (grants + `fn_complaint_guard`), `PermissionEvaluatorService` (PO-T05 role boundary and top-post cover), `GrievanceService.assign` (investigator rule), `EventNotificationJob` (they are told when a grievance arrives).
+- **Deviation noted:** D3/PO-T05 says only the ICC and the institution Principal. This is a deliberate, narrower-than-university exception for schools that have no ICC. Raise it again if a school group is later treated as a standalone school.

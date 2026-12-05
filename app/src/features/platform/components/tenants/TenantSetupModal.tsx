@@ -115,7 +115,7 @@ export function TenantSetupModal({ isOpen, tenantId, tenantName, canRetry, onClo
           </div>
         </div>
       ) : loadError ? (
-        <Notice tone="danger">{loadError}</Notice>
+        <Notice tone="danger" inline>{loadError}</Notice>
       ) : status ? (
         <>
           {retryError && <Notice tone="danger">{retryError}</Notice>}

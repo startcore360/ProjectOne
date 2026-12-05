@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { clearInstitutionsCache } from "../../../hooks";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
@@ -17,12 +18,28 @@ vi.mock("../api/staffLeaveCalendarService", () => ({
 
 function renderCalendar(institutionType: "SCHOOL" | "COLLEGE", data: unknown[] = []) {
   const store = configureStore({ reducer: { auth: authReducer } });
-  store.dispatch(setUser({
-    id: "user-1", displayName: "Admin", roleCode: "ADMIN", roleName: "Admin",
-    tenantId: "tenant-1", userType: "STAFF", platformRole: null, photoUrl: null,
-    mustChangePassword: false,
-  }));
-  vi.mocked(institutionService.listDepartments).mockResolvedValue([{ departmentId: "department-1", institutionId: "institution-1", departmentCode: "SCI", departmentName: "Science", status: "ACTIVE" }] as never);
+  store.dispatch(
+    setUser({
+      id: "user-1",
+      displayName: "Admin",
+      roleCode: "ADMIN",
+      roleName: "Admin",
+      tenantId: "tenant-1",
+      userType: "STAFF",
+      platformRole: null,
+      photoUrl: null,
+      mustChangePassword: false,
+    }),
+  );
+  vi.mocked(institutionService.listDepartments).mockResolvedValue([
+    {
+      departmentId: "department-1",
+      institutionId: "institution-1",
+      departmentCode: "SCI",
+      departmentName: "Science",
+      status: "ACTIVE",
+    },
+  ] as never);
   vi.mocked(institutionService.listInstitutions).mockResolvedValue({
     items: [{ institutionId: "institution-1", institutionType }],
   } as never);
@@ -31,7 +48,10 @@ function renderCalendar(institutionType: "SCHOOL" | "COLLEGE", data: unknown[] =
     <Provider store={store}>
       <MemoryRouter initialEntries={["/admin/institutions/institution-1/leave-calendar"]}>
         <Routes>
-          <Route path="/admin/institutions/:institutionId/leave-calendar" element={<StaffLeaveCalendarPage />} />
+          <Route
+            path="/admin/institutions/:institutionId/leave-calendar"
+            element={<StaffLeaveCalendarPage />}
+          />
         </Routes>
       </MemoryRouter>
     </Provider>,
@@ -39,27 +59,42 @@ function renderCalendar(institutionType: "SCHOOL" | "COLLEGE", data: unknown[] =
 }
 
 describe("StaffLeaveCalendarPage school and college language", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearInstitutionsCache();
+  });
 
   it("shows the day count and opens staff names from the month grid", async () => {
-    renderCalendar("SCHOOL", [{
-      staffProfileId: "staff-1", staffName: "Asha Rao", designation: "Teacher",
-      startDate: "2026-11-05", endDate: "2026-11-06",
-      documentFileId: null, documentScanStatus: null,
-    }]);
+    renderCalendar("SCHOOL", [
+      {
+        staffProfileId: "staff-1",
+        staffName: "Asha Rao",
+        designation: "Teacher",
+        startDate: "2026-11-05",
+        endDate: "2026-11-06",
+        documentFileId: null,
+        documentScanStatus: null,
+      },
+    ]);
     fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
-    const day = await screen.findByRole("button", { name: "2026-11-05: 1 staff away" });
+    const day = await screen.findByRole("button", { name: "5 Nov 2026: 1 staff away" });
     fireEvent.click(day);
     expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Staff away on 2026-11-05" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Staff away on 5 Nov 2026" })).toBeInTheDocument();
   });
 
   it("offers a list view alongside the month grid", async () => {
-    renderCalendar("SCHOOL", [{
-      staffProfileId: "staff-2", staffName: "Ravi Das", designation: "Teacher",
-      startDate: "2026-11-08", endDate: "2026-11-08",
-      documentFileId: null, documentScanStatus: null,
-    }]);
+    renderCalendar("SCHOOL", [
+      {
+        staffProfileId: "staff-2",
+        staffName: "Ravi Das",
+        designation: "Teacher",
+        startDate: "2026-11-08",
+        endDate: "2026-11-08",
+        documentFileId: null,
+        documentScanStatus: null,
+      },
+    ]);
     fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
     fireEvent.click(await screen.findByRole("button", { name: "List view" }));
     expect(await screen.findByRole("columnheader", { name: "Away dates" })).toBeInTheDocument();
@@ -71,17 +106,29 @@ describe("StaffLeaveCalendarPage school and college language", () => {
     const department = await screen.findByLabelText("Department");
     await screen.findByRole("option", { name: /Science/ });
     fireEvent.change(department, { target: { value: "department-1" } });
-    await waitFor(() => expect(staffLeaveCalendarService.list).toHaveBeenLastCalledWith(
-      "tenant-1", "institution-1", expect.any(String), expect.any(String), { departmentId: "department-1" },
-    ));
+    await waitFor(() =>
+      expect(staffLeaveCalendarService.list).toHaveBeenLastCalledWith(
+        "tenant-1",
+        "institution-1",
+        expect.any(String),
+        expect.any(String),
+        { departmentId: "department-1" },
+      ),
+    );
   });
 
   it("filters school absences to class teachers", async () => {
     renderCalendar("SCHOOL");
     fireEvent.click(await screen.findByLabelText("Class teachers only"));
-    await waitFor(() => expect(staffLeaveCalendarService.list).toHaveBeenLastCalledWith(
-      "tenant-1", "institution-1", expect.any(String), expect.any(String), { classTeachersOnly: true },
-    ));
+    await waitFor(() =>
+      expect(staffLeaveCalendarService.list).toHaveBeenLastCalledWith(
+        "tenant-1",
+        "institution-1",
+        expect.any(String),
+        expect.any(String),
+        { classTeachersOnly: true },
+      ),
+    );
   });
 
   it("uses teacher, class and section wording for a school", async () => {

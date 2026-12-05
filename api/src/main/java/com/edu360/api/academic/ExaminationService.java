@@ -64,6 +64,71 @@ public class ExaminationService {
         return jdbc.queryForMap("SELECT * FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?", tenantId, id);
     }
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
+
+    /**
+     * A standalone school sends a draft exam timetable for approval: the Vice Principal, or the Principal when
+     * there is no Vice Principal (Management when the Principal asks). The cycle is locked while it waits and
+     * becomes SCHEDULED only when approved; a rejection returns it to DRAFT with the reason sent to the requester.
+     */
+    @Transactional
+    public Map<String, Object> submitForApproval(UUID tenantId, TenantPrincipal actor, UUID cycleId) {
+        Map<String, Object> cycle = jdbc.query("""
+                SELECT institution_id, status, cycle_name FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?
+                """, rs -> rs.next() ? Map.<String, Object>of("institutionId", rs.getObject(1, UUID.class),
+                        "status", rs.getString(2), "name", rs.getString(3)) : null, tenantId, cycleId);
+        if (cycle == null) throw new ResourceNotFoundException("Exam cycle not found.");
+        UUID institutionId = (UUID) cycle.get("institutionId");
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        if (standaloneApprovals == null || !standaloneApprovals.isStandaloneSchool(tenantId)) {
+            throw new BusinessRuleViolationException("EXAM_APPROVAL_NOT_REQUIRED",
+                    "This institution does not send exam timetables for approval.");
+        }
+        if (!"DRAFT".equals(cycle.get("status"))) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_NOT_DRAFT",
+                    "Only a draft exam timetable can be sent for approval. Refresh to see its current status.");
+        }
+        Integer papers = jdbc.queryForObject(
+                "SELECT count(*) FROM app.exam_schedule WHERE tenant_id = ? AND exam_cycle_id = ?",
+                Integer.class, tenantId, cycleId);
+        if (papers == null || papers == 0) {
+            throw new BusinessRuleViolationException("EXAM_TIMETABLE_EMPTY",
+                    "Add at least one exam paper before sending the timetable for approval.");
+        }
+        String role = com.edu360.api.tenant.TenantContext.currentActiveRoleCode();
+        if (role == null || role.isBlank()) {
+            throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED",
+                    "Select your active role before sending the timetable for approval.");
+        }
+        java.util.List<String> roles = standaloneApprovals.stepRoles(tenantId, institutionId,
+                com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, role);
+        UUID approvalId = UUID.randomUUID();
+        java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
+        jdbc.update("""
+                INSERT INTO app.approval_request
+                  (tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,
+                   requested_by_user_id,requester_active_role,status,current_step_no,created_at,created_by,
+                   updated_at,updated_by,row_version)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,1)
+                """, tenantId, approvalId, institutionId, "EXAM_TIMETABLE", "EXAM_CYCLE", cycleId,
+                actor.userAccountId(), role, "PENDING", 1, now, actor.userAccountId(), now, actor.userAccountId());
+        jdbc.update("""
+                UPDATE app.exam_cycle SET status='PENDING_APPROVAL', approval_request_id=?, updated_by=?
+                 WHERE tenant_id=? AND exam_cycle_id=? AND status='DRAFT'
+                """, approvalId, actor.userAccountId(), tenantId, cycleId);
+        standaloneApprovals.insertSteps(tenantId, approvalId, roles, actor.userAccountId(), now);
+        return Map.of("examCycleId", cycleId, "status", "PENDING_APPROVAL", "approvalRequestId", approvalId,
+                "message", "The exam timetable was sent for approval to "
+                        + com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(roles)
+                        + ". It is locked until they decide.");
+    }
+
     @Transactional
     public void assignInvigilator(UUID tenantId, TenantPrincipal actor, UUID scheduleId, UUID staffUserId) {
         UUID institutionId = institutionForSchedule(tenantId, scheduleId);
@@ -78,12 +143,18 @@ public class ExaminationService {
     @Transactional(readOnly = true)
     public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
         authorizeAny(tenantId,actor,institutionId,"EXAM_SCHEDULE_INTERNAL","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
-        return jdbc.queryForList("""
+        List<Map<String,Object>> rows = jdbc.queryForList("""
                 SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status,academic_session_id,semester_id
                   FROM app.exam_cycle
                  WHERE tenant_id=? AND institution_id=?
                  ORDER BY start_date DESC,cycle_name
                 """,tenantId,institutionId);
+        boolean approvalRequired = standaloneApprovals != null && standaloneApprovals.isStandaloneSchool(tenantId);
+        if (approvalRequired) {
+            rows = rows.stream().map(r -> { Map<String,Object> m = new java.util.HashMap<>(r); m.put("approval_required", true); return m; })
+                    .collect(java.util.stream.Collectors.toList());
+        }
+        return rows;
     }
 
     @Transactional(readOnly = true)

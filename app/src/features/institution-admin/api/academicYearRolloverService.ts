@@ -19,12 +19,16 @@ export interface AcademicYearRolloverResult {
 export const academicYearRolloverService = {
   preview: async (tenantId: string, request: OpenAcademicYearRequest) => {
     const response = await api.post<AcademicYearRolloverResult>(
-      `/v1/tenants/${tenantId}/academic-year-rollovers/preview`, request);
+      `/v1/tenants/${tenantId}/academic-year-rollovers/preview`,
+      request,
+    );
     return response.data;
   },
   openNextYear: async (tenantId: string, request: OpenAcademicYearRequest) => {
     const response = await api.post<AcademicYearRolloverResult>(
-      `/v1/tenants/${tenantId}/academic-year-rollovers`, request);
+      `/v1/tenants/${tenantId}/academic-year-rollovers`,
+      request,
+    );
     return response.data;
   },
 };

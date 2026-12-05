@@ -115,15 +115,26 @@ public class CampusOperationsService {
                      AND a.notice_id=n.id AND a.user_id=?) AS acknowledged
               FROM app.notice_bulletin n
              WHERE n.tenant_id=? AND n.institution_id=?
-               AND (n.status='PUBLISHED' OR (n.created_by=? AND n.status IN ('DRAFT','PENDING_APPROVAL')))
+               AND (n.status='PUBLISHED'
+                    OR (n.created_by=? AND n.status IN ('DRAFT','PENDING_APPROVAL'))
+                    OR (?::boolean AND n.status='PENDING_APPROVAL'))
                AND (n.expires_at IS NULL OR n.expires_at>now())
-               AND (n.target_roles_json='[]'::jsonb OR jsonb_exists(n.target_roles_json, ?))
+               AND (?::boolean OR n.created_by=? OR (
+                    (n.target_roles_json='[]'::jsonb OR jsonb_exists(n.target_roles_json, ?))
             """+audienceSql+"""
+               ))
              ORDER BY n.is_urgent DESC,n.published_at DESC NULLS LAST,n.created_at DESC
             """;
         String role=Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),"");
-        if(guardian) return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,p.userAccountId());
-        return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),role,staff?"STAFF":p.userType().name(),p.userAccountId(),p.userAccountId());
+        // Whoever runs notices for the whole institution sees every published notice and every one waiting for approval,
+        // so they can check what went out and approve what a colleague prepared. The person who wrote a notice always sees it.
+        ScopeType activeScope=com.edu360.api.tenant.TenantContext.currentActiveScopeType();
+        RbacScope scope=activeScope==ScopeType.TENANT?RbacScope.tenant():RbacScope.institution(institution);
+        String publishAction=noticePublishAction();
+        var decision=permissions.can(new RbacPrincipal(tenant,p.userAccountId()),publishAction,scope,RbacTarget.NONE);
+        boolean manage=!guardian && decision!=null && decision.allowed() && !"NOTICE_PUBLISH_CLASS_DEPT".equals(publishAction);
+        if(guardian) return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,p.userAccountId());
+        return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,staff?"STAFF":p.userType().name(),p.userAccountId(),p.userAccountId());
     }
 
     @Transactional(readOnly=true)

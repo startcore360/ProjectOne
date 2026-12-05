@@ -251,7 +251,7 @@ describe("Sprint 1 platform screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
     expect(screen.getByRole("dialog", { name: "Create trial tenant" })).toBeInTheDocument();
     expect(screen.getByText(/Per UIDAI guidelines and DPDP Act 2023/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText("+919876543210")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("9876543210")).toBeInTheDocument();
     expect(screen.getByPlaceholderText("e.g. 4582")).toBeInTheDocument();
   });
 
@@ -274,7 +274,7 @@ describe("Sprint 1 platform screens", () => {
     fireEvent.change(screen.getByLabelText(/Assigned subdomain/i), { target: { value: "doon-world" } });
     fireEvent.change(screen.getByLabelText(/Primary administrator full name/i), { target: { value: "Anita Roy" } });
     fireEvent.change(screen.getByLabelText(/Primary administrator email/i), { target: { value: "principal@doon.edu" } });
-    fireEvent.change(screen.getByLabelText(/Primary contact mobile/i), { target: { value: "+919876543210" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Primary contact mobile/i }), { target: { value: "9876543210" } });
     fireEvent.change(screen.getByLabelText(/Aadhaar \/ National ID/i), { target: { value: "7891" } });
     // PD-9: retention is required at creation, with no default.
     fireEvent.change(screen.getByLabelText(/Data retention \(months\)/i), { target: { value: "84" } });
@@ -340,7 +340,7 @@ describe("Sprint 1 platform screens", () => {
     fireEvent.change(screen.getByLabelText(/Assigned subdomain/i), { target: { value: "doon-world" } });
     fireEvent.change(screen.getByLabelText(/Primary administrator full name/i), { target: { value: "Anita Roy" } });
     fireEvent.change(screen.getByLabelText(/Primary administrator email/i), { target: { value: "principal@doon.edu" } });
-    fireEvent.change(screen.getByLabelText(/Primary contact mobile/i), { target: { value: "+919876543210" } });
+    fireEvent.change(screen.getByRole("textbox", { name: /Primary contact mobile/i }), { target: { value: "9876543210" } });
     fireEvent.change(screen.getByLabelText(/Aadhaar \/ National ID/i), { target: { value: "7891" } });
     fireEvent.change(screen.getByLabelText(/Data retention \(months\)/i), { target: { value: "84" } });
     fireEvent.change(screen.getByLabelText(/Backup retention \(days\)/i), { target: { value: "30" } });
@@ -1053,7 +1053,7 @@ describe("AuditLogPage (wired to GET /api/platform/audit-logs)", () => {
   it("shows an error state on failure instead of silently showing nothing", async () => {
     mockedApi.get.mockRejectedValue(new Error("network down"));
     render(<AuditLogPage />);
-    await waitFor(() => expect(screen.getByText(/Could not load audit events: network down/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText(/Audit events could not be loaded/).length).toBeGreaterThan(0));
   });
 });
 

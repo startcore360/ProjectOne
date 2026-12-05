@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { readErrorMessage } from "../common/types";
 import { Modal, Button, Notice, toast } from "../../../../design-system/components";
 import Edu360Logo from "../../../../assets/Edu360Logo";
 import {
@@ -82,7 +83,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
       onClose();
       toast.success("PDF ready", "Official PDF invoice downloaded successfully.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to generate PDF.";
+      const msg = readErrorMessage(err, "Failed to generate PDF.");
       setError(msg);
       toast.error("PDF download failed", msg);
     } finally {
@@ -106,7 +107,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
       onClose();
       toast.success("Image ready", "Official invoice image downloaded successfully.");
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Failed to generate image.";
+      const msg = readErrorMessage(err, "Failed to generate image.");
       setError(msg);
       toast.error("Image download failed", msg);
     } finally {
@@ -126,7 +127,7 @@ export function BillingEstimateShareModal({ isOpen, onClose, estimate }: Billing
         throw new Error("Direct image copying not supported on this browser.");
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : "Could not copy image to clipboard.";
+      const msg = readErrorMessage(err, "Could not copy image to clipboard.");
       setError(msg);
       toast.error("Copy failed", msg);
     }

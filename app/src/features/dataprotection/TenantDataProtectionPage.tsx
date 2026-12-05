@@ -2,9 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getApiErrorMessage } from "../../services/apiHelper";
 import { useAppSelector } from "../../store/hooks";
 import { useTenantAccess } from "../profile/hooks/useTenantAccess";
-import { PageHeader } from "../../components/layout/PageHeader";
-import { ErrorState } from "../../components/feedback/ErrorState";
-import { Button, ConfirmDialog, SkeletonTable, StatusBadge } from "../../design-system/components";
+import { Button, ConfirmDialog, DataTable, ErrorState, Notice, PageHeader, StatusBadge } from "../../design-system/components";
 import {
   tenantDataProtectionService,
   type TenantDeletionRequest,
@@ -34,17 +32,19 @@ export default function TenantDataProtectionPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  // loadError: the page data could not be read (retry). actionError: a request or download failed.
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
   const refresh = useCallback(async () => {
     if (!tenantId) {
       setLoading(false);
-      setError("A tenant sign-in is required to view data protection requests.");
+      setLoadError("A tenant sign-in is required to view data protection requests.");
       return;
     }
     setLoading(true);
-    setError("");
+    setLoadError("");
     try {
       const [exportResponse, deletionResponse] = await Promise.all([
         tenantDataProtectionService.listExports(tenantId),
@@ -53,7 +53,7 @@ export default function TenantDataProtectionPage() {
       setExports(exportResponse.data ?? []);
       setDeletions(deletionResponse.data ?? []);
     } catch (err) {
-      setError(getApiErrorMessage(err));
+      setLoadError(getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
@@ -86,7 +86,7 @@ export default function TenantDataProtectionPage() {
     setNotice("");
     try {
       await tenantDataProtectionService.requestDeletion(tenantId);
-      setNotice("The tenant deletion request was submitted. Product Owner confirmation and DPO approval are still required.");
+      setNotice("The tenant deletion request was submitted. the Product Owner must confirm and the Data Protection Officer must approve.");
       await refresh();
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -130,8 +130,9 @@ export default function TenantDataProtectionPage() {
         actions={<Button type="button" variant="secondary" onClick={() => void refresh()} disabled={loading}>Refresh</Button>}
       />
 
-      {notice && <div className="tenant-data-protection__notice" role="status">{notice}</div>}
-      {error && <ErrorState title="Data protection request unavailable" message={error} action={<Button variant="secondary" onClick={() => void refresh()} disabled={loading}>Retry</Button>} />}
+      {notice && <Notice tone="success">{notice}</Notice>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {loadError && <ErrorState title="Data protection requests unavailable" message={loadError} action={<Button variant="secondary" onClick={() => void refresh()} disabled={loading}>Try again</Button>} />}
 
       <section className="tenant-data-protection__request-grid" aria-label="Data protection requests">
         {canRequestExport && (
@@ -144,7 +145,7 @@ export default function TenantDataProtectionPage() {
         {canRequestDeletion && (
           <article className="tenant-data-protection__request-card">
             <h2>Delete all data</h2>
-            <p>Start the tenant deletion workflow. Product Owner confirmation, completion of the required export, the retention period and DPO approval remain mandatory.</p>
+            <p>Start the tenant deletion workflow. Product Owner confirmation, completion of the required export, the retention period and Data Protection Officer approval remain mandatory.</p>
             {openDeletionExists && <p className="tenant-data-protection__hint">An open deletion request already exists. A second request cannot be submitted.</p>}
             {tenantDeleted && <p className="tenant-data-protection__hint">This tenant has already been deleted.</p>}
             <Button type="button" variant="secondary" onClick={() => setConfirmingDeletion(true)} busy={submitting} disabled={!canSubmitDeletion || submitting || loading}>Request tenant deletion</Button>
@@ -156,31 +157,34 @@ export default function TenantDataProtectionPage() {
         <div className="tenant-data-protection__section-heading">
           <div>
             <h2 id="tenant-export-history-heading">Export request history</h2>
-            <p>Downloads are available only while a request is READY and within its original 24-hour window.</p>
+            <p>Downloads are available only while a request is ready and within its original 24-hour window.</p>
           </div>
         </div>
-        {loading ? <SkeletonTable columns={5} rows={3} /> : exports.length === 0 ? (
-          <p className="tenant-data-protection__empty">No tenant export requests have been submitted.</p>
-        ) : (
-          <div className="app-table-wrap">
-            <table className="app-table">
-              <thead><tr><th>Request</th><th>Status</th><th>Requested</th><th>Download expires</th><th>Download</th></tr></thead>
-              <tbody>{exports.map((item) => {
-                const status = effectiveExportStatus(item);
-                const downloadable = canRequestExport && status === "READY";
-                return <tr key={item.exportRequestId}>
-                  <td><code>{item.exportRequestId}</code></td>
-                  <td><StatusBadge value={status} status={status} /></td>
-                  <td>{formatDate(item.createdAt)}</td>
-                  <td>{formatDate(item.downloadExpiresAt)}</td>
-                  <td>{downloadable ? (
-                    <Button type="button" size="sm" variant="secondary" disabled={Boolean(downloadingId)} busy={downloadingId === item.exportRequestId} onClick={() => void downloadExport(item.exportRequestId)}>Download ZIP</Button>
-                  ) : "—"}</td>
-                </tr>;
-              })}</tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          headers={["Request", "Status", "Requested", "Download expires", "Download"]}
+          ariaLabel="Export request history"
+          loading={loading}
+          loadingRows={3}
+          empty={exports.length === 0}
+          emptyMessage="No export requests have been submitted yet."
+          pagination={false}
+        >
+          {exports.map((item) => {
+            const status = effectiveExportStatus(item);
+            const downloadable = canRequestExport && status === "READY";
+            return (
+              <tr key={item.exportRequestId}>
+                <td><code>{item.exportRequestId}</code></td>
+                <td><StatusBadge value={status} status={status} /></td>
+                <td>{formatDate(item.createdAt)}</td>
+                <td>{formatDate(item.downloadExpiresAt)}</td>
+                <td>{downloadable ? (
+                  <Button type="button" size="sm" variant="secondary" disabled={Boolean(downloadingId)} busy={downloadingId === item.exportRequestId} onClick={() => void downloadExport(item.exportRequestId)}>Download ZIP</Button>
+                ) : "—"}</td>
+              </tr>
+            );
+          })}
+        </DataTable>
       </section>
 
       <section className="tenant-data-protection__history" aria-labelledby="tenant-deletion-history-heading">
@@ -190,23 +194,26 @@ export default function TenantDataProtectionPage() {
             <p>Deletion is not immediate. The Product Owner and Data Protection Officer complete their separate approval steps.</p>
           </div>
         </div>
-        {loading ? <SkeletonTable columns={5} rows={3} /> : deletions.length === 0 ? (
-          <p className="tenant-data-protection__empty">No tenant deletion requests have been submitted.</p>
-        ) : (
-          <div className="app-table-wrap">
-            <table className="app-table">
-              <thead><tr><th>Request</th><th>Status</th><th>Requested</th><th>PO confirmed</th><th>Retention ends</th><th>DPO decision</th></tr></thead>
-              <tbody>{deletions.map((item) => <tr key={item.deletionRequestId}>
-                <td><code>{item.deletionRequestId}</code></td>
-                <td><StatusBadge value={item.status} status={item.status} /></td>
-                <td>{formatDate(item.createdAt)}</td>
-                <td>{formatDate(item.poConfirmedAt)}</td>
-                <td>{item.retentionEndsAt ? new Date(item.retentionEndsAt).toLocaleDateString() : "Not set"}</td>
-                <td>{formatDate(item.dpoDecidedAt)}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          headers={["Request", "Status", "Requested", "Owner confirmed", "Retention ends", "Officer decision"]}
+          ariaLabel="Deletion request history"
+          loading={loading}
+          loadingRows={3}
+          empty={deletions.length === 0}
+          emptyMessage="No deletion requests have been submitted yet."
+          pagination={false}
+        >
+          {deletions.map((item) => (
+            <tr key={item.deletionRequestId}>
+              <td><code>{item.deletionRequestId}</code></td>
+              <td><StatusBadge value={item.status} status={item.status} /></td>
+              <td>{formatDate(item.createdAt)}</td>
+              <td>{formatDate(item.poConfirmedAt)}</td>
+              <td>{item.retentionEndsAt ? new Date(item.retentionEndsAt).toLocaleDateString() : "Not set"}</td>
+              <td>{formatDate(item.dpoDecidedAt)}</td>
+            </tr>
+          ))}
+        </DataTable>
       </section>
     </div>
   );

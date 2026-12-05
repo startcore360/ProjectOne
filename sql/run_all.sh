@@ -247,6 +247,20 @@ run edu360_v4_test 135_v41_checkin_location_address.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/135t_tests_checkin_location_address.sql" > /dev/null
 run edu360_v4_test 136_v41_guardian_contact_without_login.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/136t_tests_guardian_contact_without_login.sql" > /dev/null
+run edu360_v4_test 137_v41_standalone_school_hierarchy.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/137t_tests_standalone_school_hierarchy.sql" > /dev/null
+run edu360_v4_test 138_v41_standalone_management_visibility.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/138t_tests_standalone_management_visibility.sql" > /dev/null
+run edu360_v4_test 139_v41_exam_timetable_approval.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/139t_tests_exam_timetable_approval.sql" > /dev/null
+run edu360_v4_test 140_v41_weekly_off_half_day.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/140t_tests_weekly_off_half_day.sql" > /dev/null
+run edu360_v4_test 141_v41_weekly_off_half_day_periods.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/141t_tests_weekly_off_half_day_periods.sql" > /dev/null
+run edu360_v4_test 142_v41_notification_triggers.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/142t_tests_notification_triggers.sql" > /dev/null
+run edu360_v4_test 143_v41_standalone_grievance_fallback.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/143t_tests_standalone_grievance_fallback.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_test 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
@@ -370,6 +384,20 @@ run edu360_v4_ref 135_v41_checkin_location_address.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/135t_tests_checkin_location_address.sql" > /dev/null
 run edu360_v4_ref 136_v41_guardian_contact_without_login.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/136t_tests_guardian_contact_without_login.sql" > /dev/null
+run edu360_v4_ref 137_v41_standalone_school_hierarchy.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/137t_tests_standalone_school_hierarchy.sql" > /dev/null
+run edu360_v4_ref 138_v41_standalone_management_visibility.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/138t_tests_standalone_management_visibility.sql" > /dev/null
+run edu360_v4_ref 139_v41_exam_timetable_approval.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/139t_tests_exam_timetable_approval.sql" > /dev/null
+run edu360_v4_ref 140_v41_weekly_off_half_day.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/140t_tests_weekly_off_half_day.sql" > /dev/null
+run edu360_v4_ref 141_v41_weekly_off_half_day_periods.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/141t_tests_weekly_off_half_day_periods.sql" > /dev/null
+run edu360_v4_ref 142_v41_notification_triggers.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/142t_tests_notification_triggers.sql" > /dev/null
+run edu360_v4_ref 143_v41_standalone_grievance_fallback.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/143t_tests_standalone_grievance_fallback.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_ref 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null

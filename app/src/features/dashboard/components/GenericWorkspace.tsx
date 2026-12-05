@@ -1,7 +1,5 @@
 ﻿import { useNavigate } from "react-router-dom";
-import { Icon } from "../../../components/ui/Icon";
-import { PageHeader } from "../../../design-system/components";
-import { Button } from "../../../design-system/components";
+import { Button, EmptyState, PageHeader } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
 
 export interface GenericWorkspaceProps {
@@ -50,21 +48,15 @@ export function GenericWorkspace({ name, userType }: GenericWorkspaceProps) {
     scope: "Institution workspace",
   };
   return (
-    <div className="app-dashboard">
+    <div className="app-dashboard app-page">
       <PageHeader title={renderGreeting(name)} description="This is your home page. The services and actions you can use depend on your assigned role." />
-      <section className="app-dash-card app-welcome-state">
-        <span className="app-dash-card__chevron">
-          <Icon name="home" size={20} />
-        </span>
-        <h2>Your workspace is ready</h2>
-        <p>
-          {content.description} Available actions remain controlled by your assigned role and
-          permissions.
-        </p>
-        {userType === "APPLICANT" && (
-          <Button onClick={() => navigate("/admissions/apply")}>Open applicant portal</Button>
-        )}
-      </section>
+      <EmptyState
+        variant="page"
+        icon="home"
+        title="Your workspace is ready"
+        description={`${content.description} What you can do depends on your role and permissions.`}
+        action={userType === "APPLICANT" ? <Button onClick={() => navigate("/admissions/apply")}>Open applicant portal</Button> : undefined}
+      />
     </div>
   );
 }

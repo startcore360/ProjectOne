@@ -61,6 +61,18 @@ public class ApprovalRouting {
     private final RoleRolldownDefaultRepository defaultRepository;
     private final InstitutionRepository institutionRepository;
 
+    private com.edu360.api.tenant.StandaloneSchoolPolicy standaloneSchoolPolicy;
+
+    /** Optional: lets a standalone school use its own chain (TPA-16); every other tenant type is unaffected. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolPolicy(com.edu360.api.tenant.StandaloneSchoolPolicy policy) {
+        this.standaloneSchoolPolicy = policy;
+    }
+
+    private boolean standaloneSchool(UUID tenantId) {
+        return standaloneSchoolPolicy != null && standaloneSchoolPolicy.isStandaloneSchool(tenantId);
+    }
+
     public ApprovalRouting(
             DelegationRepository delegationRepository,
             PermissionEvaluatorService permissionEvaluatorService,
@@ -105,6 +117,11 @@ public class ApprovalRouting {
 
     private String effectiveApproverRole(UUID tenantId, ApprovalRequest request, ApprovalStep step) {
         String process = request.getProcessCode();
+        // A standalone school's concession and scholarship steps are written explicitly (Principal, then
+        // Management, decision TPA-16), so the PO-T04 "Management first" rewrite must not apply there.
+        if (standaloneSchool(tenantId)) {
+            return step.getApproverRoleCode();
+        }
         if (!"CONCESSION".equalsIgnoreCase(process) && !"SCHOLARSHIP_LIST".equalsIgnoreCase(process)) {
             return step.getApproverRoleCode();
         }
@@ -217,6 +234,9 @@ public class ApprovalRouting {
             if (inst != null && inst.getInstitutionType() != null) {
                 context = inst.getInstitutionType().toUpperCase();
             }
+        }
+        if (standaloneSchool(tenantId)) {
+            context = "STANDALONE_SCHOOL";
         }
         return defaultRepository.findByContextOrderByMissingRoleCodeAscPreferenceAsc(context).stream()
                 .filter(d -> missingRole.equalsIgnoreCase(d.getMissingRoleCode()) && "APPROVE".equalsIgnoreCase(d.getPermissionKind()))

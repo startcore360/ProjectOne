@@ -11,8 +11,13 @@ export type StaffAwayItem = {
 };
 
 export const staffLeaveCalendarService = {
-  list: (tenantId: string, institutionId: string, from: string, through: string,
-    filters: { departmentId?: string; classTeachersOnly?: boolean } = {}) =>
+  list: (
+    tenantId: string,
+    institutionId: string,
+    from: string,
+    through: string,
+    filters: { departmentId?: string; classTeachersOnly?: boolean } = {},
+  ) =>
     api.get<StaffAwayItem[]>(
       `/tenants/${tenantId}/institutions/${institutionId}/staff-leave/away`,
       { params: { from, through, ...filters } },

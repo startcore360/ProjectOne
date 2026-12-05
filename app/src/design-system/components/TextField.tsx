@@ -1,6 +1,8 @@
 import { useCallback, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { validateEmail, validateRequired } from "./formValidation";
+import PickerInput from "./PickerInput";
+import { PICKER_KINDS, type PickerKind } from "./dateTimeUtils";
 
 export type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -76,17 +78,31 @@ export default function TextField({
       <label htmlFor={id}>
         {label} {required && !hasAsterisk && <span>(Required)</span>}
       </label>
-      <input
-        id={id}
-        name={name}
-        type={type}
-        required={required}
-        onChange={handleChange}
-        onBlur={handleBlur}
-        {...rest}
-        aria-describedby={describedBy}
-        aria-invalid={Boolean(error) || Boolean(callerInvalid)}
-      />
+      {PICKER_KINDS.includes(type) ? (
+        <PickerInput
+          kind={type as PickerKind}
+          id={id}
+          name={name}
+          required={required}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          {...rest}
+          aria-describedby={describedBy}
+          aria-invalid={Boolean(error) || Boolean(callerInvalid)}
+        />
+      ) : (
+        <input
+          id={id}
+          name={name}
+          type={type}
+          required={required}
+          onChange={handleChange}
+          onBlur={handleBlur}
+          {...rest}
+          aria-describedby={describedBy}
+          aria-invalid={Boolean(error) || Boolean(callerInvalid)}
+        />
+      )}
       {hint && (
         <p id={hintId} className="eds-field__hint">
           <Icon name="info" size={14} /> {hint}

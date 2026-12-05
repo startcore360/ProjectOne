@@ -5,7 +5,10 @@ import { getDepartmentDetail } from "../api/academicHierarchyApi";
 import { DetailFrame } from "./DetailPageFrame";
 
 export default function DepartmentDetailPage() {
-  const { institutionId, departmentId } = useParams<{ institutionId: string; departmentId: string }>();
+  const { institutionId, departmentId } = useParams<{
+    institutionId: string;
+    departmentId: string;
+  }>();
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
 
   const load = useCallback(() => {
@@ -17,11 +20,19 @@ export default function DepartmentDetailPage() {
 
   return (
     <DetailFrame
-      title="Department details" description="See the main details of this academic department."
+      title="Department details"
+      description="See the main details of this academic department."
       backTo="/admin/setup/structure"
       backLabel="Academic structure"
       load={load}
-      fields={["departmentId", "institutionId", "departmentCode", "departmentName", "hodStaffAssignmentId", "status"]}
+      fields={[
+        "departmentId",
+        "institutionId",
+        "departmentCode",
+        "departmentName",
+        "hodStaffAssignmentId",
+        "status",
+      ]}
     />
   );
 }

@@ -1125,7 +1125,7 @@
 }
 .landing-hero__eyebrow {
   width: fit-content;
-  color: #176b50;
+  color: var(--landing-green);
   background: #e8f2e9;
   border: 1px solid #d4e6d7;
   border-radius: 999px;
@@ -1136,7 +1136,7 @@
 }
 .landing-hero__title {
   max-width: 11ch;
-  color: #172c26;
+  color: var(--landing-ink);
   font-size: clamp(3.1rem,6vw,5.55rem);
   line-height: .99;
   letter-spacing: -.065em;
@@ -1241,7 +1241,7 @@
 }
 .landing-feature-card__icon {
   width: 52px; height: 52px; border-radius: 17px;
-  background: #e9f3e8; color: #176b50;
+  background: #e9f3e8; color: var(--landing-green);
 }
 .landing-feature-card h3 { color: #20382e; font-size: 18px; }
 .landing-feature-card p { color: #718078; line-height: 1.75; }
@@ -1262,8 +1262,8 @@
   color: #607168;
 }
 .landing-role-tab--active {
-  background: #176b50;
-  border-color: #176b50;
+  background: var(--landing-green);
+  border-color: var(--landing-green);
   color: #fff;
 }
 .landing-step { padding: 28px; }
@@ -1321,7 +1321,7 @@
 
 .landing-hero__proof { display:flex; flex-wrap:wrap; gap:10px 18px; margin-top:20px; }
 .landing-hero__proof span { display:inline-flex; align-items:center; gap:7px; color:#587065; font-size:11px; font-weight:650; }
-.landing-hero__proof i { display:grid; place-items:center; width:17px; height:17px; border-radius:50%; background:#e2f0dc; color:#176b50; font-size:10px; font-style:normal; }
+.landing-hero__proof i { display:grid; place-items:center; width:17px; height:17px; border-radius:50%; background:#e2f0dc; color:var(--landing-green); font-size:10px; font-style:normal; }
 @media(max-width:600px) { .landing-hero__proof { gap:9px 13px; } .landing-hero__proof span { font-size:10px; } }
 
 
@@ -1355,12 +1355,12 @@
 .landing-form-heading p { margin:0; color:#78877f; font-size:12px; line-height:1.5; }
 .landing-form-kicker { color:#568064; font-size:10px; font-weight:800; letter-spacing:.13em; }
 .landing-form-progress { display:grid; justify-items:end; gap:2px; min-width:56px; }
-.landing-form-progress strong { color:#176b50; font-size:20px; }
+.landing-form-progress strong { color:var(--landing-green); font-size:20px; }
 .landing-form-progress span { color:#87958d; font-size:10px; }
 .landing-progress-track { height:5px; border-radius:99px; overflow:hidden; background:#edf1ec; margin-top:-14px; }
-.landing-progress-track span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,#176b50,#a5cc68); transition:width .35s ease; }
+.landing-progress-track span { display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg,var(--landing-green),#a5cc68); transition:width .35s ease; }
 .landing-form-section-heading { display:flex; align-items:center; gap:12px; padding-top:4px; border-top:1px solid #edf1ec; }
-.landing-form-section-heading > span { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:10px; background:#eaf3e8; color:#176b50; font-size:11px; font-weight:800; }
+.landing-form-section-heading > span { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:10px; background:#eaf3e8; color:var(--landing-green); font-size:11px; font-weight:800; }
 .landing-form-section-heading div { display:grid; gap:3px; }
 .landing-form-section-heading strong { color:#253c31; font-size:13px; }
 .landing-form-section-heading small { color:#87948d; font-size:11px; }
@@ -1372,7 +1372,7 @@
 .landing-module-item { min-height:58px; padding:13px 14px; align-items:center; gap:10px; border-radius:13px; background:#f8faf7; transition:border-color .18s ease,background .18s ease,transform .18s ease; }
 .landing-module-item:hover { border-color:#a9c7a6; background:#f0f6ee; transform:translateY(-1px); }
 .landing-module-item:has(input:checked) { border-color:#75a77b; background:#edf6eb; box-shadow:inset 0 0 0 1px rgba(48,112,70,.08); }
-.landing-module-item input { width:17px; height:17px; accent-color:#176b50; flex:none; }
+.landing-module-item input { width:17px; height:17px; accent-color:var(--landing-green); flex:none; }
 .landing-summary-box { padding:17px 19px; border-radius:14px; }
 .landing-summary-box strong { font-size:15px; line-height:1.45; }
 .landing-form-submit { display:grid; justify-items:start; gap:9px; }
@@ -1382,7 +1382,7 @@
 .landing-connected-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; }
 .landing-connected-card { padding:28px; border:1px solid #e3ebe1; border-radius:20px; background:#fff; box-shadow:0 8px 26px rgba(29,56,42,.035); transition:transform .22s ease,box-shadow .22s ease,border-color .22s ease; }
 .landing-connected-card:hover { transform:translateY(-5px); border-color:#c5d9c3; box-shadow:0 18px 38px rgba(29,56,42,.08); }
-.landing-connected-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; background:#edf5e9; color:#176b50; font-size:11px; font-weight:800; }
+.landing-connected-icon { display:grid; place-items:center; width:42px; height:42px; border-radius:13px; background:#edf5e9; color:var(--landing-green); font-size:11px; font-weight:800; }
 .landing-connected-card h3 { margin:22px 0 9px; color:#20382e; font-size:18px; letter-spacing:-.025em; }
 .landing-connected-card p { min-height:90px; margin:0; color:#6e7f75; font-size:13px; line-height:1.75; }
 .landing-connected-card small { display:block; margin-top:20px; color:#82958a; font-size:9px; font-weight:800; letter-spacing:.1em; }
@@ -1484,8 +1484,19 @@
 .landing-hero { width:100%; }
 .landing-section__head { max-width:860px; }
 .landing-section__head--center { margin-inline:auto; text-align:center; }
-.landing-marquee-viewport { width:100%; overflow:hidden; }
-.landing-marquee-track { width:max-content; display:flex; gap:18px; will-change:transform; animation:landing-feedback-scroll 42s linear infinite; }
+.landing-marquee-viewport {
+  width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  scrollbar-width:none;
+  -webkit-overflow-scrolling:touch;
+  touch-action:pan-x;
+  cursor:grab;
+}
+.landing-marquee-viewport::-webkit-scrollbar { display:none; }
+.landing-marquee-viewport:active { cursor:grabbing; }
+.landing-marquee-track { width:max-content; display:flex; gap:0; will-change:transform; animation:landing-feedback-scroll 42s linear infinite; }
+.landing-marquee-group { display:flex; flex:0 0 max-content; gap:18px; padding-right:18px; }
 .landing-marquee-track--paused { animation-play-state:paused; }
 .landing-marquee-track--reverse { animation-direction:reverse; }
 .landing-quote-card { flex:0 0 clamp(290px,26vw,390px); }
@@ -2634,3 +2645,78 @@ html[data-theme="light"] .landing-page .landing-hero__proof span {
 }
 /* In-page jumps and the sticky side panels clear the floating bar */
 .landing-page [id] { scroll-margin-top: 96px; }
+
+/* =====================================================================================================
+   Landing foundation (authoritative). The rules above grew as stacked revisions; this block is the one
+   place that decides the shared layout rhythm, so it is loaded last and kept small. Tokens only.
+   1) One content width everywhere  2) readable headline spacing  3) calmer vertical rhythm
+   4) one consistent proof-chip style  5) a solid floating header  6) no stray eyebrow highlight in dark
+   ===================================================================================================== */
+@media (min-width: 1051px) {
+  /* The header pill, the hero and every section share the same edges, so nothing sticks out past the header. */
+  .landing-page .landing-wrap,
+  .landing-page .landing-nav,
+  .landing-page .landing-hero-section.landing-wrap {
+    width: min(1240px, calc(100% - 64px));
+  }
+  /* The hero already sits inside the shared width; its own side padding would push the text inward. */
+  .landing-page .landing-hero-section .landing-hero {
+    padding-inline: 0 !important; gap: clamp(32px, 4vw, 64px);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  }
+}
+
+/* Headlines: the old -0.065em tracking at display sizes glued words together ("Bring yourentire"). */
+.landing-page :is(h1, h2).landing-hero__title,
+.landing-page .landing-hero__title { max-width: none; font-size: clamp(2.5rem, 4.4vw, 4.1rem); letter-spacing: -0.028em; word-spacing: 0.04em; line-height: 1.08; text-wrap: balance; }
+.landing-page .landing-section__head :is(h2),
+.landing-page .landing-section h2 { letter-spacing: -0.022em; word-spacing: 0.03em; line-height: 1.12; }
+
+/* Vertical rhythm: 112px above and below every section made the page 13,800px tall. */
+.landing-page .landing-section { padding-block: clamp(56px, 6.5vw, 88px); }
+.landing-page .landing-security.landing-security--panel { padding-block: clamp(40px, 4vw, 56px); }
+
+/* Proof chips: the same quiet pill in light and dark, so the row reads as one set. */
+.landing-page .landing-hero__proof { gap: 10px; }
+.landing-page .landing-hero__proof span {
+  padding: 6px 14px 6px 8px; border: 1px solid var(--color-border-divider); border-radius: 999px;
+  background: var(--color-bg-surface); color: var(--color-text); font-size: 12px;
+}
+
+/* The floating header must stay readable over text scrolling underneath it. */
+.landing-page .landing-nav { background: color-mix(in srgb, var(--color-bg-surface) 96%, transparent) !important; backdrop-filter: blur(10px); }
+
+/* The hero eyebrow is plain text; the dark-theme rule above painted a highlight bar behind it. */
+html[data-theme="dark"] .landing-page .landing-hero__eyebrow { background: transparent; border-color: transparent; padding: 0; }
+
+/* Dark: the primary action leads; the secondary one is an outline, not a louder filled button. */
+html[data-theme="dark"] .landing-page .landing-hero__ghost-btn { background: transparent; color: var(--color-text); border-color: var(--color-border-control); }
+
+/* Dark: the primary hero button must read as the strongest control, not as a disabled one. */
+html[data-theme="dark"] .landing-page .landing-hero__actions .eds-button--primary {
+  background: var(--color-text-brand); color: var(--color-bg-canvas); border-color: transparent; font-weight: var(--fw-bold);
+}
+html[data-theme="dark"] .landing-page .landing-hero__actions .eds-button--primary:hover { filter: brightness(1.08); }
+/* A little less empty space between the header and the first line of the hero. */
+.landing-page .landing-hero-section { padding-top: clamp(12px, 2vw, 28px); }
+
+/* A soft brand glow behind the hero gives the first screen depth without adding an image. Decorative only. */
+.landing-page { isolation: isolate; }
+.landing-page .landing-hero-section { position: relative; }
+.landing-page .landing-hero-section::before {
+  content: ""; position: absolute; z-index: -1; pointer-events: none; inset: -40px -12vw auto -12vw; height: 560px;
+  background:
+    radial-gradient(46% 62% at 78% 30%, color-mix(in srgb, var(--color-action-primary) 16%, transparent), transparent 72%),
+    radial-gradient(38% 50% at 12% 10%, color-mix(in srgb, var(--color-text-brand) 10%, transparent), transparent 70%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 62%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 28%, #000 62%, transparent);
+}
+
+/* Anchor links (Platform, Security, Stories...) must land below the floating header, and glide there. */
+.landing-page section[id], .landing-page [id].landing-section { scroll-margin-top: 104px; }
+@media (prefers-reduced-motion: no-preference) { html:has(.landing-page) { scroll-behavior: smooth; } }
+
+/* Keyboard users get a clear ring on every landing control. */
+.landing-page :is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--color-focus); outline-offset: 3px; border-radius: var(--radius-sm);
+}

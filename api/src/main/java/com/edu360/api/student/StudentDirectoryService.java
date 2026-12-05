@@ -52,6 +52,14 @@ public class StudentDirectoryService {
 
     private TeacherSectionAccess teacherAccess;
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setTeacherAccess(TeacherSectionAccess teacherAccess) { this.teacherAccess = teacherAccess; }
 
@@ -244,9 +252,17 @@ public class StudentDirectoryService {
                 .processCode("CERTIFICATE_REQUEST").subjectType("CERTIFICATE_REQUEST").subjectId(requestId)
                 .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
                 .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        java.util.List<String> standaloneRoles=standaloneApprovals==null?null
+                :standaloneApprovals.stepRoles(tenantId,institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS,role);
+        if(standaloneRoles!=null) {
+            standaloneApprovals.insertSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
+                    java.time.OffsetDateTime.ofInstant(now,java.time.ZoneOffset.UTC));
+        } else {
         approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
                 .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("Principal").decision("PENDING")
                 .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        }
         jdbc.getJdbcTemplate().update("""
                 INSERT INTO app.certificate_request(tenant_id,certificate_request_id,student_profile_id,institution_id,
                     requested_by_user_id,requester_kind,request_type,details,correction_payload,no_dues_result,

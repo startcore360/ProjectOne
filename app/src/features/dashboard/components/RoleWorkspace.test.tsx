@@ -8,6 +8,7 @@ import notificationsReducer from "../../../store/slices/notificationsSlice";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { dashboardService } from "../api/dashboardService";
 import { institutionService } from "../../institution-admin/api/institutionService";
+import { clearInstitutionsCache } from "../../../hooks";
 import { RoleWorkspace } from "./RoleWorkspace";
 
 vi.mock("./EngagementPanels", () => ({
@@ -78,7 +79,7 @@ function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" |
 }
 
 describe("RoleWorkspace", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); clearInstitutionsCache(); });
   it("shows the School Admin cards, today, waiting items and their links", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({
       data: {
@@ -382,4 +383,24 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: "Open marks entry" })).toHaveAttribute("href", "/academic/marks");
   });
 
+});
+
+describe("RoleWorkspace refresh behaviour", () => {
+  it("keeps showing the figures while refreshing and ignores quick tab switches", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValue({ data: {
+      institutionId: "institution-1",
+      metrics: { pendingApprovals: { status: "SUCCESS", value: 3 }, studentAttendanceToday: { status: "SUCCESS", value: { present: 1, absent: 0, onLeave: 0, marked: 1 } } },
+    } } as never);
+    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
+    expect(await screen.findByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
+    expect(dashboardService.getSummary).toHaveBeenCalledTimes(1);
+    // Returning to the tab straight away must not fetch again.
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(dashboardService.getSummary).toHaveBeenCalledTimes(1);
+    // A manual refresh keeps the cards on screen (no skeleton) while it loads.
+    vi.mocked(dashboardService.getSummary).mockReturnValueOnce(new Promise(() => {}) as never);
+    fireEvent.click(screen.getByRole("button", { name: /Refresh all|Refreshing/ }));
+    expect(screen.getByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading dashboard metrics")).not.toBeInTheDocument();
+  });
 });

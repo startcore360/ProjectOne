@@ -79,6 +79,10 @@ public class GuardianLinkService implements GuardianChildReadGuard {
 
     @Autowired(required = false)
     private com.edu360.api.approval.ApprovalCountPublisher approvalCountPublisher;
+
+    /** Standalone-school approval chain (decision TPA-16); null-safe so existing construction is unchanged. */
+    @Autowired(required = false)
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
     private final UserAccountRepository userAccountRepository;
     private final UserAccountService userAccountService;
 
@@ -321,6 +325,11 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                 .map(i -> "SCHOOL".equalsIgnoreCase(i.getInstitutionType())).orElse(false)
                 ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
 
+        java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, activeRole);
+        if (standaloneRoles != null) approverRole = standaloneRoles.get(0);
+
         UUID approvalRequestId = UUID.randomUUID();
         Instant now = Instant.now();
         link.setChangeApprovalRequestId(approvalRequestId);
@@ -344,6 +353,11 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                 .updatedAt(now).updatedBy(principal.userAccountId())
                 .rowVersion(1)
                 .build());
+        if (standaloneRoles != null) {
+            approvalRequestRepository.flush();
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, principal.userAccountId(),
+                    java.time.OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+        } else {
         approvalStepRepository.save(ApprovalStep.builder()
                 .id(new ApprovalStepId(tenantId, UUID.randomUUID()))
                 .approvalRequestId(approvalRequestId)
@@ -354,6 +368,7 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                 .updatedAt(now).updatedBy(principal.userAccountId())
                 .rowVersion(1)
                 .build());
+        }
         if (approvalCountPublisher != null) {
             approvalCountPublisher.publishForRole(tenantId, institutionId, approverRole);
         }

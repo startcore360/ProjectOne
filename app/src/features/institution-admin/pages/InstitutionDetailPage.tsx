@@ -16,7 +16,8 @@ export default function InstitutionDetailPage() {
 
   return (
     <DetailFrame
-      title="Institution details" description="See the main details of this institution, such as its name, type and status."
+      title="Institution details"
+      description="See the main details of this institution, such as its name, type and status."
       backTo="/admin/institutions"
       backLabel="Institutions"
       load={load}

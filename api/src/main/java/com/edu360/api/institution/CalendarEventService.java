@@ -114,6 +114,45 @@ public class CalendarEventService {
         return toResponse(event);
     }
 
+    /** Change the title, kind or dates of one local holiday or event. */
+    @Transactional
+    public CalendarEventResponse updateLocalEvent(RbacPrincipal principal, UUID eventId, CalendarEventRequest request) {
+        AcademicCalendarEvent event = findLocalEvent(principal, eventId);
+        permissionEvaluatorService.authorize(principal, "CALENDAR_LOCAL_SET",
+                RbacScope.institution(event.getInstitutionId()), RbacTarget.NONE);
+        if (request.title() == null || request.title().trim().isEmpty()) {
+            throw new IllegalArgumentException("title must not be blank.");
+        }
+        if (!ALLOWED_LOCAL_EVENT_TYPES.contains(request.eventType())) {
+            throw new IllegalArgumentException("Only a local holiday or a local event can be changed here.");
+        }
+        if (request.endDate().isBefore(request.startDate())) {
+            throw new IllegalArgumentException("endDate must not be before startDate.");
+        }
+        event.setEventType(request.eventType());
+        event.setTitle(request.title().trim());
+        event.setStartDate(request.startDate());
+        event.setEndDate(request.endDate());
+        event.setUpdatedBy(principal.userAccountId());
+        academicCalendarEventRepository.save(event);
+        return toResponse(event);
+    }
+
+    @Transactional
+    public void deleteLocalEvent(RbacPrincipal principal, UUID eventId) {
+        AcademicCalendarEvent event = findLocalEvent(principal, eventId);
+        permissionEvaluatorService.authorize(principal, "CALENDAR_LOCAL_SET",
+                RbacScope.institution(event.getInstitutionId()), RbacTarget.NONE);
+        academicCalendarEventRepository.delete(event);
+    }
+
+    /** Only the school's own holidays and events can be changed or removed; university-level rows never can. */
+    private AcademicCalendarEvent findLocalEvent(RbacPrincipal principal, UUID eventId) {
+        return academicCalendarEventRepository.findById(eventId)
+                .filter(e -> principal.tenantId().equals(e.getTenantId()) && "INSTITUTION".equals(e.getSourceLevel()))
+                .orElseThrow(() -> new ResourceNotFoundException("Calendar event not found."));
+    }
+
     @Transactional(readOnly = true)
     public List<CalendarEventResponse> listLocalEvents(RbacPrincipal principal, UUID institutionId) {
         permissionEvaluatorService.authorize(principal, "CALENDAR_LOCAL_SET",

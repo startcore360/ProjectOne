@@ -1,11 +1,21 @@
 ﻿import { memo, useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
 import { Button, EmptyState, ErrorState, SkeletonText } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useNotifications } from "../hooks/useNotifications";
 import { timeAgo } from "../utils/timeAgo";
+import { LIVE_EVENT_NAME, type LiveEnvelope } from "../../live/liveSocket";
+import {
+  desktopAlertState,
+  disableDesktopAlerts,
+  enableDesktopAlerts,
+  routeForNotification,
+  showDesktopAlert,
+  type DesktopAlertState,
+  type LiveNotificationPayload,
+} from "../utils/desktopAlerts";
 
 const MAX_VISIBLE = 10;
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -22,7 +32,10 @@ const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tab
 export const NotificationBell = memo(function NotificationBell() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId ?? null);
   const { items, loading, error, hasReadState, unreadCount, pendingApprovalCount, markRead, markAllRead, refresh } = useNotifications(tenantId);
+  const userType = useAppSelector((s) => s.auth.user?.userType ?? null);
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [alertState, setAlertState] = useState<DesktopAlertState>(() => desktopAlertState());
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const panelId = useId();
@@ -31,6 +44,21 @@ export const NotificationBell = memo(function NotificationBell() {
     setOpen(false);
     buttonRef.current?.focus();
   }, []);
+
+  // A new notification arrives over the live socket: show a desktop alert when the tab is in the background.
+  useEffect(() => {
+    if (!tenantId) return undefined;
+    const onLive = (raw: Event) => {
+      const event = (raw as CustomEvent<LiveEnvelope>).detail;
+      if (event?.type !== "NOTIFICATION_CREATED") return;
+      showDesktopAlert(event.payload as LiveNotificationPayload | undefined, userType, navigate);
+    };
+    window.addEventListener(LIVE_EVENT_NAME, onLive);
+    return () => window.removeEventListener(LIVE_EVENT_NAME, onLive);
+  }, [tenantId, userType, navigate]);
+
+  const turnOnAlerts = useCallback(async () => setAlertState(await enableDesktopAlerts()), []);
+  const turnOffAlerts = useCallback(() => setAlertState(disableDesktopAlerts()), []);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -100,6 +128,39 @@ export const NotificationBell = memo(function NotificationBell() {
               </div>
             </header>
             <div className="notif-bell__body">
+              {alertState !== "unsupported" && (
+                <div className="notif-bell__alerts">
+                  {alertState === "ask" && (
+                    <>
+                      <span>Get a pop-up on your desktop when something new needs you.</span>
+                      <Button type="button" variant="secondary" size="sm" onClick={() => void turnOnAlerts()}>Turn on desktop alerts</Button>
+                    </>
+                  )}
+                  {alertState === "on" && (
+                    <>
+                      <span>Desktop alerts are on.</span>
+                      <Button type="button" variant="tertiary" size="sm" onClick={turnOffAlerts}>Turn off</Button>
+                    </>
+                  )}
+                  {alertState === "off" && (
+                    <>
+                      <span>Desktop alerts are off.</span>
+                      <Button type="button" variant="tertiary" size="sm" onClick={() => void turnOnAlerts()}>Turn on</Button>
+                    </>
+                  )}
+                  {alertState === "blocked" && (
+                    <span>Desktop alerts are blocked in your browser. Allow notifications for this site in the browser settings, then reload.</span>
+                  )}
+                </div>
+              )}
+              {pendingApprovalCount > 0 && (
+                <Link to="/approvals" className="notif-bell__item is-unread" onClick={() => setOpen(false)}>
+                  <div className="notif-bell__text">
+                    <strong>Waiting for your approval</strong>
+                    <span>{pendingApprovalCount} item{pendingApprovalCount === 1 ? "" : "s"} need{pendingApprovalCount === 1 ? "s" : ""} your decision. Open the approval inbox to review.</span>
+                  </div>
+                </Link>
+              )}
               {error && (
                 <ErrorState
                   title="Notifications are unavailable"
@@ -136,7 +197,9 @@ export const NotificationBell = memo(function NotificationBell() {
                     return (
                       <li key={n.notificationId} className={"notif-bell__item" + (unread ? " is-unread" : "")}>
                         <div className="notif-bell__text">
-                          <strong>{n.title}</strong>
+                          {n.entityType
+                            ? <Link to={routeForNotification(n.entityType, userType)} onClick={() => { setOpen(false); if (unread) void markRead(n.notificationId); }}><strong>{n.title}</strong></Link>
+                            : <strong>{n.title}</strong>}
                           {n.body && <span>{n.body}</span>}
                           <small>
                             {priority && <span className="notif-bell__tag">{n.priorityClass.toLowerCase()}</span>}

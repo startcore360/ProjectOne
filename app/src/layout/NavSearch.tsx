@@ -7,7 +7,7 @@ type Page = { label: string; to: string; group: string };
 
 /** The label with the typed words in bold, so you see why it matched. */
 function Marked({ text, query }: { text: string; query: string }) {
-  const words = query.toLowerCase().split(/s+/).filter(Boolean).map((word) => word.replace(/[.*+?^${}()|[]\]/g, "\type Page = { label: string; to: string; group: string };"));
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (words.length === 0) return <>{text}</>;
   return <>{text.split(new RegExp(`(${words.join("|")})`, "ig")).map((part, index) => index % 2 === 1 ? <mark key={index}>{part}</mark> : part)}</>;
 }
@@ -50,7 +50,6 @@ export function NavSearch({ pages, features }: { pages: readonly Page[]; feature
     return () => { window.removeEventListener("keydown", onKey); document.removeEventListener("mousedown", onPointer); };
   }, []);
 
-  useEffect(() => { setActive(0); }, [query]);
 
   const go = (to: string) => { setOpen(false); setQuery(""); inputRef.current?.blur(); navigate(to); };
   const onInputKey = (event: React.KeyboardEvent) => {
@@ -73,7 +72,7 @@ export function NavSearch({ pages, features }: { pages: readonly Page[]; feature
           aria-autocomplete="list"
           aria-activedescendant={showPanel && hits[active] ? `${listId}-${active}` : undefined}
           value={query}
-          onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
+          onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
           onFocus={() => { setOpen(true); setFocused(true); }}
           onBlur={() => setFocused(false)}
           onKeyDown={onInputKey}

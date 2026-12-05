@@ -35,6 +35,14 @@ public class ConcessionService {
     private final ApprovalStepRepository approvalSteps;
     private final AuditLogService audit;
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
+
     @Transactional
     public Map<String, Object> request(UUID tenantId, TenantPrincipal actor, ConcessionRequest request) {
         Map<String, Object> target = jdbc.query("""
@@ -129,10 +137,20 @@ public class ConcessionService {
                 .addValue("amount", request.amount()).addValue("reason", request.reason())
                 .addValue("actorId", actor.userAccountId()).addValue("approvalRequestId", approvalRequestId));
 
+        java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY, activeRole);
+        String approverRole;
+        if (standaloneRoles != null) {
+            // Standalone school (TPA-16): Principal, then Management. Replaces PO-T04 Management-first.
+            approverRole = standaloneRoles.get(0);
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, actor.userAccountId(),
+                    java.time.OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+        } else {
         // Management is first; Trustees (Governing Body Approver) act when no Management
         // assignment exists. If neither is assigned, the MANAGEMENT step rolls down to the
         // Principal by default or a designated Finance Director via the existing override.
-        String approverRole = jdbc.query("""
+        approverRole = jdbc.query("""
             SELECT rd.role_code
               FROM app.user_role_assignment ura
               JOIN app.role_definition rd
@@ -160,11 +178,15 @@ public class ConcessionService {
                 .rowVersion(1)
                 .build();
         approvalSteps.save(step);
+        }
 
         audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(),
                 tenantId.toString(), "Fee concession " + concessionId + " submitted for PO-T04 approval.");
         return Map.of("concessionId", concessionId, "approvalRequestId", approvalRequestId,
-                "status", "REQUESTED", "approverRole", approverRole);
+                "status", "REQUESTED", "approverRole", approverRole,
+                "approvalChain", standaloneRoles != null
+                        ? com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(standaloneRoles)
+                        : approverRole);
     }
 
     public record ConcessionRequest(UUID studentFeeAccountId, UUID studentInstallmentId,

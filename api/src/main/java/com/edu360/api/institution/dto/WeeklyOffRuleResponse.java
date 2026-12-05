@@ -9,6 +9,8 @@ public record WeeklyOffRuleResponse(
         UUID institutionId,
         Short dayOfWeek,
         String occurrence,
+        String dayType,
+        Short halfDayPeriods,
         LocalDate effectiveFrom,
         LocalDate effectiveTo) {
 }

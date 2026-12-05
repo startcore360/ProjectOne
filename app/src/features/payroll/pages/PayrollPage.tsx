@@ -5,7 +5,7 @@ import {
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
+import { useInstitutions } from "../../../hooks";
 import { staffService, type StaffProfile } from "../../institution-admin/api/staffService";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
@@ -43,14 +43,19 @@ export default function PayrollPage() {
     ...(canViewIndividualSalary && canRunPayroll ? [{ id: "run", label: "Payroll run" }] : []),
     ...(canViewIndividualSalary ? [{ id: "payslips", label: "Payslips" }, { id: "bank", label: "Bank export" }] : []),
   ];
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [institutionId, setInstitutionId] = useState("");
   const [tab, setTab] = useState<TabId>("salary");
   const [month, setMonth] = useState(currentMonth());
   const [loading, setLoading] = useState(true);
+  const institutionList = useInstitutions(tenantId, { enabled: allowed });
+  const institutions = institutionList.institutions;
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<"" | "component" | "template" | "assignment">("");
+  // A pop-up's error stays in that pop-up and is cleared when a pop-up opens or closes.
+  const [dialogError, setDialogError] = useState("");
+  const [salaryErrors, setSalaryErrors] = useState<{ staff?: string; template?: string; effectiveFrom?: string; reason?: string }>({});
+  useEffect(() => { setDialogError(""); setSalaryErrors({}); }, [dialog]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [components, setComponents] = useState<SalaryComponent[]>([]);
   const [templates, setTemplates] = useState<SalaryTemplate[]>([]);
@@ -112,18 +117,14 @@ export default function PayrollPage() {
     }
   }, [tenantId, allowed, canManageStructure, canViewIndividualSalary, canRunPayroll]);
 
+  // Shared, cached institution list (one request for the whole app, errors are shown, not swallowed).
   useEffect(() => {
     if (!tenantId || !allowed) { setLoading(false); return; }
-    let active = true;
-    institutionService.listInstitutions(tenantId).then((response) => {
-      if (!active) return;
-      const items = response.items ?? [];
-      setInstitutions(items);
-      setInstitutionId((current) => current || items[0]?.institutionId || "");
-    }).catch((err) => { if (active) setError(getApiErrorMessage(err)); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [tenantId, allowed]);
+    if (institutionList.loading) return;
+    if (institutionList.error) setError(getApiErrorMessage(institutionList.error));
+    else setInstitutionId((current) => current || institutionList.institutions[0]?.institutionId || "");
+    setLoading(false);
+  }, [tenantId, allowed, institutionList.loading, institutionList.error, institutionList.institutions]);
 
   useEffect(() => {
     if (institutionId) void loadInstitutionData(institutionId);
@@ -159,7 +160,7 @@ export default function PayrollPage() {
     } catch (err) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
     }
-  }, [tenantId, institutionId, allowed]);
+  }, [tenantId, institutionId]);
 
   useEffect(() => {
     if (selectedStaffId) void loadSalaryHistory(selectedStaffId);
@@ -179,13 +180,14 @@ export default function PayrollPage() {
     if (!componentCode || (amount === null) === (percentage === null)
         || (amount !== null && (!Number.isFinite(amount) || amount < 0))
         || (percentage !== null && (!Number.isFinite(percentage) || percentage < 0))) {
-      setFeedback({ tone: "danger", message: componentDraft.statutory
+      setDialogError(componentDraft.statutory
         ? "Choose the statutory item and enter exactly one non-negative amount or percentage."
-        : "Enter a name for the component and exactly one non-negative amount or percentage." });
+        : "Enter a name for the component and exactly one non-negative amount or percentage.");
       return;
     }
     setWorking(true);
     setFeedback(null);
+    setDialogError("");
     try {
       await payrollService.saveSalaryComponent(tenantId, institutionId, {
         ...componentDraft, componentCode,
@@ -198,7 +200,7 @@ export default function PayrollPage() {
       setDialog("");
       setFeedback({ tone: "success", message: "Salary component saved. Add it to a template or staff assignment to use it in payroll." });
     } catch (err) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+      setDialogError(getApiErrorMessage(err));
     } finally { setWorking(false); }
   };
 
@@ -207,7 +209,7 @@ export default function PayrollPage() {
     if (!tenantId || !institutionId) return;
     const basicAmount = Number(templateDraft.basicAmount);
     if (!templateDraft.templateName.trim() || !Number.isFinite(basicAmount) || basicAmount < 0) {
-      setFeedback({ tone: "danger", message: "Enter a template name and a non-negative basic salary." });
+      setDialogError("Enter a template name and a non-negative basic salary.");
       return;
     }
     const selectedComponents = components.filter((component) => templateDraft.componentIds.includes(component.componentId))
@@ -218,6 +220,7 @@ export default function PayrollPage() {
       }));
     setWorking(true);
     setFeedback(null);
+    setDialogError("");
     try {
       await payrollService.createSalaryTemplate(tenantId, institutionId, {
         staffCategory: templateDraft.staffCategory, templateName: templateDraft.templateName.trim(),
@@ -228,22 +231,27 @@ export default function PayrollPage() {
       setDialog("");
       setFeedback({ tone: "success", message: "Salary template saved for this staff category." });
     } catch (err) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+      setDialogError(getApiErrorMessage(err));
     } finally { setWorking(false); }
   };
 
   const submitSalaryAssignment = async (event: FormEvent) => {
     event.preventDefault();
-    if (!tenantId || !institutionId || !selectedStaffId || !selectedTemplate) {
-      setFeedback({ tone: "danger", message: "Choose a staff member and salary template before submitting the salary change." });
+    if (!tenantId || !institutionId) return;
+    const problems: typeof salaryErrors = {};
+    if (!selectedStaffId) problems.staff = "Choose the staff member this salary is for.";
+    if (!selectedTemplate) problems.template = "Choose a salary template.";
+    if (!assignmentDraft.effectiveFrom) problems.effectiveFrom = "Choose the date the salary starts.";
+    if (assignmentDraft.reason.trim().length < 5) problems.reason = "Write a reason of at least five characters.";
+    if (Object.keys(problems).length > 0 || !selectedTemplate) {
+      setSalaryErrors(problems);
+      setDialogError("Some details need fixing. Check the fields marked in red.");
       return;
     }
-    if (assignmentDraft.reason.trim().length < 5) {
-      setFeedback({ tone: "danger", message: "Add a reason of at least five characters for the salary change." });
-      return;
-    }
+    setSalaryErrors({});
     setWorking(true);
     setFeedback(null);
+    setDialogError("");
     try {
       await payrollService.submitSalaryAssignment(tenantId, institutionId, {
         institutionId, staffProfileId: selectedStaffId, effectiveFrom: assignmentDraft.effectiveFrom,
@@ -255,7 +263,7 @@ export default function PayrollPage() {
       setDialog("");
       setFeedback({ tone: "success", message: "Salary change submitted. It remains pending and will take effect only after an independent approval." });
     } catch (err) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+      setDialogError(getApiErrorMessage(err));
     } finally { setWorking(false); }
   };
 
@@ -451,7 +459,7 @@ export default function PayrollPage() {
               )}
 
               <Modal isOpen={dialog === "component"} onClose={() => setDialog("")} title="Add salary component" description="An earning (such as house rent) or a deduction (such as provident fund) that salary templates can use." size="lg">
-                {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+                {dialogError && <Notice tone="danger">{dialogError}</Notice>}
                 <form className="app-form" onSubmit={saveComponent}>
                     {componentDraft.statutory
                       ? <SelectField id="salary-component-code" label="Statutory deduction" value={componentDraft.componentCode}
@@ -485,7 +493,7 @@ export default function PayrollPage() {
                   </form>
               </Modal>
               <Modal isOpen={dialog === "template"} onClose={() => setDialog("")} title="New salary template" description="A ready-made salary for one staff category: a basic amount plus the components it includes." size="lg">
-                {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
+                {dialogError && <Notice tone="danger">{dialogError}</Notice>}
                 <form className="app-form" onSubmit={saveTemplate}>
                     <SelectField id="salary-template-category" label={staffCategoryLabel} value={templateDraft.staffCategory}
                       onChange={(e) => setTemplateDraft((current) => ({ ...current, staffCategory: e.target.value }))}
@@ -506,19 +514,19 @@ export default function PayrollPage() {
                   </form>
               </Modal>
               <Modal isOpen={dialog === "assignment"} onClose={() => setDialog("")} title="Set salary" description="The change is sent for approval. You cannot approve your own request." size="lg">
-                {feedback?.tone === "danger" && <Notice tone="danger">{feedback.message}</Notice>}
-                <form className="app-form" onSubmit={submitSalaryAssignment}>
+                {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+                <form className="app-form" onSubmit={submitSalaryAssignment} noValidate>
                   <SelectField id="salary-staff" label="Staff member" value={selectedStaffId}
-                    onChange={(e) => setSelectedStaffId(e.target.value)}
+                    onChange={(e) => { setSelectedStaffId(e.target.value); setSalaryErrors((c) => ({ ...c, staff: undefined })); }} error={salaryErrors.staff}
                     options={[{ value: "", label: "Choose staff member" }, ...staff.map((person) => ({ value: person.id, label: person.fullName }))]} />
                   <SelectField id="salary-assignment-template" label="Salary template" value={assignmentDraft.templateId}
-                    onChange={(e) => setAssignmentDraft((current) => ({ ...current, templateId: e.target.value }))}
+                    onChange={(e) => { setAssignmentDraft((current) => ({ ...current, templateId: e.target.value })); setSalaryErrors((c) => ({ ...c, template: undefined })); }} error={salaryErrors.template}
                     options={[{ value: "", label: "Choose template" }, ...templates.map((item) => ({ value: item.templateId, label: `${item.templateName} — ${money(item.basicAmount)}` }))]} />
                   <DateField id="salary-effective-from" label="Effective from" value={assignmentDraft.effectiveFrom}
-                    onChange={(e) => setAssignmentDraft((current) => ({ ...current, effectiveFrom: e.target.value }))} required />
+                    onChange={(e) => { setAssignmentDraft((current) => ({ ...current, effectiveFrom: e.target.value })); setSalaryErrors((c) => ({ ...c, effectiveFrom: undefined })); }} error={salaryErrors.effectiveFrom} required />
                   <TextAreaField id="salary-change-reason" label="Reason for salary change" value={assignmentDraft.reason}
-                    onChange={(e) => setAssignmentDraft((current) => ({ ...current, reason: e.target.value }))} required rows={2} />
-                  <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working} disabled={!selectedStaffId || !selectedTemplate}>Submit for approval</Button></footer>
+                    onChange={(e) => { setAssignmentDraft((current) => ({ ...current, reason: e.target.value })); setSalaryErrors((c) => ({ ...c, reason: undefined })); }} error={salaryErrors.reason} required rows={2} />
+                  <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Submit for approval</Button></footer>
                 </form>
               </Modal>
             </>
@@ -544,7 +552,7 @@ export default function PayrollPage() {
                     emptyMessage="No staff lines have an approved salary revision covering this month. Approve salary changes before creating payroll." pagination={false}>
                     {preview.lines.map((line) => <tr key={line.payrollLineId}>
                       <td><strong>{line.staffName}</strong><small>{line.plainBreakdown}</small>{(line.runCreatorPayee || line.currentViewerPayee) && <small className="payroll-warning-line">This line belongs to the run creator or current viewer. A different approver must approve the run.</small>}
-                        {line.adjustments.map((adjustment, index) => <small key={index}>{humanize(adjustment.kind)}: {money(adjustment.amount)} · {adjustment.reason}</small>)}</td>
+                        {line.adjustments.map((adjustment, index) => <small key={`${adjustment.kind}-${adjustment.reason}-${index}`}>{humanize(adjustment.kind)}: {money(adjustment.amount)} · {adjustment.reason}</small>)}</td>
                       <td>{line.presentDays} present · {line.halfDays} half · {line.paidLeaveDays} paid leave · {line.lossOfPayDays} unpaid</td>
                       <td>{money(line.basic)}</td><td>{money(line.earnings)}</td><td>{money(line.deductions)}</td>
                       <td>{money(line.lossOfPay)}</td><td>{money(line.gross)}</td><td><strong>{money(line.net)}</strong></td>

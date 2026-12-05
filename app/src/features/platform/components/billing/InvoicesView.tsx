@@ -1,8 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../../../services/axios";
-import { PageHeader } from "../../../../components/layout/PageHeader";
-import {
+import { PageHeader, ErrorState,
   Button,
   ConfirmDialog,
   DataTable,
@@ -19,7 +18,6 @@ import {
   StatusBadge,
   TextField,
 } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
 import {
   platformOpsService,
   type InvoiceItem,
@@ -31,6 +29,7 @@ import { platformTenantService, type TenantItem } from "../../api/platformTenant
 import { usePlatformAccess } from "../../platformAccess";
 import { getLocalDateString, getLocalMonthStart } from "../../../../utils/dateUtils";
 import { BillingEstimateShareModal } from "./BillingEstimateShareModal";
+import "./InvoicesView.css";
 import { plainError } from "../plans/plainError";
 import type { EstimateData, EstimateLineItem } from "./estimateExportUtils";
 
@@ -44,7 +43,7 @@ function formatInvoiceDate(value?: string): string {
 
 function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoiceNumber?: string }) {
   const [open, setOpen] = useState(false);
-  const [alignLeft, setAlignLeft] = useState(() => typeof window !== "undefined" && window.innerWidth <= 640);
+  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -58,14 +57,15 @@ function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoi
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
-  useEffect(() => {
-    if (!open || !triggerRef.current) return;
-    const rect = triggerRef.current.getBoundingClientRect();
-    const spaceOnRight = window.innerWidth - rect.left;
-    // DOM geometry is only available after the menu opens; this measurement is intentionally effect-driven.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setAlignLeft(window.innerWidth <= 640 || spaceOnRight >= 180 || rect.left < 200);
-  }, [open]);
+  // The geometry is read when the menu is opened (an event), not in an effect.
+  const toggle = () => {
+    if (!open && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      const spaceOnRight = window.innerWidth - rect.left;
+      setAlignLeft(window.innerWidth <= 640 || spaceOnRight >= 180 || rect.left < 200);
+    }
+    setOpen((v) => !v);
+  };
 
   useEffect(() => {
     if (open && menuRef.current) {
@@ -98,17 +98,17 @@ function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoi
   };
 
   return (
-    <div ref={ref} style={{ position: "relative", display: "inline-block" }}>
+    <div ref={ref} className="invoice-row-menu">
       <Button
         ref={triggerRef}
         type="button"
         variant="secondary"
         size="sm"
-        onClick={() => setOpen((v) => !v)}
+        onClick={toggle}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={invoiceNumber ? `Actions for invoice ${invoiceNumber}` : "Row actions"}
-        style={{ minWidth: "32px", padding: "4px 8px" }}
+        className="invoice-row-menu__trigger"
       >
         ⋯
       </Button>
@@ -116,24 +116,10 @@ function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoi
         <div
           ref={menuRef}
           role="menu"
-          className="app-row-menu__dropdown"
+          className={`app-row-menu__dropdown invoice-row-menu__dropdown ${alignLeft ? "invoice-row-menu__dropdown--left" : "invoice-row-menu__dropdown--right"}`}
           aria-label={invoiceNumber ? `Actions for invoice ${invoiceNumber}` : "Row actions"}
           tabIndex={-1}
           onKeyDown={handleKeyDown}
-          style={{
-            position: "absolute",
-            left: alignLeft ? 0 : "auto",
-            right: alignLeft ? "auto" : 0,
-            top: "calc(100% + 4px)",
-            zIndex: 50,
-            background: "var(--color-bg-surface)",
-            border: "1px solid var(--color-border-divider)",
-            borderRadius: "var(--radius-md)",
-            boxShadow: "var(--elevation-2)",
-            minWidth: "160px",
-            maxWidth: "calc(100vw - 32px)",
-            padding: "4px 0",
-          }}
           onClick={() => {
             setOpen(false);
             triggerRef.current?.focus();
@@ -152,29 +138,21 @@ function MenuAction({ onClick, children }: { onClick: () => void; children: Reac
       type="button"
       role="menuitem"
       onClick={onClick}
-      style={{
-        display: "block",
-        width: "100%",
-        textAlign: "left",
-        padding: "8px 14px",
-        background: "none",
-        border: "none",
-        fontSize: "var(--fs-body-sm)",
-        color: "var(--color-text)",
-        cursor: "pointer",
-        transition: "background 0.12s ease",
-      }}
-      onMouseEnter={(e) => {
-        (e.currentTarget as HTMLButtonElement).style.background = "var(--color-bg-subtle)";
-      }}
-      onMouseLeave={(e) => {
-        (e.currentTarget as HTMLButtonElement).style.background = "none";
-      }}
+      className="invoice-menu-action"
     >
       {children}
     </button>
   );
 }
+
+const INVOICE_FILTERS = [
+  ["All", "All", "all"],
+  ["DRAFT", "Draft", "draft"],
+  ["APPROVED", "Approved", "approved"],
+  ["SENT", "Sent", "sent"],
+  ["OVERDUE", "Overdue", "overdue"],
+  ["PAID", "Paid", "paid"],
+] as const;
 
 const money = (value: number | string | undefined) => `₹${Number(value ?? 0).toLocaleString("en-IN")}`;
 const shortDay = (value?: string | null) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
@@ -719,7 +697,7 @@ export function InvoicesView() {
   return (
     <div className="app-page">
       <PageHeader
-        title={detail ? `Invoice ${detail.invoiceNumber}` : "Invoices & Billing"}
+        title={detail ? `Invoice ${detail.invoiceNumber}` : "Invoices and billing"}
         description={detail ? (tenants.find((t) => t.tenantId === detail.tenantId)?.tenantName ?? "Invoice details") : "Manage subscription invoices for institutions. Record payments, spot overdue invoices and apply discounts approved by the Product Owner."}
         actions={
           detail ? <Button variant="secondary" onClick={() => navigate("/platform/invoices")}>Back to invoices</Button> : canManageInvoice && (
@@ -794,73 +772,28 @@ export function InvoicesView() {
         />
       </div>
 
-      <Panel title="Platform Invoices" description="Manage invoices across all tenants">
-        <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", padding: "0 var(--space-5) var(--space-3)", maxWidth: "100%", minWidth: 0, boxSizing: "border-box" }}>
-          <div className="app-filter-tabs" role="group" aria-label="Filter invoices by status" style={{ maxWidth: "100%", minWidth: 0 }}>
-            <button
-              type="button"
-              className={`app-filter-tab ${statusFilter === "All" ? "app-filter-tab--active" : ""}`}
-              onClick={() => setStatusFilter("All")}
-            >
-              All ({statusCounts.all})
-            </button>
-            <button
-              type="button"
-              className={`app-filter-tab ${statusFilter === "DRAFT" ? "app-filter-tab--active" : ""}`}
-              onClick={() => setStatusFilter("DRAFT")}
-            >
-              Draft ({statusCounts.draft})
-            </button>
-            <button
-              type="button"
-              className={`app-filter-tab ${statusFilter === "APPROVED" ? "app-filter-tab--active" : ""}`}
-              onClick={() => setStatusFilter("APPROVED")}
-            >
-              Approved ({statusCounts.approved})
-            </button>
-            <button
-              type="button"
-              className={`app-filter-tab ${statusFilter === "SENT" ? "app-filter-tab--active" : ""}`}
-              onClick={() => setStatusFilter("SENT")}
-            >
-              Sent ({statusCounts.sent})
-            </button>
-            <button
-              type="button"
-              className={`app-filter-tab ${statusFilter === "OVERDUE" ? "app-filter-tab--active" : ""}`}
-              onClick={() => setStatusFilter("OVERDUE")}
-            >
-              Overdue ({statusCounts.overdue})
-            </button>
-            <button
-              type="button"
-              className={`app-filter-tab ${statusFilter === "PAID" ? "app-filter-tab--active" : ""}`}
-              onClick={() => setStatusFilter("PAID")}
-            >
-              Paid ({statusCounts.paid})
-            </button>
+      <Panel title="Platform invoices" description="Manage invoices across all institutions">
+        <div className="invoice-filter-bar">
+          <div className="app-filter-tabs" role="group" aria-label="Filter invoices by status">
+            {INVOICE_FILTERS.map(([value, label, count]) => (
+              <button
+                key={value}
+                type="button"
+                className={`app-filter-tab ${statusFilter === value ? "app-filter-tab--active" : ""}`}
+                onClick={() => setStatusFilter(value)}
+              >
+                {label} ({statusCounts[count]})
+              </button>
+            ))}
           </div>
         </div>
 
-        <div className="app-toolbar" style={{ maxWidth: "100%", minWidth: 0 }}>
+        <div className="app-toolbar invoice-toolbar">
           <SearchBox
             value={query}
             onChange={(val) => setQuery(val)}
-            placeholder="Search invoice number or tenant..."
+            placeholder="Search invoice number or institution..."
           />
-          {/* Hidden/accessible fallback for automated tests */}
-          <label className="app-select-label" style={{ display: "none" }}>
-            Status{" "}
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="All">All</option>
-              <option value="DRAFT">Draft</option>
-              <option value="APPROVED">Approved</option>
-              <option value="SENT">Sent</option>
-              <option value="OVERDUE">Overdue</option>
-              <option value="PAID">Paid</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
-          </label>
         </div>
 
         <DataTable

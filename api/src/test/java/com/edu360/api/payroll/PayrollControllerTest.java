@@ -28,7 +28,7 @@ class PayrollControllerTest {
         when(authentication.getPrincipal()).thenReturn(new Object());
 
         assertThrows(UnauthorizedException.class,()->controller.bankAccounts(
-                tenant,institution,authentication));
+                tenant,institution,null,authentication));
         org.mockito.Mockito.verifyNoInteractions(bankAccounts);
     }
 

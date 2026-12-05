@@ -1,14 +1,26 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import Button from "./Button";
 import { Icon, type IconName } from "../../components/ui/Icon";
-import type { ToastAction, ToastPosition, ToastVariant } from "./toastRegistry";
+import { cn } from "../../lib/utils";
+import { TOAST_DURATION, type ToastAction, type ToastPosition, type ToastVariant } from "./toastRegistry";
 
+/**
+ * One toast card. All sizes, colours and motion come from the `.eds-toast*` classes in
+ * components.css (design tokens only); this file sets classes, never inline styles.
+ *
+ * - success/info/warning/neutral: role="status", polite; error: role="alert", assertive.
+ * - Auto-dismiss defaults by variant (TOAST_DURATION): ~4s, errors ~8s. The timer pauses while
+ *   the pointer or keyboard focus is on the toast, so it can be read and its button reached.
+ * - A close button is shown for floating toasts and whenever `onDismiss` is given.
+ * - prefers-reduced-motion turns off the enter/exit motion (CSS).
+ */
 export type ToastProps = {
   variant?: ToastVariant;
   title?: string;
   description?: string;
   content?: ReactNode;
 
+  /** @deprecated Extra class names for the card; use `className`. */
   width?: string;
   className?: string;
   style?: CSSProperties;
@@ -16,283 +28,146 @@ export type ToastProps = {
   action?: ToastAction;
   showAction?: boolean;
 
+  /** Render as a floating popup in its own fixed wrapper (top centre). */
   alert?: boolean;
+  /** Alias for `alert`. */
   popup?: boolean;
   /**
-   * Controls only the auto-dismiss timer, independent of whether this toast
-   * renders its own fixed-position wrapper (`alert`/`popup`). Defaults to
-   * whatever `alert`/`popup` resolve to, so existing callers are unaffected.
-   * A host component that provides its own fixed-position container (e.g.
-   * ToastHost) should pass `autoDismiss={true}` while keeping
-   * `alert={false} popup={false}` to avoid a nested fixed wrapper.
+   * Controls only the auto-dismiss timer, independent of whether this toast renders its own
+   * fixed wrapper (`alert`/`popup`). Defaults to whatever `alert`/`popup` resolve to. ToastHost
+   * passes `autoDismiss` with `alert={false}` and `floating` to avoid a nested fixed wrapper.
    */
   autoDismiss?: boolean;
+  /** Floating look (surface + shadow) without the fixed wrapper. Used by ToastHost. */
+  floating?: boolean;
+  /** Milliseconds before auto-dismiss. Defaults by variant (TOAST_DURATION). */
   alertDuration?: number;
   onDismiss?: () => void;
+  /** Kept for API compatibility; placement is owned by ToastHost / the popup wrapper. */
   position?: ToastPosition;
 };
 
-const VARIANT: Record<
-  ToastVariant,
-  {
-    iconName: IconName;
-    border: string;
-    bg: string;
-    alertBg: string;
-    titleColor: string;
-  }
-> = {
-  info: {
-    iconName: "info",
-    border: "var(--color-status-info-border)",
-    bg: "var(--color-status-info-bg)",
-    alertBg: "var(--color-bg-surface)",
-    titleColor: "var(--color-status-info-fg)",
-  },
-  success: {
-    iconName: "check-circle",
-    border: "var(--color-status-success-border)",
-    bg: "var(--color-status-success-bg)",
-    alertBg: "var(--color-bg-surface)",
-    titleColor: "var(--color-status-success-fg)",
-  },
-  warning: {
-    iconName: "alert",
-    border: "var(--color-status-warning-border)",
-    bg: "var(--color-status-warning-bg)",
-    alertBg: "var(--color-bg-surface)",
-    titleColor: "var(--color-status-warning-fg)",
-  },
-  error: {
-    iconName: "error",
-    border: "var(--color-status-danger-border)",
-    bg: "var(--color-status-danger-bg)",
-    alertBg: "var(--color-bg-surface)",
-    titleColor: "var(--color-status-danger-fg)",
-  },
-  neutral: {
-    iconName: "info",
-    border: "var(--color-status-neutral-border)",
-    bg: "var(--color-status-neutral-bg)",
-    alertBg: "var(--color-bg-surface)",
-    titleColor: "var(--color-status-neutral-fg)",
-  },
+// Literal class names: Tailwind drops components.css rules whose class it cannot find as a plain
+// string in the source, so `eds-toast--${variant}` would lose its colours.
+const VARIANT_CLASS: Record<ToastVariant, string> = {
+  info: "eds-toast--info",
+  success: "eds-toast--success",
+  warning: "eds-toast--warning",
+  error: "eds-toast--error",
+  neutral: "eds-toast--neutral",
 };
+
+const VARIANT_ICON: Record<ToastVariant, IconName> = {
+  info: "info",
+  success: "check-circle",
+  warning: "alert",
+  error: "error",
+  neutral: "info",
+};
+
+const EXIT_MS = 200;
 
 const Toast = ({
   variant = "info",
   title,
   description,
   content,
-  width = "w-full",
+  width,
   action,
   showAction = true,
   alert = false,
   popup = false,
   autoDismiss,
-  alertDuration = 4000,
+  floating = false,
+  alertDuration,
   onDismiss,
   className,
   style,
 }: ToastProps) => {
-  const isAlert = alert || popup;
-  const shouldAutoDismiss = autoDismiss ?? isAlert;
+  const safeVariant: ToastVariant = VARIANT_CLASS[variant] ? variant : "info";
+  const isPopup = alert || popup;
+  const shouldAutoDismiss = autoDismiss ?? isPopup;
+  const duration = alertDuration ?? TOAST_DURATION[safeVariant];
   const [visible, setVisible] = useState(true);
-  const [animateIn, setAnimateIn] = useState(!isAlert);
+  const [leaving, setLeaving] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const exitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const dismiss = () => {
-    setAnimateIn(false);
-    setTimeout(() => {
+  const dismiss = useCallback(() => {
+    setLeaving(true);
+    clearTimeout(exitTimer.current);
+    exitTimer.current = setTimeout(() => {
       setVisible(false);
       onDismiss?.();
-    }, 200);
-  };
+    }, EXIT_MS);
+  }, [onDismiss]);
+
+  useEffect(() => () => clearTimeout(exitTimer.current), []);
 
   useEffect(() => {
-    if (!shouldAutoDismiss) return;
+    if (!shouldAutoDismiss || paused || leaving) return;
+    const timer = setTimeout(dismiss, duration);
+    return () => clearTimeout(timer);
+  }, [shouldAutoDismiss, paused, leaving, duration, dismiss]);
 
-    // Trigger enter transition
-    const enterTimer = setTimeout(() => setAnimateIn(true), 10);
+  if (!visible) return null;
 
-    let exitTimer: ReturnType<typeof setTimeout> | undefined;
-    const timer = setTimeout(() => {
-      setAnimateIn(false);
-
-      exitTimer = setTimeout(() => {
-        setVisible(false);
-        onDismiss?.();
-      }, 200);
-    }, alertDuration);
-
-    return () => {
-      clearTimeout(enterTimer);
-      clearTimeout(timer);
-      if (exitTimer) clearTimeout(exitTimer);
-    };
-  }, [shouldAutoDismiss, alertDuration, onDismiss]);
-
-  if (shouldAutoDismiss && !visible) return null;
-
-  const v = VARIANT[variant] ?? VARIANT.info;
+  const isError = safeVariant === "error";
+  const showClose = isPopup || floating || Boolean(onDismiss);
 
   const card = (
     <div
-      role="alert"
-      aria-live="polite"
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
+      aria-atomic="true"
       data-testid="toast"
-      onClick={onDismiss}
-      className={`
-        eds-toast eds-toast--${variant} ${isAlert ? "eds-toast--popup" : ""}
-        flex items-start gap-[12px] px-[16px] py-[14px]
-        border rounded-[8px]
-        ${isAlert ? "w-full shadow-lg" : width}
-        ${className ?? ""}
-      `.trim()}
-      style={{
-        display: "flex",
-        alignItems: "flex-start",
-        gap: "var(--space-3)",
-        padding: "var(--space-3) var(--space-4)",
-        borderRadius: "8px",
-        border: `1px solid ${v.border}`,
-        background: isAlert ? v.alertBg : v.bg,
-        boxShadow: isAlert
-          ? "var(--elevation-2, 0 8px 24px rgba(0, 0, 0, 0.12))"
-          : "none",
-        width: isAlert ? "100%" : width,
-        cursor: onDismiss ? "pointer" : "default",
-        color: "var(--color-text)",
-        ...style,
-      }}
+      className={cn(
+        "eds-toast",
+        VARIANT_CLASS[safeVariant],
+        (isPopup || floating) && "eds-toast--popup",
+        leaving && "is-leaving",
+        width,
+        className,
+      )}
+      style={style}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
     >
-      <div className="mt-[2px] shrink-0" style={{ flexShrink: 0, marginTop: "var(--space-1)", color: v.titleColor }}>
-        <Icon name={v.iconName} size={18} />
-      </div>
+      <span className="eds-toast__icon" aria-hidden="true">
+        <Icon name={VARIANT_ICON[safeVariant]} size={18} />
+      </span>
 
-      <div className="flex-1 min-w-0" style={{ flex: 1, minWidth: 0 }}>
-        {title && (
-          <p
-            className="text-[14px] font-semibold leading-[20px] mb-[2px] break-words"
-            style={{
-              fontSize: "14px",
-              fontWeight: 650,
-              lineHeight: "20px",
-              marginBottom: description || content ? "2px" : "0",
-              color: v.titleColor,
-              wordBreak: "break-word",
-            }}
-          >
-            {title}
-          </p>
-        )}
-
+      <div className="eds-toast__body">
+        {title && <p className="eds-toast__title">{title}</p>}
         {content ? (
-          <div
-            className="text-[12px] sm:text-[14px] font-normal leading-[18px] break-words"
-            style={{
-              fontSize: "13px",
-              lineHeight: "18px",
-              color: "var(--color-text-muted)",
-              wordBreak: "break-word",
-            }}
-          >
-            {content}
-          </div>
+          <div className="eds-toast__desc">{content}</div>
         ) : description ? (
-          <p
-            className="text-[14px] font-normal leading-[18px] break-words"
-            style={{
-              fontSize: "13px",
-              lineHeight: "18px",
-              margin: 0,
-              color: "var(--color-text-muted)",
-              wordBreak: "break-word",
-            }}
-          >
-            {description}
-          </p>
+          <p className="eds-toast__desc">{description}</p>
         ) : null}
       </div>
 
       {showAction && action && (
-        <div className="flex items-center pl-[12px]" style={{ display: "flex", alignItems: "center", paddingLeft: "var(--space-3)", flexShrink: 0 }}>
-          <Button
-            onClick={(e) => {
-              e.stopPropagation();
-              action.onClick();
-            }}
-            size="sm"
-            variant="primary"
-          >
+        <div className="eds-toast__action">
+          <Button onClick={action.onClick} size="sm" variant="primary">
             {action.label}
           </Button>
         </div>
       )}
 
-      {(isAlert || onDismiss) && (
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            dismiss();
-          }}
-          aria-label="Dismiss"
-          className="ml-2 shrink-0 mt-[2px] opacity-60 hover:opacity-100 transition-opacity"
-          style={{
-            background: "none",
-            border: "none",
-            cursor: "pointer",
-            padding: "var(--space-1)",
-            marginLeft: "var(--space-2)",
-            marginTop: "var(--space-1)",
-            color: "var(--color-text-muted)",
-            opacity: 0.6,
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            borderRadius: "4px",
-            flexShrink: 0,
-          }}
-          onMouseEnter={(e) => (e.currentTarget.style.opacity = "1")}
-          onMouseLeave={(e) => (e.currentTarget.style.opacity = "0.6")}
-        >
-          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-            <path
-              d="M1 1l12 12M13 1L1 13"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-            />
-          </svg>
+      {showClose && (
+        <button type="button" onClick={dismiss} aria-label="Dismiss" className="eds-toast__close">
+          <Icon name="close" size={14} />
         </button>
       )}
     </div>
   );
 
-  if (!isAlert) return card;
+  if (!isPopup) return card;
 
   return (
-    <div
-      data-testid="toast-alert-wrapper"
-      className={`
-        fixed top-[60px] md:top-4 left-1/2 -translate-x-1/2
-        z-[9999]
-        w-[min(480px,calc(100vw-32px))]
-        transition-all duration-200 ease-out
-        ${animateIn ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2"}
-      `}
-      style={{
-        position: "fixed",
-        top: "clamp(16px, 5vw, 60px)",
-        left: "50%",
-        transform: animateIn ? "translateX(-50%) translateY(0)" : "translateX(-50%) translateY(-8px)",
-        zIndex: 9999,
-        width: "min(480px, calc(100vw - 32px))",
-        opacity: animateIn ? 1 : 0,
-        transition: "all 0.2s ease-out",
-        pointerEvents: "auto",
-      }}
-    >
+    <div data-testid="toast-alert-wrapper" className="eds-toast-popup">
       {card}
     </div>
   );

@@ -18,7 +18,14 @@ export interface RoleChecklistProps {
  * Tick the roles an item is for, by NAME. Used where a person used to type a comma-separated list of role codes
  * ("STUDENT, CLASS_TEACHER, PRINCIPAL_COLLEGE"). Students and parents are included because notices reach them.
  */
-export function RoleChecklist({ idPrefix, legend, tenantId, value, onChange, hint }: RoleChecklistProps) {
+export function RoleChecklist({
+  idPrefix,
+  legend,
+  tenantId,
+  value,
+  onChange,
+  hint,
+}: RoleChecklistProps) {
   const [roles, setRoles] = useState<RoleDefinitionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -31,12 +38,26 @@ export function RoleChecklist({ idPrefix, legend, tenantId, value, onChange, hin
     Promise.all([
       // Wrapped so a failing or missing lookup can only mean "no roles listed", never a broken form.
       Promise.resolve().then(() => roleAssignmentService.listRoles(tenantId)),
-      Promise.resolve().then(() => institutionService.getHierarchy(tenantId)).then((h) => h.tenantType as string).catch(() => null),
+      Promise.resolve()
+        .then(() => institutionService.getHierarchy(tenantId))
+        .then((h) => h.tenantType as string)
+        .catch(() => null),
     ])
-      .then(([list, tenantType]) => { if (active) setRoles(selectableRoles(list ?? [], tenantType, { includeLearners: true })); })
-      .catch(() => { if (active) { setRoles([]); setFailed(true); } })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+      .then(([list, tenantType]) => {
+        if (active) setRoles(selectableRoles(list ?? [], tenantType, { includeLearners: true }));
+      })
+      .catch(() => {
+        if (active) {
+          setRoles([]);
+          setFailed(true);
+        }
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [tenantId]);
 
   const toggle = (code: string, checked: boolean) =>
@@ -46,7 +67,11 @@ export function RoleChecklist({ idPrefix, legend, tenantId, value, onChange, hin
     <fieldset className="app-checklist">
       <legend>{legend}</legend>
       {loading && <p className="app-field-hint">Loading roles…</p>}
-      {failed && <p className="app-field-hint">Roles could not be loaded, so this notice will go to everyone.</p>}
+      {failed && (
+        <p className="app-field-hint">
+          Roles could not be loaded, so this notice will go to everyone.
+        </p>
+      )}
       {!loading && !failed && (
         <div className="app-checklist__items">
           {roles.map((role) => (
@@ -60,7 +85,12 @@ export function RoleChecklist({ idPrefix, legend, tenantId, value, onChange, hin
           ))}
         </div>
       )}
-      <p className="app-field-hint">{hint ?? (value.length === 0 ? "Nothing ticked: everyone is included." : `${value.length} selected.`)}</p>
+      <p className="app-field-hint">
+        {hint ??
+          (value.length === 0
+            ? "Nothing ticked: everyone is included."
+            : `${value.length} selected.`)}
+      </p>
     </fieldset>
   );
 }

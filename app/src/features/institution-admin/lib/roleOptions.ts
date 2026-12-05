@@ -22,6 +22,9 @@ export function selectableRoles(
 
 /** "Lab Coordinator" -> "CUSTOM_LAB_COORDINATOR". The code is made from the name so nobody has to invent one. */
 export function customRoleCodeFor(name: string): string {
-  const slug = name.toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const slug = name
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
   return slug ? `CUSTOM_${slug}`.slice(0, 60) : "";
 }

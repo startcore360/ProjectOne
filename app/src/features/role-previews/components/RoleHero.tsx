@@ -2,7 +2,7 @@ import { Icon } from "../../../components/ui/Icon";
 
 export interface RoleHeroProps {
   level: string;
-  code: string;
+  code?: string;
   name: string;
   focus: string;
 }
@@ -15,12 +15,12 @@ function timeOfDayGreeting(date: Date = new Date()): string {
   return "Good evening.";
 }
 
-export function RoleHero({ level, code, name, focus }: RoleHeroProps) {
+export function RoleHero({ level, name, focus }: RoleHeroProps) {
   return (
     <section className="hero" aria-labelledby="role-hero-title">
       <div>
         <p className="kicker">
-          {level.toUpperCase()} · {code}
+          {level} role
         </p>
         <h2 className="hero__title" id="role-hero-title">
           {timeOfDayGreeting()}

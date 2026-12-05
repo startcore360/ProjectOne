@@ -1,0 +1,109 @@
+/* Layout helpers for the institution-admin feature. Tokens only; no raw colours. */
+
+/* A form row that fits as many small fields as the width allows (city, state, postal code). */
+.ia-form-grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: var(--space-4) var(--space-5);
+  min-width: 0;
+}
+
+/* Filters and inline forms whose button lines up with the field bottoms. */
+.ia-align-end {
+  align-items: end;
+}
+
+/* Right-aligned action row under a form or panel; wraps on phones. */
+.ia-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* A row of small items (buttons, badges) that wraps. */
+.ia-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Secondary text inside a table cell or list. */
+.ia-muted {
+  color: var(--color-text-muted);
+  font-size: var(--fs-caption);
+}
+
+.ia-code {
+  font-size: var(--fs-caption);
+  overflow-wrap: anywhere;
+}
+
+/* Spacing between stacked sections of one page. */
+.ia-section {
+  margin-top: var(--space-4);
+}
+
+/* A narrow single-field form. */
+.ia-narrow {
+  max-width: 30rem;
+}
+
+/* Rows that open a record on click. */
+.ia-clickable-row {
+  cursor: pointer;
+}
+
+/* Onboarding checklist. */
+.ia-checklist {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.ia-checklist__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--color-border-divider);
+}
+
+.ia-checklist__item > div:first-child {
+  min-width: 0;
+}
+
+/* Month view of the leave calendar: 7 columns, scrolls sideways on phones. */
+.ia-calendar-scroll {
+  overflow-x: auto;
+}
+
+.ia-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(5.5rem, 1fr));
+  gap: var(--space-1);
+  min-width: 40rem;
+}
+
+.ia-calendar__weekday {
+  text-align: center;
+}
+
+/* A group of checkboxes with a legend, without the browser's fieldset border. */
+.ia-fieldset {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.ia-fieldset > legend {
+  margin-bottom: var(--space-2);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+}

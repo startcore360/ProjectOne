@@ -1,3 +1,5 @@
+import { Button } from "../../../design-system/components";
+
 export type FeeReceiptDetails = {
   receiptLabel: string;
   paymentId: string;
@@ -12,6 +14,11 @@ export type FeeReceiptDetails = {
 
 type Props = { receipt: FeeReceiptDetails };
 
+/**
+ * A printable document, not an on-screen control. It deliberately keeps fixed colours so the
+ * paper copy looks the same in light and dark theme and on any printer; do not convert these to
+ * theme tokens. Only the Print button (hidden when printing) uses the design-system Button.
+ */
 export default function PrintableFeeReceipt({ receipt }: Props) {
   const currency = receipt.currency || "INR";
   const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(Number(value || 0));
@@ -43,7 +50,7 @@ export default function PrintableFeeReceipt({ receipt }: Props) {
           <p>This is a system-generated receipt. Verify the receipt number with the institution before relying on a printed copy.</p>
           <p className="mt-1">No signature is required for a digitally generated receipt.</p>
         </footer>
-        <div className="mt-5 flex justify-end print:hidden"><button type="button" onClick={() => window.print()} className="rounded-lg bg-[#4f46e5] px-4 py-2 text-sm font-semibold text-[#ffffff] hover:bg-[#4338ca]">Print / Save as PDF</button></div>
+        <div className="mt-5 flex justify-end print:hidden"><Button onClick={() => window.print()}>Print / Save as PDF</Button></div>
       </div>
     </article>
   );

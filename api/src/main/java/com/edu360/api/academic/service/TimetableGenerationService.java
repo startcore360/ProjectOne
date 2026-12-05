@@ -305,7 +305,7 @@ public class TimetableGenerationService {
         Set<Integer> offDays = new java.util.TreeSet<>();
         jdbc.query("""
             SELECT DISTINCT day_of_week FROM app.weekly_off_rule
-             WHERE tenant_id=? AND institution_id=? AND occurrence='ALL'
+             WHERE day_type='OFF' AND tenant_id=? AND institution_id=? AND occurrence='ALL'
                AND effective_from<=current_date AND (effective_to IS NULL OR effective_to>=current_date)
             """, rs -> { offDays.add(rs.getInt(1)); }, tenantId, institutionId);
         Map<UUID, List<Map<String, Object>>> leave = new HashMap<>();
@@ -1287,6 +1287,18 @@ public class TimetableGenerationService {
         for (Integer day : days) for (Map<String, Object> period : periods) {
             cells.add(new TimetableConstraintSolver.Cell(day, ((Number) period.get("period_no")).intValue(),
                     period.get("start_time").toString(), period.get("end_time").toString()));
+        }
+        // A half day (for example Saturday) holds only its first N periods: drop the later cells for that weekday.
+        Map<Integer, Integer> halfDays = new HashMap<>();
+        jdbc.query("""
+            SELECT day_of_week, min(half_day_periods) FROM app.weekly_off_rule
+             WHERE tenant_id=? AND institution_id=? AND day_type='HALF_DAY' AND occurrence='ALL'
+               AND half_day_periods IS NOT NULL
+               AND effective_from<=current_date AND (effective_to IS NULL OR effective_to>=current_date)
+             GROUP BY day_of_week
+            """, rs -> { halfDays.put(rs.getInt(1), rs.getInt(2)); }, tenantId, institutionId);
+        if (!halfDays.isEmpty()) {
+            cells.removeIf(cell -> halfDays.containsKey(cell.dayOfWeek()) && cell.periodNo() > halfDays.get(cell.dayOfWeek()));
         }
         return new PeriodData(Set.copyOf(days), List.copyOf(cells));
     }

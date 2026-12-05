@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal, TextAreaField, TextField } from "../../../../design-system/components";
+import { useState } from "react";
+import { FormModal, TextAreaField, TextField } from "../../../../design-system/components";
 
 export interface UnlockTermModalProps {
   isOpen: boolean;
@@ -8,79 +8,62 @@ export interface UnlockTermModalProps {
   unlocking: boolean;
 }
 
-export function UnlockTermModal({
-  isOpen,
-  onClose,
-  onSubmit,
-  unlocking,
-}: UnlockTermModalProps) {
-  const [reason, setReason] = useState("");
+const MIN_REASON = 20;
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (reason.trim().length < 20) return;
+export function UnlockTermModal({ isOpen, onClose, onSubmit, unlocking }: UnlockTermModalProps) {
+  const [reason, setReason] = useState("");
+  const length = reason.trim().length;
+  const tooShort = length < MIN_REASON;
+
+  const handleSubmit = async () => {
+    if (tooShort) return;
     await onSubmit(reason.trim(), 72);
     setReason("");
   };
 
+  const close = () => {
+    setReason("");
+    onClose();
+  };
+
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
-      onClose={() => {
-        setReason("");
-        onClose();
-      }}
+      onClose={close}
       kicker="TEMPORARY ACCESS"
-      title="Temporary Term Unlock"
-      titleId="unlock-modal-title"
+      title="Temporary term unlock"
       description="Enter at least 20 characters explaining the emergency. Access is restored for exactly 72 hours, then the term locks automatically."
+      onSubmit={handleSubmit}
+      submitLabel="Confirm unlock"
+      busy={unlocking}
+      submitDisabled={tooShort}
       size="sm"
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <TextAreaField
-            id="unlock-reason"
-            label="Statutory Justification / Reason * (minimum 20 characters)"
-            rows={3}
-            required
-            minLength={20}
-            maxLength={500}
-            placeholder="Explain the emergency and the reason for temporary access"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            hint={`${reason.trim().length}/20 minimum characters`}
-          />
-        </div>
-
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <TextField
-            id="unlock-duration"
-            type="number"
-            label="Unlock Duration (fixed at 72 hours)"
-            value={72}
-            disabled
-            readOnly
-          />
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              setReason("");
-              onClose();
-            }}
-            disabled={unlocking}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" disabled={unlocking || reason.trim().length < 20} busy={unlocking}>
-            Confirm Unlock
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      <TextAreaField
+        id="unlock-reason"
+        label="Reason for unlocking (at least 20 characters)"
+        rows={3}
+        required
+        minLength={MIN_REASON}
+        maxLength={500}
+        placeholder="Explain the emergency and the reason for temporary access"
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        hint={
+          tooShort
+            ? `${length} of ${MIN_REASON} characters. Unlock stays off until the reason is long enough.`
+            : `${length} characters.`
+        }
+      />
+      <TextField
+        id="unlock-duration"
+        type="number"
+        label="Unlock duration in hours (fixed)"
+        value={72}
+        disabled
+        readOnly
+      />
+    </FormModal>
   );
 }
 

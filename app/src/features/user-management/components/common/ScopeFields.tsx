@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { SelectField } from "../../../../design-system/components";
-import { institutionService, type DepartmentItem, type InstitutionItem } from "../../../institution-admin/api/institutionService";
+import { Button, SelectField } from "../../../../design-system/components";
+import { useInstitutions } from "../../../../hooks";
+import { institutionService, type DepartmentItem } from "../../../institution-admin/api/institutionService";
 import type { ActingScope, ScopeType } from "../../api/userManagementService";
 
 export interface ScopeFieldsProps {
@@ -11,35 +12,19 @@ export interface ScopeFieldsProps {
 }
 
 export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFieldsProps) {
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
-  const [institutionsLoading, setInstitutionsLoading] = useState(false);
   const [departmentsLoading, setDepartmentsLoading] = useState(false);
-  const [lookupError, setLookupError] = useState("");
-
-  useEffect(() => {
-    if (!tenantId || scope.scopeType === "TENANT") {
-      setInstitutions([]);
-      return;
-    }
-    let active = true;
-    setInstitutionsLoading(true);
-    setLookupError("");
-    institutionService.listInstitutions(tenantId)
-      .then((response) => {
-        if (active) setInstitutions(response.items ?? []);
-      })
-      .catch(() => {
-        if (active) {
-          setInstitutions([]);
-          setLookupError("Institutions could not be loaded. Check your access and try again.");
-        }
-      })
-      .finally(() => {
-        if (active) setInstitutionsLoading(false);
-      });
-    return () => { active = false; };
-  }, [tenantId, scope.scopeType]);
+  const [departmentsError, setDepartmentsError] = useState("");
+  // The institution list is shared and cached for the whole tab, so several pickers on one screen make one request.
+  const {
+    institutions,
+    loading: institutionsLoading,
+    error: institutionsFailure,
+    reload: reloadInstitutions,
+  } = useInstitutions(tenantId, { enabled: scope.scopeType !== "TENANT" });
+  const lookupError = institutionsFailure
+    ? "Institutions could not be loaded. Check your access and try again."
+    : departmentsError;
 
   useEffect(() => {
     if (!tenantId || scope.scopeType !== "DEPARTMENT" || !scope.institutionId) {
@@ -48,7 +33,7 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
     }
     let active = true;
     setDepartmentsLoading(true);
-    setLookupError("");
+    setDepartmentsError("");
     institutionService.listDepartments(tenantId, scope.institutionId)
       .then((rows) => {
         if (active) setDepartments(Array.isArray(rows) ? rows : []);
@@ -56,7 +41,7 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
       .catch(() => {
         if (active) {
           setDepartments([]);
-          setLookupError("Departments could not be loaded for this institution. Check your access and try again.");
+          setDepartmentsError("Departments could not be loaded for this institution. Check your access and try again.");
         }
       })
       .finally(() => {
@@ -66,12 +51,12 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
   }, [tenantId, scope.scopeType, scope.institutionId]);
 
   const handleScopeTypeChange = (scopeType: ScopeType) => {
-    setLookupError("");
+    setDepartmentsError("");
     onChange({ scopeType });
   };
 
   const handleInstitutionChange = (institutionId: string) => {
-    setLookupError("");
+    setDepartmentsError("");
     setDepartments([]);
     onChange({ ...scope, institutionId, departmentId: undefined });
   };
@@ -130,7 +115,14 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
           ))}
         </SelectField>
       )}
-      {lookupError && <p className="app-note" role="alert">{lookupError}</p>}
+      {lookupError && (
+        <p className="app-note" role="alert">
+          {lookupError}{" "}
+          {institutionsFailure ? (
+            <Button size="sm" variant="secondary" onClick={() => void reloadInstitutions()}>Try again</Button>
+          ) : null}
+        </p>
+      )}
       {!lookupError && scope.scopeType !== "TENANT" && !institutionsLoading && institutions.length === 0 && (
         <p className="app-note" role="status">No institutions are available in your current access scope.</p>
       )}

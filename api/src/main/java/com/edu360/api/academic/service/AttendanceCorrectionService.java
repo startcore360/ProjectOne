@@ -29,6 +29,13 @@ public class AttendanceCorrectionService {
     private final PermissionEvaluatorService permissions;
     private final ApprovalRequestRepository requests;
     private final ApprovalStepRepository steps;
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
 
     public AttendanceCorrectionService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             ApprovalRequestRepository requests, ApprovalStepRepository steps) {
@@ -144,12 +151,21 @@ public class AttendanceCorrectionService {
                 .status("PENDING").currentStepNo((short) 1)
                 .createdAt(now).createdBy(actor.userAccountId())
                 .updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, activeRole);
+        if (standaloneRoles != null) {
+            requests.flush();
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, actor.userAccountId(),
+                    java.time.OffsetDateTime.ofInstant(now, java.time.ZoneOffset.UTC));
+        } else {
         steps.save(ApprovalStep.builder()
                 .id(new ApprovalStepId(tenantId, UUID.randomUUID()))
                 .approvalRequestId(approvalRequestId).stepNo((short) 1)
                 .approverRoleCode(approverRole).decision("PENDING")
                 .createdAt(now).createdBy(actor.userAccountId())
                 .updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
+        }
 
         jdbc.update("""
                 INSERT INTO app.attendance_correction_request

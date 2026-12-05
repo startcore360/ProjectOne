@@ -1,20 +1,36 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, Notice, Spinner, Panel } from "../../../design-system/components";
+import { PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, DataTable, EmptyState, ErrorState, Notice, Panel } from "../../../design-system/components";
+import { feedback, useConfirm, useInstitutions } from "../../../hooks";
+import "./campusOperations.css";
 import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi } from "../api/campusOperationsApi";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 
 const availableChannels = ["IN_APP", "PUSH", "SMS", "EMAIL"] as const;
 type Channel = typeof availableChannels[number];
 
 const NO_ACTIONS: string[] = [];
 
+function dispatchStatusText(status: string): string {
+  switch (status) {
+    case "SENT": return "Accepted by provider — delivery not confirmed";
+    case "DELIVERED": return "Delivered";
+    case "FAILED": return "Failed — review the failure reason";
+    case "WAITING_PROVIDER": return "Saved — provider not configured";
+    case "WAITING": return "Waiting for provider";
+    case "QUEUED": return "Queued — delivery pending";
+    case "PROCESSING": return "Sending";
+    case "CANCELLED": return "Cancelled";
+    default: return "Status unavailable";
+  }
+}
+
 export default function MessageComposerPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const institution = useActiveInstitutionId();
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenant);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [recipient, setRecipient] = useState("");
   const [mode, setMode] = useState<"INDIVIDUAL" | "GROUP">("INDIVIDUAL");
   const [groupType, setGroupType] = useState<"PARENT" | "STAFF">("PARENT");
@@ -42,13 +58,6 @@ export default function MessageComposerPage() {
     ...(isCollege ? [{ value: "PROGRAM", label: "Program" }, { value: "SEMESTER", label: "Semester" }] : []),
   ];
   useEffect(() => {
-    if (!tenant) return;
-    let active = true;
-    institutionService.listInstitutions(tenant).then((result) => { if (active) setInstitutions(result?.items ?? []); })
-      .catch(() => { if (active) setInstitutions([]); });
-    return () => { active = false; };
-  }, [tenant]);
-  useEffect(() => {
     if (isCollege && ["CLASS", "SECTION"].includes(audienceKind)) setAudienceKind("PROGRAM");
     if (!isCollege && ["PROGRAM", "SEMESTER"].includes(audienceKind)) setAudienceKind("CLASS");
   }, [isCollege, audienceKind]);
@@ -67,7 +76,7 @@ export default function MessageComposerPage() {
         if (active) { setUsers(res.data?.users ?? []); setUsersError(""); }
       })
       .catch(() => {
-        if (active) { setUsers([]); setUsersError("Recipients could not be loaded. Check your access and ask your Admin if the problem continues."); }
+        if (active) { setUsers([]); setUsersError("We could not load the list of recipients. Check your access and try again, or ask your Admin."); }
       })
       .finally(() => {
         if (active) setUsersLoading(false);
@@ -78,21 +87,21 @@ export default function MessageComposerPage() {
   useEffect(() => {
     if (!tenant || !institution || !canSend) return;
     campusOperationsApi.messageTemplates(tenant, institution).then((items) => setTemplates(items))
-      .catch(() => { setStatus("Message templates could not be loaded. Check your institution access and contact your Admin."); setStatusTone("danger"); });
+      .catch(() => { setStatus("We could not load the message templates. Check your institution access and try again."); setStatusTone("danger"); });
   }, [tenant, institution, canSend]);
 
   useEffect(() => {
     if (!tenant || !institution || mode !== "GROUP") return;
     campusOperationsApi.messageAudiences(tenant, institution, audienceKind).then((items) => {
       setAudienceOptions(items); setAudienceId(items[0]?.value ?? "");
-    }).catch(() => { setAudienceOptions([]); setAudienceId(""); setStatus("Audience choices could not be loaded. Check institution access and contact your Admin."); setStatusTone("danger"); });
+    }).catch(() => { setAudienceOptions([]); setAudienceId(""); setStatus("We could not load the audience choices. Check your institution access and try again."); setStatusTone("danger"); });
   }, [tenant, institution, mode, audienceKind]);
 
   const loadHistory = useCallback(async () => {
     if (!tenant || !institution || !actions.includes("DELIVERY_FAILURES_VIEW")) { setHistoryLoading(false); return; }
     setHistoryLoading(true); setHistory([]); setHistoryError("");
     try { setHistory(await campusOperationsApi.dispatchHistory(tenant, institution)); setHistoryError(""); }
-    catch { setHistoryError("Dispatch history could not be loaded. Check your delivery-history permission and institution connection, then contact your Admin if it continues."); }
+    catch (err) { setHistoryError(feedback.formError(err, "We could not load the sending history. Check your permission and connection, then try again.")); }
     finally { setHistoryLoading(false); }
   }, [tenant, institution, actions]);
   useEffect(() => { void loadHistory(); }, [loadHistory]);
@@ -105,14 +114,18 @@ export default function MessageComposerPage() {
       const items = await campusOperationsApi.messageTemplates(tenant, institution); setTemplates(items);
       const saved = items.find((item) => item.template_code === templateCode.trim().toUpperCase() && item.channel === templateChannel);
       if (saved) { setTemplateId(saved.id); setBody(saved.body); }
-      setStatus("The message template was saved. Select the intended parent or staff audience and send it when ready; contact your Admin if the template is not available."); setStatusTone("success");
-    } catch { setStatus("The template could not be saved. Use only child_name, class_name, program_name and semester_name variables, then contact your Admin if it continues."); setStatusTone("danger"); }
+      setStatus("The message template was saved. Choose the parent or staff audience and send it when you are ready."); setStatusTone("success");
+    } catch (err) { setStatus(feedback.formError(err, "The template could not be saved. Use only the variables listed above, then try again.")); setStatusTone("danger"); }
     finally { setBusy(false); }
   };
   const send = async () => {
     if (!tenant || !institution || !body.trim() || channels.length === 0) return;
     if (mode === "INDIVIDUAL" && !recipient) return;
     if (mode === "GROUP" && (!audienceId || !templateId)) { setStatus("Choose a group, audience and saved template before sending."); setStatusTone("danger"); return; }
+    if (mode === "GROUP") {
+      const go = await confirm({ title: "Send to the whole group?", message: "Everyone in the chosen audience will be queued to receive this message.", confirmLabel: "Queue messages", confirmTone: "primary" });
+      if (!go) return;
+    }
     setBusy(true); setStatus(""); setStatusTone("info");
     try {
       const result = mode === "GROUP"
@@ -122,11 +135,12 @@ export default function MessageComposerPage() {
       else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update."); setStatusTone("success"); }
       if (mode === "INDIVIDUAL") setBody("");
       await loadHistory();
-    } catch { setStatus("The message could not be saved. Check the recipient or group audience, selected channels and your access, then try again or contact your Admin."); setStatusTone("danger"); }
+    } catch (err) { setStatus(feedback.formError(err, "The message could not be saved. Check the recipient or audience and the selected channels, then try again.")); setStatusTone("danger"); }
     finally { setBusy(false); }
   };
 
   return <main className="app-page">
+    {confirmDialog}
     <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully; contact your Admin to connect a provider." />
     <Panel title="Compose message" description="Send individual or group messages to parents or staff. School groups use Class/Section; college groups use Department, Program or Semester.">
       <form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
@@ -175,11 +189,11 @@ export default function MessageComposerPage() {
             <Button type="button" variant="secondary" disabled={!canSend || busy || !templateCode.trim() || !templateBody.trim()} busy={busy} onClick={() => void saveTemplate()}>Save template</Button>
           </Panel>
         </div>}
-        <div style={{ margin: "var(--space-2) 0" }}>
-          <p style={{ fontWeight: "var(--fw-medium)", marginBottom: "var(--space-2)", fontSize: "var(--fs-label)" }}>
+        <div className="msg-channels">
+          <p className="msg-channels__title">
             Delivery channels (fallback order)
           </p>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-4)" }}>
+          <div className="msg-channels__list">
             {availableChannels.map((channel) => (
               <CheckboxField
                 id={`channel-${channel}`}
@@ -197,10 +211,10 @@ export default function MessageComposerPage() {
             ))}
           </div>
         </div>
-        <p style={{ fontSize: "var(--fs-caption)", color: "var(--color-text-muted)" }}>
+        <p className="msg-footnote">
           Fallback follows In-app → Push → SMS → Email among the selected channels. External gateways must be configured by your deployment administrator.
         </p>
-        <div style={{ display: "flex", justifyContent: "flex-end" }}>
+        <div className="msg-submit">
           <Button
             type="submit"
             disabled={!canSend || busy || !tenant || !institution || channels.length === 0 || (mode === "INDIVIDUAL" && (!recipient.trim() || !body.trim())) || (mode === "GROUP" && (!audienceId || !templateId))}
@@ -210,53 +224,40 @@ export default function MessageComposerPage() {
           </Button>
         </div>
       </form>
+      {Boolean(institutionsError) && (
+        <ErrorState title="Institutions did not load" message="We could not load your institutions. Group choices may be wrong until they load."
+          action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
+      )}
       {usersError && <Notice tone="danger">{usersError}</Notice>}
       {status && (
-        <Notice tone={statusTone} style={{ marginTop: "var(--space-4)" }}>
+        <Notice tone={statusTone} className="msg-status">
           {status}
         </Notice>
       )}
     </Panel>
     {actions.includes("DELIVERY_FAILURES_VIEW") && (
       <Panel title="Dispatch history" description="Recent delivery attempts and statuses for this institution.">
-        {historyLoading && <Spinner />}
-        {historyError && <Notice tone="danger">{historyError}</Notice>}
-        {history.length === 0 && !historyError && !historyLoading && (
-          <p style={{ color: "var(--color-text-muted)" }}>No messages have been sent from this institution yet. Send a test message after confirming the recipient group and provider setup, or contact your Admin if you expected delivery history.</p>
-        )}
-        {history.length > 0 && (
-          <div className="app-table-wrap">
-            <table className="eds-table">
-              <thead>
-                <tr>
-                  <th>Sent by</th>
-                  <th>Recipient</th>
-                  <th>Message</th>
-                  <th>Channel</th>
-                  <th>Status</th>
-                  <th>Created</th>
-                  <th>Sent</th>
-                  <th>Delivered</th>
-                  <th>Failure</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((item) => (
-                  <tr key={item.id}>
-                    <td>{item.dispatched_by}</td>
-                    <td>{item.recipient}</td>
-                    <td>{item.message_body}</td>
-                    <td>{item.channel}</td>
-                    <td>{item.status === "SENT" ? "Accepted by provider — delivery not confirmed" : item.status === "DELIVERED" ? "Delivered" : item.status === "FAILED" ? "Failed — review the failure reason" : item.status === "WAITING_PROVIDER" ? "Saved — provider not configured" : item.status === "WAITING" ? "Waiting for provider" : item.status === "QUEUED" ? "Queued — delivery pending" : item.status === "PROCESSING" ? "Sending" : item.status === "CANCELLED" ? "Cancelled" : "Status unavailable"}</td>
-                    <td>{new Date(item.created_at).toLocaleString()}</td>
-                    <td>{item.sent_at ? new Date(item.sent_at).toLocaleString() : "—"}</td>
-                    <td>{item.delivered_at ? new Date(item.delivered_at).toLocaleString() : "—"}</td>
-                    <td>{item.failure_reason ?? "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        {historyError && <ErrorState title="History did not load" message={historyError} action={<Button variant="secondary" size="sm" onClick={() => void loadHistory()}>Try again</Button>} />}
+        {history.length === 0 && !historyError && !historyLoading ? (
+          <EmptyState icon="file-text" title="No messages sent yet"
+            description="No messages have been sent from this institution yet. Send a test message after confirming the recipient group and provider setup, or contact your Admin if you expected delivery history." />
+        ) : !historyError && (
+          <DataTable ariaLabel="Sending history" loading={historyLoading} loadingLabel="Loading sending history" showPageSize={false}
+            headers={["Sent by", "Recipient", "Message", "Channel", "Status", "Created", "Sent", "Delivered", "Failure"]}>
+            {history.map((item) => (
+              <tr key={item.id}>
+                <td>{item.dispatched_by}</td>
+                <td>{item.recipient}</td>
+                <td>{item.message_body}</td>
+                <td>{item.channel.replace("_", " ")}</td>
+                <td>{dispatchStatusText(item.status)}</td>
+                <td>{new Date(item.created_at).toLocaleString()}</td>
+                <td>{item.sent_at ? new Date(item.sent_at).toLocaleString() : "—"}</td>
+                <td>{item.delivered_at ? new Date(item.delivered_at).toLocaleString() : "—"}</td>
+                <td>{item.failure_reason ?? "—"}</td>
+              </tr>
+            ))}
+          </DataTable>
         )}
       </Panel>
     )}

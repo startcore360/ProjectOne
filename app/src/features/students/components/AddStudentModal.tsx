@@ -1,6 +1,13 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Button, EmptyState, Modal, Notice, SelectField, TextField } from "../../../design-system/components";
+import {
+  Button,
+  EmptyState,
+  Modal,
+  Notice,
+  SelectField,
+  TextField,
+} from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import {
@@ -61,41 +68,71 @@ export function AddStudentModal({
     setError("");
     institutionService
       .listInstitutions(tenantId)
-      .then((res) => { if (active) setInstitutions(res.items ?? []); })
-      .catch((err) => { if (active) setError(getApiErrorMessage(err)); });
-    return () => { active = false; };
+      .then((res) => {
+        if (active) setInstitutions(res.items ?? []);
+      })
+      .catch((err) => {
+        if (active) setError(getApiErrorMessage(err));
+      });
+    return () => {
+      active = false;
+    };
   }, [isOpen, tenantId]);
 
   useEffect(() => {
     if (!isOpen || !institutionId) {
-      setClasses([]); setSections([]); setSessions([]);
+      setClasses([]);
+      setSections([]);
+      setSessions([]);
       return;
     }
     let active = true;
     setLoadingSetup(true);
     Promise.all([
-      institutionService.listSchoolClasses(tenantId, institutionId).catch(() => [] as SchoolClassItem[]),
+      institutionService
+        .listSchoolClasses(tenantId, institutionId)
+        .catch(() => [] as SchoolClassItem[]),
       institutionService.listSections(tenantId, institutionId).catch(() => [] as SectionItem[]),
-      institutionService.listAcademicSessions(tenantId, institutionId).catch(() => [] as AcademicSessionItem[]),
+      institutionService
+        .listAcademicSessions(tenantId, institutionId)
+        .catch(() => [] as AcademicSessionItem[]),
     ])
-      .then(([c, s, a]) => { if (active) { setClasses(c); setSections(s); setSessions(a); } })
-      .finally(() => { if (active) setLoadingSetup(false); });
-    return () => { active = false; };
+      .then(([c, s, a]) => {
+        if (active) {
+          setClasses(c);
+          setSections(s);
+          setSessions(a);
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingSetup(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [isOpen, tenantId, institutionId]);
 
   const choices = useMemo(
-    () => sections
-      .filter((section) => section.status === "ACTIVE" && section.classId)
-      .map((section) => {
-        const className = classes.find((item) => item.classId === section.classId)?.className ?? "Class";
-        const year = sessions.find((item) => item.academicSessionId === section.academicSessionId)?.sessionLabel;
-        return { section, label: `${className} – Section ${section.sectionName}${year ? ` (${year})` : ""}` };
-      })
-      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+    () =>
+      sections
+        .filter((section) => section.status === "ACTIVE" && section.classId)
+        .map((section) => {
+          const className =
+            classes.find((item) => item.classId === section.classId)?.className ?? "Class";
+          const year = sessions.find(
+            (item) => item.academicSessionId === section.academicSessionId,
+          )?.sessionLabel;
+          return {
+            section,
+            label: `${className} – Section ${section.sectionName}${year ? ` (${year})` : ""}`,
+          };
+        })
+        .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
     [sections, classes, sessions],
   );
 
-  const set = (key: keyof typeof emptyForm, value: string) => setForm((current) => ({ ...current, [key]: value }));
+  const set = (key: keyof typeof emptyForm, value: string) =>
+    setForm((current) => ({ ...current, [key]: value }));
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -107,7 +144,9 @@ export function AddStudentModal({
     }
     const wantsGuardian = form.guardianName.trim() || form.guardianMobile.trim();
     if (wantsGuardian && (!form.guardianName.trim() || !form.guardianMobile.trim())) {
-      setError("To add a guardian, enter both their name and mobile number, or leave the guardian section empty.");
+      setError(
+        "To add a guardian, enter both their name and mobile number, or leave the guardian section empty.",
+      );
       return;
     }
     setSaving(true);
@@ -154,23 +193,49 @@ export function AddStudentModal({
       <form className="app-form" onSubmit={submit}>
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="app-form-grid">
-          <InstitutionPicker id="add-student-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+          <InstitutionPicker
+            id="add-student-institution"
+            institutions={institutions}
+            value={institutionId}
+            onChange={setInstitutionId}
+          />
           {institutionId && !loadingSetup && choices.length === 0 ? (
-            <div style={{ gridColumn: "1 / -1" }}>
+            <div className="app-form-grid__full">
               <EmptyState
                 title="No class or section yet"
                 description="A student needs a class and section. Create them first, then come back."
-                action={<Link to="/admin/setup/structure?tab=sections"><Button type="button">Create classes and sections</Button></Link>}
+                action={
+                  <Link to="/admin/setup/structure?tab=sections">
+                    <Button type="button">Create classes and sections</Button>
+                  </Link>
+                }
               />
             </div>
           ) : (
             <>
-              <TextField id="add-student-name" label="Student's full name" required maxLength={150} value={form.fullName}
-                onChange={(e) => set("fullName", e.target.value)} placeholder="For example, Asha Rao" />
-              <SelectField id="add-student-section" label="Class and section" required value={form.sectionId}
-                onChange={(e) => set("sectionId", e.target.value)} disabled={!institutionId || loadingSetup}>
+              <TextField
+                id="add-student-name"
+                label="Student's full name"
+                required
+                maxLength={150}
+                value={form.fullName}
+                onChange={(e) => set("fullName", e.target.value)}
+                placeholder="For example, Asha Rao"
+              />
+              <SelectField
+                id="add-student-section"
+                label="Class and section"
+                required
+                value={form.sectionId}
+                onChange={(e) => set("sectionId", e.target.value)}
+                disabled={!institutionId || loadingSetup}
+              >
                 <option value="">{loadingSetup ? "Loading…" : "Choose a class and section"}</option>
-                {choices.map((item) => <option key={item.section.sectionId} value={item.section.sectionId}>{item.label}</option>)}
+                {choices.map((item) => (
+                  <option key={item.section.sectionId} value={item.section.sectionId}>
+                    {item.label}
+                  </option>
+                ))}
               </SelectField>
             </>
           )}
@@ -180,30 +245,86 @@ export function AddStudentModal({
             <details className="app-more-fields">
               <summary>More student details (optional)</summary>
               <div className="app-form-grid">
-              <TextField id="add-student-dob" label="Date of birth" type="date" value={form.dateOfBirth} onChange={(e) => set("dateOfBirth", e.target.value)} />
-              <TextField id="add-student-admission-date" label="Admission date" type="date" value={form.admissionDate} onChange={(e) => set("admissionDate", e.target.value)}
-                hint="Leave empty to use the first day of the academic year." />
-              <TextField id="add-student-roll" label="Roll number (optional)" maxLength={30} value={form.rollNumber} onChange={(e) => set("rollNumber", e.target.value)} />
-              <TextField id="add-student-admission-no" label="Admission number (optional)" maxLength={40} value={form.admissionNumber} onChange={(e) => set("admissionNumber", e.target.value)}
-                hint="Leave empty to create it automatically." />
+                <TextField
+                  id="add-student-dob"
+                  label="Date of birth"
+                  type="date"
+                  value={form.dateOfBirth}
+                  onChange={(e) => set("dateOfBirth", e.target.value)}
+                />
+                <TextField
+                  id="add-student-admission-date"
+                  label="Admission date"
+                  type="date"
+                  value={form.admissionDate}
+                  onChange={(e) => set("admissionDate", e.target.value)}
+                  hint="Leave empty to use the first day of the academic year."
+                />
+                <TextField
+                  id="add-student-roll"
+                  label="Roll number (optional)"
+                  maxLength={30}
+                  value={form.rollNumber}
+                  onChange={(e) => set("rollNumber", e.target.value)}
+                />
+                <TextField
+                  id="add-student-admission-no"
+                  label="Admission number (optional)"
+                  maxLength={40}
+                  value={form.admissionNumber}
+                  onChange={(e) => set("admissionNumber", e.target.value)}
+                  hint="Leave empty to create it automatically."
+                />
               </div>
             </details>
-            <h3 className="app-form-section__title" style={{ margin: 0 }}>Guardian (optional)</h3>
+            <h3 className="app-form-section__title">Guardian (optional)</h3>
             <div className="app-form-grid">
-              <TextField id="add-student-guardian-name" label="Guardian's name" maxLength={150} value={form.guardianName} onChange={(e) => set("guardianName", e.target.value)} />
-              <SelectField id="add-student-guardian-relation" label="Relationship" value={form.guardianRelation} onChange={(e) => set("guardianRelation", e.target.value)}>
-                {RELATIONS.map((item) => <option key={item} value={item}>{item}</option>)}
+              <TextField
+                id="add-student-guardian-name"
+                label="Guardian's name"
+                maxLength={150}
+                value={form.guardianName}
+                onChange={(e) => set("guardianName", e.target.value)}
+              />
+              <SelectField
+                id="add-student-guardian-relation"
+                label="Relationship"
+                value={form.guardianRelation}
+                onChange={(e) => set("guardianRelation", e.target.value)}
+              >
+                {RELATIONS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
               </SelectField>
-              <TextField id="add-student-guardian-mobile" label="Guardian's mobile number" type="tel" value={form.guardianMobile} onChange={(e) => set("guardianMobile", e.target.value)}
-                hint="Include the country code, for example +919876543210." required={Boolean(form.guardianName)} />
-              <TextField id="add-student-guardian-email" label="Guardian's email" type="email" value={form.guardianEmail} onChange={(e) => set("guardianEmail", e.target.value)}
-                hint="Needed the first time, so the guardian can sign in. Not needed if this mobile number is already a guardian here." />
+              <TextField
+                id="add-student-guardian-mobile"
+                label="Guardian's mobile number"
+                type="tel"
+                value={form.guardianMobile}
+                onChange={(e) => set("guardianMobile", e.target.value)}
+                hint="Include the country code, for example +919876543210."
+                required={Boolean(form.guardianName)}
+              />
+              <TextField
+                id="add-student-guardian-email"
+                label="Guardian's email"
+                type="email"
+                value={form.guardianEmail}
+                onChange={(e) => set("guardianEmail", e.target.value)}
+                hint="Needed the first time, so the guardian can sign in. Not needed if this mobile number is already a guardian here."
+              />
             </div>
           </>
         )}
         <footer className="app-modal__footer">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button type="submit" busy={saving} disabled={!institutionId || choices.length === 0}>Add student</Button>
+          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+            Cancel
+          </Button>
+          <Button type="submit" busy={saving} disabled={!institutionId || choices.length === 0}>
+            Add student
+          </Button>
         </footer>
       </form>
     </Modal>

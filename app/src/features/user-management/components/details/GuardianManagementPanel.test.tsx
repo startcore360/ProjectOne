@@ -21,16 +21,16 @@ describe("GuardianManagementPanel", () => {
 
     await waitFor(() => expect(guardianService.listGuardianLinks).toHaveBeenCalled());
 
-    fireEvent.click(screen.getByRole("button", { name: /\+ Link Guardian/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Link a guardian/i }));
 
     const modal = screen.getByRole("dialog");
-    const mobileInput = within(modal).getByLabelText("Mobile number (Required)");
-    fireEvent.change(mobileInput, { target: { value: "invalid-phone" } });
+    const mobileInput = within(modal).getByRole("textbox", { name: "Mobile number (Required)" });
+    fireEvent.change(mobileInput, { target: { value: "12345" } });
     fireEvent.blur(mobileInput);
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(within(modal).getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(within(modal).getByRole("alert")).toHaveTextContent("A mobile number for India has 10 digits, for example 9876543210.");
     });
   });
 });

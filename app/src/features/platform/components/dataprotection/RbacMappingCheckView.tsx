@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { readErrorMessage } from "../common/types";
 import { Button, DataTable, EmptyState, ErrorState, Notice, SkeletonPage } from "../../../../design-system/components";
 import { usePlatformAccess } from "../../platformAccess";
 import { platformDataProtectionService, type RbacMappingReportDto, type RbacMappingReportRowDto } from "../../api/platformDataProtectionService";
@@ -53,7 +54,7 @@ export function RbacMappingCheckView() {
     try {
       await platformDataProtectionService.downloadRbacMappingReport();
     } catch (err: unknown) {
-      setExportError(err instanceof Error ? err.message : "Failed to export RBAC mapping report.");
+      setExportError(readErrorMessage(err, "Failed to export RBAC mapping report."));
     } finally {
       setExporting(false);
     }

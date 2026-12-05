@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
+import { cn } from "../../lib/utils";
 import Toast from "./Toast";
 import { toastRegistry, type ToastItem, type ToastPosition } from "./toastRegistry";
 
@@ -23,26 +24,21 @@ function ToastHostItem({ item, position }: ToastHostItemProps) {
   }, [item]);
 
   return (
-    <div style={{ pointerEvents: "auto", width: "100%", display: "flex", justifyContent: "center" }}>
-      <Toast
-        variant={item.variant}
-        title={item.title}
-        description={item.description}
-        content={item.content}
-        action={item.action}
-        showAction={item.showAction}
-        alert={false}
-        popup={false}
-        autoDismiss
-        className="w-full shadow-lg"
-        style={{
-          boxShadow: "0 12px 32px -4px rgba(0, 0, 0, 0.18), 0 4px 12px -2px rgba(0, 0, 0, 0.08)",
-        }}
-        position={item.position ?? position}
-        alertDuration={item.alertDuration ?? 4000}
-        onDismiss={handleDismiss}
-      />
-    </div>
+    <Toast
+      variant={item.variant}
+      title={item.title}
+      description={item.description}
+      content={item.content}
+      action={item.action}
+      showAction={item.showAction}
+      alert={false}
+      popup={false}
+      floating
+      autoDismiss
+      position={item.position ?? position}
+      alertDuration={item.alertDuration}
+      onDismiss={handleDismiss}
+    />
   );
 }
 
@@ -60,51 +56,18 @@ export type ToastHostProps = {
   style?: CSSProperties;
 };
 
-function getPositionStyles(position: ToastPosition = "top"): CSSProperties {
-  switch (position) {
-    case "top-right":
-      return {
-        top: "max(16px, env(safe-area-inset-top, 16px))",
-        right: "max(16px, env(safe-area-inset-right, 16px))",
-        alignItems: "flex-end",
-      };
-    case "top-left":
-      return {
-        top: "max(16px, env(safe-area-inset-top, 16px))",
-        left: "max(16px, env(safe-area-inset-left, 16px))",
-        alignItems: "flex-start",
-      };
-    case "bottom":
-    case "bottom-center":
-      return {
-        bottom: "max(24px, env(safe-area-inset-bottom, 24px))",
-        left: "50%",
-        transform: "translateX(-50%)",
-        alignItems: "center",
-      };
-    case "bottom-right":
-      return {
-        bottom: "max(24px, env(safe-area-inset-bottom, 24px))",
-        right: "max(16px, env(safe-area-inset-right, 16px))",
-        alignItems: "flex-end",
-      };
-    case "bottom-left":
-      return {
-        bottom: "max(24px, env(safe-area-inset-bottom, 24px))",
-        left: "max(16px, env(safe-area-inset-left, 16px))",
-        alignItems: "flex-start",
-      };
-    case "top":
-    case "top-center":
-    default:
-      return {
-        top: "max(16px, env(safe-area-inset-top, 16px))",
-        left: "50%",
-        transform: "translateX(-50%)",
-        alignItems: "center",
-      };
-  }
-}
+// Literal class names so Tailwind keeps the components.css rules (see Toast.tsx). On phones
+// (<=640px) every position is drawn at the top so toasts never cover the bottom action bar.
+const POSITION_CLASS: Record<ToastPosition, string> = {
+  top: "eds-toast-host--top",
+  "top-center": "eds-toast-host--top-center",
+  "top-right": "eds-toast-host--top-right",
+  "top-left": "eds-toast-host--top-left",
+  bottom: "eds-toast-host--bottom",
+  "bottom-center": "eds-toast-host--bottom-center",
+  "bottom-right": "eds-toast-host--bottom-right",
+  "bottom-left": "eds-toast-host--bottom-left",
+};
 
 export default function ToastHost({
   position = "top",
@@ -112,6 +75,8 @@ export default function ToastHost({
   style,
 }: ToastHostProps = {}) {
   const [toasts, setToasts] = useState<ToastItem[]>(toastRegistry.get());
+
+  useLayoutEffect(() => toastRegistry.registerHost(), []);
 
   useEffect(() => {
     return toastRegistry.subscribe((nextToasts) => {
@@ -121,25 +86,13 @@ export default function ToastHost({
 
   if (toasts.length === 0) return null;
 
-  const positionStyle = getPositionStyles(position);
-
   return (
     <aside
       aria-label="Notifications"
       data-testid="toast-host"
       data-position={position}
-      className={`eds-toast-host eds-toast-host--${position} ${className}`.trim()}
-      style={{
-        position: "fixed",
-        zIndex: "var(--z-toast, 9999)",
-        display: "flex",
-        flexDirection: "column",
-        gap: "10px",
-        width: "min(480px, calc(100vw - 32px))",
-        pointerEvents: "none",
-        ...positionStyle,
-        ...style,
-      }}
+      className={cn("eds-toast-host", POSITION_CLASS[position] ?? POSITION_CLASS.top, className)}
+      style={style}
     >
       {toasts.map((item) => (
         <ToastHostItem key={item.id} item={item} position={position} />

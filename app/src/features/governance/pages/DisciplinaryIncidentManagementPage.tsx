@@ -1,66 +1,454 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import Button from "../../../design-system/components/Button";
-import PageHeader from "../../../design-system/components/PageHeader";
-import { Panel } from "../../../design-system/components/Panel";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  Button,
+  DateField,
+  EmptyState,
+  ErrorState,
+  FileInput,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  SkeletonText,
+  TextAreaField,
+  TextField,
+  useConfirm,
+} from "../../../design-system/components";
+import { useFeedback, useInstitutions } from "../../../hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import { governanceApi, type DisciplinaryIncident, type Evidence, type GovernanceAction } from "../api/governanceApi";
 import api from "../../../services/axios";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { StudentPicker } from "../../students/components/StudentPicker";
 
-const field="w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)]";
-export default function DisciplinaryIncidentManagementPage(){
- const tenantId=useAppSelector(s=>s.auth.user?.tenantId),userType=useAppSelector(s=>s.auth.user?.userType),{can}=useTenantAccess();
- const isGuardian=userType==="GUARDIAN";
- const canStaffView=can("DISCIPLINARY_INCIDENT_VIEW"),canView=canStaffView||isGuardian,canManage=can("DISCIPLINARY_INCIDENT_MANAGE");
- const [institutionId,setInstitutionId]=useState(""),[institutions,setInstitutions]=useState<InstitutionItem[]>([]),[studentId,setStudentId]=useState(""),[incidentDate,setIncidentDate]=useState("");
- const [severity,setSeverity]=useState("LOW"),[description,setDescription]=useState("");
- const [rows,setRows]=useState<DisciplinaryIncident[]>([]),[selected,setSelected]=useState<DisciplinaryIncident|null>(null);
- const [status,setStatus]=useState("UNDER_REVIEW"),[actionTaken,setActionTaken]=useState(""),[notes,setNotes]=useState("");
- const [file,setFile]=useState<File|null>(null),[evidence,setEvidence]=useState<Evidence[]>([]),[actions,setActions]=useState<GovernanceAction[]>([]);
- const [actionType,setActionType]=useState("HEARING_NOTICE"),[penalty,setPenalty]=useState(""),[noticeFileId,setNoticeFileId]=useState(""),[minutesFileId,setMinutesFileId]=useState("");
- const [error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
- useEffect(()=>{if(!tenantId)return;let active=true;institutionService.listInstitutions(tenantId).then(r=>{if(active)setInstitutions(r?.items??[]);}).catch(()=>{if(active)setInstitutions([]);});return()=>{active=false;};},[tenantId]);
- const load=useCallback(async()=>{if(!tenantId||!institutionId.trim()||!canView)return;setBusy(true);setError("");try{setRows(await governanceApi.incidents(tenantId,institutionId));setSelected(null);setEvidence([]);setActions([]);}catch(e){setError(msg(e,"Disciplinary incidents could not be loaded. Check institution access or connection, then contact your Admin if it continues."));}finally{setBusy(false);}},[tenantId,institutionId,canView]);
- useEffect(()=>{setRows([]);setSelected(null);setEvidence([]);},[institutionId]);
- async function create(e:FormEvent){e.preventDefault();if(!tenantId)return;setBusy(true);setError("");try{await governanceApi.createIncident(tenantId,{studentId,incidentDate,severity,description});setNotice("The disciplinary incident was recorded for this student and added to the institution register. Review its status and contact your Admin if it is missing.");setStudentId("");setDescription("");await load();}catch(e){setError(msg(e,"The incident could not be recorded. Check the student, date, severity and description, then contact your Admin if it continues."));}finally{setBusy(false);}}
- async function open(row:DisciplinaryIncident){if(!tenantId)return;setBusy(true);setError("");try{const x=await governanceApi.incident(tenantId,row.incidentId);setSelected(x);setStatus(x.status);setActionTaken(x.actionTaken??"");if(canStaffView){const [history,files]=await Promise.all([governanceApi.incidentActions(tenantId,row.incidentId),governanceApi.incidentEvidence(tenantId,row.incidentId)]);setActions(history);setEvidence(files);}else{setActions([]);setEvidence([]);}}catch(e){setError(msg(e,"This incident is not available to your role or linked children. Ask your Admin if you believe this is incorrect."));}finally{setBusy(false);}}
- async function save(){if(!tenantId||!selected)return;setBusy(true);setError("");try{const x=await governanceApi.updateIncident(tenantId,selected.incidentId,{status,actionTaken,notes});setSelected(x);setActions(await governanceApi.incidentActions(tenantId,selected.incidentId));setNotice("The incident update was saved and audited. Review the updated status and action history; contact your Admin if it is incorrect.");await load();}catch(e){setError(msg(e,"The incident update was not saved. Check your role permission and required details, then contact your Admin."));}finally{setBusy(false);}}
- async function upload(){if(!tenantId||!selected||!file)return;setBusy(true);setError("");try{await governanceApi.uploadIncidentEvidence(tenantId,selected.incidentId,file);setEvidence(await governanceApi.incidentEvidence(tenantId,selected.incidentId));setFile(null);setNotice("The evidence was uploaded and is subject to a clean scan. Authorised staff can download it after scanning; contact your Admin if it remains unavailable.");}catch(e){setError(msg(e,"The evidence was not uploaded. Check the file type, size and your incident permission, then contact your Admin or EDU 360 support from the Support page if it continues."));}finally{setBusy(false);}}
- async function addAction(){if(!tenantId||!selected)return;setBusy(true);setError("");try{await governanceApi.incidentAction(tenantId,selected.incidentId,{type:actionType,notes,penalty:actionType==="PENALTY_ISSUED"?penalty:null,noticeFileId:actionType==="HEARING_NOTICE"?(noticeFileId||null):null,minutesFileId:actionType==="MINUTES_RECORDED"?(minutesFileId||null):null});setActions(await governanceApi.incidentActions(tenantId,selected.incidentId));setNotice("The hearing, minutes or penalty action was added to the append-only incident history. Review the entry before closing the incident; contact your Admin if it is incorrect.");}catch(e){setError(msg(e,"The incident action was not recorded. Check the selected action, required notes and your permission, then contact your Admin if it continues."));}finally{setBusy(false);}}
- async function download(id:string){if(!tenantId)return;setBusy(true);try{const r=await api.get<Blob>(`/tenants/${tenantId}/files/${id}/download`,{responseType:"blob"});const url=URL.createObjectURL(r.data);const a=document.createElement("a");a.href=url;a.download="disciplinary-evidence";a.click();URL.revokeObjectURL(url);}catch(e){setError(msg(e,"The evidence download was refused by the incident confidentiality rules. Check your assigned incident-view permission, then contact your Admin or EDU 360 support from the Support page if you believe access is incorrect."));}finally{setBusy(false);}}
- if(!tenantId)return <main className="app-page"><p role="status">Loading account…</p></main>;
- return <main className="app-page"><PageHeader title="Disciplinary" description="Record disciplinary incidents and keep the supporting evidence. Send hearing notices, note the hearing minutes and penalties, and follow each case until it is closed."/>
- {!canView&&<p role="alert" className="border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-[var(--color-status-warning-fg)]">You do not have permission to view disciplinary incidents. Ask your Admin to grant access.</p>}
- {isGuardian&&canView&&<p role="status" className="text-sm text-[var(--color-text-muted)]">Only incidents linked to your own child through an active verified guardian link are shown. Staff actions and confidential evidence remain restricted.</p>}
- {busy&&<p role="status" className="text-sm text-[var(--color-text-muted)]">Disciplinary records are loading or an operation is being saved…</p>}{error&&<p role="alert" className="rounded border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}{notice&&<p role="status" className="rounded border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
- <Panel title="Institution scope"><div className="flex flex-wrap items-end gap-2"><div className="min-w-[260px] flex-1"><InstitutionPicker id="discipline-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId}/></div><Button onClick={()=>void load()} busy={busy} disabled={!institutionId.trim()}>Load incidents</Button></div></Panel>
- {canManage&&<Panel title="Record incident"><form className="grid gap-3 md:grid-cols-2" onSubmit={create}>
- <StudentPicker id="discipline-student" tenantId={tenantId??""} institutionId={institutionId||undefined} required value={studentId} onChange={setStudentId}/>
- <label className="text-sm">Incident date<input className={field+" mt-1"} type="date" required value={incidentDate} onChange={e=>setIncidentDate(e.target.value)}/></label>
- <label className="text-sm">Severity<select className={field+" mt-1"} value={severity} onChange={e=>setSeverity(e.target.value)}><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="CRITICAL">Critical</option></select></label>
- <label className="text-sm md:col-span-2">Description<textarea className={field+" mt-1 min-h-28"} required maxLength={5000} value={description} onChange={e=>setDescription(e.target.value)}/></label>
- <div><Button type="submit" busy={busy} disabled={!institutionId.trim()}>Record incident</Button></div></form></Panel>}
- {canView&&<Panel title={isGuardian?"My child’s incidents":"Incident register"}><div className="space-y-2">{rows.map(row=><button type="button" key={row.incidentId} onClick={()=>void open(row)} className="block w-full rounded-lg border p-3 text-left hover:bg-[var(--color-bg-subtle)]"><b>{row.studentName}</b><span className="ml-3 text-xs capitalize">{severityLabel(row.severity)} · {incidentStatusLabel(row.status)}</span><p className="text-sm text-[var(--color-text-muted)]">{row.incidentDate} · {row.description}</p></button>)}{rows.length===0&&<p className="text-sm text-[var(--color-text-muted)]">No incidents are available in this view. For guardians, only incidents linked to your own child through an active verified link are shown; contact your Admin if you expected another record.</p>}</div></Panel>}
- {selected&&<Panel title={`Incident · ${selected.studentName}`}><p className="text-sm text-[var(--color-text-muted)]">{selected.incidentDate} · {severityLabel(selected.severity)}</p><p className="mt-2 whitespace-pre-wrap text-sm">{selected.description}</p><section className="mt-4 border-t pt-3"><h3 className="font-semibold">Hearing and disciplinary action history</h3><ol className="mt-2 space-y-2">{actions.map(a=><li key={a.actionId} className="rounded border p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><b>{incidentActionLabel(a.actionType)}</b><time className="text-xs text-[var(--color-text-muted)]">{new Date(a.actionAt).toLocaleString()}</time></div><p className="mt-1 whitespace-pre-wrap">{a.actionNotes}</p>{a.penalty&&<p className="mt-1 font-medium">Penalty: {a.penalty}</p>}</li>)}{actions.length===0&&<li className="text-sm text-[var(--color-text-muted)]">No disciplinary actions have been recorded yet. An authorised staff member can add the next action; contact your Admin if the history appears incomplete.</li>}</ol></section>
- {canManage&&!isGuardian&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Update status and action taken</h3><select className={field} value={status} onChange={e=>setStatus(e.target.value)}><option value="RECORDED">Recorded</option><option value="UNDER_REVIEW">Under review</option><option value="CLOSED">Closed</option></select><textarea className={field} placeholder="Action taken" value={actionTaken} onChange={e=>setActionTaken(e.target.value)}/><Button size="sm" onClick={()=>void save()} busy={busy}>Save update</Button></section>}
- {canManage&&!isGuardian&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Evidence management</h3><input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e=>setFile(e.target.files?.[0]??null)}/><Button size="sm" onClick={()=>void upload()} busy={busy} disabled={!file}>Upload evidence</Button></section>}
- {canStaffView&&<section className="mt-4 border-t pt-3"><h3 className="font-semibold">Evidence files</h3>{evidence.map(e=><div key={e.fileId} className="flex justify-between py-1 text-sm"><span>Confidential evidence file</span><Button size="sm" variant="secondary" onClick={()=>void download(e.fileId)} busy={busy}>Download</Button></div>)}</section>}
- {canManage&&!isGuardian&&<section className="mt-4 space-y-2 border-t pt-3"><h3 className="font-semibold">Hearing, minutes and penalty ledger</h3><select className={field} value={actionType} onChange={e=>setActionType(e.target.value)}><option value="HEARING_NOTICE">Hearing notice</option><option value="MINUTES_RECORDED">Minutes recorded</option><option value="PENALTY_ISSUED">Penalty issued</option><option value="FOLLOW_UP">Follow-up</option><option value="CLOSED">Closed</option></select>{actionType==="HEARING_NOTICE"&&<select className={field} value={noticeFileId} onChange={e=>setNoticeFileId(e.target.value)}><option value="">No notice attachment</option>{evidence.map(e=><option key={e.fileId} value={e.fileId}>Evidence file</option>)}</select>}{actionType==="MINUTES_RECORDED"&&<select className={field} value={minutesFileId} onChange={e=>setMinutesFileId(e.target.value)}><option value="">No minutes attachment</option>{evidence.map(e=><option key={e.fileId} value={e.fileId}>Evidence attachment</option>)}</select>}{actionType==="PENALTY_ISSUED"&&<input className={field} placeholder="Penalty" value={penalty} onChange={e=>setPenalty(e.target.value)}/>}<textarea className={field} placeholder="Action notes" value={notes} onChange={e=>setNotes(e.target.value)}/><Button size="sm" onClick={()=>void addAction()} busy={busy}>Record action</Button></section>}
- </Panel>}</main>;
+const SEVERITY_OPTIONS = [
+  { value: "LOW", label: "Low" },
+  { value: "MEDIUM", label: "Medium" },
+  { value: "HIGH", label: "High" },
+  { value: "CRITICAL", label: "Critical" },
+];
+const STATUS_OPTIONS = [
+  { value: "RECORDED", label: "Recorded" },
+  { value: "UNDER_REVIEW", label: "Under review" },
+  { value: "CLOSED", label: "Closed" },
+];
+const ACTION_OPTIONS = [
+  { value: "HEARING_NOTICE", label: "Hearing notice" },
+  { value: "MINUTES_RECORDED", label: "Minutes recorded" },
+  { value: "PENALTY_ISSUED", label: "Penalty issued" },
+  { value: "FOLLOW_UP", label: "Follow-up" },
+  { value: "CLOSED", label: "Closed" },
+];
+
+const SAVE_UPDATE_FALLBACK = "The incident update was not saved. Check the details, or ask your Admin to check your access.";
+
+export default function DisciplinaryIncidentManagementPage() {
+  const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const userType = useAppSelector((s) => s.auth.user?.userType);
+  const { can } = useTenantAccess();
+  const notify = useFeedback();
+  const { confirm, dialog } = useConfirm();
+  const { institutions } = useInstitutions(tenantId);
+
+  const isGuardian = userType === "GUARDIAN";
+  const canStaffView = can("DISCIPLINARY_INCIDENT_VIEW");
+  const canView = canStaffView || isGuardian;
+  const canManage = can("DISCIPLINARY_INCIDENT_MANAGE");
+
+  const [institutionId, setInstitutionId] = useState("");
+  const [studentId, setStudentId] = useState("");
+  const [incidentDate, setIncidentDate] = useState("");
+  const [severity, setSeverity] = useState("LOW");
+  const [description, setDescription] = useState("");
+  const [rows, setRows] = useState<DisciplinaryIncident[]>([]);
+  const [selected, setSelected] = useState<DisciplinaryIncident | null>(null);
+  const [status, setStatus] = useState("UNDER_REVIEW");
+  const [actionTaken, setActionTaken] = useState("");
+  const [notes, setNotes] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [evidence, setEvidence] = useState<Evidence[]>([]);
+  const [actions, setActions] = useState<GovernanceAction[]>([]);
+  const [actionType, setActionType] = useState("HEARING_NOTICE");
+  const [penalty, setPenalty] = useState("");
+  const [noticeFileId, setNoticeFileId] = useState("");
+  const [minutesFileId, setMinutesFileId] = useState("");
+  const [listState, setListState] = useState<"idle" | "loading" | "ready" | "error">("idle");
+  const [listError, setListError] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const noInstitution = !institutionId.trim();
+
+  const load = useCallback(async () => {
+    if (!tenantId || !institutionId.trim() || !canView) return;
+    setListState("loading");
+    setListError("");
+    try {
+      setRows(await governanceApi.incidents(tenantId, institutionId));
+      setSelected(null);
+      setEvidence([]);
+      setActions([]);
+      setListState("ready");
+    } catch (e) {
+      setListError(notify.formError(e, "The incidents could not be loaded. Check your connection and try again."));
+      setListState("error");
+    }
+  }, [tenantId, institutionId, canView, notify]);
+
+  useEffect(() => {
+    setRows([]);
+    setSelected(null);
+    setEvidence([]);
+    setListState("idle");
+  }, [institutionId]);
+
+  /** Runs one write. Clears the old error first and reports a failure inline above the forms. */
+  async function run(work: () => Promise<void>, fallback: string) {
+    if (!tenantId) return;
+    setBusy(true);
+    setFormError("");
+    try {
+      await work();
+    } catch (e) {
+      setFormError(notify.formError(e, fallback));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function create(e: FormEvent) {
+    e.preventDefault();
+    await run(async () => {
+      await governanceApi.createIncident(tenantId!, { studentId, incidentDate, severity, description });
+      notify.success("The incident was recorded and added to the register.");
+      setStudentId("");
+      setDescription("");
+      await load();
+    }, "The incident could not be recorded. Check the student, date, severity and description, then try again.");
+  }
+
+  async function open(row: DisciplinaryIncident) {
+    await run(async () => {
+      const x = await governanceApi.incident(tenantId!, row.incidentId);
+      setSelected(x);
+      setStatus(x.status);
+      setActionTaken(x.actionTaken ?? "");
+      if (canStaffView) {
+        const [history, files] = await Promise.all([
+          governanceApi.incidentActions(tenantId!, row.incidentId),
+          governanceApi.incidentEvidence(tenantId!, row.incidentId),
+        ]);
+        setActions(history);
+        setEvidence(files);
+      } else {
+        setActions([]);
+        setEvidence([]);
+      }
+    }, "This incident is not available to your role or linked children. Ask your Admin if you think this is wrong.");
+  }
+
+  async function save() {
+    if (!selected) return;
+    if (status === "CLOSED" && selected.status !== "CLOSED") {
+      const ok = await confirm({
+        title: "Close this incident?",
+        message: "A closed incident is no longer followed up. The change is added to the incident history and cannot be removed.",
+        confirmLabel: "Close incident",
+      });
+      if (!ok) return;
+    }
+    await run(async () => {
+      const x = await governanceApi.updateIncident(tenantId!, selected.incidentId, { status, actionTaken, notes });
+      setSelected(x);
+      setActions(await governanceApi.incidentActions(tenantId!, selected.incidentId));
+      notify.success("The incident update was saved.");
+      await load();
+    }, SAVE_UPDATE_FALLBACK);
+  }
+
+  async function upload() {
+    if (!selected || !file) return;
+    await run(async () => {
+      await governanceApi.uploadIncidentEvidence(tenantId!, selected.incidentId, file);
+      setEvidence(await governanceApi.incidentEvidence(tenantId!, selected.incidentId));
+      setFile(null);
+      notify.success("The evidence was uploaded. It can be downloaded once the safety scan finishes.");
+    }, "The evidence was not uploaded. Check the file type and size, then try again.");
+  }
+
+  async function addAction() {
+    if (!selected) return;
+    if (actionType === "PENALTY_ISSUED" || actionType === "CLOSED") {
+      const ok = await confirm({
+        title: actionType === "PENALTY_ISSUED" ? "Record this penalty?" : "Record the closing action?",
+        message: "Entries in the incident history cannot be edited or deleted. Check the details before you continue.",
+        confirmLabel: "Record action",
+        confirmTone: "primary",
+      });
+      if (!ok) return;
+    }
+    await run(async () => {
+      await governanceApi.incidentAction(tenantId!, selected.incidentId, {
+        type: actionType,
+        notes,
+        penalty: actionType === "PENALTY_ISSUED" ? penalty : null,
+        noticeFileId: actionType === "HEARING_NOTICE" ? noticeFileId || null : null,
+        minutesFileId: actionType === "MINUTES_RECORDED" ? minutesFileId || null : null,
+      });
+      setActions(await governanceApi.incidentActions(tenantId!, selected.incidentId));
+      notify.success("The action was added to the incident history.");
+    }, "The action was not recorded. Check the notes and details, then try again.");
+  }
+
+  async function download(id: string) {
+    await run(async () => {
+      const r = await api.get<Blob>(`/tenants/${tenantId}/files/${id}/download`, { responseType: "blob" });
+      const url = URL.createObjectURL(r.data);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "disciplinary-evidence";
+      a.click();
+      URL.revokeObjectURL(url);
+    }, "You cannot download this evidence. Ask your Admin to check your access to disciplinary incidents.");
+  }
+
+  const evidenceOptions = useMemo(
+    () => evidence.map((item, index) => ({ value: item.fileId, label: `Evidence file ${index + 1}` })),
+    [evidence],
+  );
+
+  if (!tenantId) {
+    return (
+      <main className="app-page">
+        <SkeletonText lines={3} />
+      </main>
+    );
+  }
+
+  const incidentReason = noInstitution ? "Choose an institution first." : "";
+
+  return (
+    <main className="app-page">
+      {dialog}
+      <PageHeader
+        title="Disciplinary"
+        description="Record disciplinary incidents and keep the supporting evidence. Send hearing notices, note the hearing minutes and penalties, and follow each case until it is closed."
+      />
+      {!canView && (
+        <Notice tone="warning">You do not have permission to view disciplinary incidents. Ask your Admin to grant access.</Notice>
+      )}
+      {isGuardian && canView && (
+        <Notice tone="info">
+          Only incidents linked to your own child through an active verified guardian link are shown. Staff actions and confidential evidence stay private.
+        </Notice>
+      )}
+      {formError && <Notice tone="danger">{formError}</Notice>}
+
+      <Panel title="Institution">
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="min-w-0 flex-1 basis-60">
+            <InstitutionPicker id="discipline-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+          </div>
+          <Button onClick={() => void load()} busy={listState === "loading"} disabled={noInstitution}>
+            Load incidents
+          </Button>
+        </div>
+        {noInstitution && <p className="mt-2 text-sm text-[var(--color-text-muted)]">Choose an institution to load its incidents.</p>}
+      </Panel>
+
+      {canManage && (
+        <Panel title="Record incident">
+          <form className="grid gap-3 md:grid-cols-2" onSubmit={create}>
+            <StudentPicker id="discipline-student" tenantId={tenantId} institutionId={institutionId || undefined} required value={studentId} onChange={setStudentId} />
+            <DateField id="discipline-date" label="Incident date" required value={incidentDate} onChange={(e) => setIncidentDate(e.target.value)} />
+            <SelectField id="discipline-severity" label="Severity" value={severity} onChange={(e) => setSeverity(e.target.value)} options={SEVERITY_OPTIONS} />
+            <div className="md:col-span-2">
+              <TextAreaField
+                id="discipline-description"
+                label="Description"
+                required
+                maxLength={5000}
+                hint="Describe what happened. Up to 5,000 characters."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+              <Button type="submit" busy={busy} disabled={noInstitution}>
+                Record incident
+              </Button>
+              {incidentReason && <span className="text-sm text-[var(--color-text-muted)]">{incidentReason}</span>}
+            </div>
+          </form>
+        </Panel>
+      )}
+
+      {canView && (
+        <Panel title={isGuardian ? "My child’s incidents" : "Incident register"}>
+          {listState === "loading" && <SkeletonText lines={4} />}
+          {listState === "error" && (
+            <ErrorState message={listError} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />
+          )}
+          {listState === "ready" && rows.length === 0 && (
+            <EmptyState
+              title="No incidents to show"
+              description="Nothing has been recorded for this institution. Guardians only see incidents linked to their own child."
+            />
+          )}
+          {listState === "idle" && <p className="text-sm text-[var(--color-text-muted)]">Load an institution to see its incidents.</p>}
+          {listState === "ready" && rows.length > 0 && (
+            <ul className="space-y-2">
+              {rows.map((row) => (
+                <li key={row.incidentId}>
+                  <button
+                    type="button"
+                    onClick={() => void open(row)}
+                    className="block w-full rounded-lg border border-[var(--color-border)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                  >
+                    <b>{row.studentName}</b>
+                    <span className="ml-3 text-xs">
+                      {severityLabel(row.severity)} · {incidentStatusLabel(row.status)}
+                    </span>
+                    <p className="text-sm text-[var(--color-text-muted)]">
+                      {row.incidentDate} · {row.description}
+                    </p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      )}
+
+      {selected && (
+        <Panel title={`Incident · ${selected.studentName}`}>
+          <p className="text-sm text-[var(--color-text-muted)]">
+            {selected.incidentDate} · {severityLabel(selected.severity)}
+          </p>
+          <p className="mt-2 whitespace-pre-wrap text-sm">{selected.description}</p>
+          <section className="mt-4 border-t border-[var(--color-border)] pt-3">
+            <h3 className="font-semibold">Hearing and disciplinary action history</h3>
+            <ol className="mt-2 space-y-2">
+              {actions.map((a) => (
+                <li key={a.actionId} className="rounded border border-[var(--color-border)] p-3 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <b>{incidentActionLabel(a.actionType)}</b>
+                    <time className="text-xs text-[var(--color-text-muted)]">{new Date(a.actionAt).toLocaleString()}</time>
+                  </div>
+                  <p className="mt-1 whitespace-pre-wrap">{a.actionNotes}</p>
+                  {a.penalty && <p className="mt-1 font-medium">Penalty: {a.penalty}</p>}
+                </li>
+              ))}
+              {actions.length === 0 && (
+                <li className="text-sm text-[var(--color-text-muted)]">
+                  No actions have been recorded yet. An authorised staff member can add the next action.
+                </li>
+              )}
+            </ol>
+          </section>
+
+          {canManage && !isGuardian && (
+            <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Update status and action taken</h3>
+              <SelectField id="incident-status" label="Status" value={status} onChange={(e) => setStatus(e.target.value)} options={STATUS_OPTIONS} />
+              <TextAreaField id="incident-action-taken" label="Action taken" value={actionTaken} onChange={(e) => setActionTaken(e.target.value)} />
+              <Button size="sm" onClick={() => void save()} busy={busy}>
+                Save update
+              </Button>
+            </section>
+          )}
+          {canManage && !isGuardian && (
+            <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Evidence management</h3>
+              <FileInput
+                id="incident-evidence-file"
+                label="Evidence file"
+                accept=".pdf,.png,.jpg,.jpeg"
+                hint="PDF, PNG or JPG."
+                onChange={(files) => setFile(files[0] ?? null)}
+              />
+              <div className="flex flex-wrap items-center gap-3">
+                <Button size="sm" onClick={() => void upload()} busy={busy} disabled={!file}>
+                  Upload evidence
+                </Button>
+                {!file && <span className="text-sm text-[var(--color-text-muted)]">Choose a file first.</span>}
+              </div>
+            </section>
+          )}
+          {canStaffView && (
+            <section className="mt-4 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Evidence files</h3>
+              {evidence.length === 0 && <p className="mt-1 text-sm text-[var(--color-text-muted)]">No evidence has been uploaded.</p>}
+              {evidence.map((e, index) => (
+                <div key={e.fileId} className="flex flex-wrap items-center justify-between gap-2 py-1 text-sm">
+                  <span>Confidential evidence file {index + 1}</span>
+                  <Button size="sm" variant="secondary" onClick={() => void download(e.fileId)} busy={busy}>
+                    Download
+                  </Button>
+                </div>
+              ))}
+            </section>
+          )}
+          {canManage && !isGuardian && (
+            <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
+              <h3 className="font-semibold">Hearing, minutes and penalty ledger</h3>
+              <SelectField id="incident-action-type" label="Action" value={actionType} onChange={(e) => setActionType(e.target.value)} options={ACTION_OPTIONS} />
+              {actionType === "HEARING_NOTICE" && (
+                <SelectField
+                  id="incident-notice-file"
+                  label="Notice attachment"
+                  value={noticeFileId}
+                  onChange={(e) => setNoticeFileId(e.target.value)}
+                  options={[{ value: "", label: "No notice attachment" }, ...evidenceOptions]}
+                />
+              )}
+              {actionType === "MINUTES_RECORDED" && (
+                <SelectField
+                  id="incident-minutes-file"
+                  label="Minutes attachment"
+                  value={minutesFileId}
+                  onChange={(e) => setMinutesFileId(e.target.value)}
+                  options={[{ value: "", label: "No minutes attachment" }, ...evidenceOptions]}
+                />
+              )}
+              {actionType === "PENALTY_ISSUED" && (
+                <TextField id="incident-penalty" label="Penalty" value={penalty} onChange={(e) => setPenalty(e.target.value)} />
+              )}
+              <TextAreaField id="incident-action-notes" label="Action notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
+              <Button size="sm" onClick={() => void addAction()} busy={busy}>
+                Record action
+              </Button>
+            </section>
+          )}
+        </Panel>
+      )}
+    </main>
+  );
 }
-function severityLabel(value:string):string {
- const labels:Record<string,string>={LOW:"Low",MEDIUM:"Medium",HIGH:"High",CRITICAL:"Critical"};
- return labels[value]??"Not specified";
+
+function severityLabel(value: string): string {
+  const labels: Record<string, string> = { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" };
+  return labels[value] ?? "Not specified";
 }
-function incidentStatusLabel(value:string):string {
- const labels:Record<string,string>={RECORDED:"Recorded",UNDER_REVIEW:"Under review",HEARING_SCHEDULED:"Hearing scheduled",CLOSED:"Closed",RESOLVED:"Resolved",DISMISSED:"Dismissed"};
- return labels[value]??"Status update";
+function incidentStatusLabel(value: string): string {
+  const labels: Record<string, string> = {
+    RECORDED: "Recorded",
+    UNDER_REVIEW: "Under review",
+    HEARING_SCHEDULED: "Hearing scheduled",
+    CLOSED: "Closed",
+    RESOLVED: "Resolved",
+    DISMISSED: "Dismissed",
+  };
+  return labels[value] ?? "Status update";
 }
-function incidentActionLabel(value:string):string {
- const labels:Record<string,string>={HEARING_NOTICE:"Hearing notice sent",MINUTES_RECORDED:"Hearing minutes recorded",PENALTY_ISSUED:"Penalty issued",STATUS_CHANGED:"Status updated",EVIDENCE_UPLOADED:"Evidence added"};
- return labels[value]??"Incident update";
+function incidentActionLabel(value: string): string {
+  const labels: Record<string, string> = {
+    HEARING_NOTICE: "Hearing notice sent",
+    MINUTES_RECORDED: "Hearing minutes recorded",
+    PENALTY_ISSUED: "Penalty issued",
+    STATUS_CHANGED: "Status updated",
+    EVIDENCE_UPLOADED: "Evidence added",
+  };
+  return labels[value] ?? "Incident update";
 }
-function msg(e:unknown,fallback:string){return (e as {response?:{data?:{message?:string}}})?.response?.data?.message??fallback;}

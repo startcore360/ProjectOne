@@ -4,8 +4,10 @@ import DesignSystemButton, {
 } from "../../design-system/components/Button";
 
 /**
- * Backwards-compatible button API for legacy UI imports.
- * Rendering and Stillwater styles are owned by the design-system Button.
+ * @deprecated Import `Button` from `design-system/components` instead
+ * (`ghost` -> `tertiary`, `md` -> `default`, `loading` -> `busy`, `fullWidth` -> `block`).
+ * This is only a thin prop-name adapter kept so older imports keep working; it renders the
+ * design-system Button, which is the single source for button markup and styles.
  */
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "accent";
 export type ButtonSize = "sm" | "md" | "lg";

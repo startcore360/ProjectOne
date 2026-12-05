@@ -36,7 +36,7 @@ class StaffDirectoryManageAllowTest {
         UserRoleAssignment active = mock(UserRoleAssignment.class);
         when(active.getScopeType()).thenReturn(ScopeType.TENANT);
         when(permissions.activeAssignment(actor)).thenReturn(Optional.of(active));
-        when(idFormats.resolveStaffCode(tenantId, null, "HR-001", 2026)).thenReturn("HR-001");
+        when(idFormats.resolveStaffCode(tenantId, null, "HR-001", LocalDate.now().getYear())).thenReturn("HR-001");
         when(profiles.saveAndFlush(any(StaffProfile.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -48,7 +48,7 @@ class StaffDirectoryManageAllowTest {
 
         StaffProfileResponse response = service.create(actor, new StaffProfileRequest(
                 "HR-001", "Asha Rao", null, null, null, null, null, null, null, "ACTIVE",
-                null, LocalDate.of(2026, 1, 1), null));
+                null, LocalDate.now().withDayOfYear(1), null));
 
         assertThat(response.staffCode()).isEqualTo("HR-001");
         assertThat(response.fullName()).isEqualTo("Asha Rao");
@@ -74,7 +74,7 @@ class StaffDirectoryManageAllowTest {
 
     private StaffProfileRequest requestWith(String type, String qualification, java.math.BigDecimal years) {
         return new StaffProfileRequest("HR-002", "Asha Rao", null, null, null, null, null, null, null, "ACTIVE",
-                null, LocalDate.of(2026, 1, 1), null, null, type, qualification, years);
+                null, LocalDate.now().withDayOfYear(1), null, null, type, qualification, years);
     }
 
     @Test

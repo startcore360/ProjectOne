@@ -27,6 +27,13 @@ public class SalaryAssignmentService {
     private final JdbcTemplate jdbc;
     private final PayrollOwnerAccessGuard access;
     private ApprovalCountPublisher approvalCounts;
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @Autowired(required = false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
+        this.standaloneApprovals = approvals;
+    }
 
     public SalaryAssignmentService(JdbcTemplate jdbc, PayrollOwnerAccessGuard access) {
         this.jdbc = jdbc;
@@ -125,6 +132,22 @@ public class SalaryAssignmentService {
             }
         }
 
+        Boolean duplicate = jdbc.queryForObject("""
+                SELECT EXISTS (
+                  SELECT 1 FROM app.staff_salary_assignment a
+                    JOIN app.approval_request r
+                      ON r.tenant_id=a.tenant_id AND r.approval_request_id=a.approval_request_id
+                   WHERE a.tenant_id=? AND a.institution_id=? AND a.staff_profile_id=?
+                     AND a.effective_from=? AND a.basic_amount=?
+                     AND a.salary_template_id IS NOT DISTINCT FROM ?
+                     AND r.status IN ('PENDING','APPROVED'))
+                """, Boolean.class, tenantId, command.institutionId(), command.staffProfileId(),
+                command.effectiveFrom(), command.basicAmount(), command.salaryTemplateId());
+        if (Boolean.TRUE.equals(duplicate)) {
+            throw new BusinessRuleViolationException("SALARY_DUPLICATE",
+                    "A salary like this is already waiting or active.");
+        }
+
         UUID revisionId = UUID.randomUUID();
         UUID approvalId = UUID.randomUUID();
         Integer revisionNo = jdbc.queryForObject("""
@@ -153,7 +176,14 @@ public class SalaryAssignmentService {
 
         String process = school ? "SALARY_CHANGE_SCHOOL" : "SALARY_CHANGE_COLLEGE";
         boolean university = "UNIVERSITY".equalsIgnoreCase(institutionType);
-        String approverRole = school ? "SCHOOL_PRINCIPAL"
+        java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, command.institutionId(),
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY, activeRole);
+        String approverRole;
+        if (standaloneRoles != null) {
+            approverRole = standaloneRoles.get(0);
+        } else {
+        approverRole = school ? "SCHOOL_PRINCIPAL"
                 : (university ? "FINANCE_DIRECTOR" : "PRINCIPAL_COLLEGE");
         if (approverRole.equalsIgnoreCase(activeRole)) {
             approverRole = university ? "MANAGEMENT" : "FINANCE_DIRECTOR";
@@ -161,6 +191,7 @@ public class SalaryAssignmentService {
         if (approverRole.equalsIgnoreCase(activeRole)) {
             throw new BusinessRuleViolationException("SECOND_SALARY_APPROVER_REQUIRED",
                     "A different authorised institution approver must approve this salary change. Ask the Management or Finance Director post to review it.");
+        }
         }
         jdbc.update("""
                 INSERT INTO app.approval_request
@@ -171,6 +202,9 @@ public class SalaryAssignmentService {
                 """, tenantId, approvalId, command.institutionId(), process, "SALARY_CHANGE_REQUEST",
                 revisionId, principal.userAccountId(), activeRole, "PENDING", 1, now,
                 principal.userAccountId(), now, principal.userAccountId());
+        if (standaloneRoles != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+        } else {
         jdbc.update("""
                 INSERT INTO app.approval_step
                   (tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,decision,
@@ -178,12 +212,17 @@ public class SalaryAssignmentService {
                 VALUES (?,?,?,?,?,?,?,?,?,?,1)
                 """, tenantId, UUID.randomUUID(), approvalId, 1, approverRole, "PENDING",
                 now, principal.userAccountId(), now, principal.userAccountId());
+        }
 
         if (approvalCounts != null) {
             approvalCounts.publishForRole(tenantId, command.institutionId(), approverRole);
         }
         return new SalaryRevisionSubmitted(revisionId, approvalId, "PENDING",
-                "The salary change is waiting for an independent approval. It will take effect only after approval.");
+                standaloneRoles != null
+                        ? "The salary change was sent for approval to "
+                                + com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(standaloneRoles)
+                                + ". It will take effect only after approval."
+                        : "The salary change is waiting for an independent approval. It will take effect only after approval.");
     }
 
     private static void validate(SalaryAssignmentCommand command) {

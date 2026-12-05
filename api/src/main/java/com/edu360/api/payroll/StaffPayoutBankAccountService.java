@@ -41,6 +41,12 @@ public class StaffPayoutBankAccountService {
     @Autowired(required=false)
     public void setApprovalCountPublisher(ApprovalCountPublisher publisher) { this.approvalCounts=publisher; }
 
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @Autowired(required=false)
+    public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) { this.standaloneApprovals=approvals; }
+
     /** Full number is returned only to the owning staff user; each such disclosure is audited. */
     @Transactional
     public List<OwnBankAccountView> ownAccounts(UUID tenantId,TenantPrincipal principal) {
@@ -135,11 +141,19 @@ public class StaffPayoutBankAccountService {
                 SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?
                 """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId);
         if(institutionType==null) throw new ResourceNotFoundException("The selected institution could not be found.");
-        String approverRole="SCHOOL".equalsIgnoreCase(institutionType)?"SCHOOL_PRINCIPAL":"PRINCIPAL_COLLEGE";
+        java.util.List<String> standaloneRoles=standaloneApprovals==null?null
+                :standaloneApprovals.stepRoles(tenantId,institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY,activeRole);
+        String approverRole;
+        if(standaloneRoles!=null) {
+            approverRole=standaloneRoles.get(0);
+        } else {
+        approverRole="SCHOOL".equalsIgnoreCase(institutionType)?"SCHOOL_PRINCIPAL":"PRINCIPAL_COLLEGE";
         if(approverRole.equalsIgnoreCase(activeRole)) approverRole="FINANCE_DIRECTOR";
         if(approverRole.equalsIgnoreCase(activeRole)) approverRole="MANAGEMENT";
         if(approverRole.equalsIgnoreCase(activeRole)) throw new BusinessRuleViolationException(
                 "INDEPENDENT_BANK_APPROVER_REQUIRED","A different authorised approver is required. Ask the institution Management post to review this request.");
+        }
 
         Integer revisionNo=jdbc.queryForObject("""
                 SELECT COALESCE(max(revision_no),0)+1 FROM app.staff_payout_bank_revision
@@ -168,6 +182,9 @@ public class StaffPayoutBankAccountService {
                 """,tenantId,approvalId,institutionId,"STAFF_BANK_CHANGE","STAFF_BANK_ACCOUNT_CHANGE",
                 revisionId,principal.userAccountId(),activeRole,"PENDING",1,now,
                 principal.userAccountId(),now,principal.userAccountId());
+        if(standaloneRoles!=null) {
+            standaloneApprovals.insertSteps(tenantId,approvalId,standaloneRoles,principal.userAccountId(),now);
+        } else {
         jdbc.update("""
                 INSERT INTO app.approval_step
                   (tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,decision,
@@ -175,9 +192,13 @@ public class StaffPayoutBankAccountService {
                 VALUES (?,?,?,?,?,?,?,?,?,?,1)
                 """,tenantId,UUID.randomUUID(),approvalId,1,approverRole,"PENDING",
                 now,principal.userAccountId(),now,principal.userAccountId());
+        }
         if(approvalCounts!=null) approvalCounts.publishForRole(tenantId,institutionId,approverRole);
         return new BankChangeSubmitted(revisionId,"PENDING",
-                "Your bank account change has been sent for independent approval. It will be used for payroll only after approval and its effective date.");
+                standaloneRoles!=null
+                        ?"Your bank account change was sent for approval to "+com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(standaloneRoles)
+                                +". It will be used for payroll only after approval and its effective date."
+                        :"Your bank account change has been sent for independent approval. It will be used for payroll only after approval and its effective date.");
     }
 
     /** Admin read model deliberately contains only the last four account digits. */

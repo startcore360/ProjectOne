@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { Button, Panel } from "../../../design-system/components";
-import api from "../../../services/axios";
+import { Button, EmptyState, ErrorState, Panel, SkeletonText } from "../../../design-system/components";
+import { ButtonLink } from "./ButtonLink";
+import { sharedGet } from "../api/sharedGet";
 
 type FeedRow = Record<string, unknown>;
 
@@ -26,7 +26,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
     const version=++requestVersion.current;
     setLoading(true); setError(null); setDenied(false); setNotAssigned(false);
     try {
-      const response=await api.get<FeedRow[]|FeedRow>(endpoint);
+      const response=await sharedGet<FeedRow[]|FeedRow>(endpoint);
       const data=response.data;
       if (version===requestVersion.current) setRows(Array.isArray(data) ? data : data && typeof data==="object" ? [data] : []);
     } catch(cause) {
@@ -43,24 +43,26 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
 
   return (
     <Panel title={title} description={description}>
-      {loading && <div role="status" aria-busy="true" className="app-dashboard__data-status">Loading {title.toLowerCase()}…</div>}
+      {loading && (
+        <div role="status" aria-busy="true" className="app-dashboard__data-status">
+          <span className="sr-only">Loading {title.toLowerCase()}…</span>
+          <SkeletonText lines={3} />
+        </div>
+      )}
       {!loading && error && (
-        <div role="alert" className="app-dashboard__data-status">
-          <p>{error}</p>
-          {!denied && !notAssigned && <Button size="sm" variant="secondary" onClick={()=>void load()}>Retry</Button>}
-        </div>
+        <ErrorState
+          title={notAssigned ? "Nothing assigned yet" : denied ? "No access" : "Could not load this"}
+          message={error}
+          action={!denied && !notAssigned ? <Button size="sm" variant="secondary" onClick={()=>void load()}>Retry</Button> : undefined}
+        />
       )}
-      {!loading && !error && rows.length===0 && (
-        <div className="app-dashboard__data-status" role="status">
-          <strong>{emptyTitle}</strong><p>{emptyMessage}</p>
-        </div>
-      )}
+      {!loading && !error && rows.length===0 && <EmptyState title={emptyTitle} description={emptyMessage} icon="check-circle" />}
       {!loading && !error && rows.length>0 && (
         <ul className="app-dashboard__feed-list">
           {rows.map((row,index)=>{
             const titleText=displayValue(row.title ?? row.examName ?? row.exam_name ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? row.receipt_label ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : row.remainingDays != null ? "Leave balance" : "Portal item"));
             const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","subjectName","sectionName","receiptLabel","receipt_label"].includes(key)).slice(0,3);
-            return <li key={String(row.item_key ?? row.slot_key ?? index)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && (!actionHrefField || row[actionHrefField] != null) && <Link className="app-action-tile" to={actionHrefField ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</Link>}</li>;
+            return <li key={String(row.item_key ?? row.slot_key ?? `${titleText}-${index}`)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && (!actionHrefField || row[actionHrefField] != null) && <ButtonLink to={actionHrefField ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</ButtonLink>}</li>;
           })}
         </ul>
       )}

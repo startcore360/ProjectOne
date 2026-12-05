@@ -29,11 +29,11 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
         description="Your day at a glance. This workspace shows only information verified for your own student account."
       />
 
-      <Panel title="Today" description="YOUR TIMETABLE, HOMEWORK AND CLASS UPDATES">
+      <Panel title="Today" description="Your timetable, homework and class updates">
       <div className="app-content-grid">
-        <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="PUBLISHED SLOTS · YOUR CURRENT ENROLLMENT" />
-        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description={isCollege ? "PUBLISHED ASSIGNMENTS · YOUR PROGRAM AND SEMESTER" : "PUBLISHED ASSIGNMENTS · YOUR CLASS AND SECTION"} />
-        <Panel title={isCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO YOUR ${classLabel.toUpperCase()}`}>
+        <RolePortalFeed title="Today’s timetable" endpoint={base + "/timetable"} emptyTitle="No published periods today" emptyMessage={`There are no published timetable slots for your ${classLabel} today. Contact your ${teacherLabel} if you expected a class.`} description="Published slots for your current enrollment" />
+        <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description={isCollege ? "Published assignments for your program and semester" : "Published assignments for your class and section"} />
+        <Panel title={isCollege ? "Program notices" : "Class notices"} description={`Published to your ${classLabel.toLowerCase()}`}>
           <div className="app-dashboard__data-status" role="status">
             <strong>Class notices are not available yet</strong>
             <p>The current action catalogue has no student/parent notice-read permission. Notices remain hidden until the authorised read action is added. Contact your {teacherLabel} or institution Admin for urgent information.</p>
@@ -42,11 +42,11 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
       </div>
       </Panel>
 
-      <Panel title="Your progress" description="PERSONAL ATTENDANCE AND PUBLISHED RESULTS ONLY">
+      <Panel title="Your progress" description="Your own attendance and published results only">
       <div className="app-content-grid">
-        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="YOUR ATTENDANCE · TERM TO DATE" />
-        <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="APPROVED AND PUBLISHED ASSESSMENTS ONLY" />
-        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="YOUR OWN FEE ACCOUNT" actionHref={can("FEE_PAY_ONLINE") ? "/student/payments" : undefined} actionLabel="Pay fees" />}
+        <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="Your attendance, term to date" />
+        <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="Approved and published assessments only" />
+        {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="Your own fee account" actionHref={can("FEE_PAY_ONLINE") ? "/student/payments" : undefined} actionLabel="Pay fees" />}
       </div>
       </Panel>
 
@@ -54,7 +54,7 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
         <EngagementStudentPanel endpoint={`/api/tenants/${tenantId}/engagement/student`} />
       </div>
       <p className="app-data-note">
-        <Icon name="info" size={16} /> Fees appear only when your active role has FEE_VIEW_OWN. Unavailable data is not replaced with sample figures, and staff leave balances are never shown on a student account.
+        <Icon name="info" size={16} /> Fees appear only when your account is allowed to see its own fees. Unavailable data is not replaced with sample figures, and staff leave balances are never shown on a student account.
       </p>
     </div>
   );

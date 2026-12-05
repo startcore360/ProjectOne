@@ -1,20 +1,12 @@
-﻿import { useEffect, useState, type FormEvent } from "react";
-import { Button, Modal, Notice, Panel, SelectField, SkeletonText, StatusBadge, TextAreaField } from "../../../../design-system/components";
+﻿import { useEffect, useState } from "react";
+import { Button, FormModal, Notice, Panel, SelectField, SkeletonText, StatusBadge, TextAreaField } from "../../../../design-system/components";
+import { useConfirm, useFeedback } from "../../../../hooks";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { academicService } from "../../../institution-admin/api/academicService";
+import { studentStatusLabel } from "../../labels";
 
-function formatStudentStatus(value: string): string {
-  const labels: Record<string, string> = {
-    ACTIVE: "Active",
-    LEAVE_OF_ABSENCE: "Leave of absence",
-    SUSPENDED: "Suspended",
-    EXPELLED: "Expelled",
-    WITHDRAWN: "Withdrawn",
-    TRANSFERRED: "Transferred",
-    GRADUATED: "Graduated",
-  };
-  return labels[value] ?? value.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, (letter) => letter.toUpperCase());
-}
+/** Changes that are hard to undo ask for a second confirmation. */
+const CONFIRM_FIRST = new Set(["EXPELLED", "WITHDRAWN"]);
 
 export interface StudentStatusPanelProps {
   tenantId?: string;
@@ -26,118 +18,131 @@ export function StudentStatusPanel({
   studentId,
 }: StudentStatusPanelProps) {
   const currentTenantId = tenantId ?? "";
+  const notify = useFeedback();
+  const { confirm, dialog } = useConfirm();
   const [currentStatus, setCurrentStatus] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [statusLoadError, setStatusLoadError] = useState<string | null>(null);
   const [showModal, setShowModal] = useState(false);
+  const [newStatus, setNewStatus] = useState("LEAVE_OF_ABSENCE");
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!currentTenantId || !studentId) { setStatusLoading(false); return; }
+    let active = true;
     setStatusLoading(true);
     setStatusLoadError(null);
     academicService.getStudentStatus(currentTenantId, studentId)
-      .then((data) => { setCurrentStatus(data.status); })
-      .catch((err: unknown) => { setStatusLoadError(getApiErrorMessage(err)); })
-      .finally(() => { setStatusLoading(false); });
+      .then((data) => { if (active) setCurrentStatus(data.status); })
+      .catch((err: unknown) => { if (active) setStatusLoadError(getApiErrorMessage(err)); })
+      .finally(() => { if (active) setStatusLoading(false); });
+    return () => { active = false; };
   }, [currentTenantId, studentId]);
-  const [newStatus, setNewStatus] = useState("LEAVE_OF_ABSENCE");
-  const [reason, setReason] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
+  const closeModal = () => {
+    setShowModal(false);
+    setReason("");
+    setReasonError(null);
+    setFormError(null);
+    setNewStatus("LEAVE_OF_ABSENCE");
+  };
+
+  const handleSubmit = async () => {
     if (!currentTenantId) return;
-    setSaving(true);
-    setFeedback(null);
+    setFormError(null);
+    if (!reason.trim()) {
+      setReasonError("Enter the reason for this change.");
+      return;
+    }
+    setReasonError(null);
+    if (CONFIRM_FIRST.has(newStatus)) {
+      const ok = await confirm({
+        title: `Mark this student as ${studentStatusLabel(newStatus).toLowerCase()}?`,
+        message: "This is hard to undo and may stop the student's access. The reason you entered is kept in the record.",
+        confirmLabel: `Mark as ${studentStatusLabel(newStatus).toLowerCase()}`,
+      });
+      if (!ok) return;
+    }
     try {
       const res = await academicService.changeStudentStatus(currentTenantId, studentId, {
         status: newStatus,
         reason: reason.trim(),
       });
       setCurrentStatus(res.status);
-      setFeedback({ tone: "success", message: `Student status successfully changed to ${formatStudentStatus(res.status)}.` });
-      setShowModal(false);
-      setReason("");
+      notify.success(`Student status changed to ${studentStatusLabel(res.status).toLowerCase()}.`);
+      closeModal();
     } catch (err: unknown) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
-    } finally {
-      setSaving(false);
+      setFormError(getApiErrorMessage(err));
     }
   };
 
   return (
     <Panel
-      title="Student Academic Status"
-      description="Manage a student's academic standing, including leave, suspension, transfer and graduation. A reason is required for each change."
+      title="Student academic status"
+      description="Manage a student's standing, including leave, suspension, transfer and graduation. A reason is required for each change."
       action={
         <Button onClick={() => setShowModal(true)} disabled={!currentTenantId}>
-          Change Student Status
+          Change status
         </Button>
       }
     >
       <div className="app-panel__body">
-        {!currentTenantId && <Notice tone="danger">A tenant identity is required to change student status.</Notice>}
-        {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
+        {!currentTenantId && <Notice tone="danger" inline>We could not tell which school you are in, so the status cannot be changed. Sign in again.</Notice>}
         <div className="app-panel__status">
-          <span className="app-panel__status-label">Current Status:</span>
+          <span className="app-panel__status-label">Current status:</span>
           {statusLoading && !currentStatus ? (
             <span role="status" aria-label="Loading student status"><SkeletonText height="1rem" width="7rem" /></span>
           ) : statusLoadError ? (
             <span className="app-panel__status-error">{statusLoadError}</span>
           ) : currentStatus ? (
-            <StatusBadge status={currentStatus} label={formatStudentStatus(currentStatus)} />
+            <StatusBadge status={currentStatus} label={studentStatusLabel(currentStatus)} />
           ) : (
             <span className="app-panel__status-label">—</span>
           )}
         </div>
       </div>
 
-      <Modal
+      <FormModal
         isOpen={showModal && Boolean(currentTenantId)}
-        onClose={() => setShowModal(false)}
-        kicker="STUDENT ACADEMIC STATUS"
+        onClose={closeModal}
+        kicker="Student academic status"
         title="Change the student's status"
-        description="Move the student to a new status, such as promoted or transferred. Give a reason; it is kept in the record."
+        description="Move the student to a new status, such as on leave or transferred. Give a reason; it is kept in the record."
         size="sm"
+        submitLabel="Update status"
+        onSubmit={handleSubmit}
+        error={formError}
       >
-        <form className="app-form" onSubmit={handleSubmit}>
-          <SelectField
-            id="new-student-status"
-            label="New Academic Status *"
-            required
-            value={newStatus}
-            onChange={(e) => setNewStatus(e.target.value)}
-          >
-            <option value="ACTIVE">Active (normal standing)</option>
-            <option value="LEAVE_OF_ABSENCE">Leave of absence (authorized break)</option>
-            <option value="SUSPENDED">Suspended (disciplinary)</option>
-            <option value="EXPELLED">Expelled (permanent exclusion)</option>
-            <option value="WITHDRAWN">Withdrawn (voluntary discontinuation)</option>
-            <option value="TRANSFERRED">Transferred (to another institution)</option>
-            <option value="GRADUATED">Graduated (programme completed)</option>
-          </SelectField>
+        <SelectField
+          id="new-student-status"
+          label="New status"
+          required
+          value={newStatus}
+          onChange={(e) => setNewStatus(e.target.value)}
+        >
+          <option value="ACTIVE">Active (normal standing)</option>
+          <option value="LEAVE_OF_ABSENCE">Leave of absence (approved break)</option>
+          <option value="SUSPENDED">Suspended (disciplinary)</option>
+          <option value="EXPELLED">Expelled (permanent exclusion)</option>
+          <option value="WITHDRAWN">Withdrawn (left by choice)</option>
+          <option value="TRANSFERRED">Transferred (to another institution)</option>
+          <option value="GRADUATED">Graduated (programme completed)</option>
+        </SelectField>
 
-          <TextAreaField
-            id="status-reason"
-            label="Statutory Justification / Reason *"
-            required
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. Medical leave granted by Academic Council per UGC regulations."
-          />
-
-          <div className="app-form__actions">
-            <Button variant="secondary" onClick={() => setShowModal(false)} disabled={saving}>
-              Cancel
-            </Button>
-            <Button type="submit" busy={saving}>
-              Update Status
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        <TextAreaField
+          id="status-reason"
+          label="Reason for the change"
+          required
+          rows={3}
+          value={reason}
+          onChange={(e) => { setReason(e.target.value); setReasonError(null); }}
+          placeholder="e.g. Medical leave approved by the Academic Council."
+          error={reasonError ?? undefined}
+        />
+      </FormModal>
+      {dialog}
     </Panel>
   );
 }

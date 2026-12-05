@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
-import {
+import { PageHeader, ErrorState,
   Button,
   CheckboxField,
   ConfirmDialog,
@@ -14,8 +14,6 @@ import {
   TextField,
 } from "../../../../design-system/components";
 import { Badge } from "../../../../components/ui";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import {
   platformTenantService,
   type CommercialCatalogItemDto,

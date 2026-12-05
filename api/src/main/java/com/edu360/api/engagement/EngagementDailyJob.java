@@ -154,7 +154,7 @@ public class EngagementDailyJob {
                       AND h.start_date<=s.attendance_date AND h.end_date>=s.attendance_date)
                  AND NOT EXISTS (
                    SELECT 1 FROM app.weekly_off_rule w
-                    WHERE w.tenant_id=s.tenant_id AND w.institution_id=s.institution_id
+                    WHERE w.day_type='OFF' AND w.tenant_id=s.tenant_id AND w.institution_id=s.institution_id
                       AND w.day_of_week=extract(isodow FROM s.attendance_date)
                       AND s.attendance_date BETWEEN w.effective_from AND COALESCE(w.effective_to,s.attendance_date)
                       AND (w.occurrence='ALL'
@@ -219,7 +219,7 @@ public class EngagementDailyJob {
                       AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                       AND h.start_date<=? AND h.end_date>=?)
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                    WHERE w.tenant_id=a.tenant_id AND w.institution_id=a.institution_id
+                    WHERE w.day_type='OFF' AND w.tenant_id=a.tenant_id AND w.institution_id=a.institution_id
                       AND w.day_of_week=extract(isodow FROM ?::date)
                       AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
                       AND (w.occurrence='ALL'
@@ -276,7 +276,7 @@ public class EngagementDailyJob {
                         AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                         AND h.start_date<=candidate_day::date AND h.end_date>=candidate_day::date)
                      AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                      WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
+                      WHERE w.day_type='OFF' AND w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
                         AND w.day_of_week=extract(isodow FROM candidate_day::date)
                         AND candidate_day::date BETWEEN w.effective_from AND COALESCE(w.effective_to,candidate_day::date)
                         AND (w.occurrence='ALL'
@@ -302,7 +302,7 @@ public class EngagementDailyJob {
                       AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                       AND h.start_date<=? AND h.end_date>=?)
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                    WHERE w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
+                    WHERE w.day_type='OFF' AND w.tenant_id=c.tenant_id AND w.institution_id=c.institution_id
                       AND w.day_of_week=extract(isodow FROM ?::date)
                       AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
                       AND (w.occurrence='ALL'
@@ -368,7 +368,7 @@ public class EngagementDailyJob {
                       AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                       AND h.start_date<=? AND h.end_date>=?)
                  AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                    WHERE w.tenant_id=ts.tenant_id AND w.institution_id=ts.institution_id
+                    WHERE w.day_type='OFF' AND w.tenant_id=ts.tenant_id AND w.institution_id=ts.institution_id
                       AND w.day_of_week=extract(isodow FROM ?::date)
                       AND ?::date BETWEEN w.effective_from AND COALESCE(w.effective_to,?::date)
                       AND (w.occurrence='ALL'

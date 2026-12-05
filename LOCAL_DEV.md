@@ -49,10 +49,10 @@ Plain `http://localhost:5273` will **not** work for login — `localhost` matche
 subdomain or the platform label, so you'll get `"Unknown sign-in address"`. You must use one of
 the three hostnames above.
 
-The frontend derives its API base URL from whatever hostname you loaded the page from
-(`app/src/services/axios.ts`) — if you ever see login calls going to plain `localhost:8080`
-instead, check `app/.env`/`app/.env.development` haven't had `VITE_API_BASE_URL` re-added; it
-overrides the dynamic derivation.
+In local development, the browser calls the same-origin `/api` path. Vite proxies it to the
+backend on port 8080 and preserves the requested tenant hostname, so tenant routing works without
+the browser connecting directly to `*.localhost:8080`. Keep `VITE_API_BASE_URL=/api` if you set it
+in a local env file; the tunnel server uses the same proxy pattern.
 
 **`admin@edu360-platform.local`** (Platform Admin) and **`owner@edu360-platform.local`** (Product Owner), both with password `ChangeMe123!`, are reseeded automatically by `DevAdminSeeder` on every backend
 startup if missing (password logged to the backend console on first seed — grep the log for

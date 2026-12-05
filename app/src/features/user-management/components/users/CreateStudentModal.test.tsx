@@ -1,7 +1,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { API_ERROR_TEXT } from "../../../../lib/apiErrors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { userManagementService, type StudentProfileResponse } from "../../api/userManagementService";
 import { institutionService } from "../../../institution-admin/api/institutionService";
+import { clearInstitutionsCache } from "../../../../hooks";
 import { CreateStudentModal } from "./CreateStudentModal";
 
 vi.mock("../../api/userManagementService", () => ({
@@ -19,6 +21,7 @@ const academicSessionId = "44444444-4444-4444-4444-444444444444";
 
 describe("CreateStudentModal", () => {
   beforeEach(() => {
+    clearInstitutionsCache();
     vi.clearAllMocks();
     vi.mocked(institutionService.listInstitutions).mockResolvedValue({ items: [{
       institutionId, institutionName: "Northbridge College", institutionCode: "NBC",
@@ -81,7 +84,9 @@ describe("CreateStudentModal", () => {
     fireEvent.change(screen.getByLabelText(/Student full name/i), { target: { value: "Asha Rao" } });
     fireEvent.change(screen.getByLabelText(/Institution/i), { target: { value: institutionId } });
 
-    expect(await screen.findByText(/Academic directory temporarily unavailable/i)).toBeInTheDocument();
+    // Raw Error text is never shown; the shared helper gives a plain sentence instead.
+    expect(await screen.findByText((text) => text.startsWith(API_ERROR_TEXT.generic))).toBeInTheDocument();
+    expect(screen.queryByText(/Academic directory temporarily unavailable/i)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/UUID|Institution ID|Session ID|Section ID/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Create student profile" }));
     expect(userManagementService.createStudentProfile).not.toHaveBeenCalled();

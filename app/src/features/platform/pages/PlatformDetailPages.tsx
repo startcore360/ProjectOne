@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Button, ConfirmDialog, Modal, DataTable, EmptyState, ErrorState, Notice, Panel, SkeletonCard, SkeletonText, StatusBadge } from "../../../design-system/components";
-import { PageHeader } from "../../../components/layout/PageHeader";
+import { PageHeader, Button, ConfirmDialog, Modal, DataTable, EmptyState, ErrorState, Notice, Panel, SkeletonCard, SkeletonText, StatusBadge } from "../../../design-system/components";
 import { readErrorMessage, PLATFORM_ROLE_LABELS } from "../components/common/types";
 import api from "../../../services/axios";
 import { Badge, Tabs } from "../../../design-system/components";

@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 
 import com.edu360.api.audit.AuditLogService;
-import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.rbac.PermissionEvaluatorService;
@@ -48,7 +47,7 @@ class InstitutionIdFormatServiceTest {
     }
 
     @Test
-    void requiresHrSuppliedStaffCodeWhenNoInstitutionFormatExists() {
+    void startsTheDefaultStaffFormatWhenNoCodeAndNoFormatExist() {
         UUID tenantId = UUID.randomUUID();
         UUID institutionId = UUID.randomUUID();
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
@@ -57,9 +56,35 @@ class InstitutionIdFormatServiceTest {
                 mock(InstitutionRepository.class), mock(PermissionEvaluatorService.class),
                 mock(AuditLogService.class), mock(StudentProfileRepository.class), staff);
 
+        // The mock database inserts no row (no such institution), so the lookup ends in "not found" - but only
+        // after the default staff format was requested, which is what the staff form relies on.
         assertThatThrownBy(() -> service.resolveStaffCode(tenantId, institutionId, null, 2026))
-                .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("Enter a unique staff code");
+                .isInstanceOf(com.edu360.api.exception.ResourceNotFoundException.class);
+        org.mockito.Mockito.verify(jdbc).update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.staff_code_sequence"),
+                org.mockito.ArgumentMatchers.any(Object[].class));
         verifyNoInteractions(staff);
+    }
+
+    @Test
+    void schoolAdminStaffFormatIsAuthorizedByStaffRecordManageAndRefusedOnceLocked() {
+        UUID tenantId = UUID.randomUUID();
+        UUID institutionId = UUID.randomUUID();
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        InstitutionRepository institutions = mock(InstitutionRepository.class);
+        PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+        com.edu360.api.rbac.RbacPrincipal actor = new com.edu360.api.rbac.RbacPrincipal(tenantId, UUID.randomUUID());
+        when(institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId))
+                .thenReturn(java.util.Optional.of(mock(com.edu360.api.institution.Institution.class)));
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("institution_code_format_locked"),
+                org.mockito.ArgumentMatchers.eq(Boolean.class), org.mockito.ArgumentMatchers.any(Object[].class)))
+                .thenReturn(true);
+        InstitutionIdFormatService service = new InstitutionIdFormatService(jdbc, institutions, permissions,
+                mock(AuditLogService.class), mock(StudentProfileRepository.class), mock(StaffProfileRepository.class));
+
+        assertThatThrownBy(() -> service.setStaffFormat(actor, institutionId, "{INST}-ST-{YY}-{SEQ:4}"))
+                .hasMessageContaining("cannot change after the first staff ID");
+        org.mockito.Mockito.verify(permissions).authorize(org.mockito.ArgumentMatchers.eq(actor),
+                org.mockito.ArgumentMatchers.eq("STAFF_RECORD_MANAGE"), org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
     }
 }

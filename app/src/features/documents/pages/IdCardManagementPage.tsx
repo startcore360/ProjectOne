@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import Button from "../../../design-system/components/Button";
-import { Tabs, useReasonDialog } from "../../../design-system/components";
-import PageHeader from "../../../design-system/components/PageHeader";
-import { Panel } from "../../../design-system/components/Panel";
+import {
+  Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge,
+  Tabs, TextAreaField, TextField, useReasonDialog,
+} from "../../../design-system/components";
+import { feedback, useConfirm, useInstitutions } from "../../../hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import PrintableIdCard from "../components/PrintableIdCard";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { StudentPicker } from "../../students/components/StudentPicker";
 import { StaffPicker } from "../../institution-admin/components/StaffPicker";
@@ -17,14 +17,15 @@ import {
   type IdCardReplacement,
   type IdCardTemplate,
 } from "../api/documentsApi";
+import "./documents.css";
 
 function idCardStatusLabel(value:string):string {
   const labels:Record<string,string>={ACTIVE:"Active",REVOKED:"Revoked",REPLACEMENT_REQUESTED:"Replacement requested",
     REQUESTED:"Awaiting review",APPROVED:"Approved",REJECTED:"Not approved",INACTIVE:"Inactive"};
   return labels[value]??"Status update";
 }
-const inputClass = "w-full rounded-lg border border-[var(--color-border-control)] bg-[var(--color-bg-input)] px-3 py-2 text-sm text-[var(--color-text)] shadow-sm focus:outline-none focus:ring-2 focus:ring-[var(--color-focus)]";
-const labelClass = "mb-1 block text-sm font-medium text-[var(--color-text)]";
+// Plain sentence for a failed request: the server's own sentence when it wrote one for people, else ours.
+const messageOf = (error: unknown, fallback: string) => feedback.formError(error, fallback);
 
 export default function IdCardManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -38,16 +39,9 @@ export default function IdCardManagementPage() {
   const canExport = can("ID_CARD_EXPORT");
   const canView = canIssue || canManageTemplate || canRequestReplacement || canProcessReplacement || canRevoke || canExport;
 
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [institutionId, setInstitutionId] = useState("");
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
-  useEffect(() => {
-    if (!tenantId) return undefined;
-    let active = true;
-    institutionService.listInstitutions(tenantId)
-      .then((res) => { if (active) setInstitutions(res?.items ?? []); })
-      .catch(() => { /* the picker shows "No institutions yet" */ });
-    return () => { active = false; };
-  }, [tenantId]);
+  const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenantId);
   const isCollege = institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE";
   const [templates, setTemplates] = useState<IdCardTemplate[]>([]);
   const [cards, setCards] = useState<IdCard[]>([]);
@@ -74,17 +68,22 @@ export default function IdCardManagementPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
+  // Messages shown next to the field the server (or our own check) complained about.
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const clearField = (name: string) => setFieldErrors((old) => { if (!old[name]) return old; const next = { ...old }; delete next[name]; return next; });
 
   useEffect(() => {
     if (!tenantId || !institutionId || !canIssue) return;
     documentsApi.idCardBatchAudiences(tenantId,institutionId,batchScopeType)
       .then((items) => { setBatchScopeOptions(items); setBatchScopeId(items[0]?.value ?? ""); })
-      .catch(() => { setBatchScopeOptions([]); setBatchScopeId(""); setError("Academic groups could not be loaded. Check institution access and contact your Admin."); });
+      .catch(() => { setBatchScopeOptions([]); setBatchScopeId(""); setError("We could not load the academic groups. Check your institution access and try again, or contact your Admin."); });
   }, [tenantId,institutionId,canIssue,batchScopeType]);
 
   const load = useCallback(async () => {
     if (!tenantId || !institutionId.trim() || !canView) return;
     setBusy(true);
+    setListLoading(true);
     setError("");
     try {
       const tasks: Promise<unknown>[] = [];
@@ -102,6 +101,7 @@ export default function IdCardManagementPage() {
       setError(messageOf(cause, "Identity-card records could not be loaded. Check your institution access and active role, then contact your Admin if it continues."));
     } finally {
       setBusy(false);
+      setListLoading(false);
     }
   }, [tenantId, institutionId, canIssue, canManageTemplate, canRequestReplacement, canProcessReplacement, canView]);
 
@@ -116,21 +116,27 @@ export default function IdCardManagementPage() {
   async function createTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId) return;
+    const problems: Record<string, string> = {};
+    if (!templateName.trim()) problems.name = "Enter a name for this design.";
+    try { JSON.parse(fieldsConfigJson); } catch { problems.fieldsConfigJson = "This text is not valid. Check the commas, quotes and brackets, or put back the standard text."; }
+    setFieldErrors(problems);
+    if (Object.keys(problems).length > 0) return;
     setBusy(true); setError(""); setNotice("");
     try {
       const template = await documentsApi.createIdCardTemplate(tenantId, institutionId, {
         name: templateName, layout, fieldsConfigJson,
       });
-      setNotice("Identity-card template created. Select it when issuing a single card or a batch; contact your Admin if it does not appear.");
+      setNotice("Card design created. Select it when you issue a card or a batch of cards.");
       setTemplateId(template.templateId);
       await load();
-    } catch (cause) { setError(messageOf(cause, "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues.")); }
+    } catch (cause) { setFieldErrors(feedback.fieldErrors(cause)); setError(messageOf(cause, "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
   async function issueCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId) return;
+    setFieldErrors({});
     setBusy(true); setError(""); setNotice("");
     try {
       const card = await documentsApi.issueIdCard(tenantId, {
@@ -141,13 +147,22 @@ export default function IdCardManagementPage() {
       // FE-UX-035: the card exists now; a failed list refresh or preview must not read as "not issued".
       try { await load(); await showCard(card); }
       catch { setNotice(`The identity card was issued to ${card.fullName}, but the list or preview could not be loaded. Reload the page to see it.`); }
-    } catch (cause) { setError(messageOf(cause, "The identity card was not issued. Check that the profile is active in this institution and the template is valid, then contact your Admin if it continues.")); }
+    } catch (cause) { setFieldErrors(feedback.fieldErrors(cause)); setError(messageOf(cause, "The identity card was not issued. Check that the profile is active in this institution and the template is valid, then contact your Admin if it continues.")); }
     finally { setBusy(false); }
   }
 
   async function issueBatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId || !institutionId || !batchScopeId || !templateId) return;
+    const groupLabel = batchScopeOptions.find((item) => item.value === batchScopeId)?.label ?? "the selected group";
+    const go = await confirm({
+      title: "Issue cards to the whole group?",
+      message: `A card is created for every eligible person in ${groupLabel}. People who already have an active card are skipped.`,
+      confirmLabel: "Issue cards",
+      confirmTone: "primary",
+    });
+    if (!go) return;
+    setFieldErrors({});
     setBusy(true); setError(""); setNotice("");
     try {
       const issued=await documentsApi.issueIdCardBatch(tenantId,{ institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId, expiryDate: expiryDate || null });
@@ -155,6 +170,7 @@ export default function IdCardManagementPage() {
       setNotice(`Issued ${issued.length} identity cards for the selected academic group. Cards without a stored photo show the standard photo placeholder. Select the issued cards below to download a PDF batch; contact your Admin if a student is missing.`);
       await load();
     } catch (cause) {
+      setFieldErrors(feedback.fieldErrors(cause));
       setError(messageOf(cause,"The batch could not be issued. Check the selected academic group, template and existing active cards, then contact your Admin."));
     } finally { setBusy(false); }
   }
@@ -189,7 +205,7 @@ export default function IdCardManagementPage() {
     const feeReceiptNumber = await ask({ title: "Enter the fee receipt", description: "The replacement fee must already be paid. Use the receipt number exactly as printed.",
       label: "Receipt number", singleLine: true, confirmLabel: "Submit request" });
     if (!feeReceiptNumber) return;
-    if (feeReceiptNumber.trim().length > 80) { setError("Enter the receipt number exactly as printed on the paid replacement receipt (up to 80 characters). Contact your Admin if the receipt is unavailable."); return; }
+    if (feeReceiptNumber.trim().length > 80) { setError("Enter the receipt number exactly as printed on the paid replacement receipt (up to 80 characters). Contact your Admin if you do not have the receipt."); return; }
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.requestReplacement(tenantId, card.issuanceId, {
@@ -251,7 +267,7 @@ export default function IdCardManagementPage() {
 
   const selectedCount = selectedIds.length;
 
-  if (!tenantId) return <main className="app-page"><p role="status">Loading account…</p></main>;
+  if (!tenantId) return <main className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></main>;
   const tabItems = [
     ...((canIssue || canRequestReplacement || canExport) ? [{ id: "issued", label: "Issued cards" }] : []),
     ...(canIssue ? [{ id: "issue", label: "Issue one card" }, { id: "bulk", label: "Issue in bulk" }] : []),
@@ -259,103 +275,153 @@ export default function IdCardManagementPage() {
     ...(canProcessReplacement ? [{ id: "replacements", label: "Replacement requests" }] : []),
   ];
   const activeTab = tabItems.some((item) => item.id === tab) ? tab : (tabItems[0]?.id ?? "");
+  const today = new Date().toISOString().slice(0, 10);
+  const issueBlocker = !institutionId ? "Choose an institution first." : !templateId ? "Choose a card design." : !profileId ? "Choose who the card is for." : "";
+  const batchBlocker = !institutionId ? "Choose an institution first." : !batchScopeId ? "Choose an academic group." : !templateId ? "Choose a card design." : "";
   return (
     <main className="app-page">
       {dialog}
+      {confirmDialog}
       <PageHeader title="ID cards" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges." />
-      {!canView && <p role="alert" className="rounded-lg border border-[var(--color-status-warning-border)] bg-[var(--color-status-warning-bg)] p-3 text-sm text-[var(--color-status-warning-fg)]">You do not have permission to view identity-card records for this institution. Ask your Admin to grant the appropriate card access.</p>}
-      {busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">Identity-card records are loading or an operation is being saved…</p>}
-      {error && <p role="alert" className="rounded-lg border border-[var(--color-status-danger-border)] bg-[var(--color-status-danger-bg)] p-3 text-sm text-[var(--color-status-danger-fg)]">{error}</p>}
-      {notice && <p role="status" className="rounded-lg border border-[var(--color-status-success-border)] bg-[var(--color-status-success-bg)] p-3 text-sm text-[var(--color-status-success-fg)]">{notice}</p>}
+      {!canView && <Notice tone="warning">You do not have permission to view identity-card records for this institution. Ask your Admin to grant the appropriate card access.</Notice>}
+      {Boolean(institutionsError) && (
+        <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
+          action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
+      )}
+      {error && <Notice tone="danger">{error}</Notice>}
+      {notice && <Notice tone="success">{notice}</Notice>}
 
       <Panel title="Institution scope" description="All card operations are restricted to the selected institution.">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="min-w-[280px] flex-1">
+        <div className="app-panel__body docs-toolbar">
+          <div className="docs-toolbar__grow">
             <InstitutionPicker id="id-card-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
           </div>
-          <Button onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Load records</Button>
+          <div className="docs-form-actions">
+            <Button onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Load records</Button>
+            {!institutionId.trim() && <p className="eds-field__hint">Choose an institution first.</p>}
+          </div>
         </div>
       </Panel>
       <Tabs ariaLabel="ID card sections" activeId={activeTab} onChange={setTab} items={tabItems} />
 
-      {activeTab === "templates" && canManageTemplate && <Panel title="Card template management" description="Configure portrait or landscape layouts, visible card fields, and validated hexadecimal theme colours.">
-        <form className="grid gap-3 md:grid-cols-2" onSubmit={createTemplate}>
-          <label><span className={labelClass}>Template name</span><input className={inputClass} required value={templateName} onChange={e => setTemplateName(e.target.value)} /></label>
-          <label><span className={labelClass}>Layout</span><select className={inputClass} value={layout} onChange={e => setLayout(e.target.value as "PORTRAIT" | "LANDSCAPE")}><option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option></select></label>
-          <label className="md:col-span-2"><span className={labelClass}>Fields and theme configuration (JSON)</span><textarea className={inputClass + " min-h-24 font-mono"} value={fieldsConfigJson} onChange={e => setFieldsConfigJson(e.target.value)} /></label>
-          <div><Button type="submit" busy={busy}>Create template</Button></div>
+      {activeTab === "templates" && canManageTemplate && <Panel title="Card designs" description="Choose portrait or landscape, which details show on the card, and the card colours.">
+        <form className="app-form-grid" onSubmit={createTemplate} noValidate>
+          <TextField id="id-template-name" label="Design name" required value={templateName} error={fieldErrors.name}
+            onChange={(e) => { setTemplateName(e.target.value); clearField("name"); }} />
+          <SelectField id="id-template-layout" label="Layout" value={layout} error={fieldErrors.layout} onChange={(e) => setLayout(e.target.value as "PORTRAIT" | "LANDSCAPE")}>
+            <option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option>
+          </SelectField>
+          <div className="docs-span-all docs-mono">
+            <TextAreaField id="id-template-fields" label="Card details and colours (advanced)" rows={5} value={fieldsConfigJson} error={fieldErrors.fieldsConfigJson}
+              hint="Leave the standard text as it is unless you know what to change. Colours are written as codes such as #172554."
+              onChange={(e) => { setFieldsConfigJson(e.target.value); clearField("fieldsConfigJson"); }} />
+          </div>
+          <div className="docs-form-actions"><Button type="submit" busy={busy}>Create design</Button></div>
         </form>
-        <ul className="mt-4 divide-y divide-[var(--color-border-divider)]">
-          {templates.map(template => <li key={template.templateId} className="py-2 text-sm">{template.name} · {template.layout} · {idCardStatusLabel(template.status)}</li>)}
-          {templates.length === 0 && <li className="py-2 text-sm text-[var(--color-text-muted)]">No identity-card templates are available. Create a template or contact your Admin.</li>}
-        </ul>
+        <div className="app-panel__body">
+          {templates.length === 0 ? (
+            <EmptyState icon="file-text" title="No card designs yet" description="Create a design above, then use it to issue cards." />
+          ) : (
+            <ul className="docs-list">
+              {templates.map((template) => <li key={template.templateId} className="docs-item">
+                <div className="docs-item__main"><p className="docs-item__title">{template.name}</p><p className="docs-item__meta">{template.layout === "PORTRAIT" ? "Portrait" : "Landscape"}</p></div>
+                <StatusBadge value={template.status} label={idCardStatusLabel(template.status)} />
+              </li>)}
+            </ul>
+          )}
+        </div>
       </Panel>}
 
-      {activeTab === "bulk" && canIssue && <Panel title="Batch issue student cards" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
-        <form className="grid gap-3 md:grid-cols-2" onSubmit={issueBatch}>
-          <label><span className={labelClass}>Academic scope</span><select className={inputClass} value={batchScopeType} onChange={e => setBatchScopeType(e.target.value as typeof batchScopeType)}>
-            {!isCollege && <><option value="CLASS">Class</option><option value="SECTION">Section</option></>}{isCollege && <><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option></>}
-          </select></label>
-          <label><span className={labelClass}>Choose group</span><select className={inputClass} required value={batchScopeId} onChange={e => setBatchScopeId(e.target.value)}>
-            <option value="">Select an academic group</option>{batchScopeOptions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-          </select></label>
-          <label><span className={labelClass}>Card template</span><select className={inputClass} required value={templateId} onChange={e => setTemplateId(e.target.value)}>
-            <option value="">Select a template</option>{templates.map(item => <option key={item.templateId} value={item.templateId}>{item.name}</option>)}
-          </select></label>
-          <label><span className={labelClass}>Expiry date (optional)</span><input className={inputClass} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} /></label>
-          <div><Button type="submit" busy={busy} disabled={!institutionId || !batchScopeId || !templateId}>Issue batch</Button></div>
+      {activeTab === "bulk" && canIssue && <Panel title="Issue cards in bulk" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
+        <form className="app-form-grid" onSubmit={issueBatch} noValidate>
+          <SelectField id="id-batch-scope-type" label="Academic scope" value={batchScopeType} onChange={(e) => setBatchScopeType(e.target.value as typeof batchScopeType)}>
+            {!isCollege && <><option value="CLASS">Class</option><option value="SECTION">Section</option></>}
+            {isCollege && <><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option></>}
+          </SelectField>
+          <SelectField id="id-batch-scope" label="Choose group" required value={batchScopeId} error={fieldErrors.scopeId} onChange={(e) => { setBatchScopeId(e.target.value); clearField("scopeId"); }}>
+            <option value="">Select an academic group</option>
+            {batchScopeOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+          </SelectField>
+          <SelectField id="id-batch-template" label="Card design" required value={templateId} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
+            <option value="">Select a design</option>
+            {templates.map((item) => <option key={item.templateId} value={item.templateId}>{item.name}</option>)}
+          </SelectField>
+          <TextField id="id-batch-expiry" label="Expiry date (optional)" type="date" value={expiryDate} error={fieldErrors.expiryDate} onChange={(e) => { setExpiryDate(e.target.value); clearField("expiryDate"); }} />
+          <div className="docs-form-actions">
+            <Button type="submit" busy={busy} disabled={Boolean(batchBlocker)}>Issue cards</Button>
+            {batchBlocker && <p className="eds-field__hint">{batchBlocker}</p>}
+          </div>
         </form>
       </Panel>}
 
       {activeTab === "issue" && canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
-        <form className="grid gap-3 md:grid-cols-2" onSubmit={issueCard}>
-          <label><span className={labelClass}>Subject type</span><select className={inputClass} value={subjectType} onChange={e => setSubjectType(e.target.value as "STUDENT" | "STAFF")}><option value="STUDENT">Student</option><option value="STAFF">Staff</option></select></label>
+        <form className="app-form-grid" onSubmit={issueCard} noValidate>
+          <SelectField id="id-subject-type" label="Card is for" value={subjectType} onChange={(e) => { setSubjectType(e.target.value as "STUDENT" | "STAFF"); setProfileId(""); }}>
+            <option value="STUDENT">Student</option><option value="STAFF">Staff</option>
+          </SelectField>
           {subjectType === "STUDENT"
             ? <StudentPicker id="id-card-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={profileId} onChange={(id) => setProfileId(id)} />
             : <StaffPicker id="id-card-staff" tenantId={tenantId ?? ""} required value={profileId} onChange={(id) => setProfileId(id)} />}
-          <label><span className={labelClass}>Template</span><select className={inputClass} required value={templateId} onChange={e => setTemplateId(e.target.value)}><option value="">Select a template</option>{templates.map(t => <option key={t.templateId} value={t.templateId}>{t.name}</option>)}</select></label>
-          <label><span className={labelClass}>Expiry date (optional)</span><input className={inputClass} type="date" value={expiryDate} onChange={e => setExpiryDate(e.target.value)} /></label>
-          <div><Button type="submit" busy={busy} disabled={!institutionId || !templateId || !profileId}>Issue card</Button></div>
+          <SelectField id="id-issue-template" label="Card design" required value={templateId} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
+            <option value="">Select a design</option>
+            {templates.map((t) => <option key={t.templateId} value={t.templateId}>{t.name}</option>)}
+          </SelectField>
+          <TextField id="id-issue-expiry" label="Expiry date (optional)" type="date" value={expiryDate} error={fieldErrors.expiryDate} onChange={(e) => { setExpiryDate(e.target.value); clearField("expiryDate"); }} />
+          <div className="docs-form-actions">
+            <Button type="submit" busy={busy} disabled={Boolean(issueBlocker)}>Issue card</Button>
+            {issueBlocker && <p className="eds-field__hint">{issueBlocker}</p>}
+          </div>
         </form>
       </Panel>}
 
       {activeTab === "issued" && previewSvg && <Panel title="Card preview" description={previewTitle} action={<Button size="sm" onClick={printPreview}>Open print preview</Button>}><div className="app-panel__body"><PrintableIdCard svg={previewSvg} title={previewTitle} /></div></Panel>}
 
-      {activeTab === "issued" && (canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0}>Download PDF ({selectedCount})</Button> : undefined}>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead><tr className="border-b border-[var(--color-border-divider)] text-[var(--color-text-muted)]"><th className="p-2">Select</th><th className="p-2">Card number</th><th className="p-2">Cardholder</th><th className="p-2">Profile</th><th className="p-2">Status</th><th className="p-2">Expiry</th><th className="p-2">Actions</th></tr></thead>
-            <tbody>{cards.map(card => <tr key={card.issuanceId} className="border-b border-[var(--color-border-divider)]">
-              <td className="p-2"><input aria-label={`Select ${card.cardNumber}`} type="checkbox" disabled={card.status!=="ACTIVE" || (!!card.expiryDate && card.expiryDate < new Date().toISOString().slice(0,10))} checked={selectedIds.includes(card.issuanceId)} onChange={e => setSelectedIds(ids => e.target.checked ? [...ids, card.issuanceId] : ids.filter(id => id !== card.issuanceId))} /></td>
-              <td className="p-2 font-medium">{card.cardNumber}</td><td className="p-2">{card.fullName}</td><td className="p-2">{card.profileCode}</td><td className="p-2">{idCardStatusLabel(card.status)}</td><td className="p-2">{card.expiryDate ?? "No expiry"}</td>
-              <td className="p-2"><div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="secondary" onClick={() => void showCard(card)}>Preview</Button>
-                {canExport && <Button size="sm" variant="secondary" onClick={() => void downloadSinglePdf(card)} busy={busy}>Download PDF</Button>}
-                {(canRequestReplacement || canProcessReplacement) && card.status === "ACTIVE" && <Button size="sm" variant="secondary" onClick={() => void requestReplacement(card)}>Report lost or damaged / reissue</Button>}
-                {canRevoke && card.status === "ACTIVE" && <Button size="sm" variant="danger" onClick={() => void revoke(card)}>Revoke</Button>}
-              </div></td>
-            </tr>)}
-            {cards.length === 0 && <tr><td colSpan={7} className="p-4 text-center text-[var(--color-text-muted)]">No identity cards are available for this institution yet. Issue cards for eligible students or staff, or contact your Admin if existing cards are missing.</td></tr>}</tbody>
-          </table>
-        </div>
+      {activeTab === "issued" && (canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0} title={selectedCount === 0 ? "Select at least one active card first" : undefined}>Download PDF ({selectedCount})</Button> : undefined}>
+        {!listLoading && cards.length === 0 ? (
+          <EmptyState icon="file-text" title="No identity cards yet"
+            description={institutionId ? "Issue cards for eligible students or staff and they will appear here." : "Choose an institution and load its records to see its cards."} />
+        ) : (
+          <DataTable ariaLabel="Issued identity cards" loading={listLoading && cards.length === 0} loadingLabel="Loading identity cards" showPageSize={false}
+            headers={["Select", "Card number", "Cardholder", "Profile", "Status", "Expiry", "Actions"]}>
+            {cards.map((card) => {
+              const expired = !!card.expiryDate && card.expiryDate < today;
+              return <tr key={card.issuanceId}>
+                <td><input aria-label={`Select ${card.cardNumber}`} type="checkbox" disabled={card.status !== "ACTIVE" || expired} checked={selectedIds.includes(card.issuanceId)} onChange={(e) => setSelectedIds((ids) => e.target.checked ? [...ids, card.issuanceId] : ids.filter((id) => id !== card.issuanceId))} /></td>
+                <td><strong>{card.cardNumber}</strong></td><td>{card.fullName}</td><td>{card.profileCode}</td>
+                <td><StatusBadge value={card.status} label={idCardStatusLabel(card.status)} /></td><td>{card.expiryDate ?? "No expiry"}</td>
+                <td><div className="docs-item__actions">
+                  <Button size="sm" variant="secondary" onClick={() => void showCard(card)}>Preview</Button>
+                  {canExport && <Button size="sm" variant="secondary" onClick={() => void downloadSinglePdf(card)} busy={busy}>Download PDF</Button>}
+                  {(canRequestReplacement || canProcessReplacement) && card.status === "ACTIVE" && <Button size="sm" variant="secondary" onClick={() => void requestReplacement(card)}>Report lost or damaged</Button>}
+                  {canRevoke && card.status === "ACTIVE" && <Button size="sm" variant="danger" onClick={() => void revoke(card)}>Revoke</Button>}
+                </div></td>
+              </tr>;
+            })}
+          </DataTable>
+        )}
       </Panel>}
 
-      {activeTab === "replacements" && canProcessReplacement && <Panel title="Replacement request queue" description="Approve or reject replacement requests after the backend revalidates the paid, non-void fee receipt.">
-        <div className="space-y-3">
-          {replacements.map(request => <div key={request.replacementId} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--color-border-divider)] p-3">
-            <div><p className="font-medium">Identity-card replacement request</p><p className="text-sm text-[var(--color-text-muted)]">{request.reason} · {idCardStatusLabel(request.status)}</p></div>
-            {request.status === "REQUESTED" && <div className="flex gap-2"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
-          </div>)}
-          {replacements.length === 0 && <p className="text-sm text-[var(--color-text-muted)]">No replacement requests are waiting for review. Submit a request with the paid receipt details, or contact your Admin if a request is missing.</p>}
+      {activeTab === "replacements" && canProcessReplacement && <Panel title="Replacement requests" description="Approve or reject replacement requests. The paid fee receipt is checked again when you decide.">
+        <div className="app-panel__body">
+          {replacements.length === 0 ? (
+            <EmptyState icon="check-circle" title="No replacement requests waiting" description="New requests appear here once someone submits one with a paid receipt." />
+          ) : (
+            <ul className="docs-list">
+              {replacements.map((request) => <li key={request.replacementId} className="docs-item">
+                <div className="docs-item__main">
+                  <p className="docs-item__title">Identity-card replacement request</p>
+                  <p className="docs-item__meta">{request.reason}</p>
+                  <div><StatusBadge value={request.status} label={idCardStatusLabel(request.status)} /></div>
+                </div>
+                {request.status === "REQUESTED" && <div className="docs-item__actions"><Button size="sm" onClick={() => void decideReplacement(request, true)} busy={busy}>Approve</Button><Button size="sm" variant="danger" onClick={() => void decideReplacement(request, false)} busy={busy}>Reject</Button></div>}
+              </li>)}
+            </ul>
+          )}
         </div>
       </Panel>}
 
     </main>
   );
-}
-
-function messageOf(error: unknown, fallback: string) {
-  return (error as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback;
 }
 
 function downloadBlob(blob: Blob, filename: string) {

@@ -62,7 +62,7 @@ public class CommunicationDispatchController {
         if(!t.equals(p.tenantId())) throw new AccessDeniedException("Cross-tenant access forbidden");
         return p;
     }
-    public record DispatchRequest(UUID institutionId,UUID recipientUserId,String phone,String email,String subject,String body,List<String> channels,boolean urgent) {}
+    public record DispatchRequest(UUID institutionId,UUID recipientUserId,String phone,String email,String subject,String body,List<String> channels,Boolean urgent) {}
     public record GroupDispatchRequest(UUID institutionId,String groupType,String audienceKind,UUID audienceId,UUID templateId,List<String> channels) {}
     public record TemplateRequest(UUID institutionId,String templateCode,String channel,String subject,String body) {}
     public record OutcomeRequest(UUID institutionId,String status,String failureReason,String carrierMessageId) {}

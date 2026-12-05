@@ -1,6 +1,5 @@
 ﻿import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
-import {
+import { PageHeader, ErrorState,
   Button,
   DataTable,
   MetricCard,
@@ -14,7 +13,6 @@ import {
   toast,
 } from "../../../../design-system/components";
 import { useNavigate, useParams } from "react-router-dom";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
 import {
   platformOpsService,
   type SupportTicketItem,
@@ -170,14 +168,14 @@ export function TicketsView() {
         platformOpsService.listSupportTickets(),
         platformOpsService.listActiveGrants().then((items) => ({ items, error: "" })).catch((err: unknown) => ({
           items: [] as SupportAccessGrantItem[],
-          error: err instanceof Error ? err.message : "Unable to verify active support grants.",
+          error: readErrorMessage(err, "Unable to verify active support grants."),
         })),
       ]);
       setTickets(tList);
       setGrants(grantResult.items);
       setGrantsError(grantResult.error);
     } catch (err: unknown) {
-      setLoadError(err instanceof Error ? err.message : "Failed to load support tickets");
+      setLoadError(readErrorMessage(err, "Failed to load support tickets"));
     } finally {
       setLoading(false);
     }
@@ -195,7 +193,7 @@ export function TicketsView() {
         window.sessionStorage.removeItem(SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY);
         toast.info("Support session ended", "The read-only support session has ended.");
       }).catch((err: unknown) =>
-        toast.error("Could not end support session", err instanceof Error ? err.message : undefined)
+        toast.error("Could not end support session", readErrorMessage(err, "Please try again."))
       );
     };
     window.addEventListener("message", onSupportSessionEnd);

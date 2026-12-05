@@ -15,11 +15,9 @@ export type LiveEnvelope = {
 
 export function liveSocketUrl(): string {
   const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  // Local development API is served on :8080; deployed environments use the page host /
-  // reverse proxy. Tenant routing is hostname-based, never a fixed API override.
-  // A relative VITE_API_BASE_URL ("/api") means the API is proxied on the page's own address (the
-  // dev-host tunnel), so the socket uses that address too.
-  const sameOriginApi = (import.meta.env.VITE_API_BASE_URL ?? "").startsWith("/");
+  // Vite proxies the local API and WebSocket on the page origin while preserving the tenant host.
+  const apiBaseUrl = import.meta.env.VITE_API_BASE_URL;
+  const sameOriginApi = !apiBaseUrl || apiBaseUrl.startsWith("/");
   const host = import.meta.env.DEV && !sameOriginApi
     ? `${window.location.hostname}:8080`
     : window.location.host;

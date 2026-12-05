@@ -30,9 +30,10 @@ export { SearchBox } from "./SearchBox";
 export type { SearchBoxProps } from "./SearchBox";
 export { Panel } from "./Panel";
 export type { PanelProps } from "./Panel";
+// Metric and Kpi are deprecated aliases of MetricCard; Status is a deprecated alias of StatusBadge.
 export { MetricCard, Metric, Kpi } from "./MetricCard";
 export type { MetricCardProps } from "./MetricCard";
-export { StatusBadge, Status } from "./StatusBadge";
+export { StatusBadge, Status, humanizeStatus, getStatusTone } from "./StatusBadge";
 export type { StatusBadgeProps } from "./StatusBadge";
 export { Notice } from "./Notice";
 export type { NoticeProps } from "./Notice";
@@ -59,6 +60,8 @@ export type { ErrorStateProps } from "./ErrorState";
 export { PermissionDeniedState } from "./PermissionDeniedState";
 export type { PermissionDeniedStateProps } from "./PermissionDeniedState";
 export { PageHeader } from "./PageHeader";
+export { SetupChecklist } from "./SetupChecklist";
+export type { SetupChecklistProps, SetupChecklistStep, SetupStepStatus } from "./SetupChecklist";
 export type { PageHeaderProps } from "./PageHeader";
 export { Pagination } from "./Pagination";
 export type { PaginationProps } from "./Pagination";
@@ -81,3 +84,31 @@ export {
   SkeletonPage,
 } from "./Skeleton";
 export type { SkeletonProps } from "./Skeleton";
+
+// Wave 0 shared parts (one source of truth; old components/ui|feedback|layout paths re-export these)
+export { Drawer } from "./Drawer";
+export type { DrawerProps, DrawerSide, DrawerSize } from "./Drawer";
+export { Breadcrumb } from "./Breadcrumb";
+export type { BreadcrumbProps, BreadcrumbItem } from "./Breadcrumb";
+export { Tooltip } from "./Tooltip";
+export type { TooltipProps, TooltipPlacement } from "./Tooltip";
+export { Radio, RadioGroup } from "./RadioGroup";
+export type { RadioProps, RadioGroupProps, RadioOption } from "./RadioGroup";
+export { Switch } from "./Switch";
+export type { SwitchProps } from "./Switch";
+export { FormField } from "./FormField";
+export type { FormFieldProps, FormFieldControlProps } from "./FormField";
+export { FileInput } from "./FileInput";
+export type { FileInputProps } from "./FileInput";
+export { FormModal } from "./FormModal";
+export type { FormModalProps } from "./FormModal";
+export { useDialogFocus } from "./useDialogFocus";
+
+// Shared hooks and breakpoints, re-exported so screens can take everything from one path.
+export { useMediaQuery } from "../../hooks/useMediaQuery";
+export { useAsync } from "../../hooks/useAsync";
+export type { AsyncState, UseAsyncOptions, UseAsyncResult } from "../../hooks/useAsync";
+export { useConfirm } from "../../hooks/useConfirm";
+export type { ConfirmRequest } from "../../hooks/useConfirm";
+export { BREAKPOINTS, maxWidthQuery, minWidthQuery } from "../breakpoints";
+export type { Breakpoint } from "../breakpoints";

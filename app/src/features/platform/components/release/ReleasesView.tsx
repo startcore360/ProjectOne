@@ -1,7 +1,6 @@
 ﻿import { useEffect, useState, type FormEvent } from "react";
 import axios from "axios";
-import { PageHeader } from "../../../../components/layout/PageHeader";
-import {
+import { PageHeader, ErrorState,
   Button,
   CheckboxField,
   DataTable,
@@ -16,7 +15,6 @@ import {
   TextAreaField,
   TextField,
 } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import {
   platformOpsService,

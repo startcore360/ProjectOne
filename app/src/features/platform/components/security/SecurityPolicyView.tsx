@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { PageHeader } from "../../../../components/layout/PageHeader";
-import {
+import { readErrorMessage } from "../common/types";
+import { PageHeader, ErrorState,
   Button,
   CheckboxField,
   DataTable,
@@ -14,7 +14,6 @@ import {
   StatusBadge,
   TextField,
 } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
 import {
   platformOpsService,
   type SecurityPolicyItem,
@@ -74,7 +73,7 @@ export function SecurityPolicyView() {
       setDefaultBackupRetentionDays(pol.defaultBackupRetentionDays);
     } catch (err: unknown) {
       setPolicy(null);
-      setPolicyError(err instanceof Error ? err.message : "Failed to load security policy configuration");
+      setPolicyError(readErrorMessage(err, "Failed to load security policy configuration"));
     }
   }, []);
 
@@ -84,7 +83,7 @@ export function SecurityPolicyView() {
       const incs = await platformOpsService.listSecurityIncidents();
       setIncidents(incs);
     } catch (err: unknown) {
-      setIncidentError(err instanceof Error ? err.message : "Failed to load incident history");
+      setIncidentError(readErrorMessage(err, "Failed to load incident history"));
     }
   }, []);
 
@@ -129,7 +128,7 @@ export function SecurityPolicyView() {
         setMessage("Security policy saved. It is now being applied to every school's sign-in in the background.");
       }
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to save security policy");
+      setActionError(readErrorMessage(err, "Failed to save security policy"));
     } finally {
       setSavingPolicy(false);
     }
@@ -142,7 +141,7 @@ export function SecurityPolicyView() {
     try {
       setRealmPreview(await platformOpsService.previewSecurityPolicyRealmSync());
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to preview realm security sync");
+      setActionError(readErrorMessage(err, "Failed to preview realm security sync"));
     } finally {
       setPreviewingRealms(false);
     }
@@ -156,7 +155,7 @@ export function SecurityPolicyView() {
       setRealmSyncRun(await platformOpsService.applySecurityPolicyRealmSync(realmPreview.previewId));
       setMessage("Security rules applied. See the results below.");
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to apply realm security policy");
+      setActionError(readErrorMessage(err, "Failed to apply realm security policy"));
     } finally {
       setApplyingRealms(false);
     }
@@ -169,7 +168,7 @@ export function SecurityPolicyView() {
     try {
       setRealmSyncRun(await platformOpsService.retryFailedSecurityPolicyRealms(realmSyncRun.runId));
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to retry failed realms");
+      setActionError(readErrorMessage(err, "Failed to retry failed realms"));
     } finally {
       setRetryingRealms(false);
     }
@@ -202,7 +201,7 @@ export function SecurityPolicyView() {
       setIncidentExternalNotify(false);
       void loadIncidents();
     } catch (err: unknown) {
-      setIncidentModalError(err instanceof Error ? err.message : "Failed to log security incident");
+      setIncidentModalError(readErrorMessage(err, "Failed to log security incident"));
     } finally {
       setSubmittingIncident(false);
     }
@@ -218,7 +217,7 @@ export function SecurityPolicyView() {
       setMessage(`Incident marked as ${newStatus}.`);
       void loadIncidents();
     } catch (err: unknown) {
-      setActionError(err instanceof Error ? err.message : "Failed to update incident status");
+      setActionError(readErrorMessage(err, "Failed to update incident status"));
     }
   };
 

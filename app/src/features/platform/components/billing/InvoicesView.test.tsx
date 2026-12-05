@@ -7,6 +7,7 @@ import { InvoicesView } from "./InvoicesView";
 import { platformOpsService } from "../../api/platformOpsService";
 import { platformTenantService } from "../../api/platformTenantService";
 import { getLocalDateString, getLocalMonthStart } from "../../../../utils/dateUtils";
+import { formatDisplay } from "../../../../design-system/components/dateTimeUtils";
 
 vi.mock("../../platformAccess", () => ({
   usePlatformAccess: () => ({
@@ -72,8 +73,8 @@ describe("InvoicesView", () => {
     const startInput = screen.getByLabelText(/Period Start/i) as HTMLInputElement;
     const endInput = screen.getByLabelText(/Period End/i) as HTMLInputElement;
 
-    expect(startInput.value).toBe(getLocalMonthStart());
-    expect(endInput.value).toBe(getLocalDateString());
+    expect(startInput.value).toBe(formatDisplay("date", getLocalMonthStart()));
+    expect(endInput.value).toBe(formatDisplay("date", getLocalDateString()));
 
     await user.type(screen.getByLabelText(/Subtotal Amount/i), "50000");
     await user.click(screen.getByRole("button", { name: "Save Draft Invoice" }));
@@ -85,6 +86,6 @@ describe("InvoicesView", () => {
 
     // Modal stays open and preserves input
     expect(screen.getByRole("heading", { name: "Create Tenant Invoice" })).toBeInTheDocument();
-    expect(startInput.value).toBe(getLocalMonthStart());
+    expect(startInput.value).toBe(formatDisplay("date", getLocalMonthStart()));
   });
 });

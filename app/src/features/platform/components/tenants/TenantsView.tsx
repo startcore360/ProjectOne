@@ -1,8 +1,9 @@
-﻿import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+﻿import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import "./TenantsView.css";
 import { TenantDetailBody } from "../../pages/PlatformDetailPages";
-import {
+import { PageHeader, ErrorState,
   Button,
   ConfirmDialog,
   MetricCard,
@@ -10,13 +11,12 @@ import {
   StatusBadge,
   DataTable,
   SearchBox,
+  SelectField,
   Modal,
   Notice,
   SkeletonCard,
   SkeletonText,
 } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 
 /** E1-S7: whole days left in a trial (0 once it has ended), or null when no end date is known. */
 function trialDaysLeft(trialEndsAt?: string): number | null {
@@ -161,18 +161,9 @@ function RowMenu({ tenantName, children }: { tenantName?: string; children: Reac
         <div
           ref={menuRef}
           role="menu"
-          className="app-row-menu__dropdown"
+          className="app-row-menu__dropdown tenant-row-menu__dropdown"
           aria-label={tenantName ? `Tenant actions for ${tenantName}` : "Tenant actions"}
-          style={{
-            ...menuPosition,
-            background: "var(--color-bg-surface)",
-            border: "1px solid var(--color-border-divider)",
-            borderRadius: "var(--radius-md)",
-            boxShadow: "var(--elevation-2)",
-            minWidth: "140px",
-            maxWidth: "calc(100vw - 32px)",
-            padding: "var(--space-1) 0",
-          }}
+          style={menuPosition}
           onClick={closeMenu}
           onKeyDown={handleKeyDown}
         >
@@ -188,20 +179,15 @@ function MenuAction({ onClick, children }: { onClick: () => void; children: Reac
   return (
     <button
       role="menuitem"
+      type="button"
       onClick={onClick}
-      style={{
-        display: "block", width: "100%", textAlign: "left",
-        padding: "var(--space-2) var(--space-3)", background: "none", border: "none", cursor: "pointer",
-        fontSize: "var(--fs-body)", color: "var(--color-text)",
-      }}
-      onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "var(--color-bg-subtle)"; }}
-      onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = "none"; }}
+      className="tenant-menu-action"
     >
       {children}
     </button>
   );
 }
-import type { Tenant } from "../common/types";
+import { readErrorMessage, type Tenant } from "../common/types";
 import {
   platformTenantService,
   type PlanItem,
@@ -381,7 +367,7 @@ export function TenantsView() {
         rowVersion: t.rowVersion,
       })));
     } catch (err: unknown) {
-      setLoadError(err instanceof Error ? err.message : "Unable to load tenants. Please retry.");
+      setLoadError(readErrorMessage(err, "The tenants could not be loaded. Check your connection and try again."));
     } finally {
       setLoading(false);
     }
@@ -397,7 +383,7 @@ export function TenantsView() {
         setDraft((prev) => ({ ...prev, planId: prev.planId || planForType(availablePlans, prev.tenantType)?.planId || availablePlans[0].planId }));
       }
     } catch (err: unknown) {
-      setPlansError(err instanceof Error ? err.message : "Unable to load subscription plans. Please retry.");
+      setPlansError(readErrorMessage(err, "The subscription plans could not be loaded. Check your connection and try again."));
     }
   };
 
@@ -406,13 +392,14 @@ export function TenantsView() {
     void loadPlans();
   }, []);
 
+  const activateTenantId = selectedTenant?.id;
   useEffect(() => {
-    if (!showActivate || !selectedTenant) return;
+    if (!showActivate || !activateTenantId) return;
     let cancelled = false;
     setActivationPayments([]);
     setActivationPaymentsLoading(true);
     setActivationPaymentsError("");
-    platformTenantService.listActivationPayments(selectedTenant.id)
+    platformTenantService.listActivationPayments(activateTenantId)
       .then((response) => {
         if (!cancelled) {
           setActivationPayments(Array.isArray(response.data) ? response.data : []);
@@ -429,7 +416,7 @@ export function TenantsView() {
     setActivationReadiness(null);
     setActivationReadinessLoading(true);
     setActivationReadinessError("");
-    platformTenantService.getActivationReadiness(selectedTenant.id)
+    platformTenantService.getActivationReadiness(activateTenantId)
       .then((response) => {
         if (!cancelled) setActivationReadiness(response.data);
       })
@@ -442,7 +429,7 @@ export function TenantsView() {
         if (!cancelled) setActivationReadinessLoading(false);
       });
     return () => { cancelled = true; };
-  }, [showActivate, selectedTenant?.id]);
+  }, [showActivate, activateTenantId]);
 
   const handleNameChange = (name: string) => {
     const slug = name
@@ -466,7 +453,7 @@ export function TenantsView() {
     }));
   };
 
-  const buildEmptyDraft = (): CreateTenantDraft => ({
+  const buildEmptyDraft = useCallback((): CreateTenantDraft => ({
     tenantName: "",
     tenantType: "STANDALONE_SCHOOL",
     planId: planForType(plans, "STANDALONE_SCHOOL")?.planId ?? plans[0]?.planId ?? "",
@@ -479,7 +466,7 @@ export function TenantsView() {
     firstAdminNationalIdLast4: "",
     retentionMonths: "",
     backupRetentionDays: "",
-  });
+  }), [plans]);
 
   const closeCreate = () => {
     setShowCreate(false);
@@ -499,8 +486,7 @@ export function TenantsView() {
     const prefill = { ...buildEmptyDraft(), ...enquiryToDraft(incoming) };
     setDraft({ ...prefill, planId: planForType(plans, prefill.tenantType)?.planId ?? prefill.planId });
     setShowCreate(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location.state]);
+  }, [location.state, location.pathname, navigate, canCreate, plans, buildEmptyDraft]);
 
   // Ref (not state) so a double-click cannot start a second request before the first re-render.
   const createInFlight = useRef(false);
@@ -572,7 +558,7 @@ export function TenantsView() {
       const fieldMessages = Object.values(e.response?.data?.fieldErrors ?? {}).filter(Boolean);
       const errDetail = fieldMessages.length > 0
         ? fieldMessages.join(" ")
-        : e.response?.data?.error || e.message || "Failed to create tenant";
+        : readErrorMessage(err, "The tenant could not be created. Check the details and try again.");
       setCreateError(errDetail);
     } finally {
       createInFlight.current = false;
@@ -653,9 +639,8 @@ export function TenantsView() {
       setShowSuspend(false);
       void loadTenants();
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } }; message?: string };
       // Shown inside the suspend dialog so the user sees why nothing happened.
-      setSuspendError(e.response?.data?.error || e.message || "Unable to suspend this tenant. Please try again.");
+      setSuspendError(readErrorMessage(err, "This tenant could not be suspended. Please try again."));
     } finally {
       setSuspending(false);
     }
@@ -677,8 +662,7 @@ export function TenantsView() {
       setShowArchive(false);
       void loadTenants();
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } }; message?: string };
-      setCreateError(e.response?.data?.error || e.message || "Failed to archive tenant");
+      setCreateError(readErrorMessage(err, "This tenant could not be archived. Please try again."));
     } finally {
       setArchiving(false);
     }
@@ -696,8 +680,7 @@ export function TenantsView() {
       setReactivateTarget(null);
       void loadTenants();
     } catch (err: unknown) {
-      const e = err as { message?: string };
-      setMessage(`Failed to reactivate tenant: ${e.message}`);
+      setMessage(readErrorMessage(err, "This tenant could not be reactivated. Please try again."));
     } finally {
       setReactivating(false);
     }
@@ -728,7 +711,7 @@ export function TenantsView() {
       setShowPlanChange(false);
       void loadTenants();
     } catch (err: unknown) {
-      setPlanChangeError(err instanceof Error ? err.message : "Unable to change tenant plan.");
+      setPlanChangeError(readErrorMessage(err, "The plan could not be changed. Check the details and try again."));
     } finally {
       setChangingPlan(false);
     }
@@ -788,8 +771,7 @@ export function TenantsView() {
       setShowSettings(false);
       void loadTenants();
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { error?: string } }; message?: string };
-      setSettingsError(e.response?.data?.error || e.message || "Failed to update tenant settings");
+      setSettingsError(readErrorMessage(err, "The settings could not be saved. Check the details and try again."));
     } finally {
       setSavingSettings(false);
     }
@@ -811,8 +793,7 @@ export function TenantsView() {
         temporaryPassword: res.data.temporaryPassword,
       });
     } catch (err: unknown) {
-      const e = err as { response?: { data?: { message?: string; error?: string } }; message?: string };
-      setResetPasswordError(e.response?.data?.message || e.response?.data?.error || e.message || "Failed to reset administrator password.");
+      setResetPasswordError(readErrorMessage(err, "The administrator password could not be reset. Please try again."));
     } finally {
       setResettingPassword(false);
     }
@@ -857,7 +838,7 @@ export function TenantsView() {
         </>
     );
     return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)", alignItems: "center", minWidth: 0 }}>
+    <div className="tenant-row-actions">
       {tenant.status === "Setup failed" && (canCreate || canEditSettings) && (
         <Button size="sm" variant="secondary" onClick={() => setSetupTarget(tenant)}>Setup</Button>
       )}
@@ -951,7 +932,7 @@ export function TenantsView() {
         title="Tenant register"
         description="List of all schools and colleges. Their academic records are not shown here."
       >
-        <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "center", marginBottom: "var(--space-4)" }}>
+        <div className="tenant-filter-bar">
           <div className="app-filter-tabs" role="tablist" aria-label="Filter tenants by status">
             {(["All", "Active", "Trial", "Suspended", "Archived"] as const).map((st) => {
               const count = st === "All" ? tenants.length : tenants.filter((t) => t.status === st).length;
@@ -972,16 +953,6 @@ export function TenantsView() {
         </div>
         <div className="app-toolbar">
           <SearchBox value={query} onChange={setQuery} placeholder="Search by institution, subdomain or ID" />
-          <label className="app-select-label" style={{ display: "none" }}>
-            Status{" "}
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option>All</option>
-              <option>Active</option>
-              <option>Trial</option>
-              <option>Suspended</option>
-              <option>Archived</option>
-            </select>
-          </label>
         </div>
         {loadError && tenants.length === 0 ? (
           <p className="app-empty-inline">Tenant data is unavailable until the request succeeds.</p>
@@ -1103,39 +1074,38 @@ export function TenantsView() {
             </div>
           </div>
 
-          <div style={{ display: "grid", gap: "var(--space-3)" }}>
-            <div className="eds-form-field">
-              <label htmlFor="tenant-plan-change-plan" className="eds-label" style={{ fontWeight: "var(--fw-medium)", display: "block", marginBottom: "var(--space-1)" }}>
-                New plan
-              </label>
-              <select id="tenant-plan-change-plan" value={planChangePlanId} onChange={(e) => {
+          <div className="tenant-plan-fields">
+            <SelectField
+              id="tenant-plan-change-plan"
+              label="New plan"
+              required
+              value={planChangePlanId}
+              onChange={(e) => {
                 const nextPlanId = e.target.value;
                 setPlanChangePlanId(nextPlanId);
                 if (planChangeCurrentPlan?.pricingEngineVersion === "V2"
                   || plans.some((plan) => plan.planId === nextPlanId && plan.pricingEngineVersion === "V2")) {
                   setPlanChangeEffective("RENEWAL");
                 }
-              }} required
-                style={{ width: "100%", padding: "var(--space-2) var(--space-3)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border-divider)", background: "var(--color-bg-surface)", color: "var(--color-text)", fontSize: "var(--fs-body-sm)" }}>
-                <option value="">Select a plan</option>
-                {plans.filter((plan) => plan.status === "ACTIVE" && plan.planId !== selectedTenant?.planId).map((plan) => (
-                  <option key={plan.planId} value={plan.planId}>{plan.planName} · {plan.currencyCode} {plan.priceAmount.toLocaleString("en-IN")} · {plan.billingCycleMonths} months</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="eds-form-field">
-              <label htmlFor="tenant-plan-change-effective" className="eds-label" style={{ fontWeight: "var(--fw-medium)", display: "block", marginBottom: "var(--space-1)" }}>
-                Effective schedule
-              </label>
-              <select id="tenant-plan-change-effective" value={planChangeEffective} onChange={(e) => setPlanChangeEffective(e.target.value as "NOW" | "RENEWAL")}
-                style={{ width: "100%", padding: "var(--space-2) var(--space-3)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border-divider)", background: "var(--color-bg-surface)", color: "var(--color-text)", fontSize: "var(--fs-body-sm)" }}>
-                <option value="RENEWAL">At next renewal (recommended for downgrades)</option>
-                <option value="NOW" disabled={planChangeRequiresRenewal}>
-                  Immediately (legacy upgrades only · creates pro-rata invoice)
-                </option>
-              </select>
-            </div>
+              }}
+              options={[
+                { value: "", label: "Select a plan" },
+                ...plans.filter((plan) => plan.status === "ACTIVE" && plan.planId !== selectedTenant?.planId).map((plan) => ({
+                  value: plan.planId,
+                  label: `${plan.planName} · ${plan.currencyCode} ${plan.priceAmount.toLocaleString("en-IN")} · ${plan.billingCycleMonths} months`,
+                })),
+              ]}
+            />
+            <SelectField
+              id="tenant-plan-change-effective"
+              label="When it takes effect"
+              value={planChangeEffective}
+              onChange={(e) => setPlanChangeEffective(e.target.value as "NOW" | "RENEWAL")}
+              options={[
+                { value: "RENEWAL", label: "At next renewal (recommended for downgrades)" },
+                { value: "NOW", label: "Immediately (older plans only, creates a part-period invoice)", disabled: planChangeRequiresRenewal },
+              ]}
+            />
           </div>
 
           {planChangeRequiresRenewal && (

@@ -13,13 +13,13 @@ describe("CreateTopUserModal", () => {
       />
     );
 
-    const mobileInput = screen.getByLabelText("Mobile number");
-    fireEvent.change(mobileInput, { target: { value: "invalid-phone" } });
+    const mobileInput = screen.getByRole("textbox", { name: "Mobile number" });
+    fireEvent.change(mobileInput, { target: { value: "12345" } });
     fireEvent.blur(mobileInput);
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(screen.getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(screen.getByRole("alert")).toHaveTextContent("A mobile number for India has 10 digits, for example 9876543210.");
     });
   });
 
@@ -33,16 +33,16 @@ describe("CreateTopUserModal", () => {
       />
     );
 
-    const nameInput = screen.getByLabelText("Full Name (Required)");
+    const nameInput = screen.getByLabelText("Full name (Required)");
     fireEvent.focus(nameInput);
     fireEvent.blur(nameInput);
 
     await waitFor(() => {
       expect(nameInput).toHaveAttribute("aria-invalid", "true");
-      expect(document.getElementById("top-user-name-error")).toHaveTextContent("Full Name is required.");
+      expect(document.getElementById("top-user-name-error")).toHaveTextContent("Full name is required.");
     });
 
-    const emailInput = screen.getByLabelText("Email Address (Required)");
+    const emailInput = screen.getByLabelText("Email address (Required)");
     fireEvent.change(emailInput, { target: { value: "invalid-email" } });
     fireEvent.blur(emailInput);
 

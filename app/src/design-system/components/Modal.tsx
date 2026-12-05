@@ -1,10 +1,8 @@
-﻿import { useEffect, useId, useRef, type ReactNode } from "react";
+﻿import { useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/ui/Icon";
 import Kicker from "./Kicker";
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { useDialogFocus } from "./useDialogFocus";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl";
 
@@ -43,54 +41,8 @@ export function Modal({
   const titleId = customTitleId ?? `modal-title-${reactId}`;
   const descriptionId = `modal-description-${reactId}`;
 
-  // Keep keyboard focus inside the dialog, including when focus enters from outside it.
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !contentRef.current) return;
-
-      const focusable = Array.from(
-        contentRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      );
-      if (focusable.length === 0) {
-        e.preventDefault();
-        contentRef.current.focus();
-        return;
-      }
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const activeIndex = focusable.indexOf(document.activeElement as HTMLElement);
-
-      if (e.shiftKey && activeIndex <= 0) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (activeIndex === -1 || activeIndex === focusable.length - 1)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Move focus into the dialog when it opens and restore it when it closes.
-  useEffect(() => {
-    if (!isOpen) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const focusable = contentRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-    (focusable?.[0] ?? contentRef.current)?.focus();
-
-    return () => {
-      previouslyFocused?.focus();
-    };
-  }, [isOpen]);
+  // Escape closes, Tab stays inside, focus moves in on open and back out on close.
+  useDialogFocus(contentRef, isOpen, onClose);
 
   if (!isOpen) return null;
 

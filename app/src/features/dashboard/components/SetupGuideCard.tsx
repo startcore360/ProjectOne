@@ -2,8 +2,35 @@ import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Panel } from "../../../design-system/components";
 import type { DashboardSetupStep } from "../api/dashboardService";
+import "./SetupGuideCard.css";
 
 const DISMISS_KEY = "edu360.setupGuide.dismissed";
+
+const COLLEGE_LABELS: Record<string, string> = {
+  program: "Program",
+  semester: "Semester",
+  classes: "Program and Semester",
+  subjects: "Course",
+  staff: "Faculty added",
+  staff_category: "Staff category set",
+  principal_approver: "Principal’s approver assigned",
+  attendance_location: "Attendance location set",
+  leave_policy: "Leave policy set",
+  fees: "First fee structure",
+  students: "Students added",
+};
+
+const SCHOOL_LABELS: Record<string, string> = {
+  classes: "Class and Section",
+  subjects: "Subject",
+  staff: "Staff added",
+  staff_category: "Staff category set",
+  principal_approver: "Principal’s approver assigned",
+  attendance_location: "Attendance location set",
+  leave_policy: "Leave policy set",
+  fees: "First fee structure",
+  students: "Students added",
+};
 
 /**
  * "Get your school ready": the owner's first-day guide. Shows the one step to do now, with the
@@ -22,6 +49,7 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpande
   if (allDone && dismissed) return null;
   const next = steps.find((step) => !step.done);
   const percent = Math.round((done / steps.length) * 100);
+  const labels = institutionType === "COLLEGE" ? COLLEGE_LABELS : SCHOOL_LABELS;
 
   if (allDone) {
     return (
@@ -49,70 +77,32 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpande
     >
       <div className="app-panel__body">
         <div
+          className="setup-guide__progress"
           role="progressbar"
           aria-label="Setup progress"
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent}
-          style={{ height: "0.5rem", borderRadius: "var(--radius-sm)", background: "var(--color-bg-subtle)", overflow: "hidden", marginBottom: "var(--space-3)" }}
         >
-          <div style={{ width: `${percent}%`, height: "100%", background: "var(--color-primary)" }} />
+          <div className="setup-guide__progress-fill" style={{ width: `${percent}%` }} />
         </div>
-        <ol style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: "var(--space-2)" }}>
+        <ol className="setup-guide__list">
           {steps.map((step) => {
             const isNext = next?.key === step.key;
             // Finished steps fold away behind "Show all steps"; the current step is always visible.
             if (!showAll && !isNext) return null;
-            const collegeLabels: Record<string, string> = {
-              program: "Program",
-              semester: "Semester",
-              classes: "Program and Semester",
-              subjects: "Course",
-              staff: "Faculty added",
-              staff_category: "Staff category set",
-              principal_approver: "Principal’s approver assigned",
-              attendance_location: "Attendance location set",
-              leave_policy: "Leave policy set",
-              fees: "First fee structure",
-              students: "Students added",
-            };
-            const schoolLabels: Record<string, string> = {
-              classes: "Class and Section",
-              subjects: "Subject",
-              staff: "Staff added",
-              staff_category: "Staff category set",
-              principal_approver: "Principal’s approver assigned",
-              attendance_location: "Attendance location set",
-              leave_policy: "Leave policy set",
-              fees: "First fee structure",
-              students: "Students added",
-            };
-            const label = (institutionType === "COLLEGE" ? collegeLabels : schoolLabels)[step.key] ?? step.label;
+            const label = labels[step.key] ?? step.label;
+            const stepClass = ["setup-guide__step", isNext && "setup-guide__step--next", step.done && "setup-guide__step--done"].filter(Boolean).join(" ");
             return (
-              <li
-                key={step.key}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "var(--space-3)",
-                  flexWrap: "wrap",
-                  padding: "var(--space-2) var(--space-3)",
-                  border: `1px solid ${isNext ? "var(--color-primary)" : "var(--color-border-divider)"}`,
-                  borderRadius: "var(--radius-sm)",
-                  background: step.done ? "var(--color-bg-subtle)" : "var(--color-bg-surface)",
-                }}
-              >
+              <li key={step.key} className={stepClass}>
                 <div>
-                  <strong style={{ textDecoration: step.done ? "line-through" : "none", color: step.done ? "var(--color-text-muted)" : "var(--color-text)" }}>
+                  <strong className={step.done ? "setup-guide__label--done" : undefined}>
                     <span aria-hidden="true">{step.done ? "✓ " : "○ "}</span>
                     {label}
                   </strong>
-                  <span style={{ marginLeft: "var(--space-2)", fontSize: "0.75rem", color: "var(--color-text-muted)" }}>{step.done ? "Done" : isNext ? "Next" : "To do"}</span>
+                  <span className="setup-guide__state">{step.done ? "Done" : isNext ? "Next" : "To do"}</span>
                   <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
-                  {!step.done && (
-                    <div style={{ fontSize: "0.8125rem", color: "var(--color-text-muted)" }}>{step.hint}</div>
-                  )}
+                  {!step.done && <div className="setup-guide__hint">{step.hint}</div>}
                 </div>
                 {!step.done && (
                   <Button type="button" size="sm" variant={isNext ? "primary" : "secondary"} onClick={() => navigate(step.path)}>
@@ -123,7 +113,7 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpande
             );
           })}
         </ol>
-        <div style={{ marginTop: "var(--space-3)" }}>
+        <div className="setup-guide__toggle">
           <Button type="button" size="sm" variant="secondary" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
             {showAll ? "Show only the next step" : "Show all steps"}
           </Button>

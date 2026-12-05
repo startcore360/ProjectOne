@@ -122,6 +122,23 @@
   --color-dv-4: #9b4038;
   --color-dv-5: #6b5a8e;
   --color-dv-6: #2e7a80;
+  /* Lifecycle dots (platform tenant states) and the progress-bar gradient end. Moved here from
+     hard-coded hex in components.css so they have dark-theme variants. */
+  --color-lifecycle-active: #10b981;
+  --color-lifecycle-trial: #38bdf8;
+  --color-lifecycle-suspended: #f59e0b;
+  --color-lifecycle-created: #f43f5e;
+  --color-lifecycle-archived: #94a3b8;
+  --color-lifecycle-deleted: #64748b;
+  --color-progress-end: #10b981;
+  /* Print is always ink on paper, so these have no dark variant. */
+  --color-print-border: #cccccc;
+  /* Tooltip and switch (design-system Tooltip / Switch). */
+  --color-tooltip-bg: var(--color-toast-bg);
+  --color-tooltip-text: var(--color-toast-text);
+  --color-switch-track-off: var(--color-border-control);
+  --color-switch-thumb-off: var(--color-bg-surface);
+  --color-switch-thumb-on: var(--color-text-on-brand);
   /* FS-11: EDS and legacy token mappings for full theme and dark mode compatibility */
   --eds-color-info-border: var(--color-status-info-border);
   --eds-color-info-bg: var(--color-status-info-bg);
@@ -228,6 +245,13 @@
   --elevation-1: 0 2px 8px rgba(28, 48, 45, 0.08);
   --elevation-2: 0 8px 24px rgba(28, 48, 45, 0.12);
   --elevation-3: 0 16px 48px rgba(28, 48, 45, 0.18);
+  /* Breakpoints (documentation + JS). CSS cannot use var() inside @media, so media queries in
+     components.css repeat these numbers literally; src/design-system/breakpoints.ts mirrors them.
+     Use max-width: <bp> for "this size and smaller", min-width: <bp + 1> for "larger". */
+  --bp-xs: 480px;  /* small phones */
+  --bp-sm: 640px;  /* phones: tables become cards, forms go single-column */
+  --bp-md: 768px;  /* tablet portrait: two-column layouts collapse */
+  --bp-lg: 1024px; /* tablet landscape: sidebar becomes a floating drawer */
   --z-base: 0;
   --z-sticky: 100;
   --z-dropdown: 200;
@@ -330,6 +354,13 @@
     --elevation-1: 0 2px 8px rgba(0, 0, 0, 0.4);
     --elevation-2: 0 8px 24px rgba(0, 0, 0, 0.5);
     --elevation-3: 0 16px 48px rgba(0, 0, 0, 0.6);
+    --color-lifecycle-active: #34d399;
+    --color-lifecycle-trial: #7dd3fc;
+    --color-lifecycle-suspended: #fbbf24;
+    --color-lifecycle-created: #fb7185;
+    --color-lifecycle-archived: #a3b1c2;
+    --color-lifecycle-deleted: #8a9bb0;
+    --color-progress-end: #34d399;
     color-scheme: dark;
   }
 }
@@ -416,5 +447,12 @@
   --elevation-1: 0 2px 8px rgba(0, 0, 0, 0.4);
   --elevation-2: 0 8px 24px rgba(0, 0, 0, 0.5);
   --elevation-3: 0 16px 48px rgba(0, 0, 0, 0.6);
+  --color-lifecycle-active: #34d399;
+  --color-lifecycle-trial: #7dd3fc;
+  --color-lifecycle-suspended: #fbbf24;
+  --color-lifecycle-created: #fb7185;
+  --color-lifecycle-archived: #a3b1c2;
+  --color-lifecycle-deleted: #8a9bb0;
+  --color-progress-end: #34d399;
   color-scheme: dark;
 }

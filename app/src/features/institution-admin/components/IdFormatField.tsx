@@ -23,7 +23,18 @@ export interface IdFormatFieldProps {
  * NBC-2026-0001). The raw token pattern ({INST}-{YYYY}-{SEQ:4}) is still available under "Custom pattern"
  * for people who need something else, but nobody has to learn it to get going.
  */
-export function IdFormatField({ id, kind, label, value, onChange, institutionCode, required, disabled, error, hint }: IdFormatFieldProps) {
+export function IdFormatField({
+  id,
+  kind,
+  label,
+  value,
+  onChange,
+  institutionCode,
+  required,
+  disabled,
+  error,
+  hint,
+}: IdFormatFieldProps) {
   const presets = ID_FORMAT_PRESETS[kind];
   const matchesPreset = presets.some((preset) => preset.value === value);
   const [customChosen, setCustomChosen] = useState(false);
@@ -52,7 +63,8 @@ export function IdFormatField({ id, kind, label, value, onChange, institutionCod
       >
         {presets.map((preset) => (
           <option key={preset.value || "none"} value={preset.value}>
-            {preset.label}{preset.value ? ` (${previewIdFormat(preset.value, institutionCode)})` : ""}
+            {preset.label}
+            {preset.value ? ` (${previewIdFormat(preset.value, institutionCode)})` : ""}
           </option>
         ))}
         <option value={CUSTOM}>Custom pattern…</option>
@@ -71,7 +83,15 @@ export function IdFormatField({ id, kind, label, value, onChange, institutionCod
       )}
 
       <p className="app-note" aria-live="polite">
-        {example ? <>Example: <strong>{example}</strong></> : kind === "staff" ? "HR will type a unique code for each staff member." : "Choose how student IDs should look."}
+        {example ? (
+          <>
+            Example: <strong>{example}</strong>
+          </>
+        ) : kind === "staff" ? (
+          "HR will type a unique code for each staff member."
+        ) : (
+          "Choose how student IDs should look."
+        )}
       </p>
     </div>
   );

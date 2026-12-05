@@ -220,6 +220,8 @@ export const MetricCard = memo(function MetricCard({
   );
 });
 
+/** @deprecated Alias of `MetricCard`; use `MetricCard` in new code. */
 export const Metric = MetricCard;
+/** @deprecated Alias of `MetricCard`; use `MetricCard` in new code. */
 export const Kpi = MetricCard;
 export default MetricCard;

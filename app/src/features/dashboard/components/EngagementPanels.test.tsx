@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
+import { clearSharedGet } from "../api/sharedGet";
 import api from "../../../services/axios";
 import engagementStyles from "../../../design-system/components.css?raw";
 import {
@@ -25,7 +26,7 @@ const studentView = {
 };
 
 describe("C19 engagement panels", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); clearSharedGet(); });
 
   it("shows a loading state while student engagement is being fetched", () => {
     vi.mocked(api.get).mockReturnValueOnce(new Promise(() => {}) as never);
@@ -145,7 +146,7 @@ describe("C19 engagement panels", () => {
     vi.mocked(api.put).mockResolvedValueOnce({ status: 200, data: { enabled: true } } as never);
     render(<EngagementFeatureSwitch tenantId="tenant-1" institutionId="institution-1" />);
     expect(await screen.findByText(/not calculated and no engagement tiles/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Turn engagement on" }));
+    fireEvent.click(await screen.findByRole("switch", { name: /engagement/i }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       "/api/tenants/tenant-1/engagement/settings/institution-1", { enabled: true },
     ));

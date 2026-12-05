@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getAccessToken } from "../../services/tokenStorage";
 import { logout } from "../../services/authManager";
-import { useLiveSocket } from "./liveSocket";
+import { liveSocketUrl, useLiveSocket } from "./liveSocket";
 
 vi.mock("../../services/tokenStorage", () => ({
   getAccessToken: vi.fn(() => "access-token"),
@@ -50,6 +50,11 @@ describe("useLiveSocket", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("uses the same-origin development proxy for WebSocket connections", () => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    expect(liveSocketUrl()).toBe(`${protocol}//${window.location.host}/v1/ws`);
   });
 
   it("authenticates on open and reconnects with backoff after an unexpected close", async () => {

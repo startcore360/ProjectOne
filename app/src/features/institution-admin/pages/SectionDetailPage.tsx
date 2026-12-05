@@ -17,13 +17,21 @@ export default function SectionDetailPage() {
 
   return (
     <DetailFrame
-      title="Section details" description="See the main details of this class section."
+      title="Section details"
+      description="See the main details of this class section."
       backTo="/admin/setup/structure"
       backLabel="Academic structure"
       load={load}
       fields={[
-        "sectionId", "institutionId", "academicSessionId", "semesterId", "classId",
-        "sectionName", "capacity", "classTeacherUserId", "status",
+        "sectionId",
+        "institutionId",
+        "academicSessionId",
+        "semesterId",
+        "classId",
+        "sectionName",
+        "capacity",
+        "classTeacherUserId",
+        "status",
       ]}
     />
   );

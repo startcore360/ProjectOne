@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { readErrorMessage } from "../common/types";
 import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import {
   platformTenantService,
@@ -83,7 +84,7 @@ export function CommercialCatalogModal({ isOpen, item, onClose, onSaved }: Comme
       onSaved();
       onClose();
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Unable to save the commercial catalog item.");
+      setError(readErrorMessage(err, "Unable to save the commercial catalog item."));
     } finally {
       setSaving(false);
     }

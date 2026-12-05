@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Button from "../../../design-system/components/Button";
 import Modal from "../../../design-system/components/Modal";
+import TextAreaField from "../../../design-system/components/TextAreaField";
 
 type HearingMinutesModalProps = {
   isOpen: boolean; onClose: () => void; onSave: (notes: string) => void;
@@ -15,10 +16,7 @@ export default function HearingMinutesModal({ isOpen, onClose, onSave, busy = fa
     description="Record only the facts of the hearing. Once saved, the minutes cannot be edited or deleted, and only authorised committee members can see them."
     size="lg" footer={<><Button variant="secondary" onClick={close} disabled={busy}>Cancel</Button>
       <Button onClick={() => onSave(notes.trim())} busy={busy} disabled={!notes.trim()}>Save minutes</Button></>}>
-    <label className="block space-y-1"><span className="text-sm font-medium text-slate-700">Minutes</span>
-      <textarea className="min-h-48 w-full rounded-lg border border-slate-300 p-3 text-sm"
-        maxLength={5000} value={notes} onChange={event => setNotes(event.target.value)} />
-      <span className="text-xs text-slate-500">Maximum 5,000 characters. Avoid unnecessary personal details.</span>
-    </label>
+    <TextAreaField id="hearing-minutes" label="Minutes" rows={10} maxLength={5000} value={notes}
+      hint="Maximum 5,000 characters. Avoid unnecessary personal details." onChange={event => setNotes(event.target.value)} />
   </Modal>;
 }

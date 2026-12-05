@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useState } from "react";
-import {
+import { PageHeader,
   Button,
   ConfirmDialog,
   DataTable,
@@ -12,7 +12,6 @@ import {
   StatusBadge,
   TextField,
 } from "../../../../design-system/components";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { PLATFORM_ROLE_LABELS, readErrorMessage } from "../common/types";
 import type { PlatformRole } from "../../api/platformUserService";
 import {

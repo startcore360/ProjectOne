@@ -1,5 +1,5 @@
 ﻿import { useEffect, useState, type FormEvent } from "react";
-import {
+import { PageHeader, ErrorState,
   Button,
   Notice,
   Panel,
@@ -7,8 +7,6 @@ import {
   DataTable,
   SearchBox,
 } from "../../../../design-system/components";
-import { ErrorState } from "../../../../components/feedback/ErrorState";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { formatTimestamp, readErrorMessage, type FetchStatus } from "../common/types";
 import api from "../../../../services/axios";
 import {

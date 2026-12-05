@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { clearSharedGet } from "../api/sharedGet";
 import api from "../../../services/axios";
 import { RolePortalFeed } from "./RolePortalFeed";
 
 vi.mock("../../../services/axios", () => ({ default: { get: vi.fn() } }));
 
 describe("RolePortalFeed", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => { vi.clearAllMocks(); clearSharedGet(); });
 
   it("renders loading, success and a clear empty state independently", async () => {
     vi.mocked(api.get).mockResolvedValueOnce({ data: [{ title: "Math homework", dueAt: "2026-11-30T10:00:00Z" }] } as never);

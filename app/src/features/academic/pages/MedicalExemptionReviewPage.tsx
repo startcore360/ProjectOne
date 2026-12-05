@@ -1,8 +1,22 @@
-import { useCallback, useState, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
-import { institutionService, type InstitutionItem } from "../../institution-admin/api/institutionService";
 import { useAppSelector } from "../../../store/hooks";
+import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
+import {
+  Button,
+  DataTable,
+  ErrorState,
+  Notice,
+  PageHeader,
+  Panel,
+  SelectField,
+  SkeletonCard,
+  StatusBadge,
+  TextField,
+} from "../../../design-system/components";
+import { getApiErrorMessage } from "../../../lib/apiErrors";
+import { useAcademicLookups } from "../hooks/useAcademicLookups";
 
 type Exemption = {
   attendance_medical_exemption_id: string;
@@ -19,40 +33,50 @@ type Exemption = {
   decision_note: string | null;
 };
 
+function formatDay(value: string): string {
+  const parsed = new Date(`${value}T00:00:00`);
+  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString();
+}
+
 export default function MedicalExemptionReviewPage() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  const toast = useFeedback();
+  const { confirm, dialog } = useConfirm();
+  const { institutions } = useInstitutions(tenantId);
   const [institutionId, setInstitutionId] = useState("");
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
-  const schoolTenant = useAppSelector((state) => state.auth.user?.tenantId);
-  useEffect(() => {
-    if (!schoolTenant) return;
-    let active = true;
-    institutionService.listInstitutions(schoolTenant).then((response) => { if (active) setInstitutions(response.items ?? []); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [schoolTenant]);
   const [departmentId, setDepartmentId] = useState("");
+  const { departments } = useAcademicLookups(tenantId, institutionId, ["departments"]);
   const [rows, setRows] = useState<Exemption[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [actingId, setActingId] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
 
   const loadRef = useRef(0);
-  useEffect(() => { loadRef.current++; setRows([]); }, [institutionId, departmentId]); // SEC-012: drop the previous scope at once
+  useEffect(() => {
+    loadRef.current++;
+    setRows([]);
+    setLoaded(false);
+  }, [institutionId, departmentId]); // SEC-012: drop the previous scope at once
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
     const requestId = ++loadRef.current;
     setBusy(true);
     setError("");
     try {
-      const response = await api.get<Exemption[]>("/api/tenants/" + tenantId + "/attendance/medical-exemptions", {
-        params: { institutionId, departmentId: departmentId || undefined },
-      });
+      const response = await api.get<Exemption[]>(
+        "/api/tenants/" + tenantId + "/attendance/medical-exemptions",
+        {
+          params: { institutionId, departmentId: departmentId || undefined },
+        },
+      );
       if (requestId !== loadRef.current) return;
       setRows(response.data);
+      setLoaded(true);
     } catch (cause: unknown) {
       if (requestId !== loadRef.current) return;
-      setError(cause instanceof Error ? cause.message : "Unable to load medical exemption requests.");
+      setError(getApiErrorMessage(cause));
     } finally {
       if (requestId === loadRef.current) setBusy(false);
     }
@@ -60,12 +84,14 @@ export default function MedicalExemptionReviewPage() {
 
   async function downloadCertificate(row: Exemption) {
     if (!tenantId) return;
-    setBusy(true);
-    setError("");
+    setActingId(row.attendance_medical_exemption_id);
     try {
-      const response = await api.get<Blob>("/api/tenants/" + tenantId + "/files/" + row.document_ref + "/download", {
-        responseType: "blob",
-      });
+      const response = await api.get<Blob>(
+        "/api/tenants/" + tenantId + "/files/" + row.document_ref + "/download",
+        {
+          responseType: "blob",
+        },
+      );
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
@@ -75,69 +101,204 @@ export default function MedicalExemptionReviewPage() {
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Unable to download the medical certificate.");
+      toast.error(cause, { title: "Could not download the certificate" });
     } finally {
-      setBusy(false);
+      setActingId("");
     }
   }
 
   async function decide(row: Exemption, decision: "APPROVED" | "REJECTED") {
     if (!tenantId) return;
-    setBusy(true);
-    setError("");
-    setMessage("");
+    const approving = decision === "APPROVED";
+    const ok = await confirm({
+      title: approving ? "Approve this medical exemption?" : "Reject this medical exemption?",
+      message: approving
+        ? `${row.full_name}'s absence from ${formatDay(row.start_date)} to ${formatDay(row.end_date)} will count in the adjusted attendance percentage.`
+        : `${row.full_name}'s request will be rejected and the absence stays counted.`,
+      confirmLabel: approving ? "Approve" : "Reject",
+      confirmTone: approving ? "primary" : "danger",
+    });
+    if (!ok) return;
+    setActingId(row.attendance_medical_exemption_id);
     try {
-      await api.post("/api/tenants/" + tenantId + "/attendance/medical-exemptions/" +
-        row.attendance_medical_exemption_id + "/decision", {
-        institutionId,
-        decision,
-        note: notes[row.attendance_medical_exemption_id]?.trim() || null,
-      });
-      setMessage("Medical exemption " + decision.toLowerCase() + ".");
+      await api.post(
+        "/api/tenants/" +
+          tenantId +
+          "/attendance/medical-exemptions/" +
+          row.attendance_medical_exemption_id +
+          "/decision",
+        {
+          institutionId,
+          decision,
+          note: notes[row.attendance_medical_exemption_id]?.trim() || null,
+        },
+      );
+      toast.success(approving ? "Medical exemption approved." : "Medical exemption rejected.");
       await load();
     } catch (cause: unknown) {
-      setError(cause instanceof Error ? cause.message : "Unable to decide the medical exemption request.");
+      toast.error(cause, { title: "Could not save the decision" });
     } finally {
-      setBusy(false);
+      setActingId("");
     }
   }
 
-  if (!tenantId) return <main className="app-page"><p>Loading account…</p></main>;
-  return <main className="app-page">
-    <header>
-      <h1>Medical exemption review</h1>
-      <p>Review doctor’s certificates and approve or reject each request. A decision cannot be made if the academic term is locked.</p>
-    </header>
-    <div className="form-grid">
-      <InstitutionPicker id="academic-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
-      <label>Department ID (blank for institution scope)<input value={departmentId} onChange={(event) => setDepartmentId(event.target.value)} /></label>
-      <button type="button" disabled={busy || !institutionId} onClick={() => void load()}>Load requests</button>
+  if (!tenantId)
+    return (
+      <div className="app-page">
+        <SkeletonCard />
+      </div>
+    );
+  const needsInstitution = !institutionId ? "Choose an institution first." : "";
+  return (
+    <div className="app-page">
+      <PageHeader
+        title="Medical exemption review"
+        description="Review doctor’s certificates and approve or reject each request. A decision cannot be made if the academic term is locked."
+      />
+      <Panel title="Which requests?" description="Choose where to look, then load the requests.">
+        <div className="app-form-grid">
+          <InstitutionPicker
+            id="medical-review-institution"
+            institutions={institutions}
+            value={institutionId}
+            onChange={(next) => {
+              setInstitutionId(next);
+              setDepartmentId("");
+            }}
+          />
+          <SelectField
+            id="medical-review-department"
+            label="Department"
+            value={departmentId}
+            disabled={!institutionId || departments.length === 0}
+            hint="Leave blank to see the whole institution."
+            onChange={(event) => setDepartmentId(event.target.value)}
+          >
+            <option value="">Whole institution</option>
+            {departments.map((item) => (
+              <option key={item.departmentId} value={item.departmentId}>
+                {item.departmentName}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+        <div className="app-inline-actions">
+          <Button
+            type="button"
+            busy={busy && !actingId}
+            disabled={busy || !institutionId}
+            onClick={() => void load()}
+          >
+            Load requests
+          </Button>
+          {needsInstitution && <span className="app-hint">{needsInstitution}</span>}
+        </div>
+      </Panel>
+      {error && (
+        <ErrorState
+          title="Requests could not be loaded"
+          message={error}
+          action={
+            <Button variant="secondary" onClick={() => void load()}>
+              Try again
+            </Button>
+          }
+        />
+      )}
+      {!error && (
+        <Panel title="Requests">
+          {!loaded && !busy && (
+            <Notice tone="info" inline>
+              Choose where to look and select Load requests.
+            </Notice>
+          )}
+          {(loaded || busy) && (
+            <DataTable
+              headers={[
+                "Student",
+                "Section",
+                "Absence period",
+                "Certificate",
+                "Status",
+                "Decision note",
+                "Actions",
+              ]}
+              loading={busy && !loaded}
+              loadingLabel="Loading medical exemption requests"
+              empty={rows.length === 0}
+              emptyMessage="No medical exemption requests for this selection."
+            >
+              {rows.map((row) => {
+                const id = row.attendance_medical_exemption_id;
+                const working = actingId === id;
+                return (
+                  <tr key={id}>
+                    <td>
+                      {row.full_name} ({row.student_code})
+                    </td>
+                    <td>{row.section_name}</td>
+                    <td>
+                      {formatDay(row.start_date)} – {formatDay(row.end_date)}
+                    </td>
+                    <td>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        busy={working}
+                        disabled={Boolean(actingId)}
+                        onClick={() => void downloadCertificate(row)}
+                      >
+                        Download certificate
+                      </Button>
+                    </td>
+                    <td>
+                      <StatusBadge status={row.status} />
+                    </td>
+                    <td>
+                      {row.status === "PENDING" ? (
+                        <TextField
+                          id={`medical-note-${id}`}
+                          label="Note (optional)"
+                          value={notes[id] ?? ""}
+                          maxLength={1000}
+                          onChange={(event) =>
+                            setNotes((current) => ({ ...current, [id]: event.target.value }))
+                          }
+                        />
+                      ) : (
+                        (row.decision_note ?? "—")
+                      )}
+                    </td>
+                    <td>
+                      {row.status === "PENDING" && (
+                        <div className="app-inline-actions">
+                          <Button
+                            size="sm"
+                            busy={working}
+                            disabled={Boolean(actingId)}
+                            onClick={() => void decide(row, "APPROVED")}
+                          >
+                            Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            disabled={Boolean(actingId)}
+                            onClick={() => void decide(row, "REJECTED")}
+                          >
+                            Reject
+                          </Button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+          )}
+        </Panel>
+      )}
+      {dialog}
     </div>
-    {error && <p role="alert">{error}</p>}
-    {message && <p role="status">{message}</p>}
-    <div style={{ overflowX: "auto" }}>
-      <table>
-        <thead><tr><th>Student</th><th>Section</th><th>Absence period</th><th>Certificate reference</th><th>Status</th><th>Decision note</th><th>Actions</th></tr></thead>
-        <tbody>
-          {rows.map((row) => <tr key={row.attendance_medical_exemption_id}>
-            <td>{row.full_name} ({row.student_code})</td>
-            <td>{row.section_name}</td>
-            <td>{row.start_date} – {row.end_date}</td>
-            <td><button type="button" disabled={busy} onClick={() => void downloadCertificate(row)}>Download certificate</button></td>
-            <td>{row.status}</td>
-            <td>{row.status === "PENDING"
-              ? <textarea value={notes[row.attendance_medical_exemption_id] ?? ""}
-                  onChange={(event) => setNotes((current) => ({ ...current, [row.attendance_medical_exemption_id]: event.target.value }))}
-                  maxLength={1000} />
-              : row.decision_note ?? "—"}</td>
-            <td>{row.status === "PENDING" && <>
-              <button type="button" disabled={busy} onClick={() => void decide(row, "APPROVED")}>Approve</button>
-              <button type="button" disabled={busy} onClick={() => void decide(row, "REJECTED")}>Reject</button>
-            </>}</td>
-          </tr>)}
-          {rows.length === 0 && <tr><td colSpan={7}>No medical exemption requests loaded.</td></tr>}
-        </tbody>
-      </table>
-    </div>
-  </main>;
+  );
 }

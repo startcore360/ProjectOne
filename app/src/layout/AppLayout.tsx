@@ -14,6 +14,7 @@ import { NavSearch } from "./NavSearch";
 import { TENANT_FEATURES } from "./navFeatures";
 import { usePinnedNav } from "./usePinnedNav";
 import Edu360Logo from "../assets/Edu360Logo";
+import "./AppLayout.css";
 import { ThemeToggle } from "../components/ui";
 import { RoleSwitcher } from "../components/layout/RoleSwitcher";
 import { NotificationBell } from "../features/notifications/components/NotificationBell";
@@ -45,6 +46,41 @@ import {
 // so moving between those groups rebuilds the whole shell, including the sidebar. Remember where
 // the menu list was scrolled so the rebuilt sidebar opens at the same place, not back at the top.
 let savedNavScrollTop = 0;
+
+/** Gives every search box its "leaving" light: when focus leaves one, mark it for a moment so CSS can play it. */
+function useSearchGlow() {
+  useEffect(() => {
+    const box = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>(".app-search, .app-topsearch__box") : null);
+    const timers = new WeakMap<HTMLElement, number>();
+    const onOut = (event: FocusEvent) => {
+      const el = box(event.target);
+      if (!el || el.contains(event.relatedTarget as Node | null)) return;
+      el.dataset.glow = "out";
+      window.clearTimeout(timers.get(el));
+      timers.set(el, window.setTimeout(() => { delete el.dataset.glow; }, 1150));
+    };
+    const onIn = (event: FocusEvent) => {
+      const el = box(event.target);
+      if (el) { window.clearTimeout(timers.get(el)); delete el.dataset.glow; }
+    };
+    // Pressing Return finishes a search the same way clicking away does: the box lets go of focus, so the same
+    // closing light plays. Waits one tick so the form or result handler still runs first.
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      const input = event.target;
+      if (input instanceof HTMLInputElement && box(input)) window.setTimeout(() => input.blur(), 0);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("focusout", onOut);
+    document.addEventListener("focusin", onIn);
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("focusout", onOut); document.removeEventListener("focusin", onIn); };
+  }, []);
+}
+
+/** Pages that sit under another menu item's address but belong to a different menu item. */
+const NAV_HOME_OVERRIDES: [RegExp, string][] = [
+  [/^\/admin\/institutions\/[^/]+\/leave-policy\/?$/, "/admin/setup/leave-policy"],
+];
 
 export default function AppLayout() {
   const user = useAppSelector((s) => s.auth.user);
@@ -436,6 +472,7 @@ export default function AppLayout() {
   }, [moreOpen, DRAWER_FOCUSABLE, closeMoreDrawer]);
 
 
+  useSearchGlow();
   const { toggle: togglePin, isPinned, pinned } = usePinnedNav(user?.id);
   // Wherever you arrive from (search, a link, the back button), keep the most specific
   // active destination visible inside the sidebar's own scroll area.
@@ -473,24 +510,30 @@ export default function AppLayout() {
   const importantNav = navigation.filter((item) => item.important).slice(0, 4);
   const moreNav = navigation.filter((item) => !importantNav.includes(item));
 
-  const isPathActive = (to: string) =>
+  // Exactly one menu item is "current": the one whose address is the longest match for this page, or the one a
+  // page names as its home (a page that lives under another menu item's address, like a school's leave policy,
+  // which is reached at /admin/institutions/:id/leave-policy but belongs to "Leave policy", not "Institution").
+  const homeOverride = NAV_HOME_OVERRIDES.find(([pattern]) => pattern.test(location.pathname))?.[1];
+  const matchesPath = (to: string) =>
     to === location.pathname || (to !== "/" && to !== "/dashboard" && to !== "/platform" && location.pathname.startsWith(to + "/"));
+  const currentNavTo = homeOverride && navigation.some((item) => item.to === homeOverride)
+    ? homeOverride
+    : navigation.filter((item) => matchesPath(item.to)).reduce<string | undefined>(
+        (best, item) => (best === undefined || item.to.length > best.length ? item.to : best), undefined);
+  const isPathActive = (to: string) => to === currentNavTo;
 
-  const isImportantRouteActive = importantNav.some(
-    (item) => item.to === location.pathname || (item.to !== "/" && item.to !== "/dashboard" && item.to !== "/platform" && location.pathname.startsWith(item.to + "/"))
-  );
-  const isMoreActive = !isImportantRouteActive && moreNav.some(
-    (item) => item.to === location.pathname || (item.to !== "/" && item.to !== "/dashboard" && item.to !== "/platform" && location.pathname.startsWith(item.to + "/"))
-  );
+  const isImportantRouteActive = importantNav.some((item) => item.to === currentNavTo);
+  const isMoreActive = !isImportantRouteActive && moreNav.some((item) => item.to === currentNavTo);
 
   const navLink = (item: (typeof navigation)[number], size = 20, pinnable = false) =>
     pinnable && !("disabled" in item && item.disabled) && item.to !== "/dashboard" && item.to !== "/platform"
       ? <div className="app-nav__row" key={item.to}>{navLink(item, size)}<button type="button" className={"app-nav__pin" + (isPinned(item.to) ? " is-pinned" : "")} aria-pressed={isPinned(item.to)} aria-label={isPinned(item.to) ? `Unpin ${item.label}` : `Pin ${item.label} to the top`} title={isPinned(item.to) ? "Unpin" : "Pin to the top"} onClick={() => togglePin(item.to)}><Icon name="star" size={14}/></button></div>
     : "disabled" in item && item.disabled
       ? <button key={item.label} type="button" disabled className="app-nav__link is-disabled" aria-label={`${item.label} — coming soon`}><Icon name={item.icon} size={size}/><span>{item.label} <small>Coming soon</small></span></button>
-      : <NavLink key={item.to} to={item.to} end={item.to === "/" || item.to === "/dashboard" || item.to === "/platform"} title={item.label} onClick={() => setMoreOpen(false)} className={({ isActive }) => "app-nav__link" + (isActive ? " is-active" : "")}><Icon name={item.icon} size={size}/><span>{item.label}</span></NavLink>;
+      : <NavLink key={item.to} to={item.to} end={item.to === "/" || item.to === "/dashboard" || item.to === "/platform"} title={item.label} onClick={() => setMoreOpen(false)} className={() => "app-nav__link" + (isPathActive(item.to) ? " is-active" : "")}><Icon name={item.icon} size={size}/><span>{item.label}</span></NavLink>;
 
   return <div className={`app-shell ${isPlatformConsole ? "app-shell--platform" : "app-shell--tenant"}`}>
+    <a className="app-skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus(); }}>Skip to content</a>
     {/* Matches D10's .side-card: a grouped nav list with the signed-in identity and sign-out
         at the bottom of the sidebar itself, not in a separate top bar. Full list, never
         truncated - D10's sidebar never shows a "More" affordance, only its mobile bottom bar does. */}
@@ -620,7 +663,7 @@ export default function AppLayout() {
     </nav>
     {moreOpen && <div className="app-modal-backdrop" role="presentation" onMouseDown={(e) => { if (e.target === e.currentTarget) closeMoreDrawer(); }}>
       <section ref={drawerRef} tabIndex={-1} className="app-more-drawer" role="dialog" aria-modal="true" aria-label="Menu">
-        <header><h2>Menu</h2><button className="app-icon-button" onClick={closeMoreDrawer} aria-label="Close"><Icon name="x" size={16}/></button></header>
+        <header><h2>Menu</h2><button type="button" className="app-icon-button" onClick={closeMoreDrawer} aria-label="Close menu"><Icon name="x" size={16}/></button></header>
         {/* Mobile has no sidebar, so the signed-in identity + profile link live here too. */}
         <NavLink to="/profile" className="app-user app-user--drawer" onClick={() => setMoreOpen(false)}>
           {avatar}
@@ -639,12 +682,40 @@ export default function AppLayout() {
           <p className="app-sidebar__label">{scopeLabel}</p>
         )}
         <div className="app-nav">
-          {groupNavigation(moreNav).map((run) => (
-            <div className="app-nav__group" key={run.group || "top"}>
-              {run.group && <p className="app-sidebar__label">{run.group}</p>}
-              <div className="app-nav__group-items">{run.items.map((item) => navLink(item))}</div>
+          {pinnedItems.length > 0 && (
+            <div className="app-nav__group app-nav__group--pinned">
+              <p className="app-nav__group-label">Pinned</p>
+              <div className="app-nav__group-items">{pinnedItems.map((item) => navLink(item, 20, true))}</div>
             </div>
-          ))}
+          )}
+          {groupNavigation(moreNav).map((run, runIndex) => {
+            if (!run.group) {
+              return (
+                <div className="app-nav__group" key="top">
+                  <div className="app-nav__group-items">{run.items.map((item) => navLink(item, 20, true))}</div>
+                </div>
+              );
+            }
+            // Same folding groups as the desktop sidebar, sharing its remembered open/closed state.
+            const holdsCurrentPage = run.items.some((item) => isPathActive(item.to));
+            const open = holdsCurrentPage || !closedGroups.has(run.group);
+            const panelId = `more-nav-group-${runIndex}`;
+            return (
+              <div className="app-nav__group" key={run.group}>
+                <button
+                  type="button"
+                  className={"app-nav__group-toggle" + (holdsCurrentPage ? " has-current" : "")}
+                  aria-expanded={open}
+                  aria-controls={panelId}
+                  onClick={() => toggleGroup(run.group)}
+                >
+                  <span>{run.group}</span>
+                  <Icon name="chevron-down" size={14} />
+                </button>
+                {open && <div className="app-nav__group-items" id={panelId}>{run.items.map((item) => navLink(item, 20, true))}</div>}
+              </div>
+            );
+          })}
         </div>
         <hr/>
         <Button variant="secondary" className="app-more-drawer__signout" onClick={signOut}>Sign out</Button>
@@ -664,7 +735,7 @@ export default function AppLayout() {
           <NavLink to="/profile" className="app-topbar__avatar" aria-label={`${name} - view profile`} title="View profile">{avatar}</NavLink>
         </div>
       </div>
-      <main className="app-content">
+      <main className="app-content" id="main-content" tabIndex={-1}>
         {isSupportSession && <SupportSessionBanner />}
         {!user?.platformRole && <TrialExpiredBanner />}
         {isPlatformConsole && platformPermissionsFailed && (

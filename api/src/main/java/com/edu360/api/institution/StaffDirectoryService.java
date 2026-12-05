@@ -48,6 +48,9 @@ public class StaffDirectoryService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private com.edu360.api.platformops.TenantQuotaService tenantQuotaService;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private StaffLoginAccessService loginAccess;
+
     @PersistenceContext
     private EntityManager entityManager;
 
@@ -109,6 +112,7 @@ public class StaffDirectoryService {
 
         validateProfile(request.fullName(), request.personalEmail(), request.personalMobile(),
                 request.nationalIdLast4(), request.employmentStatus(), request.joinedOn(), request.leftOn());
+        validateJoinedOnThisYear(request.joinedOn());
         String employmentStatus = request.employmentStatus() == null ? "ACTIVE" : request.employmentStatus().trim().toUpperCase();
         if ("ACTIVE".equals(employmentStatus) && tenantQuotaService != null) {
             tenantQuotaService.checkStaffCapacity(actor.tenantId());
@@ -190,16 +194,24 @@ public class StaffDirectoryService {
                     && tenantQuotaService != null) {
                 tenantQuotaService.checkStaffCapacity(actor.tenantId());
             }
+            boolean statusChanged = !nextStatus.equals(profile.getEmploymentStatus());
             profile.setEmploymentStatus(nextStatus);
+            if (statusChanged && loginAccess != null) {
+                loginAccess.apply(actor.tenantId(), profile.getUserAccountId(), nextStatus);
+            }
         }
-        if (request.joinedOn() != null) profile.setJoinedOn(request.joinedOn());
+        if (request.joinedOn() != null) {
+            if (!request.joinedOn().equals(profile.getJoinedOn())) validateJoinedOnThisYear(request.joinedOn());
+            profile.setJoinedOn(request.joinedOn());
+        }
         if (request.leftOn() != null) profile.setLeftOn(request.leftOn());
         applyEmployment(profile, request.employmentType(), request.qualification(), request.experienceYears());
         validateProfile(profile.getFullName(), profile.getPersonalEmail(), profile.getPersonalMobile(),
                 profile.getNationalIdLast4(), profile.getEmploymentStatus(), profile.getJoinedOn(), profile.getLeftOn());
         String oldPersonalEmail = previousPersonalEmail;
         String newPersonalEmail = trimToNull(request.personalEmail());
-        if (profile.getUserAccountId() != null
+        // A request that does not mention the personal email (for example a status change) must leave it alone.
+        if (request.personalEmail() != null && profile.getUserAccountId() != null
                 && !java.util.Objects.equals(normalizeEmail(oldPersonalEmail), normalizeEmail(newPersonalEmail))) {
             jdbc.update("""
                     DELETE FROM app.user_login_alias
@@ -421,13 +433,18 @@ public class StaffDirectoryService {
                        AND staff_profile_id = ?
                        AND institution_id IS NOT DISTINCT FROM ?
                        AND department_id IS NOT DISTINCT FROM ?
+                       AND lower(designation) = lower(?)
+                       AND status = 'ACTIVE'
                        AND effective_from <= COALESCE(?, DATE '9999-12-31')
                        AND COALESCE(effective_to, DATE '9999-12-31') >= ?
                 )
                 """, Boolean.class, actor.tenantId(), staffProfileId, request.institutionId(),
-                request.departmentId(), request.effectiveTo(), request.effectiveFrom());
+                request.departmentId(), request.designation().trim(), request.effectiveTo(), request.effectiveFrom());
         if (Boolean.TRUE.equals(overlapping)) {
-            throw new DuplicateResourceException("An existing staff assignment overlaps the requested effective date range for this scope.");
+            // Same place and same designation on overlapping dates. A different designation is allowed (D4 ex_staff_assignment_overlap).
+            throw new DuplicateResourceException(
+                    "This person already holds the designation \"" + request.designation().trim()
+                            + "\" here for these dates. Change the designation or the dates.", "designation");
         }
         StaffAssignment assignment = new StaffAssignment();
         assignment.setStaffAssignmentId(UUID.randomUUID());
@@ -692,29 +709,42 @@ public class StaffDirectoryService {
         return normalized;
     }
 
+    /** Joining date must fall in the current calendar year and not be in the future. */
+    private static void validateJoinedOnThisYear(LocalDate joinedOn) {
+        if (joinedOn == null) return;
+        LocalDate today = LocalDate.now();
+        if (joinedOn.getYear() != today.getYear()) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED",
+                    "The joining date must be in " + today.getYear() + ".", "joinedOn");
+        }
+        if (joinedOn.isAfter(today)) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "The joining date cannot be in the future.", "joinedOn");
+        }
+    }
+
     private static void validateProfile(String fullName, String email, String mobile, String nationalIdLast4,
             String statusValue, LocalDate joinedOn, LocalDate leftOn) {
         if (fullName == null || fullName.isBlank() || fullName.trim().length() > 150) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "fullName must contain 1 to 150 characters.");
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter the full name, up to 150 characters.", "fullName");
         }
-        if (email != null && (email.length() < 3 || email.length() > 254 || !email.contains("@"))) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "personalEmail is invalid.");
+        if (email != null && !email.isBlank() && (email.length() < 3 || email.length() > 254 || !email.contains("@"))) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter a valid personal email address.", "personalEmail");
         }
-        if (mobile != null && !mobile.matches("^\\+[1-9][0-9]{7,14}$")) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "personalMobile must use E.164 format.");
+        if (mobile != null && !mobile.isBlank() && !mobile.matches("^\\+[1-9][0-9]{7,14}$")) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter a valid mobile number with its country code.", "personalMobile");
         }
-        if (nationalIdLast4 != null && !nationalIdLast4.matches("^[0-9A-Za-z]{4}$")) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "nationalIdLast4 must contain exactly four characters.");
+        if (nationalIdLast4 != null && !nationalIdLast4.isBlank() && !nationalIdLast4.matches("^[0-9A-Za-z]{4}$")) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter exactly four letters or digits.", "nationalIdLast4");
         }
         String status = statusValue == null ? "ACTIVE" : statusValue.trim().toUpperCase();
         if (!EMPLOYMENT_STATUSES.contains(status)) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "employmentStatus is invalid.");
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Choose Active, Inactive or Left service.", "employmentStatus");
         }
         if ("LEFT".equals(status) && leftOn == null) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "leftOn is required when employmentStatus is LEFT.");
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter the date the person left service.", "leftOn");
         }
         if (joinedOn != null && leftOn != null && leftOn.isBefore(joinedOn)) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "leftOn cannot precede joinedOn.");
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "The leaving date cannot be before the joining date.", "leftOn");
         }
     }
 

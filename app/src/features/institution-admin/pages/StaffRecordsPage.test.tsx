@@ -4,7 +4,9 @@ import { MemoryRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
-import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
+import tenantPermissionsReducer, {
+  setTenantPermissions,
+} from "../../../store/slices/tenantPermissionsSlice";
 import { staffService, type StaffProfile } from "../api/staffService";
 import StaffRecordsPage from "./StaffRecordsPage";
 
@@ -36,26 +38,38 @@ const staffMember: StaffProfile = {
 };
 
 function renderWithActions(allowedActions: string[] = ["STAFF_RECORD_VIEW"]) {
-  const store = configureStore({ reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer } });
-  store.dispatch(setUser({
-    id: "u-1",
-    displayName: "HR Manager",
-    tenantId: "tenant-1",
-    userType: "STAFF",
-    platformRole: null,
-    roleCode: "HR_MANAGER",
-    roleName: "HR Manager",
-    photoUrl: null,
-    mustChangePassword: false,
-  }));
-  store.dispatch(setTenantPermissions({
-    tenantId: "tenant-1",
-    userAccountId: "u-1",
-    activeRoleCode: "HR_MANAGER",
-    activeRoleName: "HR Manager",
-    allowedActions,
-  }));
-  return render(<MemoryRouter initialEntries={["/admin/staff"]}><Provider store={store}><StaffRecordsPage /></Provider></MemoryRouter>);
+  const store = configureStore({
+    reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
+  });
+  store.dispatch(
+    setUser({
+      id: "u-1",
+      displayName: "HR Manager",
+      tenantId: "tenant-1",
+      userType: "STAFF",
+      platformRole: null,
+      roleCode: "HR_MANAGER",
+      roleName: "HR Manager",
+      photoUrl: null,
+      mustChangePassword: false,
+    }),
+  );
+  store.dispatch(
+    setTenantPermissions({
+      tenantId: "tenant-1",
+      userAccountId: "u-1",
+      activeRoleCode: "HR_MANAGER",
+      activeRoleName: "HR Manager",
+      allowedActions,
+    }),
+  );
+  return render(
+    <MemoryRouter initialEntries={["/admin/staff"]}>
+      <Provider store={store}>
+        <StaffRecordsPage />
+      </Provider>
+    </MemoryRouter>,
+  );
 }
 
 describe("StaffRecordsPage", () => {
@@ -99,23 +113,38 @@ describe("StaffRecordsPage", () => {
     expect(screen.queryByRole("button", { name: "Add staff member" })).not.toBeInTheDocument();
 
     // The same route can expose management actions when the server supplies the management grant.
-    const store = configureStore({ reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer } });
-    store.dispatch(setUser({
-      id: "u-1",
-      displayName: "HR Manager",
-      tenantId: "tenant-1",
-      userType: "STAFF",
-      platformRole: null,
-      roleCode: "HR_MANAGER",
-      roleName: "HR Manager",
-      photoUrl: null,
-      mustChangePassword: false,
-    }));
-    store.dispatch(setTenantPermissions({
-      tenantId: "tenant-1", userAccountId: "u-1", activeRoleCode: "HR_MANAGER",
-      activeRoleName: "HR Manager", allowedActions: ["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"],
-    }));
-    rerender(<MemoryRouter initialEntries={["/admin/staff"]}><Provider store={store}><StaffRecordsPage /></Provider></MemoryRouter>);
+    const store = configureStore({
+      reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
+    });
+    store.dispatch(
+      setUser({
+        id: "u-1",
+        displayName: "HR Manager",
+        tenantId: "tenant-1",
+        userType: "STAFF",
+        platformRole: null,
+        roleCode: "HR_MANAGER",
+        roleName: "HR Manager",
+        photoUrl: null,
+        mustChangePassword: false,
+      }),
+    );
+    store.dispatch(
+      setTenantPermissions({
+        tenantId: "tenant-1",
+        userAccountId: "u-1",
+        activeRoleCode: "HR_MANAGER",
+        activeRoleName: "HR Manager",
+        allowedActions: ["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"],
+      }),
+    );
+    rerender(
+      <MemoryRouter initialEntries={["/admin/staff"]}>
+        <Provider store={store}>
+          <StaffRecordsPage />
+        </Provider>
+      </MemoryRouter>,
+    );
     expect(screen.getAllByRole("button", { name: "Add staff member" }).length).toBeGreaterThan(0);
   });
   it("paginates a long staff directory and reports the visible page", async () => {
@@ -154,7 +183,9 @@ describe("StaffRecordsPage", () => {
     const modal = screen.getByRole("dialog");
     const category = within(modal).getByLabelText("Staff leave category");
     expect(category).toBeInTheDocument();
-    expect(within(category).getByRole("option", { name: "Set the staff category first" })).toBeInTheDocument();
+    expect(
+      within(category).getByRole("option", { name: "Set the staff category first" }),
+    ).toBeInTheDocument();
     fireEvent.change(category, { target: { value: "TEACHING" } });
     expect(category).toHaveValue("TEACHING");
   });
@@ -164,21 +195,88 @@ describe("StaffRecordsPage", () => {
       items: [],
       page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
     });
-    vi.mocked(staffService.create).mockResolvedValue({ staff: staffMember, login: { userAccountId: "u9", email: "a@b.c" } } as never);
+    vi.mocked(staffService.create).mockResolvedValue({
+      staff: staffMember,
+      login: { userAccountId: "u9", email: "a@b.c" },
+    } as never);
     renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
     await waitFor(() => expect(staffService.list).toHaveBeenCalled());
     fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
     const modal = screen.getByRole("dialog");
     fireEvent.change(within(modal).getByLabelText(/^Full name/), { target: { value: "Asha Rao" } });
-    fireEvent.change(within(modal).getByLabelText(/^Official email/), { target: { value: "asha@school.test" } });
-    fireEvent.change(within(modal).getByLabelText("Employment type"), { target: { value: "PART_TIME" } });
-    fireEvent.change(within(modal).getByLabelText("Highest qualification"), { target: { value: "MSc Mathematics" } });
-    fireEvent.change(within(modal).getByLabelText("Experience (years)"), { target: { value: "8.5" } });
+    fireEvent.change(within(modal).getByLabelText(/^Official email/), {
+      target: { value: "asha@school.test" },
+    });
+    fireEvent.change(within(modal).getByLabelText("Employment type"), {
+      target: { value: "PART_TIME" },
+    });
+    fireEvent.change(within(modal).getByLabelText("Highest qualification"), {
+      target: { value: "MSc Mathematics" },
+    });
+    fireEvent.change(within(modal).getByLabelText("Experience (years)"), {
+      target: { value: "8.5" },
+    });
     fireEvent.submit(modal.querySelector("form") as HTMLFormElement);
     await waitFor(() => expect(staffService.create).toHaveBeenCalled());
     expect(vi.mocked(staffService.create).mock.calls[0][1]).toMatchObject({
-      employmentType: "PART_TIME", qualification: "MSc Mathematics", experienceYears: 8.5,
+      employmentType: "PART_TIME",
+      qualification: "MSc Mathematics",
+      experienceYears: 8.5,
     });
+  });
+
+  it("marks each wrong field in the add staff form and says what is wrong", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    const modal = screen.getByRole("dialog");
+
+    fireEvent.change(within(modal).getByLabelText(/Full name/), { target: { value: "Lily" } });
+    fireEvent.change(within(modal).getByLabelText(/Official email/), { target: { value: "lily@school.edu" } });
+    const lastYear = `${new Date().getFullYear() - 1}-06-01`;
+    fireEvent.change(within(modal).getByLabelText("Joined on"), { target: { value: lastYear } });
+    fireEvent.click(within(modal).getByText("More details (optional)"));
+    fireEvent.change(within(modal).getByLabelText("Emergency contact relationship"), { target: { value: "12345" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Create staff account and profile" }));
+
+    expect(await within(modal).findByText(`The joining date must be in ${new Date().getFullYear()}.`)).toBeInTheDocument();
+    expect(within(modal).getByText("Use letters only, for example Spouse or Father.")).toBeInTheDocument();
+    expect(within(modal).getByText("Some details need fixing. Check the fields marked in red.")).toBeInTheDocument();
+    expect(staffService.create).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's message under the Staff ID field when that ID is already used", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    vi.mocked(staffService.create).mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          code: "DUPLICATE_RESOURCE",
+          message: "Staff code is invalid or already used in this tenant.",
+          fieldErrors: { staffCode: "Staff code is invalid or already used in this tenant." },
+        },
+      },
+    });
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    const modal = screen.getByRole("dialog");
+    fireEvent.change(within(modal).getByLabelText(/Full name/), { target: { value: "Rani" } });
+    fireEvent.change(within(modal).getByLabelText(/Official email/), { target: { value: "rani@school.edu" } });
+    fireEvent.change(within(modal).getByLabelText(/Staff ID/), { target: { value: "9900" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Create staff account and profile" }));
+
+    await waitFor(() => expect(staffService.create).toHaveBeenCalled());
+    expect(await within(modal).findByText("Staff code is invalid or already used in this tenant.", { selector: "p" })).toBeInTheDocument();
+    expect(within(modal).getByLabelText(/Staff ID/)).toHaveAttribute("aria-invalid", "true");
   });
 
   it("fires blur-triggered format validation on mobile field in add staff modal", async () => {
@@ -193,12 +291,15 @@ describe("StaffRecordsPage", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
     const modal = screen.getByRole("dialog");
     const mobileInput = within(modal).getByLabelText("Mobile number");
-    fireEvent.change(mobileInput, { target: { value: "invalid-phone" } });
+    // Letters are dropped as they are typed; a number that is too short for the chosen country is flagged.
+    fireEvent.change(mobileInput, { target: { value: "98765" } });
     fireEvent.blur(mobileInput);
 
     await waitFor(() => {
       expect(mobileInput).toHaveAttribute("aria-invalid", "true");
-      expect(within(modal).getByRole("alert")).toHaveTextContent("Include the country code, for example +919876543210.");
+      expect(within(modal).getByRole("alert")).toHaveTextContent(
+        "A mobile number for India has 10 digits, for example 9876543210.",
+      );
     });
   });
 
@@ -219,7 +320,9 @@ describe("StaffRecordsPage", () => {
 
     await waitFor(() => {
       expect(nameInput).toHaveAttribute("aria-invalid", "true");
-      expect(document.getElementById("new-staff-full-name-error")).toHaveTextContent("Full name is required.");
+      expect(document.getElementById("new-staff-full-name-error")).toHaveTextContent(
+        "Full name is required.",
+      );
     });
 
     const emailInput = within(modal).getByLabelText("Official email (login) (Required)");
@@ -228,7 +331,9 @@ describe("StaffRecordsPage", () => {
 
     await waitFor(() => {
       expect(emailInput).toHaveAttribute("aria-invalid", "true");
-      expect(document.getElementById("new-staff-official-email-error")).toHaveTextContent("Enter a valid email address.");
+      expect(document.getElementById("new-staff-official-email-error")).toHaveTextContent(
+        "Enter a valid email address.",
+      );
     });
   });
 
@@ -247,6 +352,8 @@ describe("StaffRecordsPage", () => {
     renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
     fireEvent.click(await screen.findByRole("button", { name: /^More/ }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Add management user" }));
-    expect(screen.getByRole("dialog", { name: /Create governance \/ top user/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: /Create governance or top user/i }),
+    ).toBeInTheDocument();
   });
 });

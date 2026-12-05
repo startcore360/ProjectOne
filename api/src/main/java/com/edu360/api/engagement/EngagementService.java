@@ -193,7 +193,7 @@ public class EngagementService {
                    AND h.event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
                    AND h.start_date<=days.day::date AND h.end_date>=days.day::date)
                AND NOT EXISTS (SELECT 1 FROM app.weekly_off_rule w
-                 WHERE w.tenant_id=? AND w.institution_id=? AND w.day_of_week=extract(isodow FROM days.day)
+                 WHERE w.day_type='OFF' AND w.tenant_id=? AND w.institution_id=? AND w.day_of_week=extract(isodow FROM days.day)
                    AND days.day::date BETWEEN w.effective_from AND COALESCE(w.effective_to,days.day::date)
                    AND (w.occurrence='ALL'
                      OR (w.occurrence='ODD' AND mod(extract(week FROM days.day)::integer,2)=1)

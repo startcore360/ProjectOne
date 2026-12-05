@@ -92,7 +92,14 @@ export type StaffAssignmentPayload = {
 };
 
 export type StaffServiceRecordPayload = {
-  eventType: "JOINED" | "DESIGNATION_CHANGE" | "TRANSFER" | "CONFIRMATION" | "LEAVE_OF_ABSENCE" | "LEFT" | "OTHER";
+  eventType:
+    | "JOINED"
+    | "DESIGNATION_CHANGE"
+    | "TRANSFER"
+    | "CONFIRMATION"
+    | "LEAVE_OF_ABSENCE"
+    | "LEFT"
+    | "OTHER";
   effectiveOn: string;
   details: string;
   staffAssignmentId?: string;
@@ -162,8 +169,12 @@ export const staffService = {
     return response.data;
   },
 
-
-  async teacherLookup(tenantId: string, institutionId: string, purpose: "SUBJECT_ALLOCATE" | "HOD_ASSIGN" | "MENTOR_ASSIGN" | "CLASS_TEACHER_ASSIGN", departmentId?: string) {
+  async teacherLookup(
+    tenantId: string,
+    institutionId: string,
+    purpose: "SUBJECT_ALLOCATE" | "HOD_ASSIGN" | "MENTOR_ASSIGN" | "CLASS_TEACHER_ASSIGN",
+    departmentId?: string,
+  ) {
     const response = await api.get<{ items: TeacherLookupItem[]; page: StaffListResponse["page"] }>(
       `/api/tenants/${tenantId}/staff`,
       { params: { role: "TEACHING", institutionId, departmentId, purpose, limit: 100 } },
@@ -177,28 +188,46 @@ export const staffService = {
   },
 
   async create(tenantId: string, payload: StaffProfilePayload) {
-    const response = await api.post<StaffOnboardingResponse>(`/api/tenants/${tenantId}/staff`, payload);
+    const response = await api.post<StaffOnboardingResponse>(
+      `/api/tenants/${tenantId}/staff`,
+      payload,
+    );
     return response.data;
   },
 
   async update(tenantId: string, id: string, etag: string, payload: StaffProfileUpdate) {
-    const response = await api.patch<StaffProfile>(`/api/tenants/${tenantId}/staff/${id}`, payload, {
-      headers: { "If-Match": etag },
-    });
+    const response = await api.patch<StaffProfile>(
+      `/api/tenants/${tenantId}/staff/${id}`,
+      payload,
+      {
+        headers: { "If-Match": etag },
+      },
+    );
     return { data: response.data, etag: response.headers.etag as string | undefined };
   },
 
   async listAssignments(tenantId: string, staffId: string) {
-    const response = await api.get<StaffAssignment[]>(`/api/tenants/${tenantId}/staff/${staffId}/assignments`);
+    const response = await api.get<StaffAssignment[]>(
+      `/api/tenants/${tenantId}/staff/${staffId}/assignments`,
+    );
     return response.data;
   },
 
   async addAssignment(tenantId: string, staffId: string, payload: StaffAssignmentPayload) {
-    const response = await api.post<StaffAssignment>(`/api/tenants/${tenantId}/staff/${staffId}/assignments`, payload);
+    const response = await api.post<StaffAssignment>(
+      `/api/tenants/${tenantId}/staff/${staffId}/assignments`,
+      payload,
+    );
     return response.data;
   },
 
-  async endAssignment(tenantId: string, staffId: string, assignmentId: string, etag: string, effectiveTo: string) {
+  async endAssignment(
+    tenantId: string,
+    staffId: string,
+    assignmentId: string,
+    etag: string,
+    effectiveTo: string,
+  ) {
     const response = await api.patch<StaffAssignment>(
       `/api/tenants/${tenantId}/staff/${staffId}/assignments/${assignmentId}`,
       { effectiveTo },
@@ -208,16 +237,36 @@ export const staffService = {
   },
 
   async listDocuments(tenantId: string, staffId: string) {
-    const response = await api.get<StaffDocument[]>(`/api/tenants/${tenantId}/staff/${staffId}/documents`);
+    const response = await api.get<StaffDocument[]>(
+      `/api/tenants/${tenantId}/staff/${staffId}/documents`,
+    );
     return response.data;
   },
 
-  async attachDocument(tenantId: string, staffId: string, payload: { documentType: string; fileId: string; qualificationTitle?: string; awardingInstitution?: string; qualificationLevel?: string; awardedOn?: string }) {
-    const response = await api.post<StaffDocument>(`/api/tenants/${tenantId}/staff/${staffId}/documents`, payload);
+  async attachDocument(
+    tenantId: string,
+    staffId: string,
+    payload: {
+      documentType: string;
+      fileId: string;
+      qualificationTitle?: string;
+      awardingInstitution?: string;
+      qualificationLevel?: string;
+      awardedOn?: string;
+    },
+  ) {
+    const response = await api.post<StaffDocument>(
+      `/api/tenants/${tenantId}/staff/${staffId}/documents`,
+      payload,
+    );
     return response.data;
   },
 
-  async verifyDocument(tenantId: string, documentId: string, payload: { verificationStatus: "VERIFIED" | "REJECTED"; remark?: string }) {
+  async verifyDocument(
+    tenantId: string,
+    documentId: string,
+    payload: { verificationStatus: "VERIFIED" | "REJECTED"; remark?: string },
+  ) {
     const response = await api.post<StaffDocument>(
       `/api/tenants/${tenantId}/staff-documents/${documentId}/verification`,
       payload,
@@ -226,12 +275,17 @@ export const staffService = {
   },
 
   async listServiceRecords(tenantId: string, staffId: string) {
-    const response = await api.get<StaffServiceRecord[]>(`/api/tenants/${tenantId}/staff/${staffId}/service-records`);
+    const response = await api.get<StaffServiceRecord[]>(
+      `/api/tenants/${tenantId}/staff/${staffId}/service-records`,
+    );
     return response.data;
   },
 
   async addServiceRecord(tenantId: string, staffId: string, payload: StaffServiceRecordPayload) {
-    const response = await api.post<StaffServiceRecord>(`/api/tenants/${tenantId}/staff/${staffId}/service-records`, payload);
+    const response = await api.post<StaffServiceRecord>(
+      `/api/tenants/${tenantId}/staff/${staffId}/service-records`,
+      payload,
+    );
     return response.data;
   },
 
@@ -243,7 +297,10 @@ export const staffService = {
   },
 
   async updateOnboardingChecklistItem(
-    tenantId: string, institutionId: string, staffId: string, itemId: string,
+    tenantId: string,
+    institutionId: string,
+    staffId: string,
+    itemId: string,
     payload: { status: "PENDING" | "DONE" | "WAIVED"; waivedReason?: string },
   ) {
     const response = await api.patch<StaffOnboardingChecklistItem>(
@@ -261,7 +318,9 @@ export const staffService = {
   },
 
   async saveOnboardingChecklistTemplates(
-    tenantId: string, institutionId: string, items: StaffOnboardingChecklistTemplate[],
+    tenantId: string,
+    institutionId: string,
+    items: StaffOnboardingChecklistTemplate[],
   ) {
     const response = await api.put<StaffOnboardingChecklistTemplate[]>(
       `/tenants/${tenantId}/institutions/${institutionId}/staff-onboarding-checklist/templates`,
