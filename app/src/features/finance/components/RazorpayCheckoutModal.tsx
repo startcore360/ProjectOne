@@ -108,6 +108,7 @@ export default function RazorpayCheckoutModal({ session, onClose, onSubmitted }:
       size="sm"
       kicker="Secure payment"
       title={session.provider === "RAZORPAY" ? "Razorpay checkout" : "Stripe checkout"}
+      description="Your payment is handled by the payment provider. Nothing is charged until you confirm there."
       footer={
         <>
           <Button variant="secondary" onClick={closeCheckout}>Cancel</Button>

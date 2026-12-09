@@ -7,3 +7,6 @@ export { StatusToggleRoster } from "./StatusToggleRoster";
 export { FileDrop } from "./FileDrop";
 export { WarningsPanel } from "./WarningsPanel";
 export { DiffTable } from "./DiffTable";
+export { ImportColumnGuide } from "./ImportColumnGuide";
+export { RowProblems } from "./RowProblems";
+export { problemsIn, plainField } from "./rowProblemsData";

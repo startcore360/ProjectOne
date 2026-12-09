@@ -52,6 +52,7 @@ import { downloadCsv, printAsPdf, type ExportColumn } from "../../../components/
 import { PersonRolesCard } from "../../../components/common/PersonRolesCard";
 import { SignInAccountCard } from "../../../components/common/SignInAccountCard";
 import { EmergencyContactPanel } from "../../../components/common/EmergencyContactPanel";
+import { StaffPersonalDetailsPanel } from "../components/staff/StaffPersonalDetailsPanel";
 import api from "../../../services/axios";
 import { StaffOverviewTab } from "../components/staff/StaffOverviewTab";
 import { StaffOnboardingChecklistPanel } from "../components/staff/StaffOnboardingChecklistPanel";
@@ -434,7 +435,7 @@ export default function StaffRecordsPage() {
         email: created.login.email,
         temporaryPassword: created.login.temporaryPassword,
         message: created.login.initialRole
-          ? `Initial role: ${created.login.initialRole}.`
+          ? `Initial role: ${humanize(created.login.initialRole)}.`
           : "No role was assigned — assign a staff role before granting application access.",
       });
     } catch (error) {
@@ -1071,6 +1072,9 @@ export default function StaffRecordsPage() {
                   staffId={selected.id}
                 />
               )}
+              {tab === "profile" && canManage && (
+                <StaffPersonalDetailsPanel tenantId={tenantId!} staffId={selected.id} />
+              )}
               {tab === "profile" && (
                 <EmergencyContactPanel
                   url={`/tenants/${tenantId}/staff/${selected.id}/emergency-contact`}
@@ -1099,15 +1103,6 @@ export default function StaffRecordsPage() {
                       [
                         ["Full name", selected.fullName],
                         ["Staff ID", selected.staffCode],
-                        ["Date of birth", selected.dateOfBirth],
-                        ["National ID (last four)", selected.nationalIdLast4],
-                      ],
-                    ],
-                    [
-                      "Contact",
-                      [
-                        ["Personal email", selected.personalEmail],
-                        ["Mobile number", selected.personalMobile],
                       ],
                     ],
                     [

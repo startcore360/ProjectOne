@@ -344,7 +344,7 @@ export default function CommunityPage() {
   const tabs=[{id:"feed",label:"Feed",count:posts.length},{id:"events",label:school?"School events":"College events",count:events.length},...(canModerate?[{id:"moderation",label:"Moderation",count:queue.length}]:[])];
 
   return (
-    <main className="app-page">
+    <div className="app-page">
       <PageHeader title="Community" description={school
         ? "School updates and events for staff, students' linked parents and permitted audiences. School students do not have Community access."
         : "Institution updates, academic community discussions and college events for permitted audiences."}
@@ -537,6 +537,6 @@ export default function CommunityPage() {
         </div>
       </Panel>}
       {confirmDialog}
-    </main>
+    </div>
   );
 }

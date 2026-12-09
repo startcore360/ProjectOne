@@ -73,6 +73,25 @@ describe("NoticeBulletinPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("lets a submit-only School Admin write a notice that always goes to the Principal", async () => {
+    mockState.tenantPermissions.current.allowedActions = ["NOTICE_SUBMIT", "NOTICE_EMERGENCY"];
+    vi.mocked(campusOperationsApi.publishNoticeDraft).mockResolvedValue({ status: "PENDING_APPROVAL" } as never);
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([
+      notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" }),
+    ] as never);
+    render(<NoticeBulletinPage />);
+    expect(await screen.findByText("Fee reminder")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve and publish" })).not.toBeInTheDocument();
+    const dialog = await openCompose();
+    expect(within(dialog).queryByRole("checkbox", { name: /second person's approval/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Publish notice" })).not.toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send to Principal for approval" }));
+    await waitFor(() => expect(campusOperationsApi.saveNoticeDraft).toHaveBeenCalledWith("tenant-1", expect.objectContaining({ approvalRequired: true })));
+    expect(await screen.findByText(/submitted for approval/)).toBeInTheDocument();
+  });
+
   it("filters by tab and search, and tells an approver what is waiting", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([
       notice({}),

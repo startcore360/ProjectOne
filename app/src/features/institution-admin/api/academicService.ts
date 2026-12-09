@@ -32,6 +32,50 @@ export interface SubjectAllocationItem {
   createdAt: string;
 }
 
+/** The teacher on one active allocation. teacherActive is false once they have left or their post has ended. */
+export interface CoverageTeacher {
+  subjectAllocationId: string;
+  staffAssignmentId: string;
+  fullName: string | null;
+  staffCode: string | null;
+  teacherActive: boolean;
+}
+
+/** One subject in one class section, with its teacher(s) or none. Mirrors SubjectAllocationCoverageResponse.Row. */
+export interface CoverageRow {
+  classId: string;
+  className: string;
+  sectionId: string;
+  sectionName: string;
+  courseOfferingId: string;
+  subjectId: string;
+  subjectCode: string;
+  subjectName: string;
+  assigned: boolean;
+  teachers: CoverageTeacher[];
+}
+
+export interface CoverageOtherAllocation {
+  subjectAllocationId: string;
+  courseOfferingId: string;
+  subjectCode: string | null;
+  subjectName: string | null;
+  className: string | null;
+  sectionId: string | null;
+  sectionName: string | null;
+  subjectGroupId: string | null;
+  teacher: CoverageTeacher;
+}
+
+export interface SubjectAllocationCoverage {
+  academicSessionId: string | null;
+  sessionLabel: string | null;
+  slotsNeeded: number;
+  slotsFilled: number;
+  rows: CoverageRow[];
+  otherAllocations: CoverageOtherAllocation[];
+}
+
 export interface PromotionRunItem {
   promotionRunId: string;
   institutionId: string;
@@ -132,6 +176,24 @@ export const academicService = {
     const params = institutionId ? `?institutionId=${institutionId}` : "";
     const res = await api.get<SubjectAllocationItem[]>(
       `/v1/tenants/${tenantId}/subject-allocations${params}`,
+    );
+    return res.data;
+  },
+  /**
+   * Take a teacher off a subject. The allocation is ENDED, not deleted: past attendance, marks and the
+   * timetable keep pointing at it, and the change stays in the history.
+   */
+  endSubjectAllocation: async (tenantId: string, subjectAllocationId: string): Promise<void> => {
+    await api.post(`/v1/tenants/${tenantId}/subject-allocations/${subjectAllocationId}/end`);
+  },
+  /** Every class section x subject with its teacher, or none, for one institution's current year. */
+  getSubjectAllocationCoverage: async (
+    tenantId: string,
+    institutionId: string,
+  ): Promise<SubjectAllocationCoverage> => {
+    const res = await api.get<SubjectAllocationCoverage>(
+      `/v1/tenants/${tenantId}/subject-allocations/coverage`,
+      { params: { institutionId } },
     );
     return res.data;
   },

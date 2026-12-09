@@ -68,11 +68,19 @@ public class StudentDirectoryService {
     @Transactional(readOnly = true)
     public StudentDirectoryResponse list(UUID tenantId, TenantPrincipal actor, UUID institutionId,
             UUID departmentId, UUID programId, UUID batchId, UUID sectionId, String status, String q, String cursor) {
+        if (institutionId == null) {
+            // A person whose role belongs to one institution (for example the Principal) searching "all students"
+            // means their own institution. Without this the check ran at tenant scope and was refused.
+            var active = permissions.activeAssignment(new RbacPrincipal(tenantId, actor.userAccountId()));
+            if (active.isPresent() && active.get().getScopeType() == com.edu360.api.rbac.ScopeType.INSTITUTION) {
+                institutionId = active.get().getInstitutionId();
+            }
+        }
         authorize(tenantId, actor, "STUDENT_SEARCH", institutionId);
         Cursor after = decode(cursor);
         StringBuilder sql = new StringBuilder("""
             SELECT s.student_profile_id AS "studentProfileId", s.student_code AS "studentCode",
-                   s.admission_id AS "admissionId", s.full_name AS "fullName", s.preferred_name AS "preferredName",
+                   COALESCE(s.admission_id, s.student_code) AS "admissionId", s.full_name AS "fullName", s.preferred_name AS "preferredName",
                    s.status AS "status", s.institution_id AS "institutionId", s.department_id AS "departmentId",
                    s.program_id AS "programId", s.batch_id AS "batchId", e.section_id AS "sectionId",
                    e.roll_number AS "rollNumber", s.photo_file_id AS "photoFileId", s.updated_at AS "updatedAt"
@@ -121,7 +129,7 @@ public class StudentDirectoryService {
     public Map<String,Object> get(UUID tenantId, TenantPrincipal actor, UUID studentId) {
         Map<String,Object> row = jdbc.queryForMap("""
             SELECT s.student_profile_id, s.student_code, s.full_name, s.date_of_birth, s.admission_date,
-                   s.admission_id, s.gender, s.preferred_name, s.email, s.mobile,
+                   COALESCE(s.admission_id, s.student_code) AS admission_id, s.gender, s.preferred_name, s.email, s.mobile,
                    s.address_line1, s.address_line2, s.city, s.state_region, s.postal_code, s.country_code,
                    s.status, s.status_reason, s.status_changed_at, s.institution_id, s.department_id,
                    s.program_id, s.batch_id, s.photo_file_id, s.updated_at, s.user_account_id
@@ -150,9 +158,16 @@ public class StudentDirectoryService {
         authorize(tenantId,actor,"STUDENT_RECORD_EDIT",(UUID)current.get("institution_id"));
         if (r.status() != null) throw new BusinessRuleViolationException("STATUS_CHANGE_REQUIRED", "Use the dedicated student status-change action.");
         String status = (String)current.get("status");
+        // "Male", "male" and "M" are all accepted; the database holds MALE / FEMALE / NON_BINARY / UNDISCLOSED.
+        String gender = null;
+        if (r.gender() != null && !r.gender().isBlank()) {
+            gender = com.edu360.api.identity.PersonValues.gender(r.gender());
+            if (gender == null) throw new BusinessRuleViolationException("INVALID_GENDER",
+                "Gender '" + r.gender().trim() + "' is not one we can save. " + com.edu360.api.identity.PersonValues.GENDER_HELP, "gender");
+        }
         MapSqlParameterSource p = new MapSqlParameterSource().addValue("tenantId",tenantId).addValue("studentId",studentId)
           .addValue("actor",actor.userAccountId()).addValue("fullName",r.fullName()).addValue("dateOfBirth",date(r.dateOfBirth()))
-          .addValue("admissionDate",date(r.admissionDate())).addValue("admissionId",r.admissionId()).addValue("gender",r.gender())
+          .addValue("admissionDate",date(r.admissionDate())).addValue("admissionId",r.admissionId()).addValue("gender",gender)
           .addValue("preferredName",r.preferredName()).addValue("email",r.email()).addValue("mobile",r.mobile())
           .addValue("addressLine1",r.addressLine1()).addValue("addressLine2",r.addressLine2()).addValue("city",r.city())
           .addValue("stateRegion",r.stateRegion()).addValue("postalCode",r.postalCode()).addValue("countryCode",r.countryCode())

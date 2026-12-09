@@ -7,6 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.io.InputStream;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
@@ -72,6 +73,14 @@ class UserBulkUploadServiceStudentImportTest {
                 new UserImportRequest(csv, institutionId, "STUDENTS"));
 
         assertThat(response.validRows()).isZero();
-        assertThat(response.errorRows()).isGreaterThanOrEqualTo(2);
+        // One bad row = one error row; both missing columns are named in its single message
+        // (app.import_row_error allows one record per row).
+        assertThat(response.errorRows()).isEqualTo(1);
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<List<ImportRowError>> saved = org.mockito.ArgumentCaptor.forClass(List.class);
+        org.mockito.Mockito.verify(errors).saveAll(saved.capture());
+        assertThat(saved.getValue()).hasSize(1);
+        assertThat(saved.getValue().get(0).getErrorCode()).isEqualTo("MULTIPLE_PROBLEMS");
+        assertThat(saved.getValue().get(0).getFieldName()).contains("sectionId").contains("academicSessionId");
     }
 }

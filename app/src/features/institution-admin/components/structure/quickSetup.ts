@@ -166,3 +166,28 @@ export function existingOfferingKeys(offerings: CourseOfferingItem[], sessionId:
       .map((item) => offeringKey(item.classId as string, item.subjectId)),
   );
 }
+
+/** The next free position, so a new class always goes to the end of the list. */
+export function nextClassOrder(classes: SchoolClassItem[]): number {
+  return classes.reduce((max, item) => Math.max(max, item.displayOrder), -1) + 1;
+}
+
+export type SectionStyle = "letters" | "numbers";
+
+/** 3 sections as letters gives A, B, C; as numbers gives 1, 2, 3. */
+export function autoSectionNames(count: number, style: SectionStyle): string[] {
+  if (!Number.isInteger(count) || count < 1) return [];
+  const n = Math.min(count, MAX_BULK_SECTIONS);
+  return Array.from({ length: n }, (_, i) => (style === "letters" ? String.fromCharCode(65 + i) : String(i + 1)));
+}
+
+/** Classes sorted the way the school sees them: by position, then by name. */
+export function sortClasses(classes: SchoolClassItem[]): SchoolClassItem[] {
+  return [...classes].sort((a, b) => a.displayOrder - b.displayOrder || a.className.localeCompare(b.className));
+}
+
+/** New positions for two neighbours that swap places. Keeps them different even if they were equal. */
+export function swapOrders(upper: SchoolClassItem, lower: SchoolClassItem): { upper: number; lower: number } {
+  if (upper.displayOrder === lower.displayOrder) return { upper: upper.displayOrder + 1, lower: lower.displayOrder };
+  return { upper: lower.displayOrder, lower: upper.displayOrder };
+}

@@ -51,10 +51,11 @@ BEGIN
   RAISE EXCEPTION 'C16-107 grievance escalation deadline workflow missing';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.grievance_action'::regclass
-  AND conname='grievance_action_action_type_check' AND pg_get_constraintdef(oid) LIKE '%ESCALATED%') THEN
+  AND conname IN ('grievance_action_action_type_check','ck_grievance_action_type_c16') -- 107 renames it to the _c16 name
+  AND pg_get_constraintdef(oid) LIKE '%ESCALATED%') THEN
   RAISE EXCEPTION 'C16-107 grievance action ledger cannot record escalation';
  END IF;
- IF position('COALESCE(due_days, 7)' IN pg_get_functiondef('app.fn_grievance_escalation_deadline()'::regprocedure))=0 THEN
+ IF position('COALESCE(due_days,7)' IN replace(pg_get_functiondef('app.fn_grievance_escalation_deadline()'::regprocedure),' ',''))=0 THEN
   RAISE EXCEPTION 'C16-107 new grievance cases need a default seven-day escalation deadline';
  END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app'

@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -730,6 +732,31 @@ class InstitutionSetupActionTest {
                 new CreateSubjectAllocationRequest(institutionId, UUID.randomUUID(), sectionId, null, staffAssignmentId));
         assertThat(resp).isNotNull();
         assertThat(resp.sectionId()).isEqualTo(sectionId);
+    }
+
+    @Test
+    @DisplayName("SUBJECT_ALLOCATE refuses a 4th teacher for one subject in one section, and the same teacher twice")
+    void actSubjectAllocate_limitAndDuplicate() {
+        Section section = new Section(); section.setSectionId(sectionId); section.setInstitutionId(institutionId);
+        when(sectionRepository.findByTenantIdAndSectionId(tenantId, sectionId)).thenReturn(Optional.of(section));
+        StaffAssignment staff = new StaffAssignment(); staff.setStaffAssignmentId(staffAssignmentId); staff.setTenantId(tenantId);
+        staff.setInstitutionId(institutionId); staff.setStatus("ACTIVE");
+        when(staffAssignmentRepository.findByTenantIdAndStaffAssignmentId(tenantId, staffAssignmentId)).thenReturn(Optional.of(staff));
+        UUID offeringId = UUID.randomUUID();
+        var request = new CreateSubjectAllocationRequest(institutionId, offeringId, sectionId, null, staffAssignmentId);
+
+        when(subjectAllocationRepository.countByIdTenantIdAndCourseOfferingIdAndSectionIdAndStatus(tenantId, offeringId, sectionId, "ACTIVE"))
+                .thenReturn(3L);
+        assertThatThrownBy(() -> subjectAllocationService.allocateSubject(tenantId, tenantPrincipal(), request))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("already has 3 teachers");
+
+        when(subjectAllocationRepository.countByIdTenantIdAndCourseOfferingIdAndSectionIdAndStaffAssignmentIdAndStatus(
+                tenantId, offeringId, sectionId, staffAssignmentId, "ACTIVE")).thenReturn(1L);
+        assertThatThrownBy(() -> subjectAllocationService.allocateSubject(tenantId, tenantPrincipal(), request))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("already teaches this subject");
+        verify(subjectAllocationRepository, never()).save(any(SubjectAllocation.class));
     }
 
     @Test

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Button, Panel, SelectField, toast } from "../../../../design-system/components";
+import { Link } from "react-router-dom";
+import { Button, Notice, Panel, SelectField, toast } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { institutionService, type WeeklyOffRuleItem } from "../../api/institutionService";
 import {
@@ -84,6 +85,16 @@ export function WeeklyPatternPanel({ tenantId, institutionId, rules, effectiveFr
       title="Your week"
       description="Which days are worked, which are a half day, and which are off. Holidays are added separately."
     >
+      {/* Saved rules that now rule out timetable periods: they are kept, so say where to fix them. */}
+      {rules.filter((rule) => (rule.periodsAffected ?? 0) > 0).map((rule) => (
+        <Notice key={rule.weeklyOffRuleId} tone="warning">
+          {rule.periodsAffected === 1 ? "1 timetable period falls" : `${rule.periodsAffected} timetable periods fall`}{" "}
+          {rule.dayType === "HALF_DAY"
+            ? `on ${WEEKDAY_NAMES[rule.dayOfWeek - 1]} after period ${rule.halfDayPeriods}`
+            : `on ${WEEKDAY_NAMES[rule.dayOfWeek - 1]}, which is now off`}
+          . They are kept. <Link to="/academic/timetable">Move or remove them in the timetable</Link>.
+        </Notice>
+      ))}
       <div className="cal-week">
         {WEEKDAY_NAMES.map((name, index) => {
           const weekday = index + 1;

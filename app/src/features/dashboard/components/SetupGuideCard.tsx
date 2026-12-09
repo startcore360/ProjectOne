@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { institutionService } from "../../institution-admin/api/institutionService";
+import { buildAllSchoolSetupSteps, type SchoolSetupStep } from "../../institution-admin/pages/schoolSetupSteps";
 import { Button, Panel } from "../../../design-system/components";
 import type { DashboardSetupStep } from "../api/dashboardService";
 import "./SetupGuideCard.css";
@@ -37,7 +39,84 @@ const SCHOOL_LABELS: Record<string, string> = {
  * full list a click away. Steps tick from live data (the dashboard re-reads them each time it is
  * opened). When everything is done it says so once and can be dismissed.
  */
-export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpanded = false }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE"; startExpanded?: boolean }) {
+/**
+ * Schools: the dashboard shows only progress and the next step, from the SAME list as the setup guide page
+ * (one source of truth), with a button to open the full guide. Falls back to the colleges' list below
+ * when the school list cannot be read (for example a role without structure access).
+ */
+function SchoolSetupSummary({ steps, tenantId, institutionId, onUnavailable }: { steps: DashboardSetupStep[]; tenantId: string; institutionId: string; onUnavailable: () => void }) {
+  const navigate = useNavigate();
+  const [all, setAll] = useState<SchoolSetupStep[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!tenantId || !institutionId) { onUnavailable(); return; }
+    // Any failure, even one thrown straight away, falls back to the simple list rather than breaking the dashboard.
+    Promise.resolve().then(() => institutionService.getSetupStatus(tenantId, institutionId))
+      .then((status) => { if (active) setAll(buildAllSchoolSetupSteps(status, steps)); })
+      .catch(() => { if (active) onUnavailable(); });
+    return () => { active = false; };
+  }, [tenantId, institutionId, steps, onUnavailable]);
+  const [showAll, setShowAll] = useState(true);
+  if (all === null) return null;
+  const done = all.filter((step) => step.done).length;
+  const next = all.find((step) => !step.done);
+  const percent = Math.round((done / all.length) * 100);
+  return (
+    <Panel
+      title={next ? "Set up your school" : "Your school is ready"}
+      description={
+        next
+          ? `${done} of ${all.length} steps done. Do them in this order; each step opens the right screen.`
+          : `All ${all.length} setup steps are done.`
+      }
+    >
+      <div className="app-panel__body">
+        <div className="setup-guide__progress" role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+          <div className="setup-guide__progress-fill" style={{ width: `${percent}%` }} />
+        </div>
+        <ol className="setup-guide__list">
+          {all.map((step) => {
+            const isNext = next?.id === step.id;
+            // The whole list shows by default; "Show only the next step" folds it for a shorter dashboard.
+            if (!showAll && !isNext) return null;
+            const stepClass = ["setup-guide__step", isNext && "setup-guide__step--next", step.done && "setup-guide__step--done"].filter(Boolean).join(" ");
+            return (
+              <li key={step.id} className={stepClass}>
+                <div>
+                  <strong className={step.done ? "setup-guide__label--done" : undefined}>{step.title}</strong>
+                  <span className="setup-guide__state">{step.done ? "Done" : isNext ? "Next" : "To do"}</span>
+                  {!step.done && <div className="setup-guide__hint">{step.description}</div>}
+                </div>
+                <Button type="button" size="sm" variant={isNext ? "primary" : "secondary"} onClick={() => navigate(step.to)}>
+                  {step.done ? "Open" : isNext ? step.doLabel : "Open"}
+                </Button>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="setup-guide__toggle">
+          {next && (
+            <Button type="button" size="sm" variant="secondary" onClick={() => setShowAll((value) => !value)} aria-expanded={showAll}>
+              {showAll ? "Show only the next step" : `Show all ${all.length} steps`}
+            </Button>
+          )}
+          <Button type="button" size="sm" variant="secondary" onClick={() => navigate("/admin/setup/guide")}>Open the setup guide</Button>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpanded = false, tenantId = "", institutionId = "" }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE"; startExpanded?: boolean; tenantId?: string | null; institutionId?: string | null }) {
+  const [useFull, setUseFull] = useState(false);
+  const showFull = useCallback(() => setUseFull(true), []);
+  if (institutionType === "SCHOOL" && !useFull) {
+    return <SchoolSetupSummary steps={steps} tenantId={tenantId ?? ""} institutionId={institutionId ?? ""} onUnavailable={showFull} />;
+  }
+  return <FullSetupGuideCard steps={steps} institutionType={institutionType} startExpanded={startExpanded} />;
+}
+
+function FullSetupGuideCard({ steps, institutionType, startExpanded }: { steps: DashboardSetupStep[]; institutionType: "SCHOOL" | "COLLEGE"; startExpanded: boolean }) {
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(startExpanded);
   const [dismissed, setDismissed] = useState(() => {

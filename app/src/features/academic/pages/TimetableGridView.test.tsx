@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
 import { configureStore } from "@reduxjs/toolkit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../../../services/axios";
@@ -52,7 +53,9 @@ function renderPage(actions: string[]) {
   );
   return render(
     <Provider store={store}>
-      <TimetableGridView />
+      <MemoryRouter>
+        <TimetableGridView />
+      </MemoryRouter>
     </Provider>,
   );
 }
@@ -189,11 +192,11 @@ describe("TimetableGridView", () => {
   it("greys out a teacher who is already teaching at that time, and says why", async () => {
     renderPage(BUILD);
     await screen.findByText("Mathematics");
-    fireEvent.click(screen.getByRole("button", { name: /\+ Add period/ })); // defaults to Monday 09:00, already taken
+    fireEvent.click(screen.getByRole("button", { name: /\+ Add a period by hand/ })); // defaults to Monday 09:00, already taken
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => {
       const option = within(dialog).getByRole("option", {
-        name: /Mathematics · Class 8A · Ravi Kumar — Already allocated/,
+        name: /Mathematics · Class 8A · Ravi Kumar — already in this class at \d\d:\d\d \((published|draft)\)/,
       });
       expect(option).toBeDisabled();
     });
@@ -272,7 +275,9 @@ describe("TimetableGridView", () => {
   it("offers one button to publish every draft", async () => {
     (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} });
     renderPage(BUILD);
-    fireEvent.click(await screen.findByRole("button", { name: "Publish 1 draft" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Publish 1 draft" }, { timeout: 5000 }),
+    );
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
         `/api/tenants/${TENANT}/timetable/slots/slot-1/publish`,
@@ -286,6 +291,127 @@ describe("TimetableGridView", () => {
     renderPage(BUILD);
     await screen.findByText("Mathematics");
     expect(screen.queryByText("Build a draft timetable automatically")).not.toBeInTheDocument(); // needs a chosen session
+  });
+
+  it("builds in 3 steps: periods a week, make, then check and publish", async () => {
+    vi.mocked(institutionService.listAcademicSessions).mockResolvedValue([
+      { academicSessionId: "y1", sessionLabel: "2026-27", status: "ACTIVE" },
+    ] as unknown as Awaited<ReturnType<typeof institutionService.listAcademicSessions>>);
+    renderPage(BUILD);
+    const steps = await screen.findByRole(
+      "navigation",
+      { name: "Timetable steps" },
+      { timeout: 5000 },
+    );
+    expect(within(steps).getByText("Subjects per week")).toBeInTheDocument();
+    // A timetable already has periods, so it opens on step 3 with the grid.
+    await waitFor(
+      () =>
+        expect(within(steps).getByRole("button", { name: /Check and publish/ })).toHaveAttribute(
+          "aria-current",
+          "step",
+        ),
+      { timeout: 5000 },
+    );
+    fireEvent.click(within(steps).getByRole("button", { name: /Subjects per week/ }));
+    expect(await screen.findByText("Step 1 · Subjects per week")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next: Make the timetable" }));
+    expect(await screen.findByText("Step 2 · Make the timetable")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next: Check and publish" }));
+    expect(await screen.findByText("Mathematics")).toBeInTheDocument();
+  });
+
+  it("opens a side panel to change a draft period instead of a box on every card", async () => {
+    renderPage(BUILD);
+    await screen.findByText("Mathematics");
+    expect(screen.queryByLabelText("Move to")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Change Mathematics on Monday/ }));
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).getByLabelText("Move to")).toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Remove this period" })).toBeInTheDocument();
+  });
+
+  it("follows the school day: bell-schedule periods and breaks, Sunday off hidden, a 5-period Saturday closed after P5", async () => {
+    vi.mocked(institutionService.listAcademicSessions).mockResolvedValue([
+      { academicSessionId: "y1", sessionLabel: "2026-27", status: "ACTIVE" },
+    ] as unknown as Awaited<ReturnType<typeof institutionService.listAcademicSessions>>);
+    vi.mocked(institutionService.listSections).mockResolvedValue([
+      {
+        sectionId: SECTION,
+        sectionName: "Class 8A",
+        classId: "c8",
+        academicSessionId: "y1",
+        status: "ACTIVE",
+      },
+    ] as never);
+    vi.spyOn(institutionService, "listWeeklyOff").mockResolvedValue([
+      {
+        weeklyOffRuleId: "w1",
+        institutionId: INST,
+        dayOfWeek: 7,
+        occurrence: "ALL",
+        dayType: "OFF",
+        effectiveFrom: "2026-01-01",
+      },
+      {
+        weeklyOffRuleId: "w2",
+        institutionId: INST,
+        dayOfWeek: 6,
+        occurrence: "ALL",
+        dayType: "HALF_DAY",
+        halfDayPeriods: 5,
+        effectiveFrom: "2026-01-01",
+      },
+    ]);
+    const slots = Array.from({ length: 6 }, (_, i) => ({
+      slotOrder: i + 1,
+      periodNo: i + 1,
+      startTime: `${String(8 + i).padStart(2, "0")}:00`,
+      endTime: `${String(8 + i).padStart(2, "0")}:45`,
+      isBreak: false,
+      breakLabel: null,
+    }));
+    vi.spyOn(institutionService, "listPeriodStructures").mockResolvedValue([
+      {
+        periodStructureId: "ps1",
+        name: "School day 1",
+        institutionType: "SCHOOL",
+        academicSessionId: "y1",
+        classGroupId: "g1",
+        groupName: null,
+        classIds: ["c8"],
+        programName: null,
+        programId: null,
+        programYearId: null,
+        semesterId: null,
+        workingDays: [1, 2, 3, 4, 5, 6, 7],
+        slots: [
+          ...slots,
+          {
+            slotOrder: 7,
+            periodNo: null,
+            startTime: "14:00",
+            endTime: "14:15",
+            isBreak: true,
+            breakLabel: "Tea break",
+          },
+        ],
+      },
+    ] as never);
+    renderPage(BUILD);
+    expect(await screen.findByText("Half day · periods 1–5")).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: /Sunday/ })).not.toBeInTheDocument();
+    expect(screen.getByText("Tea break · 14:00–14:15")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add a period on Saturday at 12:00" }),
+    ).toBeInTheDocument(); // P5
+    expect(
+      screen.queryByRole("button", { name: "Add a period on Saturday at 13:00" }),
+    ).not.toBeInTheDocument(); // P6
+    expect(screen.getByText("Half day · no period")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add a period on Friday at 13:00" }),
+    ).toBeInTheDocument();
   });
 
   it("on a phone shows the week one day at a time instead of a sideways-scrolling grid", async () => {
@@ -307,5 +433,62 @@ describe("TimetableGridView", () => {
     expect(await screen.findByText("Get the timetable started")).toBeInTheDocument();
     expect(screen.getByText("Add your rooms")).toBeInTheDocument();
     expect(screen.getByText("Add the first period")).toBeInTheDocument();
+  });
+
+  describe("publish status bar", () => {
+    function withDraft(run: Record<string, unknown>) {
+      vi.spyOn(institutionService, "listAcademicSessions").mockResolvedValue([
+        {
+          academicSessionId: "year-1",
+          sessionLabel: "2027-28",
+          startDate: "2027-01-01",
+          endDate: "2028-01-01",
+        },
+      ] as never);
+      const base = (api.get as ReturnType<typeof vi.fn>).getMockImplementation() as
+        ((url: string, config?: unknown) => Promise<unknown>) | undefined;
+      (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string, config?: unknown) => {
+        if (url.endsWith("/generation/runs/current")) return Promise.resolve({ data: run });
+        return base ? base(url, config) : Promise.resolve({ data: [] });
+      });
+    }
+
+    it("says why a made timetable can't be published yet and where to fix it", async () => {
+      withDraft({
+        generation_run_id: "run-1",
+        placed_period_count: 160,
+        unplaced_period_count: 20,
+        report_json: { feasible: true },
+      });
+      renderPage(["TIMETABLE_VIEW", "TIMETABLE_BUILD", "STRUCTURE_MANAGE"]);
+      expect(await screen.findByText("Draft: 160 of 180 periods placed")).toBeInTheDocument();
+      expect(
+        screen.getByText(/You can't publish yet: 20 periods have no place/),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "See why and fix" })).toBeInTheDocument();
+    });
+
+    it("publishes a complete made timetable from the grid after confirming", async () => {
+      withDraft({
+        generation_run_id: "run-1",
+        placed_period_count: 180,
+        unplaced_period_count: 0,
+        report_json: { feasible: true },
+      });
+      (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: {} });
+      renderPage(["TIMETABLE_VIEW", "TIMETABLE_BUILD", "STRUCTURE_MANAGE"]);
+      expect(await screen.findByText("Draft ready: 180 periods")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Publish timetable" }));
+      expect(api.post).not.toHaveBeenCalled();
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.click(within(dialog).getByRole("button", { name: "Publish timetable" }));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith(
+          "/api/tenants/tenant-1/academic/timetable/generation/runs/run-1/publish",
+          {},
+          { params: { institutionId: "inst-1" } },
+        ),
+      );
+    });
   });
 });

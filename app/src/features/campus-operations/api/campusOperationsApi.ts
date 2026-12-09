@@ -6,6 +6,11 @@ export type Notice = {
   status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "ARCHIVED";
   audience_kind: string; created_by: string; read_receipt_count: number; acknowledged: boolean;
 };
+/** A student for the Library, Transport and Messages pickers, by student record (148). */
+export type StudentChoice = {
+  studentProfileId: string; fullName: string; studentCode: string; classLabel: string | null;
+  hasSignIn: boolean; reachable: boolean;
+};
 export type CatalogBook = {
   id: string; isbn: string | null; title: string; author: string | null;
   category: string | null; total_copies: number; available_copies: number;
@@ -13,16 +18,19 @@ export type CatalogBook = {
 export type BookCopy = { id: string; accession_number: string; status: string };
 export type Circulation = {
   id: string; book_id: string; title: string; copy_id: string; accession_number: string;
-  borrower_user_id: string; borrower_role: string; issued_at: string; due_date: string;
+  borrower_user_id: string | null; borrower_role: string; issued_at: string; due_date: string;
   returned_at: string | null; status: string; current_fine: number;
+  borrower_student_profile_id?: string | null; borrower_name?: string | null;
 };
 export type LibraryFine = {
   id: string; circulation_id: string; amount: number; amount_paid: number;
-  outstanding: number; status: string; assessed_at: string; borrower_user_id: string; title: string;
+  outstanding: number; status: string; assessed_at: string; borrower_user_id: string | null; title: string;
+  borrower_student_profile_id?: string | null; borrower_name?: string | null;
 };
 export type LibraryReservation = {
-  id: string; book_id: string; title: string; borrower_user_id: string;
+  id: string; book_id: string; title: string; borrower_user_id: string | null;
   queue_position: number; status: string; created_at: string;
+  borrower_student_profile_id?: string | null; borrower_name?: string | null;
 };
 export type FinePolicy = {
   grace_period_days: number; calculation_mode: "FLAT_DAILY_AMOUNT";
@@ -40,8 +48,9 @@ export type RouteStop = {
 };
 export type TransportAllocation = {
   id: string; route_id: string; route_name: string; stop_id: string; stop_name: string;
-  pickup_stop_id?: string; drop_stop_id?: string; passenger_user_id: string; status: string; allocated_at: string;
+  pickup_stop_id?: string; drop_stop_id?: string; passenger_user_id: string | null; status: string; allocated_at: string;
   fee_amount: number; transport_fee_code: string | null;
+  passenger_student_profile_id?: string | null; passenger_name?: string | null;
 };
 export const campusOperationsApi = {
   notices: async (tenant: string, institution: string) =>
@@ -74,13 +83,15 @@ export const campusOperationsApi = {
     (await api.get<Array<{ circulation_id: string; title: string; borrower_user_id: string; borrower_role: string; due_date: string; calendar_days_overdue: number; accrued_fine: number }>>(`/tenants/${tenant}/library/overdue`, { params: { institutionId: institution } })).data,
   renewBook: async (tenant: string, institution: string, circulationId: string, dueDate: string) =>
     (await api.post(`/tenants/${tenant}/library/circulations/${circulationId}/renew`, { dueDate }, { params: { institutionId: institution } })).data,
-  issueBook: async (tenant: string, body: { institutionId: string; bookId: string; copyId: string; borrowerUserId: string; dueDate: string }) =>
+  studentChoices: async (tenant: string, institution: string, q: string) =>
+    (await api.get<StudentChoice[]>(`/tenants/${tenant}/campus/students`, { params: { institutionId: institution, q: q || undefined } })).data,
+  issueBook: async (tenant: string, body: { institutionId: string; bookId: string; copyId: string; borrowerUserId?: string; borrowerStudentId?: string; dueDate: string }) =>
     (await api.post(`/tenants/${tenant}/library/circulations`, body)).data,
   returnBook: async (tenant: string, institution: string, circulationId: string) =>
     (await api.post(`/tenants/${tenant}/library/circulations/${circulationId}/return`, null, { params: { institutionId: institution } })).data,
   reservations: async (tenant: string, institution: string) =>
     (await api.get<LibraryReservation[]>(`/tenants/${tenant}/library/reservations`, { params: { institutionId: institution } })).data,
-  reserveBook: async (tenant: string, body: { institutionId: string; bookId: string; borrowerUserId: string }) =>
+  reserveBook: async (tenant: string, body: { institutionId: string; bookId: string; borrowerUserId?: string; borrowerStudentId?: string }) =>
     (await api.post(`/tenants/${tenant}/library/reservations`, body)).data,
   fines: async (tenant: string, institution: string) =>
     (await api.get<LibraryFine[]>(`/tenants/${tenant}/library/fines`, { params: { institutionId: institution } })).data,
@@ -116,7 +127,7 @@ export const campusOperationsApi = {
   routeStops: async (tenant: string, institution: string, routeId: string) =>
     (await api.get<RouteStop[]>(`/tenants/${tenant}/transport/routes/${routeId}/stops`, { params: { institutionId: institution } })).data,
   routeManifest: async (tenant: string, institution: string, routeId: string) =>
-    (await api.get<Array<{ route_name: string; vehicle_number: string; driver_name: string; driver_phone: string | null; total_capacity: number; allocated_seats: number; stop_id: string; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; student_name: string | null; parent_phone: string | null; pickup_stop_id: string | null; drop_stop_id: string | null }>>(`/tenants/${tenant}/transport/routes/${routeId}/manifest`, { params: { institutionId: institution } })).data,
+    (await api.get<Array<{ route_name: string; vehicle_number: string; driver_name: string; driver_phone: string | null; total_capacity: number; allocated_seats: number; stop_id: string; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; student_name: string | null; passenger_name?: string | null; passenger_student_profile_id?: string | null; parent_phone: string | null; pickup_stop_id: string | null; drop_stop_id: string | null }>>(`/tenants/${tenant}/transport/routes/${routeId}/manifest`, { params: { institutionId: institution } })).data,
   createRoute: async (tenant: string, body: {
     institutionId: string; routeName: string; vehicleNumber: string; driverName: string; driverPhone: string;
     capacity: number; transportFeeCode: string; stops: { name: string; pickupTime: string; dropTime: string; feeAmount: number; order: number; feeStructureReference?: string }[];
@@ -125,7 +136,7 @@ export const campusOperationsApi = {
     (await api.post(`/tenants/${tenant}/transport/routes/${routeId}/cancel`, null, { params: { institutionId: institution } })).data,
   allocations: async (tenant: string, institution: string) =>
     (await api.get<TransportAllocation[]>(`/tenants/${tenant}/transport/allocations`, { params: { institutionId: institution } })).data,
-  allocate: async (tenant: string, body: { institutionId: string; routeId: string; stopId: string; pickupStopId?: string; dropStopId?: string; passengerUserId: string }) =>
+  allocate: async (tenant: string, body: { institutionId: string; routeId: string; stopId: string; pickupStopId?: string; dropStopId?: string; passengerUserId?: string; passengerStudentId?: string }) =>
     (await api.post(`/tenants/${tenant}/transport/allocations`, body)).data,
   cancelAllocation: async (tenant: string, institution: string, id: string) =>
     (await api.post(`/tenants/${tenant}/transport/allocations/${id}/cancel`, null, { params: { institutionId: institution } })).data,

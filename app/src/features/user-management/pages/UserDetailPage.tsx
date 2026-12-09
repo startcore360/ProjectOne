@@ -50,6 +50,7 @@ export function UserDetailPage() {
   });
   const [needsScope, setNeedsScope] = useState(!initialScopeType);
   const [state, setState] = useState<LoadState>(initialScopeType ? "loading" : "idle");
+  const [credentialsKey, setCredentialsKey] = useState(0);
   const [user, setUser] = useState<UserSummary | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
 
@@ -161,13 +162,14 @@ export function UserDetailPage() {
             currentUserId={currentUserId}
             initialInstitutionId={scope.institutionId ?? ""}
             onDeactivated={() => setUser((prev) => (prev ? { ...prev, status: "DEACTIVATED" } : prev))}
+            onPasswordReset={() => setCredentialsKey((n) => n + 1)}
           />
 
           {user.userType === "STUDENT" && (
             <StudentOnboardingSection tenantId={tenantId} userAccountId={userId} />
           )}
           <PersonRolesCard userAccountId={userId} />
-          <SignInAccountCard userAccountId={userId} noAccountText="This user has no sign-in account yet." buttons={false} />
+          <SignInAccountCard key={credentialsKey} userAccountId={userId} noAccountText="This user has no sign-in account yet." buttons={false} />
         </>
       )}
     </div>

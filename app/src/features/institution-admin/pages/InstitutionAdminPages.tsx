@@ -14,7 +14,6 @@ import {
   SearchBox,
   SelectField,
   ErrorState,
-  LinkButton,
 } from "../../../design-system/components";
 import { Icon } from "../../../components/ui/Icon";
 import { useConfirm } from "../../../hooks";
@@ -295,11 +294,8 @@ export function InstitutionsPage() {
       )}
 
       {feedback && (
-        <Notice tone={feedback.tone}>
-          <span className="ia-row">
-            <span>{feedback.message}</span>
-            <LinkButton onClick={() => setFeedback(null)}>Dismiss</LinkButton>
-          </span>
+        <Notice tone={feedback.tone} onDismiss={() => setFeedback(null)}>
+          {feedback.message}
         </Notice>
       )}
 
@@ -681,7 +677,7 @@ export function RolesPermissionsPage() {
     <div className="app-page">
       <PageHeader
         title="Roles & permissions"
-        description="Standard roles are ready to use and cannot be changed. You can add your own roles."
+        description="Standard roles are ready to use. You can change what a standard role may do (except your own role), or add your own roles."
         actions={
           canManageCustomRole ? (
             <Button
@@ -697,13 +693,8 @@ export function RolesPermissionsPage() {
       />
 
       {feedback && (
-        <Notice tone={feedback.tone}>
-          <div className="ia-row">
-            <span>{feedback.message}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>
-              Dismiss
-            </Button>
-          </div>
+        <Notice tone={feedback.tone} onDismiss={() => setFeedback(null)}>
+          {feedback.message}
         </Notice>
       )}
       {loadError && !loading && (
@@ -888,11 +879,17 @@ export function MissingRolesPage() {
     setLoading(true);
     setLoadError("");
     try {
-      const [mapData, overrideData] = await Promise.all([
+      const [mapData, overrideData, hierarchy] = await Promise.all([
         rolldownService.getRolldownMap(tenantId),
         rolldownService.getOverrides(tenantId),
+        // A failed lookup only means no filter; the full list still shows.
+        institutionService.getHierarchy(tenantId).catch(() => null),
       ]);
-      setEntries(Array.isArray(mapData) ? mapData : []);
+      const all = Array.isArray(mapData) ? mapData : [];
+      // A standalone school sees only its own rules, not university or college ones (QA-014).
+      const tenantType = hierarchy?.tenantType ?? "";
+      const own = all.filter((entry) => entry.context === tenantType);
+      setEntries(own.length > 0 ? own : all);
       setOverrides(Array.isArray(overrideData) ? overrideData : []);
     } catch {
       setLoadError(
@@ -945,13 +942,8 @@ export function MissingRolesPage() {
       />
 
       {feedback && (
-        <Notice tone={feedback.tone}>
-          <div className="ia-row">
-            <span>{feedback.message}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>
-              Dismiss
-            </Button>
-          </div>
+        <Notice tone={feedback.tone} onDismiss={() => setFeedback(null)}>
+          {feedback.message}
         </Notice>
       )}
 

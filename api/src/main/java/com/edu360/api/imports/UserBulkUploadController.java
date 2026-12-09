@@ -59,8 +59,42 @@ public class UserBulkUploadController {
     @Operation(summary = "Download the School or College student-family template for the selected institution")
     public ResponseEntity<ImportTemplateResponse> getStudentFamilyTemplate(
             @PathVariable UUID tenantId,
-            @PathVariable UUID institutionId) {
-        return ResponseEntity.ok(userBulkUploadService.getStudentFamilyTemplate(tenantId, institutionId));
+            @PathVariable UUID institutionId,
+            Authentication authentication) {
+        RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
+        return ResponseEntity.ok(userBulkUploadService.getStudentFamilyTemplate(principal, tenantId, institutionId));
+    }
+
+    @GetMapping("/institutions/{institutionId}/student-import-template.xlsx")
+    @Operation(summary = "Download the students-and-guardians template as an Excel file (text cells, dropdowns, instructions)")
+    public ResponseEntity<byte[]> getStudentFamilyTemplateXlsx(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID institutionId,
+            Authentication authentication) {
+        RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
+        byte[] file = userBulkUploadService.studentFamilyTemplateXlsx(principal, tenantId, institutionId);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"students_and_guardians_template.xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(file);
+    }
+
+    @PostMapping(value = "/institutions/{institutionId}/student-imports/check-file",
+            consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Upload an .xlsx (or .csv) students-and-guardians file and check it like the CSV upload")
+    public ResponseEntity<ImportJobResponse> checkStudentFamilyFile(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID institutionId,
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            Authentication authentication) throws java.io.IOException {
+        RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
+        if (rateLimits != null) rateLimits.checkBulkImport(tenantId, principal.userAccountId(), remoteAddress());
+        if (file.getSize() > XlsxSheets.MAX_BYTES) throw new com.edu360.api.exception.BusinessRuleViolationException(
+                "IMPORT_FILE_TOO_LARGE", "The file is larger than 5 MB. Split it into smaller files.");
+        return ResponseEntity.status(HttpStatus.ACCEPTED)
+                .body(userBulkUploadService.checkStudentFamilyFile(principal, tenantId, institutionId, file.getBytes()));
     }
 
     @PostMapping("/user-imports")

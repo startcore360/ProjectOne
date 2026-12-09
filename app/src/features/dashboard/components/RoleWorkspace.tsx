@@ -345,7 +345,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       {engagementSlot}
 
       {summary?.setup && summary.totalStudents === 0 && summary.totalStaff === 0 && (
-        <SetupGuideCard steps={summary.setup} institutionType={institutionType} />
+        <SetupGuideCard steps={summary.setup} institutionType={institutionType} tenantId={tenantId} institutionId={summary.institutionId ?? activeInstitutionId} />
       )}
 
       {attentionMetrics.length > 0 && showFigures && (
@@ -403,7 +403,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
       )}
 
       {summary?.setup && !(summary.totalStudents === 0 && summary.totalStaff === 0) && (
-        <SetupGuideCard steps={summary.setup} institutionType={institutionType} />
+        <SetupGuideCard steps={summary.setup} institutionType={institutionType} tenantId={tenantId} institutionId={summary.institutionId ?? activeInstitutionId} />
       )}
 
       {isTeacher && tenantId && (

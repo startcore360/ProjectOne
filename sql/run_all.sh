@@ -261,6 +261,18 @@ run edu360_v4_test 142_v41_notification_triggers.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/142t_tests_notification_triggers.sql" > /dev/null
 run edu360_v4_test 143_v41_standalone_grievance_fallback.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/143t_tests_standalone_grievance_fallback.sql" > /dev/null
+run edu360_v4_test 144_v41_staff_profile_full_details.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/144t_tests_staff_profile_full_details.sql" > /dev/null
+run edu360_v4_test 145_v41_subject_allocation_reassign.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/145t_tests_subject_allocation_reassign.sql" > /dev/null
+run edu360_v4_test 146_v41_weekly_requirement_zero_periods.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/146t_tests_subject_weekly_requirement_zero.sql" > /dev/null
+run edu360_v4_test 147_v41_standalone_school_admin_notice_submit.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/147t_tests_standalone_school_admin_notice_submit.sql" > /dev/null
+run edu360_v4_test 148_v41_student_record_borrowers_passengers.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/148t_tests_student_record_borrowers_passengers.sql" > /dev/null
+run edu360_v4_test 149_v41_exam_timetable_process.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/149t_tests_exam_timetable_process.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_test 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
@@ -398,6 +410,18 @@ run edu360_v4_ref 142_v41_notification_triggers.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/142t_tests_notification_triggers.sql" > /dev/null
 run edu360_v4_ref 143_v41_standalone_grievance_fallback.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/143t_tests_standalone_grievance_fallback.sql" > /dev/null
+run edu360_v4_ref 144_v41_staff_profile_full_details.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/144t_tests_staff_profile_full_details.sql" > /dev/null
+run edu360_v4_ref 145_v41_subject_allocation_reassign.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/145t_tests_subject_allocation_reassign.sql" > /dev/null
+run edu360_v4_ref 146_v41_weekly_requirement_zero_periods.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/146t_tests_subject_weekly_requirement_zero.sql" > /dev/null
+run edu360_v4_ref 147_v41_standalone_school_admin_notice_submit.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/147t_tests_standalone_school_admin_notice_submit.sql" > /dev/null
+run edu360_v4_ref 148_v41_student_record_borrowers_passengers.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/148t_tests_student_record_borrowers_passengers.sql" > /dev/null
+run edu360_v4_ref 149_v41_exam_timetable_process.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/149t_tests_exam_timetable_process.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_ref 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null

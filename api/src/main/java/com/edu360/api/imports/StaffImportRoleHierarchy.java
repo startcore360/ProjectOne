@@ -55,4 +55,32 @@ public final class StaffImportRoleHierarchy {
     public static Set<String> mappedRoleCodes() {
         return RANKS.keySet();
     }
+
+    /** Why the actor may not assign the role: a code and a plain message. */
+    public record Problem(String code, String message) {}
+
+    /**
+     * The actor's own highest role at this institution must rank at or above the role they assign. Used by the
+     * check step and the save step, so a row that passes the check is not refused at save time. Null when allowed.
+     */
+    public static Problem assignProblem(org.springframework.jdbc.core.JdbcTemplate jdbc, java.util.UUID tenantId,
+            java.util.UUID actorId, java.util.UUID institutionId, String targetRole) {
+        java.util.List<String> actorRoles = jdbc.query("""
+                select rd.role_code from app.user_role_assignment ura
+                join app.role_definition rd on rd.tenant_id=ura.tenant_id and rd.role_definition_id=ura.role_definition_id
+                where ura.tenant_id=? and ura.user_account_id=? and ura.status='ACTIVE'
+                  and (ura.institution_id=? or ura.scope_type='TENANT')
+                order by case ura.scope_type when 'DEPARTMENT' then 0 when 'INSTITUTION' then 1 else 2 end,
+                         ura.effective_from desc
+                """, (rs, n) -> rs.getString(1), tenantId, actorId, institutionId);
+        if (actorRoles == null || actorRoles.isEmpty()) return new Problem("ROLE_HIERARCHY_UNAVAILABLE",
+                "Your active role could not be verified for this institution. Sign in again or contact your Admin.");
+        int actorRank = rank(actorRoles.get(0));
+        int targetRank = rank(targetRole);
+        if (actorRank < 0 || targetRank < 0) return new Problem("ROLE_HIERARCHY_UNAVAILABLE",
+                "The role hierarchy could not be verified for this role. Contact your Admin before importing it.");
+        if (targetRank < actorRank) return new Problem("ROLE_ABOVE_ACTOR",
+                "You cannot give a role above your own. Choose a role at your level or below, or ask an institution Admin to import this row.");
+        return null;
+    }
 }

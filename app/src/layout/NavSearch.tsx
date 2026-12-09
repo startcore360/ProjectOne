@@ -83,7 +83,7 @@ export function NavSearch({ pages, features }: { pages: readonly Page[]; feature
       {showPanel && (
         <div className="app-topsearch__panel">
           {hits.length === 0 ? (
-            <p className="app-topsearch__empty" role="status">No page or action matches “{query}”. Try a shorter word.</p>
+            <p className="app-topsearch__empty" role="status">No page or action matches “{query}”. Try another word.</p>
           ) : (
             <>
               <ul id={listId} role="listbox" aria-label="Search results">

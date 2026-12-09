@@ -169,3 +169,104 @@
     flex: 1 1 100%;
   }
 }
+
+/* Add many rooms: one card per group of rooms, then the preview names as clickable chips. */
+.qr__line {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+/* All five fields on one row when there is room; they wrap on narrow screens. */
+.qr__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.qr__line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.qr__line-actions .app-icon-button:not(.qr__remove) {
+  margin-inline-start: auto;
+}
+.qr__group {
+  display: grid;
+  gap: var(--space-2);
+}
+.qr__group + .qr__group {
+  margin-top: var(--space-3);
+}
+.qr__group .qs__muted {
+  font-weight: 600;
+}
+.qr__names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.qr__name,
+.qr__name-input {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: 500 var(--fs-body-sm) var(--font-body);
+}
+.qr__name {
+  cursor: pointer;
+}
+.qr__name:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+.qr__name:focus-visible,
+.qr__name-input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.qr__name:disabled {
+  cursor: default;
+}
+.qr__name[data-skip] {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+.qr__name[data-clash] {
+  border-color: var(--color-status-danger-border);
+  color: var(--color-status-danger-text);
+}
+.qr__name em {
+  font: 600 var(--fs-caption) var(--font-body);
+  font-style: normal;
+}
+.qr__name-input {
+  width: 10rem;
+}
+/* A floor box: its title, one row per kind of room (fields + remove), then the floor's buttons. */
+.qr__floor-title {
+  margin: 0;
+  font: 600 var(--fs-body) var(--font-body);
+}
+.qr__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+.qr__row + .qr__row {
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-border-divider);
+}
+.qr__remove {
+  margin-bottom: var(--space-1);
+}
+.qr__problem {
+  grid-column: 1 / -1;
+  margin: 0;
+}

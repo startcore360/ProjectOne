@@ -1,4 +1,4 @@
-# Provisions the edu_app Postgres role used by the Spring Boot datasource (never a
+﻿# Provisions the edu_app Postgres role used by the Spring Boot datasource (never a
 # superuser, never BYPASSRLS - see sql/01_schema.sql). Generates a random password only
 # if docker/postgres/.env.local does not already hold one; reuses it on every later run.
 # Applies the EDU 360 schema (sql/) to the dev database if not already applied.
@@ -33,12 +33,19 @@ if (-not (Test-Path $envFile)) {
     # deliberately never granted write access to, matching the schema's own role separation) -
     # append it, once, without touching the existing EDU_APP_PASSWORD line at all.
     $existing = Get-Content $envFile -Raw
-    if ($existing -notmatch 'EDU_PLATFORM_PASSWORD=') {
+    if ($existing -notmatch '(?m)^EDU_PLATFORM_PASSWORD=') {
         $platformPassword = New-StrongPassword
         Add-Content -Path $envFile -Value "`nEDU_PLATFORM_PASSWORD=$platformPassword" -NoNewline
         Write-Host "Added a new edu_platform password to $envFile (edu_app password untouched)"
     }
 }
+# EDU_REPORT_PASSWORD: the read-only login behind Reports (executive dashboard). Added once, like the line above.
+# ANCHORED: .env.local may already hold DEV_EDU_REPORT_PASSWORD=, which an unanchored match mistook for this line.
+if ((Get-Content $envFile -Raw) -notmatch '(?m)^EDU_REPORT_PASSWORD=') {
+    Add-Content -Path $envFile -Value ("`nEDU_REPORT_PASSWORD=" + (New-StrongPassword)) -NoNewline
+    Write-Host "Added a new edu_report password to $envFile"
+}
+$reportPassword = (Get-Content $envFile | Select-String '^EDU_REPORT_PASSWORD=(.*)$').Matches[0].Groups[1].Value
 
 $password = (Get-Content $envFile | Select-String '^EDU_APP_PASSWORD=(.*)$').Matches[0].Groups[1].Value
 if ([string]::IsNullOrWhiteSpace($password)) {
@@ -62,7 +69,35 @@ function Run-Sql($file) {
     # Copy the file in and run it with psql -f, instead of piping it through PowerShell: Windows
     # PowerShell 5.1 re-encodes piped text to native programs, which turned every non-ASCII
     # character of the bundle (e.g. the '<=3.2' (U+2264) version labels in 05_ref_data.sql) into '?'.
-        if ($file -eq "67_v41_assignment_and_submission_schema.sql") {
+        # 20 is re-run on every start, but 137 later replaces the same guard function with the standalone-school
+    # version (Management may approve payroll totals). Re-running 20 after that silently put the old guard back,
+    # and adding a Management user then failed. Skip 20 once the 137 version is in place.
+    if ($file -eq "20_v41_never_allowed_guard.sql") {
+        $has137Guard = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT coalesce(bool_or(prosrc LIKE '%fn_is_standalone_school%'), false) FROM pg_proc WHERE proname = 'fn_role_action_never_allowed'"
+        if ($has137Guard.Trim() -eq "t") { return }
+    }
+    # 64 is re-run on every start, but 132 later replaces the merit-approval guard so a standalone School or College
+    # Admin may approve (TPA-14). Re-running 64 put the Principal-only guard back and approving a merit list failed
+    # with HTTP 503. Skip 64 once the 132 version is in place.
+    if ($file -eq "64_v41_merit_list_and_seat_allocation.sql") {
+        $has132Guard = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT coalesce(bool_or(prosrc LIKE '%SCHOOL_ADMIN%'), false) FROM pg_proc WHERE proname = 'fn_validate_merit_approval'"
+        if ($has132Guard.Trim() -eq "t") { return }
+    }
+    # 74 is re-run on every start, but 106 (and 148) later replace the library dues view. Re-running 74 put the old
+    # view back (fines ignored the student/staff fine rules) and would fail against 148's new view shape.
+    # Skip 74 once 106 is in place (it creates app.library_member_fine_policy).
+    if ($file -eq "74_v41_library_and_transport_schema.sql") {
+        $has106 = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.library_member_fine_policy') IS NOT NULL"
+        if ($has106.Trim() -eq "t") { return }
+    }
+    # 66 is re-run on every start, but 120 later replaces the attendance scope guard with the version that
+    # accepts a recorded step-in. Re-running 66 after that put the old guard back, and a School Admin who
+    # stepped in was refused when saving attendance (HTTP 403). Skip 66 once the 120 version is in place.
+    if ($file -eq "66_v41_attendance_and_medical_exemptions.sql") {
+        $has120Guard = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT coalesce(bool_or(prosrc LIKE '%ATTENDANCE_STEP_IN_REQUIRED%'), false) FROM pg_proc WHERE proname = 'fn_attendance_session_scope_guard'"
+        if ($has120Guard.Trim() -eq "t") { return }
+    }
+    if ($file -eq "67_v41_assignment_and_submission_schema.sql") {
         $has67 = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.assignment') IS NOT NULL"
         if ($has67.Trim() -eq "t") { return }
     }
@@ -191,7 +226,7 @@ foreach ($f in @("12d_v41_platform_role_templates.sql", "14_v41_audit_foundation
                  "109_v41_c18_community_posts.sql", "110_v41_c18_community_events.sql", "111_v41_c19_engagement.sql",
                  "112_v41_file_purpose_reconcile.sql", "113_v41_staff_checkin_consent_and_retention.sql",
                  "114_v41_daily_modules_gaps_2.sql", "115_v41_platform_invoice_cancel_and_ticket_comments.sql",
-                 "116_v41_owner_post_grants.sql", "117_v41_school_admin_setup_permissions.sql", "118_v41_room_legacy_columns_optional.sql", "119_v41_school_exam_cycles.sql", "120_v41_attendance_step_in_marker.sql", "121_v41_term_open_until_locked.sql", "122_v41_school_admin_term_lock.sql", "123_v41_attendance_session_draft.sql", "124_v41_payroll_approval_processes.sql", "126_v41_school_admin_library_certificate_permissions.sql", "128_v41_admission_cycle_class.sql", "130_v41_owner_staff_checkin_review.sql", "131_v41_staff_emergency_contact.sql", "132_v41_standalone_owner_actions.sql", "133_v41_temporary_password_vault.sql", "134_v41_platform_temporary_password_vault.sql", "135_v41_checkin_location_address.sql", "136_v41_guardian_contact_without_login.sql")) {
+                 "116_v41_owner_post_grants.sql", "117_v41_school_admin_setup_permissions.sql", "118_v41_room_legacy_columns_optional.sql", "119_v41_school_exam_cycles.sql", "120_v41_attendance_step_in_marker.sql", "121_v41_term_open_until_locked.sql", "122_v41_school_admin_term_lock.sql", "123_v41_attendance_session_draft.sql", "124_v41_payroll_approval_processes.sql", "126_v41_school_admin_library_certificate_permissions.sql", "128_v41_admission_cycle_class.sql", "130_v41_owner_staff_checkin_review.sql", "131_v41_staff_emergency_contact.sql", "132_v41_standalone_owner_actions.sql", "133_v41_temporary_password_vault.sql", "134_v41_platform_temporary_password_vault.sql", "135_v41_checkin_location_address.sql", "136_v41_guardian_contact_without_login.sql", "137_v41_standalone_school_hierarchy.sql", "138_v41_standalone_management_visibility.sql", "139_v41_exam_timetable_approval.sql", "140_v41_weekly_off_half_day.sql", "141_v41_weekly_off_half_day_periods.sql", "142_v41_notification_triggers.sql", "143_v41_standalone_grievance_fallback.sql", "144_v41_staff_profile_full_details.sql", "145_v41_subject_allocation_reassign.sql", "146_v41_weekly_requirement_zero_periods.sql", "147_v41_standalone_school_admin_notice_submit.sql", "148_v41_student_record_borrowers_passengers.sql", "149_v41_exam_timetable_process.sql")) {
     Run-Sql $f
 }
 Write-Host "V4.1 migrations applied (including the term lock and permanent roll-down revocation engines)."
@@ -222,6 +257,10 @@ Write-Host "Granted edu_app read-only access to platform.tenant, platform.platfo
 # not granting it anything new: every grant it needs already exists in the approved bundle.
 docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -v ON_ERROR_STOP=1 -q -c "ALTER ROLE edu_platform WITH LOGIN PASSWORD '$platformPassword'"
 Write-Host "edu_platform role credential set."
+# edu_report (created and granted SELECT by sql/01_schema.sql, NOBYPASSRLS) is the Reports login. Without a known
+# password the backend had no reporting connection and Reports said "edu_report connection is not configured".
+docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -v ON_ERROR_STOP=1 -q -c "ALTER ROLE edu_report WITH LOGIN PASSWORD '$reportPassword'"
+Write-Host "edu_report role credential set."
 
 # public.audit_logs is LEGACY, not a D4 table (sql/14_v41_audit_foundation.sql now creates it in
 # the AuditLog entity's shape). Tenant audit goes to app.audit_outbox (RLS, append-only, granted

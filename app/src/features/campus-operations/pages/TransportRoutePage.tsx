@@ -7,6 +7,8 @@ import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi, type RouteStop, type TransportAllocation, type TransportRoute } from "../api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
+import { PersonPicker } from "../components/PersonPicker";
+import { personBody } from "../components/personBody";
 import "./campusOperations.css";
 
 // "key" is a stable id so removing a middle stop never moves another stop's typed values.
@@ -27,7 +29,7 @@ export default function TransportRoutePage() {
   const [routes, setRoutes] = useState<TransportRoute[]>([]);
   const [allocations, setAllocations] = useState<TransportAllocation[]>([]);
   const [passengers, setPassengers] = useState<UserSummary[]>([]);
-  const [manifest, setManifest] = useState<Array<{ stop_id: string; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; student_name: string | null; parent_phone: string | null; pickup_stop_id: string | null; drop_stop_id: string | null; driver_name: string; vehicle_number: string }>>([]);
+  const [manifest, setManifest] = useState<Array<{ stop_id: string; stop_order: number; stop_name: string; pickup_time: string | null; drop_time: string | null; passenger_user_id: string | null; passenger_student_profile_id?: string | null; passenger_name?: string | null; student_name: string | null; parent_phone: string | null; pickup_stop_id: string | null; drop_stop_id: string | null; driver_name: string; vehicle_number: string }>>([]);
   const [manifestRoute, setManifestRoute] = useState("");
   const [stops, setStops] = useState<RouteStop[]>([]);
   const [selectedRoute, setSelectedRoute] = useState("");
@@ -139,12 +141,18 @@ export default function TransportRoutePage() {
     ...(canManage ? [{ id: "create", label: "Create route" }, { id: "allocate", label: "Allocate passenger" }, { id: "allocations", label: "Passenger allocations" }] : []),
   ];
   const activeTab = tabItems.some((item) => item.id === tab) ? tab : "routes";
-  const passengerName = (id: string) => passengers.find((person) => person.userAccountId === id)?.displayName ?? "Assigned passenger";
+  // The server sends the passenger's name (student record or account); the users list is only a fallback for old rows.
+  const passengerName = (row: { passenger_name?: string | null; passenger_user_id?: string | null }) =>
+    row.passenger_name || passengers.find((person) => person.userAccountId === row.passenger_user_id)?.displayName || "Assigned passenger";
+  const passengerKey = (row: { passenger_user_id?: string | null; passenger_student_profile_id?: string | null }) =>
+    row.passenger_student_profile_id ?? row.passenger_user_id ?? "";
+  const riderName = (row: { passenger_name?: string | null; student_name?: string | null }) =>
+    row.passenger_name ?? row.student_name ?? "Assigned passenger";
   const createBlocker = !routeName.trim() ? "Enter a route name." : !vehicleNumber.trim() ? "Enter the vehicle registration." : !driverName.trim() ? "Enter the driver's name."
     : stopDrafts.some((s) => !s.name.trim()) ? "Give every stop a name."
       : stopDrafts.some((s) => Number(s.feeAmount) > 0 && !s.feeStructureReference.trim()) ? "A stop with a fee needs a fee structure reference." : "";
   const allocateBlocker = !selectedRoute ? "Choose a route." : !selectedStop ? "Choose a pickup stop." : !selectedDropStop ? "Choose a drop stop." : !passengerId.trim() ? "Choose a passenger." : "";
-  return <main className="app-page">
+  return <div className="app-page">
     {confirmDialog}
     <PageHeader title="Transport" description="Set up transport routes and stops, assign passengers to routes, and keep track of available seats. Student pickup fees can reference an existing fee structure." />
     {!canView && <Notice tone="warning">You do not have permission to view transport routes for this institution. Ask your Admin to grant transport access.</Notice>}
@@ -213,7 +221,7 @@ export default function TransportRoutePage() {
 
     {activeTab === "allocate" && canManage && <Panel title="Allocate passenger" description="Give a student or staff member a seat on a route. A full route does not accept more passengers.">
       <form className="app-form" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
-        institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, passengerUserId: passengerId,
+        institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, ...personBody(passengerId, "passengerUserId", "passengerStudentId"),
       }), "Passenger allocated to the route.")}>
         <div className="app-form-grid">
           <SelectField id="transport-allocate-route" label="Route" required value={selectedRoute} error={fieldErrors.routeId} onChange={(e) => setSelectedRoute(e.target.value)}>
@@ -225,9 +233,9 @@ export default function TransportRoutePage() {
           <SelectField id="transport-allocate-drop-stop" label="Drop stop" required value={selectedDropStop} error={fieldErrors.dropStopId} onChange={(e) => setSelectedDropStop(e.target.value)}>
             <option value="">Select drop stop</option>{stops.map((stop) => <option key={stop.id} value={stop.id}>{stop.stop_order + 1}. {stop.stop_name}</option>)}
           </SelectField>
-          <SelectField id="transport-allocate-passenger" label="Passenger" required value={passengerId} error={fieldErrors.passengerUserId} onChange={(e) => setPassengerId(e.target.value)}>
-            <option value="">Select a student or staff member</option>{passengers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType === "STUDENT" ? "Student" : person.userType === "GUARDIAN" ? "Guardian" : "Staff"})</option>)}
-          </SelectField>
+          <PersonPicker id="transport-allocate-passenger" label="Passenger" required tenant={tenant} institution={institution}
+            people={passengers.filter((person) => person.userType === "STAFF")} peopleWord={() => "Staff"}
+            value={passengerId} error={fieldErrors.passengerUserId || fieldErrors.passengerStudentId} onChange={setPassengerId} />
         </div>
         <div className="campus-form-actions">
           <Button type="submit" busy={busy} disabled={Boolean(allocateBlocker)}>Allocate seat</Button>
@@ -239,15 +247,15 @@ export default function TransportRoutePage() {
     {manifest.length > 0 && <>
       <Panel title={`Driver manifest — ${manifestRoute}`} description={`Driver: ${manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: ${manifest[0]?.vehicle_number ?? "Unassigned"}. Print a route-only sheet for the driver.`}>
         <div className="app-panel__body app-stack">
-          <DataTable ariaLabel="Driver manifest" pagination={false} headers={["Stop", "Pickup", "Drop", "Students"]}>
+          <DataTable ariaLabel="Driver manifest" pagination={false} headers={["Stop", "Pickup", "Drop", "Passengers"]}>
             {manifestStops.map((stop) => {
-              const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && item.passenger_user_id);
+              const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && (item.passenger_user_id || item.passenger_student_profile_id));
               const pickup = atStop.filter((item) => item.pickup_stop_id === stop.stop_id);
               const drop = atStop.filter((item) => item.drop_stop_id === stop.stop_id);
               return <tr key={stop.stop_id}><td>{stop.stop_order + 1}. {stop.stop_name}</td>
-                <td>{stop.pickup_time ?? "—"}{pickup.map((item) => <div key={item.passenger_user_id}>{item.student_name ?? "Assigned student"}</div>)}</td>
-                <td>{stop.drop_time ?? "—"}{drop.map((item) => <div key={item.passenger_user_id}>{item.student_name ?? "Assigned student"}</div>)}</td>
-                <td>{atStop.map((item) => item.student_name ?? "Assigned student").filter((name, index, all) => all.indexOf(name) === index).join(", ") || "—"}</td>
+                <td>{stop.pickup_time ?? "—"}{pickup.map((item) => <div key={passengerKey(item)}>{riderName(item)}</div>)}</td>
+                <td>{stop.drop_time ?? "—"}{drop.map((item) => <div key={passengerKey(item)}>{riderName(item)}</div>)}</td>
+                <td>{atStop.map((item) => riderName(item)).filter((name, index, all) => all.indexOf(name) === index).join(", ") || "—"}</td>
               </tr>;
             })}
           </DataTable>
@@ -260,14 +268,14 @@ export default function TransportRoutePage() {
         <p><strong>Driver:</strong> {manifest[0]?.driver_name ?? "Unassigned"} <strong>Vehicle:</strong> {manifest[0]?.vehicle_number ?? "Unassigned"}</p>
         <table><thead><tr><th>Stop order and name</th><th>Pickup students</th><th>Drop students</th>{canManage && <th>Parent phone (staff use)</th>}</tr></thead>
           <tbody>{manifestStops.map((stop) => {
-            const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && item.passenger_user_id);
+            const atStop = manifest.filter((item) => item.stop_id === stop.stop_id && (item.passenger_user_id || item.passenger_student_profile_id));
             const pickup = atStop.filter((item) => item.pickup_stop_id === stop.stop_id);
             const drop = atStop.filter((item) => item.drop_stop_id === stop.stop_id);
             const contacts = atStop.filter((item) => item.parent_phone).map((item) => item.parent_phone).filter((phone, index, all) => all.indexOf(phone) === index);
             return <tr key={stop.stop_id}>
               <td>{stop.stop_order + 1}. {stop.stop_name}<div>Pickup: {stop.pickup_time ?? "—"} · Drop: {stop.drop_time ?? "—"}</div></td>
-              <td>{pickup.map((item) => item.student_name ?? "Assigned student").join(", ") || "—"}</td>
-              <td>{drop.map((item) => item.student_name ?? "Assigned student").join(", ") || "—"}</td>
+              <td>{pickup.map((item) => riderName(item)).join(", ") || "—"}</td>
+              <td>{drop.map((item) => riderName(item)).join(", ") || "—"}</td>
               {canManage && <td>{contacts.join(", ") || "No verified guardian contact on file"}</td>}
             </tr>;
           })}</tbody></table>
@@ -281,12 +289,12 @@ export default function TransportRoutePage() {
         <DataTable ariaLabel="Passenger allocations" loading={loading && allocations.length === 0} loadingLabel="Loading allocations" showPageSize={false}
           headers={["Route", "Stop", "Passenger", "Stop fee", "Status", "Action"]}>
           {allocations.map((allocation) => <tr key={allocation.id}>
-            <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{passengerName(allocation.passenger_user_id)}</td>
+            <td>{allocation.route_name}</td><td>{allocation.stop_name}</td><td>{passengerName(allocation)}</td>
             <td>INR {Number(allocation.fee_amount).toFixed(2)}</td><td><StatusBadge value={allocation.status} /></td>
-            <td>{allocation.status === "ACTIVE" && <Button variant="tertiary" size="sm" disabled={busy} onClick={() => void cancelAllocation(allocation, passengerName(allocation.passenger_user_id))}>Cancel</Button>}</td>
+            <td>{allocation.status === "ACTIVE" && <Button variant="tertiary" size="sm" disabled={busy} onClick={() => void cancelAllocation(allocation, passengerName(allocation))}>Cancel</Button>}</td>
           </tr>)}
         </DataTable>
       )}
     </Panel>}
-  </main>;
+  </div>;
 }

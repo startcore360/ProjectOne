@@ -13,7 +13,8 @@ import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
 import { institutionService, type SetupStatus } from "../api/institutionService";
-import { buildSchoolSetupSteps } from "./schoolSetupSteps";
+import { buildAllSchoolSetupSteps } from "./schoolSetupSteps";
+import { dashboardService, type DashboardSetupStep } from "../../dashboard/api/dashboardService";
 import { InstitutionPicker } from "../components/InstitutionPicker";
 import { useActiveInstitutionId } from "../hooks/useActiveInstitutionId";
 
@@ -27,6 +28,7 @@ export default function SchoolSetupGuidePage() {
   const schools = useMemo(() => institutions.filter((item) => item.institutionType === "SCHOOL"), [institutions]);
 
   const [status, setStatus] = useState<SetupStatus | null>(null);
+  const [other, setOther] = useState<DashboardSetupStep[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -35,7 +37,13 @@ export default function SchoolSetupGuidePage() {
     setLoading(true);
     setError("");
     try {
-      setStatus(await institutionService.getSetupStatus(tenantId, institutionId));
+      // Staff, fees, students and the rest come from the dashboard summary; a failure there only hides those steps.
+      const [academic, summary] = await Promise.all([
+        institutionService.getSetupStatus(tenantId, institutionId),
+        dashboardService.getSummary(tenantId).then((res) => res.data.setup ?? []).catch(() => [] as DashboardSetupStep[]),
+      ]);
+      setStatus(academic);
+      setOther(summary);
     } catch (cause: unknown) {
       setStatus(null);
       setError(getApiErrorMessage(cause) || "Could not load the setup progress.");
@@ -50,7 +58,7 @@ export default function SchoolSetupGuidePage() {
 
   const steps = useMemo<SetupChecklistStep[]>(() => {
     if (!status || !institutionId) return [];
-    const defs = buildSchoolSetupSteps(status, institutionId);
+    const defs = buildAllSchoolSetupSteps(status, other);
     const nextId = defs.find((def) => !def.done)?.id;
     return defs.map((def) => {
       const isNext = def.id === nextId;
@@ -67,7 +75,7 @@ export default function SchoolSetupGuidePage() {
         ),
       };
     });
-  }, [status, institutionId, navigate]);
+  }, [status, other, institutionId, navigate]);
 
   const noSchool = !institutionsLoading && schools.length === 0;
 
@@ -75,7 +83,7 @@ export default function SchoolSetupGuidePage() {
     <div className="app-page">
       <PageHeader
         title="Set up your school"
-        description="Follow these steps in order. Each one opens its own screen, and you can always come back here to see what is left."
+        description="Everything your school needs, in one list. Each step opens its own screen; come back here to see what is left."
       />
       {schools.length > 1 && (
         <InstitutionPicker

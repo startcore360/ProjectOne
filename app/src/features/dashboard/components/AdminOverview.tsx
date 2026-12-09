@@ -173,7 +173,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
         </div>
       )}
 
-      {summary && nextStep && <SetupGuideCard steps={setup} institutionType={college ? "COLLEGE" : "SCHOOL"} startExpanded />}
+      {summary && nextStep && <SetupGuideCard steps={setup} institutionType={college ? "COLLEGE" : "SCHOOL"} tenantId={tenantId} institutionId={institutionId} startExpanded />}
 
       {summary && !isNew && (
         <div className="app-two-col">

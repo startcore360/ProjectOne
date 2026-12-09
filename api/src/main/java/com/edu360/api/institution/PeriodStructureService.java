@@ -13,7 +13,7 @@ public class PeriodStructureService {
  public PeriodStructureService(JdbcTemplate jdbc,InstitutionRepository institutions,PermissionEvaluatorService permissions){this.jdbc=jdbc;this.institutions=institutions;this.permissions=permissions;}
 
  @Transactional(readOnly=true) public List<PeriodStructureResponse> list(RbacPrincipal actor,UUID institutionId){
-  authorize(actor,institutionId);
+  authorizeRead(actor,institutionId);
   List<Map<String,Object>> rows=jdbc.queryForList("SELECT ps.*,cg.group_name,p.program_name FROM app.period_structure ps LEFT JOIN app.class_group cg ON cg.tenant_id=ps.tenant_id AND cg.class_group_id=ps.class_group_id LEFT JOIN app.program p ON p.tenant_id=ps.tenant_id AND p.program_id=ps.program_id WHERE ps.tenant_id=? AND ps.institution_id=? ORDER BY ps.academic_session_id,ps.structure_name",actor.tenantId(),institutionId);
   return rows.stream().map(row->mapStructure(actor.tenantId(),row)).toList();
  }
@@ -83,9 +83,51 @@ public class PeriodStructureService {
   authorize(actor,institution); String k=kind==null?"":kind.trim().toUpperCase(Locale.ROOT);
   if(!Set.of("CLASSROOM","LAB","GROUND","HALL","OTHER").contains(k))throw rule("ROOM_KIND_INVALID","Choose Classroom, Lab, Ground, Hall or Other.");
   if(name==null||name.isBlank())throw rule("ROOM_NAME_REQUIRED","Enter a room name before saving.");
-  if(capacity!=null&&capacity<0)throw rule("ROOM_CAPACITY_INVALID","Capacity must be zero or greater, or left blank.");
+  // ck_room_capacity: 1 to 10,000 (open item C7). Checked here so 0 gets a clear message, not a database error.
+  if(capacity!=null&&(capacity<1||capacity>10000))throw rule("ROOM_CAPACITY_INVALID","Capacity must be from 1 to 10,000, or left blank.");
   UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.room(tenant_id,room_id,institution_id,name,kind,capacity,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?)",actor.tenantId(),id,institution,name.trim(),k,capacity,actor.userAccountId(),actor.userAccountId());
   return jdbc.queryForMap("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id);
+ }
+ /** Most rooms one bulk call may create. */
+ public static final int MAX_BULK_ROOMS=500;
+ private static final Set<String> ROOM_KINDS=Set.of("CLASSROOM","LAB","GROUND","HALL","OTHER");
+ private static String roomKey(String name){return name.trim().replaceAll("\\s+"," ").toLowerCase(Locale.ROOT);}
+
+ /**
+  * WHAT: add many rooms in one call ("Add many rooms").
+  * HOW: one permission check, every room checked first (type, name, seats, a name used twice in the list or
+  * already saved), then one batch insert in one transaction. Any problem saves nothing and lists each room to fix.
+  * WHY: one call per room was slow and could stop half way, leaving some rooms saved and some not.
+  */
+ @Transactional public List<Map<String,Object>> createRooms(RbacPrincipal actor,UUID institution,List<PeriodStructureController.RoomRequest> rooms){
+  authorize(actor,institution);
+  if(rooms==null||rooms.isEmpty())throw rule("ROOM_BULK_EMPTY","Add at least one room.");
+  if(rooms.size()>MAX_BULK_ROOMS)throw rule("ROOM_BULK_TOO_MANY","Add at most "+MAX_BULK_ROOMS+" rooms at a time.");
+  Set<String> saved=new HashSet<>();
+  for(String n:jdbc.queryForList("SELECT name FROM app.room WHERE tenant_id=? AND institution_id=? AND name IS NOT NULL",String.class,actor.tenantId(),institution))saved.add(roomKey(n));
+  List<String> problems=new ArrayList<>(); Set<String> seen=new HashSet<>(); List<Object[]> rows=new ArrayList<>(); List<UUID> ids=new ArrayList<>();
+  for(int i=0;i<rooms.size();i++){
+   var r=rooms.get(i); String name=r==null||r.name()==null?"":r.name().trim(); String who=name.isEmpty()?"Room "+(i+1):name;
+   String kind=r==null||r.kind()==null?"":r.kind().trim().toUpperCase(Locale.ROOT); Integer capacity=r==null?null:r.capacity();
+   if(name.isEmpty()){problems.add(who+": enter a name");continue;}
+   if(name.length()>100){problems.add(who+": the name is longer than 100 letters");continue;}
+   if(!ROOM_KINDS.contains(kind)){problems.add(who+": choose Classroom, Lab, Ground, Hall or Other");continue;}
+   if(capacity!=null&&(capacity<1||capacity>10000)){problems.add(who+": seats must be from 1 to 10,000, or left empty");continue;}
+   String key=roomKey(name);
+   if(saved.contains(key)){problems.add(who+": a room with this name already exists");continue;}
+   if(!seen.add(key)){problems.add(who+": this name is in the list twice");continue;}
+   UUID id=UUID.randomUUID(); ids.add(id);
+   rows.add(new Object[]{actor.tenantId(),id,institution,name,kind,capacity,actor.userAccountId(),actor.userAccountId()});
+  }
+  if(!problems.isEmpty()){
+   String shown=String.join("; ",problems.subList(0,Math.min(20,problems.size())));
+   String more=problems.size()>20?" and "+(problems.size()-20)+" more":"";
+   throw rule("ROOM_BULK_INVALID","No rooms were saved. Fix these first: "+shown+more+".");
+  }
+  jdbc.batchUpdate("INSERT INTO app.room(tenant_id,room_id,institution_id,name,kind,capacity,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?)",rows);
+  List<Map<String,Object>> created=new ArrayList<>();
+  for(UUID id:ids)created.add(jdbc.queryForMap("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id));
+  return created;
  }
  @Transactional public void roomStatus(RbacPrincipal actor,UUID institution,UUID room,String status){
   authorize(actor,institution);if(status==null||!Set.of("ACTIVE","INACTIVE").contains(status))throw rule("ROOM_STATUS_INVALID","Choose Active or Inactive.");
@@ -178,6 +220,16 @@ public class PeriodStructureService {
   return new PeriodStructureResponse(id,(String)row.get("structure_name"),(String)row.get("institution_type"),(UUID)row.get("academic_session_id"),groupId,(String)row.get("group_name"),classIds,(String)row.get("program_name"),(UUID)row.get("program_id"),(UUID)row.get("program_year_id"),(UUID)row.get("semester_id"),days,slots);
  }
  private Institution authorize(RbacPrincipal a,UUID i){permissions.authorize(a,"STRUCTURE_MANAGE",Objects.requireNonNullElse(permissions.targetScope(a,i,null),RbacScope.institution(i)),RbacTarget.NONE);return institutions.findById(new InstitutionId(a.tenantId(),i)).orElseThrow(()->new ResourceNotFoundException("The institution was not found. Reload the institution list and contact EDU 360 support if it continues."));}
+ /** Reading the bell schedule: whoever may change it, or anyone who may view the timetable (its grid follows the
+  *  bell schedule's periods). Same pattern as WeeklyOffRuleService#listRules. Changing it still needs STRUCTURE_MANAGE. */
+ private void authorizeRead(RbacPrincipal a,UUID i){
+  RbacScope scope=Objects.requireNonNullElse(permissions.targetScope(a,i,null),RbacScope.institution(i));
+  try{permissions.authorize(a,"STRUCTURE_MANAGE",scope,RbacTarget.NONE);}
+  catch(com.edu360.api.exception.UnauthorizedException denied){
+   if(!permissions.can(a,"TIMETABLE_VIEW",scope,RbacTarget.NONE).allowed())throw denied;
+  }
+  institutions.findById(new InstitutionId(a.tenantId(),i)).orElseThrow(()->new ResourceNotFoundException("The institution was not found. Reload the institution list and contact EDU 360 support if it continues."));
+ }
  private BusinessRuleViolationException rule(String code,String msg){return new BusinessRuleViolationException(code,msg+" If the issue continues, contact EDU 360 support from the Support page.");}
  public record TemplateSlot(int slotOrder,Integer periodNo,String startTime,String endTime,boolean isBreak,String breakLabel){}
  public record CopyPlan(List<String> copied,List<String> skipped){}

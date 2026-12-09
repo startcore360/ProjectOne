@@ -35,7 +35,8 @@ class StudentImportResolverTest {
     private StudentImportResolver resolver;
 
     @BeforeEach void setUp() {
-        resolver = new StudentImportResolver(classes, sections, sessions, programs, years, semesters);
+        resolver = new StudentImportResolver(classes, sections, sessions, programs, years, semesters,
+                org.mockito.Mockito.mock(com.edu360.api.identity.StudentEnrollmentService.class));
     }
 
     @Test void collegeRequiresProgramYearOrSemesterInsteadOfGuessing() {
@@ -91,6 +92,29 @@ class StudentImportResolverTest {
                 "Computer Science", "1", null, "A", "2026-27"))
                 .isInstanceOf(StudentImportResolver.PlacementException.class)
                 .hasMessageContaining("Add the semester column");
+    }
+
+    @Test
+    void usesAYearSharedByTheWholeTenantWhenTheSchoolHasNoneOfItsOwn() throws Exception {
+        // A standalone school keeps its year with no institution; the import used to say "no active academic year".
+        when(sessions.findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(tenant, institution)).thenReturn(List.of());
+        when(sessions.findByTenantIdAndInstitutionIdIsNullOrderByAcademicYearDesc(tenant))
+                .thenReturn(List.of(AcademicSession.builder().academicSessionId(sessionId).tenantId(tenant)
+                        .sessionLabel("2027-28").academicYear(2027)
+                        .startDate(LocalDate.of(2027, 1, 1)).endDate(LocalDate.of(2028, 1, 1))
+                        .status("ACTIVE").current(true).build()));
+        java.lang.reflect.Method pick = StudentImportResolver.class.getDeclaredMethod("pickSession", UUID.class, UUID.class, String.class);
+        pick.setAccessible(true);
+        assertThat(((AcademicSession) pick.invoke(resolver, tenant, institution, null)).getAcademicSessionId()).isEqualTo(sessionId);
+        assertThat(((AcademicSession) pick.invoke(resolver, tenant, institution, "2027-28")).getAcademicSessionId()).isEqualTo(sessionId);
+        // A year that is not open names the years that are.
+        assertThatThrownBy(() -> {
+            try {
+                pick.invoke(resolver, tenant, institution, "2026-27");
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause();
+            }
+        }).hasMessageContaining("Years you can use: 2027-28.");
     }
 
     private void arrangeAcademicContext() {

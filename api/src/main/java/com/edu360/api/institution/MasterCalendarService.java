@@ -98,7 +98,15 @@ public class MasterCalendarService {
                 ? RbacScope.tenant()
                 : RbacScope.institution(institutionId);
 
-        permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
+        // Reading the academic years is also allowed to anyone who may view the timetable or manage the structure
+        // (for example the Principal), because those screens need the year list. Writing stays CALENDAR_MASTER_SET.
+        try {
+            permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
+        } catch (com.edu360.api.exception.UnauthorizedException denied) {
+            boolean mayView = permissionEvaluatorService.can(principal, "TIMETABLE_VIEW", scope, RbacTarget.NONE).allowed()
+                    || permissionEvaluatorService.can(principal, "STRUCTURE_MANAGE", scope, RbacTarget.NONE).allowed();
+            if (!mayView) throw denied;
+        }
 
         // An institution sees its own academic years AND the tenant-wide ones ("shared across the tenant").
         // Before, a year created on the Calendar page (tenant-wide) was invisible to the institution, so

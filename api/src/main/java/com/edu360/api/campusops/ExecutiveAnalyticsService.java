@@ -41,7 +41,7 @@ public class ExecutiveAnalyticsService {
                 active==ScopeType.TENANT?RbacScope.tenant():RbacScope.institution(institution),RbacTarget.NONE);
         DataSource reportDs=reportDataSource.getIfAvailable();
         JdbcTemplate db=reportDs==null?null:new JdbcTemplate(reportDs);
-        if(db==null || reportTransaction==null) throw new BusinessRuleViolationException("REPORTING_CONNECTION_UNAVAILABLE","The dedicated read-only edu_report connection is not configured.");
+        if(db==null || reportTransaction==null) throw new BusinessRuleViolationException("REPORTING_CONNECTION_UNAVAILABLE","Executive reports are not switched on for this school yet. Ask your platform administrator to enable the reporting connection.");
         LocalDate end=to==null?LocalDate.now():to, start=from==null?end.minusDays(29):from;
         if(start.isAfter(end)||start.isBefore(end.minusYears(2))) throw new BusinessRuleViolationException("INVALID_REPORT_RANGE","Report range must be ordered and no longer than two years.");
         UUID reportDefinition=tenantJdbc.queryForObject("""

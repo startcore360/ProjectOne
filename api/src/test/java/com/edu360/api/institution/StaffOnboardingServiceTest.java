@@ -52,7 +52,7 @@ class StaffOnboardingServiceTest {
         StaffProfileResponse profile = new StaffProfileResponse(UUID.randomUUID(), accountId,
                 "ST-001", "Asha Rao", null, null, null, null, null, "ACTIVE",
                 LocalDate.of(2026, 11, 1), null, null, null, null, null, null, actorId, null, actorId, 1);
-        when(directory.create(eq(actor), any(StaffProfileRequest.class), eq(accountId))).thenReturn(profile);
+        when(directory.create(eq(actor), any(StaffProfileRequest.class), eq(accountId), eq(false))).thenReturn(profile);
 
         StaffProfileRequest request = new StaffProfileRequest(null, "Asha Rao", null, "asha@school.edu", null,
                 "asha.personal@gmail.com", null, null, null, "ACTIVE",
@@ -82,5 +82,14 @@ class StaffOnboardingServiceTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("must be different");
         verifyNoInteractions(accounts);
+    }
+
+    @Test
+    void staffCategoryIsDerivedFromTheRoleWhenTheAdminLeavesItBlank() {
+        assertThat(StaffOnboardingService.categoryFor(null, "SUBJECT_TEACHER")).isEqualTo("TEACHING");
+        assertThat(StaffOnboardingService.categoryFor(" ", "class_teacher")).isEqualTo("TEACHING");
+        assertThat(StaffOnboardingService.categoryFor("", "SCHOOL_ACCOUNTANT")).isEqualTo("NON_TEACHING");
+        assertThat(StaffOnboardingService.categoryFor("CONTRACT", "SUBJECT_TEACHER")).isEqualTo("CONTRACT");
+        assertThat(StaffOnboardingService.categoryFor(null, null)).isNull();
     }
 }

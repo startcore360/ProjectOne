@@ -14,6 +14,8 @@ export * from "./academic/AddMasterEventModal";
 export * from "./academic/SetProgramRulesModal";
 export * from "./academic/SetGradingSchemeModal";
 export * from "./academic/AllocateSubjectModal";
+export * from "./academic/SubjectCoveragePanel";
+export * from "./academic/SubjectTeachersModal";
 export * from "./academic/PromotionRunModal";
 
 export * from "./academic/PromotionWorkflowPanel";

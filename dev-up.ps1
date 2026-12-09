@@ -69,6 +69,14 @@ if ([string]::IsNullOrWhiteSpace($eduPlatformPassword)) {
     exit 1
 }
 
+# Reports read-only login (edu_report). Optional: without it the backend still starts and Reports says "not configured".
+$eduReportPassword = ''
+$reportMatch = Get-Content $envFile | Select-String '^EDU_REPORT_PASSWORD=(.*)$'
+if ($reportMatch) { $eduReportPassword = $reportMatch.Matches[0].Groups[1].Value }
+if ([string]::IsNullOrWhiteSpace($eduReportPassword)) {
+    Write-Warning "EDU_REPORT_PASSWORD missing in $envFile - Reports will not work. Re-run .\docker\postgres\provision-edu-app.ps1."
+}
+
 # Dev-only payout bank-account encryption key (F-env). Created once into the gitignored .env.local and
 # read here; it is never committed and the prod profile reads its own key from the environment.
 $bankKeyMatch = Get-Content $envFile | Select-String '^DEV_BANK_ACCOUNT_KEY=(.*)$'
@@ -105,6 +113,7 @@ $backendCmd = @"
 `$env:EDU360_BANK_ACCOUNT_ACTIVE_KEY_ID = 'dev-1'
 `$env:EDU360_BANK_ACCOUNT_KEYS = 'dev-1:$devBankKey'
 `$env:EDU360_TEMP_PASSWORD_KEY = '$devTempKey'
+$(if ($eduReportPassword) { '$env:APP_EDUREPORT_DATASOURCE_URL = ''jdbc:postgresql://127.0.0.1:5433/edu360db''' + "`n" + '$env:APP_EDUREPORT_DATASOURCE_USERNAME = ''edu_report''' + "`n" + '$env:APP_EDUREPORT_DATASOURCE_PASSWORD = ''' + $eduReportPassword + "'" })
 .\mvnw.cmd spring-boot:run '-Dspring-boot.run.profiles=dev' 2>&1 | Tee-Object -FilePath '$backendLog'
 "@
 $backendProc = Start-Process powershell -ArgumentList '-NoExit', '-Command', $backendCmd -WorkingDirectory (Join-Path $root 'api') -PassThru

@@ -85,7 +85,12 @@ public class StudentEnrollmentService {
         }
         if (startedOn.isBefore(session.getStartDate()) || startedOn.isAfter(session.getEndDate())) {
             throw new BusinessRuleViolationException("ENROLLMENT_DATE_OUTSIDE_SESSION",
-                    "startedOn must fall within the academic session.");
+                    "The admission date " + startedOn + " is outside the academic year, which runs from " + session.getStartDate() + " to " + session.getEndDate() + ". Choose a date inside the year.");
+        }
+
+        String rollProblem = rollNumberProblem(actor.tenantId(), sectionId, rollNumber);
+        if (rollProblem != null) {
+            throw new BusinessRuleViolationException("ROLL_NUMBER_NOT_AVAILABLE", rollProblem, "rollNumber");
         }
 
         StudentEnrollment enrollment = new StudentEnrollment();
@@ -100,5 +105,27 @@ public class StudentEnrollmentService {
         enrollment.setCreatedBy(actor.userAccountId());
         enrollment.setUpdatedBy(actor.userAccountId());
         return enrollments.save(enrollment);
+    }
+
+    /** The database keeps roll numbers to 20 characters. */
+    public static final int MAX_ROLL_NUMBER_LENGTH = 20;
+
+    /**
+     * Why this roll number cannot be used in this section, in plain words, or null when it can (or is empty).
+     * Roll numbers are unique within a section (ux_student_enrollment_2) and at most 20 characters.
+     */
+    @Transactional(readOnly = true)
+    public String rollNumberProblem(UUID tenantId, UUID sectionId, String rollNumber) {
+        if (rollNumber == null || rollNumber.isBlank()) return null;
+        String roll = rollNumber.trim();
+        if (roll.length() > MAX_ROLL_NUMBER_LENGTH) {
+            return "Roll number '" + roll + "' is too long. Use at most " + MAX_ROLL_NUMBER_LENGTH
+                    + " characters, or leave it empty and add it later.";
+        }
+        if (sectionId != null && enrollments.existsByIdTenantIdAndSectionIdAndRollNumber(tenantId, sectionId, roll)) {
+            return "Roll number " + roll + " is already given to another student in this section."
+                    + " Use a different roll number, or leave it empty and add it later.";
+        }
+        return null;
     }
 }

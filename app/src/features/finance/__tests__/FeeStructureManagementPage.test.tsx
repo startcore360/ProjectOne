@@ -11,129 +11,190 @@ vi.mock("../../../store/hooks", () => ({ useAppSelector: mocks.useAppSelector })
 const institution = { institutionId: "internal-school-id", name: "Green Valley School", institutionType: "SCHOOL" };
 const setup = {
   institution: { name: "Green Valley School", institutionType: "SCHOOL" },
-  academicYears: [{ id: "internal-year-id", name: "2026–27" }],
+  academicYears: [{ id: "internal-year-id", name: "2026–27", startDate: "2026-06-01" }],
   classes: [{ id: "internal-class-id", name: "Class 5" }],
   feeHeads: [{ id: "internal-head-id", name: "Tuition" }],
   feePolicies: [{ id: "internal-policy-id", name: "Standard fee policy", versionNo: 1, effectiveFrom: "2026-04-01" }],
   feeHeadRules: [{ feePolicyId: "internal-policy-id", feeHeadId: "internal-head-id", feeHeadName: "Tuition",
     minAmount: 0, maxAmount: 99999999.99, prorationMode: "FULL" }],
 };
+const twoClasses = { ...setup, classes: [...setup.classes, { id: "class-6", name: "Class 6" }] };
+const draft = {
+  feeStructureId: "hidden-structure-id", className: "Class 5", academicYearName: "2026–27",
+  feePolicyName: "Standard fee policy", versionNo: 1, status: "DRAFT", totalAmount: 1000, installmentCount: 1,
+};
 
 type User = ReturnType<typeof userEvent.setup>;
 // The header button and the empty list both offer it; use the header one once the setup has loaded.
 const openNew = async (user: User) => {
-  await waitFor(() => expect(screen.getAllByRole("button", { name: "New fee structure" })[0]).toBeEnabled());
-  await user.click(screen.getAllByRole("button", { name: "New fee structure" })[0]);
+  await waitFor(() => expect(screen.getAllByRole("button", { name: "Set up fees" })[0]).toBeEnabled());
+  await user.click(screen.getAllByRole("button", { name: "Set up fees" })[0]);
 };
 const openTab = async (user: User, name: string) => { await user.click(await screen.findByRole("tab", { name: new RegExp(name) })); };
+const serve = (routes: Record<string, unknown>) => mocks.get.mockImplementation((url: string) => {
+  const key = Object.keys(routes).find((k) => url.endsWith(k));
+  return Promise.resolve({ data: key ? routes[key] : [] });
+});
 
 describe("FeeStructureManagementPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.useAppSelector.mockReturnValue("tenant-123");
-    mocks.get.mockImplementation((url: string) => {
-      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [institution] });
-      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: setup });
-      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [] });
-      return Promise.resolve({ data: [] });
-    });
-    mocks.post.mockResolvedValue({ data: { id: "new-internal-id", created: true } });
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": setup, "/fee-structures": [], "/approval-readiness": { canSubmit: true } });
+    mocks.post.mockResolvedValue({ data: { id: "new-internal-id", created: true, feeStructureId: "new-structure-id" } });
     mocks.put.mockResolvedValue({ data: {} });
   });
 
-  it("uses name-based dropdowns and never renders IDs or JSON", async () => {
+  it("sets up fees in one table: names only, equal instalments, saved and sent in one click", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    expect(await screen.findByRole("option", { name: "Green Valley School · School", hidden: true })).toBeInTheDocument();
     await openNew(user);
-    expect(await screen.findByRole("option", { name: "Class 5" })).toBeInTheDocument();
+    expect(await screen.findByRole("checkbox", { name: "Tuition" })).toBeChecked();
     expect(screen.getByRole("option", { name: "2026–27" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Standard fee policy · v1" })).toBeInTheDocument();
     expect(screen.queryByText(/internal-(school|year|class|head|policy)-id/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/JSON|feeHeadId|installmentNo/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/JSON|feeHeadId|installmentNo|policy/i)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Tuition for Class 5"), "30000");
+    const count = screen.getByLabelText(/^Number of instalments/);
+    await user.clear(count); await user.type(count, "3");
+    expect(screen.getByText(/^3 equal instalments, due/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save and send for approval (1)" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures", expect.objectContaining({
+      classId: "internal-class-id", academicSessionId: "internal-year-id", feePolicyId: "internal-policy-id",
+      lines: [{ feeHeadId: "internal-head-id", amount: 30000 }],
+      installments: [
+        { installmentNo: 1, dueDate: "2026-06-01", amount: 10000 },
+        { installmentNo: 2, dueDate: "2026-09-01", amount: 10000 },
+        { installmentNo: 3, dueDate: "2026-12-01", amount: 10000 },
+      ],
+    })));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/new-structure-id/submit"));
+    expect(await screen.findByText(/1 sent for approval/)).toBeInTheDocument();
   });
 
-  it("shows the required installment total message and prevents an invalid draft", async () => {
+  it("copies the first class's fees to every class", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": twoClasses });
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openNew(user);
-    await screen.findByRole("option", { name: "Class 5" });
-    await user.selectOptions(screen.getByLabelText(/^Academic year/), "internal-year-id");
-    await user.selectOptions(screen.getByLabelText(/^Class/), "internal-class-id");
-    await user.selectOptions(screen.getByLabelText(/^Fee policy/), "internal-policy-id");
-    await user.selectOptions(screen.getByLabelText(/^Fee head/), "internal-head-id");
-    await user.type(screen.getAllByLabelText("Amount")[0], "1000");
-    await user.type(screen.getByLabelText("Due date"), "2026-06-01");
-    await user.type(screen.getAllByLabelText("Amount")[1], "900");
-    expect(screen.getByText("Installments must add up to the total.")).toBeInTheDocument();
-    expect(screen.getByText("Paid so far")).toBeInTheDocument();
-    const save = screen.getByRole("button", { name: "Save draft structure" });
-    expect(save).toBeDisabled();
-    await user.click(save);
-    expect(mocks.post).not.toHaveBeenCalledWith("/tenants/tenant-123/fee-structures", expect.anything());
+    await user.type(await screen.findByLabelText("Tuition for Class 5"), "1200");
+    await user.click(screen.getByRole("button", { name: "Same fees for all classes" }));
+    expect(screen.getByLabelText("Tuition for Class 6")).toHaveValue(1200);
+    expect(screen.getByRole("button", { name: "Save and send for approval (2)" })).toBeEnabled();
   });
 
-  it("checks for a second approver before submitting and links to Users when absent", async () => {
-    mocks.get.mockImplementation((url: string) => {
-      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [institution] });
-      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: setup });
-      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [{
-        feeStructureId: "hidden-structure-id", className: "Class 5", academicYearName: "2026–27",
-        feePolicyName: "Standard fee policy", versionNo: 1, status: "DRAFT", totalAmount: 1000, installmentCount: 1,
-      }] });
-      if (url.endsWith("/approval-readiness")) return Promise.resolve({ data: { canSubmit: false } });
-      return Promise.resolve({ data: [] });
+  it("keeps the classes that saved and offers to retry the one that failed", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": twoClasses, "/approval-readiness": { canSubmit: true } });
+    mocks.post.mockImplementation((url: string, body?: { classId?: string }) => {
+      if (url.endsWith("/fee-structures") && body?.classId === "class-6") {
+        return Promise.reject({ isAxiosError: true, response: { status: 422, data: { status: 422, error: "This class is not open for fees." } } });
+      }
+      return Promise.resolve({ data: { feeStructureId: "new-structure-id" } });
     });
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await user.click(await screen.findByRole("button", { name: "Submit" }));
+    await openNew(user);
+    await user.type(await screen.findByLabelText("Tuition for Class 5"), "1000");
+    await user.type(screen.getByLabelText("Tuition for Class 6"), "1000");
+    await user.click(screen.getByRole("button", { name: "Save and send for approval (2)" }));
+    expect(await screen.findByRole("button", { name: "Try again for 1" })).toBeEnabled();
+    expect(screen.getByText("Sent for approval")).toBeInTheDocument();
+    expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/new-structure-id/submit");
+  });
+
+  it("shows a clear error for a negative amount and blocks saving", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    await openNew(user);
+    await user.type(await screen.findByLabelText("Tuition for Class 5"), "-500");
+    expect(screen.getByText("Enter 0 or more.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save and send for approval/ })).toBeDisabled();
+  });
+
+  it("shows a fee item's allowed range when an amount is outside the fee limits", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": { ...setup,
+      feeHeadRules: [{ ...setup.feeHeadRules[0], minAmount: 10000, maxAmount: 50000 }] } });
+    const user = userEvent.setup();
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    await openNew(user);
+    await user.type(await screen.findByLabelText("Tuition for Class 5"), "500");
+    expect(screen.getByText(/^Allowed: .*10,000.* to .*50,000/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Save and send for approval/ })).toBeDisabled();
+  });
+
+  it("sets up the standard fee items from the form when there are none", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": { ...setup, feePolicies: [], feeHeadRules: [] } });
+    const user = userEvent.setup();
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    await openNew(user);
+    await user.click(await screen.findByRole("button", { name: "Set up the standard fee items" }));
+    expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-policies/standard", {
+      institutionId: "internal-school-id", effectiveFrom: null,
+    });
+  });
+
+  it("lets a college set fees by programme year or by semester", async () => {
+    const college = { institutionId: "internal-college-id", name: "North College", institutionType: "COLLEGE" };
+    const collegeSetup = {
+      institution: { name: "North College", institutionType: "COLLEGE" },
+      academicYears: [{ id: "year-id", name: "2026–27" }],
+      programs: [{ id: "program-id", name: "BSc Computer Science" }],
+      programYears: [{ id: "program-year-id", programId: "program-id", programName: "BSc Computer Science", name: "Year 1" }],
+      semesters: [{ id: "semester-id", programId: "program-id", programName: "BSc Computer Science", programYearName: "Year 1", name: "Semester 1" }],
+      feeHeads: [{ id: "head-id", name: "Tuition" }],
+      feePolicies: [{ id: "policy-id", name: "Standard fee policy", versionNo: 1 }],
+    };
+    serve({ "/fee-setup/institutions": [college], "/fee-setup/options": collegeSetup });
+    const user = userEvent.setup();
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    await openNew(user);
+    expect(await screen.findByLabelText("Tuition for BSc Computer Science · Year 1")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Semester" }));
+    expect(screen.getByLabelText("Tuition for BSc Computer Science · Year 1 · Semester 1")).toBeInTheDocument();
+  });
+
+  it("checks for a second approver before sending and links to Users when absent", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": setup, "/fee-structures": [draft], "/approval-readiness": { canSubmit: false } });
+    const user = userEvent.setup();
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    expect(await screen.findByText("Not sent")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Send for approval" }));
     expect(await screen.findByText(/Fees need a second person to approve/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Users" })).toHaveAttribute("href", "/admin/users");
     expect(mocks.post).not.toHaveBeenCalledWith(expect.stringContaining("/submit"), undefined);
   });
 
-  it("submits when the approver has not signed in yet and says they must sign in", async () => {
-    mocks.get.mockImplementation((url: string) => {
-      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [institution] });
-      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: setup });
-      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [{
-        feeStructureId: "hidden-structure-id", className: "Class 5", academicYearName: "2026–27",
-        feePolicyName: "Standard fee policy", versionNo: 1, status: "DRAFT", totalAmount: 1000, installmentCount: 1,
-      }] });
-      if (url.endsWith("/approval-readiness")) return Promise.resolve({ data: {
-        canSubmit: true, approverPendingSignIn: true,
-        message: "Your Principal has not signed in yet. They must sign in once before they can approve.",
-      } });
-      return Promise.resolve({ data: [] });
-    });
+  it("sends when the approver has not signed in yet and says they must sign in", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": setup, "/fee-structures": [draft], "/approval-readiness": {
+      canSubmit: true, approverPendingSignIn: true,
+      message: "Your Principal has not signed in yet. They must sign in once before they can approve.",
+    } });
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await user.click(await screen.findByRole("button", { name: "Submit" }));
+    await user.click(await screen.findByRole("button", { name: "Send for approval" }));
     expect(await screen.findByText(/must sign in once before they can approve/)).toBeInTheDocument();
     expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/hidden-structure-id/submit");
   });
 
-  it("shows a clear error for a negative amount", async () => {
+  it("counts students for approved fees and offers one button to create invoices", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": setup,
+      "/fee-structures": [{ ...draft, feeStructureId: "live-id", status: "LIVE" }],
+      "/assignment-preview": { eligibleStudents: 5, totalPerStudent: 1000, installmentCount: 1 } });
+    mocks.post.mockResolvedValue({ data: { enrollmentsAssigned: 5, invoicesCreated: 5 } });
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await openNew(user);
-    await screen.findByRole("option", { name: "Class 5" });
-    await user.type(screen.getAllByLabelText("Amount")[0], "-500");
-    expect(screen.getByText("Amount must be more than zero.")).toBeInTheDocument();
-    expect(screen.queryByText("Installments must add up to the total.")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save draft structure" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Create invoices for 5 students" })).toBeInTheDocument();
+    expect(screen.getByText("Approved")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /Create invoices for all approved \(5 students\)/ }));
+    await user.click(await screen.findByRole("button", { name: "Create invoices" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/live-id/assign-all"));
+    expect(await screen.findByText(/5 invoices created/)).toBeInTheDocument();
   });
 
-  it("creates a standard fee policy in one click when the institution has none", async () => {
+  it("creates the standard fee limits in one click on the Fee limits tab", async () => {
+    serve({ "/fee-setup/institutions": [institution], "/fee-setup/options": { ...setup, feePolicies: [] } });
     const user = userEvent.setup();
-    mocks.get.mockImplementation((url: string) => {
-      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [institution] });
-      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: { ...setup, feePolicies: [] } });
-      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [] });
-      return Promise.resolve({ data: [] });
-    });
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await openTab(user, "Fee policy");
+    await openTab(user, "Fee limits");
     await user.click(await screen.findByRole("button", { name: "Create the standard policy" }));
     expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-policies/standard", {
       institutionId: "internal-school-id", effectiveFrom: null,
@@ -141,37 +202,10 @@ describe("FeeStructureManagementPage", () => {
     expect(await screen.findByText(/Standard fee policy created with Tuition, Development, Library and Examination/)).toBeInTheDocument();
   });
 
-  it("offers programme, program-year and semester choices for colleges instead of a school class", async () => {
-    const college = { institutionId: "internal-college-id", name: "North College", institutionType: "COLLEGE" };
-    const collegeSetup = {
-      institution: { name: "North College", institutionType: "COLLEGE" },
-      academicYears: [{ id: "year-id", name: "2026–27" }],
-      programs: [{ id: "program-id", name: "BSc Computer Science" }],
-      programYears: [{ id: "program-year-id", programId: "program-id", name: "Year 1" }],
-      semesters: [{ id: "semester-id", programId: "program-id", programYearName: "Year 1", name: "Semester 1" }],
-      feeHeads: [{ id: "head-id", name: "Tuition" }],
-      feePolicies: [{ id: "policy-id", name: "Standard fee policy", versionNo: 1 }],
-    };
-    mocks.get.mockImplementation((url: string) => {
-      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [college] });
-      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: collegeSetup });
-      if (url.endsWith("/fee-structures")) return Promise.resolve({ data: [] });
-      return Promise.resolve({ data: [] });
-    });
+  it("lets the admin edit a fee item's limits by name", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await openNew(user);
-    expect(await screen.findByRole("option", { name: "BSc Computer Science" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Year 1" })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Year 1 · Semester 1" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Class")).not.toBeInTheDocument();
-  });
-
-
-  it("lets the admin edit a fee policy's head ranges by name", async () => {
-    const user = userEvent.setup();
-    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await openTab(user, "Fee policy");
+    await openTab(user, "Fee limits");
     await screen.findByRole("option", { name: "Standard fee policy · v1" });
     expect(await screen.findAllByText("Tuition")).not.toHaveLength(0);
     const maximum = screen.getByLabelText("Maximum amount");
@@ -184,29 +218,10 @@ describe("FeeStructureManagementPage", () => {
       }] }));
   });
 
-
-  it("shows each fee head's allowed range and blocks an amount outside it, in plain words", async () => {
-    const user = userEvent.setup();
-    mocks.get.mockImplementation((url: string) => {
-      if (url.endsWith("/fee-setup/institutions")) return Promise.resolve({ data: [institution] });
-      if (url.endsWith("/fee-setup/options")) return Promise.resolve({ data: { ...setup,
-        feeHeadRules: [{ ...setup.feeHeadRules[0], minAmount: 10000, maxAmount: 50000 }] } });
-      return Promise.resolve({ data: [] });
-    });
-    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    await openNew(user);
-    await user.selectOptions(await screen.findByLabelText(/^Fee head/), "internal-head-id");
-    expect(screen.getByText(/Allowed: .*10,000.* to .*50,000/)).toBeInTheDocument();
-    await user.type(screen.getAllByLabelText("Amount")[0], "500");
-    expect(screen.getByText(/Outside the policy range: .*10,000.* to .*50,000/)).toBeInTheDocument();
-    expect(screen.getByText(/Some amounts are outside the policy range/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save draft structure" })).toBeDisabled();
-  });
-
   it("keeps who-handles-fees and reports out of the way on their own tabs", async () => {
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
-    expect(await screen.findByText("No fee structures yet")).toBeInTheDocument();
+    expect(await screen.findByText("No fees set up yet")).toBeInTheDocument();
     expect(screen.queryByText("Collection and dues reports")).not.toBeInTheDocument();
     await openTab(user, "Reports");
     expect(await screen.findByText("Collection and dues reports")).toBeInTheDocument();

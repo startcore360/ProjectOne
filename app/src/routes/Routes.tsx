@@ -137,6 +137,7 @@ const MentorAssignmentPage = lazy(() => import("../features/institution-admin/pa
 const StudentLoginSwitchPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.StudentLoginSwitchPage })));
 const TermLockPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.TermLockPage })));
 const WeeklyOffRulesPage = lazy(() => import("../features/institution-admin/pages/CalendarRoutePages").then((m) => ({ default: m.WeeklyOffTab })));
+const AcademicYearsPage = lazy(() => import("../features/institution-admin/pages/CalendarRoutePages").then((m) => ({ default: m.AcademicYearsTab })));
 
 // Lazy-loaded user management pages
 const UserListPage = lazy(() => import("../features/user-management/pages/UserManagementPages").then((m) => ({ default: m.UserListPage })));
@@ -374,10 +375,11 @@ export default function AppRoutes() {
               { id: "inbox", label: "Approval inbox", anyOf: TENANT_ROUTE_ACTIONS.approvalsInbox, element: <ApprovalInboxPage /> },
               { id: "delegations", label: "Delegations", anyOf: TENANT_ROUTE_ACTIONS.delegations, element: <DelegationsApprovalsPage /> },
             ]} /></ActionGate>} />
-            <Route path="/calendar" element={<ActionGate anyOf={[...TENANT_ROUTE_ACTIONS.calendarEvents, ...TENANT_ROUTE_ACTIONS.weeklyOff]}><SectionHub ariaLabel="Calendar sections" tabs={[
-              { id: "events", label: "Calendar and events", anyOf: TENANT_ROUTE_ACTIONS.calendarEvents, element: <CalendarEventsPage /> },
+            <Route path="/calendar" element={<SectionHub ariaLabel="Calendar sections" tabs={[
+              { id: "events", label: "Calendar and events", element: <CalendarEventsPage /> },
               { id: "weekly-off", label: "Weekly off", anyOf: TENANT_ROUTE_ACTIONS.weeklyOff, element: <WeeklyOffRulesPage /> },
-            ]} /></ActionGate>} />
+              { id: "years", label: "Academic years", anyOf: TENANT_ROUTE_ACTIONS.calendarEvents, element: <AcademicYearsPage /> },
+            ]} />} />
             <Route path="/community" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.community}><CommunityPage /></ActionGate>} />
             <Route path="/admissions/apply" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.applicantPortal}><ApplicantPortalPage /></ActionGate>} />
             <Route path="/admissions/cycles" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.admissionCycles}><AdmissionCyclesPage /></ActionGate>} />

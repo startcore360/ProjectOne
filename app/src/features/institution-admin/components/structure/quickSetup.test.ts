@@ -9,6 +9,11 @@ import {
   planSubjects,
   planTotals,
   sectionNames,
+  nextClassOrder,
+  autoSectionNames,
+  sortClasses,
+  swapOrders,
+  MAX_BULK_SECTIONS,
 } from "./quickSetup";
 
 const cls = (classId: string, className: string, displayOrder: number, status = "ACTIVE") =>
@@ -78,5 +83,26 @@ describe("subjects", () => {
     const keys = existingOfferingKeys(offerings, "y1");
     expect(keys.has(offeringKey("c1", "s1"))).toBe(true);
     expect(keys.has(offeringKey("c1", "s2"))).toBe(false);
+  });
+});
+
+describe("class order helpers", () => {
+  it("puts a new class at the end", () => {
+    expect(nextClassOrder([])).toBe(0);
+    expect(nextClassOrder([cls("a", "LKG", 0), cls("b", "Grade 1", 5)])).toBe(6);
+  });
+  it("names sections as letters or numbers", () => {
+    expect(autoSectionNames(3, "letters")).toEqual(["A", "B", "C"]);
+    expect(autoSectionNames(3, "numbers")).toEqual(["1", "2", "3"]);
+    expect(autoSectionNames(0, "letters")).toEqual([]);
+    expect(autoSectionNames(99, "letters")).toHaveLength(MAX_BULK_SECTIONS);
+  });
+  it("sorts by position, then name", () => {
+    const list = sortClasses([cls("a", "Grade 2", 2), cls("b", "LKG", 0), cls("c", "Grade 1", 2)]);
+    expect(list.map((c) => c.className)).toEqual(["LKG", "Grade 1", "Grade 2"]);
+  });
+  it("swaps two positions, even equal ones", () => {
+    expect(swapOrders(cls("a", "A", 1), cls("b", "B", 4))).toEqual({ upper: 4, lower: 1 });
+    expect(swapOrders(cls("a", "A", 2), cls("b", "B", 2))).toEqual({ upper: 3, lower: 2 });
   });
 });

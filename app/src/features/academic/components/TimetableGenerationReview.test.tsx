@@ -87,22 +87,18 @@ describe("TimetableGenerationReview", () => {
   });
   afterEach(() => vi.clearAllMocks());
 
-  it("reviews named periods and swaps them through the clash-checked endpoint", async () => {
+  it("lists named periods and swaps them through the clash-checked endpoint", async () => {
     render(<TimetableGenerationPanel {...props} />);
     await waitFor(() =>
       expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument(),
     );
-    for (let step = 0; step < 4; step++)
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Generate draft timetable" }));
-    expect(await screen.findByText("The draft is complete.")).toBeInTheDocument();
-    expect(screen.getByLabelText("View by")).toHaveValue("SECTION");
-    fireEvent.change(screen.getByLabelText("View by"), { target: { value: "TEACHER" } });
-    expect(screen.getByRole("option", { name: "Asha Rao" })).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("View by"), { target: { value: "ROOM" } });
-    expect(screen.getByRole("option", { name: "Room 12" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next: make the timetable" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make timetable" }));
+    expect(await screen.findByText("2 of 2 periods placed")).toBeInTheDocument();
+    // The draft is checked in the weekly grid; swapping is folded away and lists named periods.
+    fireEvent.click(screen.getByText("Swap two periods"));
     expect(
-      screen.getAllByText(/Mathematics · Class 8A · Asha Rao · Monday P1/).length,
+      screen.getAllByText(/Mathematics · Class 8A · Monday period 1/).length,
     ).toBeGreaterThan(0);
     expect(document.body.textContent).not.toMatch(
       /run-internal|slot-internal|allocation-internal|staff-internal/,
@@ -114,7 +110,7 @@ describe("TimetableGenerationReview", () => {
     fireEvent.change(screen.getByLabelText(/Second period/), {
       target: { value: "slot-internal-2" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Swap draft periods" }));
+    fireEvent.click(screen.getByRole("button", { name: "Swap" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
         "/api/tenants/tenant-1/academic/timetable/generation/runs/run-internal/swap",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
@@ -86,7 +86,7 @@ export default function ApplicationScrutinyPage() {
     setLoaded(false);
   }, [institutionId]);
 
-  const load = async () => {
+  const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
     const requested = institutionId;
     setLoading(true);
@@ -103,7 +103,12 @@ export default function ApplicationScrutinyPage() {
     } finally {
       if (institutionRef.current === requested) setLoading(false);
     }
-  };
+  }, [tenantId, institutionId]);
+
+  // The queue loads as soon as the school is known, including a standalone school's only institution (QA-012).
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   const decide = async (a: Applicant, decision: Decision) => {
     const copy = DECISION_COPY[decision];
@@ -209,7 +214,7 @@ export default function ApplicationScrutinyPage() {
         </SelectField>
         <div className="app-inline-actions">
           <Button onClick={() => void load()} busy={loading} disabled={!institutionId || loading}>
-            Load applications
+            Refresh applications
           </Button>
           {!institutionId && <span className="app-hint">Select an institution first.</span>}
         </div>
@@ -224,7 +229,7 @@ export default function ApplicationScrutinyPage() {
           emptyMessage={
             loaded
               ? "No applications are waiting for scrutiny."
-              : "No applications loaded. Select an institution and choose Load applications."
+              : "Select an institution to see its applications."
           }
         >
           {rows.map((a) => (

@@ -10,7 +10,10 @@ import java.util.UUID;
 
 /** Pre-solver capacity checks with plain-language explanations. */
 public final class TimetableFeasibilityService {
-    public record Issue(String subjectName, String message) {}
+    /** teacherName, assigned and capacity are set only for an overloaded teacher (null otherwise). */
+    public record Issue(String subjectName, String message, String teacherName, Integer assigned, Integer capacity) {
+        public Issue(String subjectName, String message) { this(subjectName, message, null, null, null); }
+    }
     public record Report(boolean feasible, int requiredPeriods, int availablePeriods, List<Issue> issues) {}
 
     public Report analyze(List<TimetableConstraintSolver.Demand> demands,
@@ -68,9 +71,10 @@ public final class TimetableFeasibilityService {
             int capacity = Math.min(maxWeek, teacherCells.getOrDefault(entry.getKey(), Set.of()).size());
             if (entry.getValue() > capacity) {
                 String name = teacherDisplay.getOrDefault(entry.getKey(), "The assigned teacher");
-                issues.add(new Issue("Teacher capacity", name + " is assigned "
-                        + entry.getValue() + " periods a week but has capacity for " + capacity
-                        + " free periods. Review existing teacher allocations, reduce weekly requirements, or make more periods available. Contact your institution Admin if you need help."));
+                issues.add(new Issue("Teacher capacity", name + " has " + entry.getValue()
+                        + " periods a week but only " + capacity + " free periods. Give "
+                        + (entry.getValue() - capacity) + " of them to another teacher, or lower the periods a week.",
+                        name, entry.getValue(), capacity));
             }
         }
         return new Report(issues.isEmpty(), totalRequired, totalAvailable, List.copyOf(issues));

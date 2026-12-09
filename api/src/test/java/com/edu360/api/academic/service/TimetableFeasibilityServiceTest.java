@@ -30,7 +30,10 @@ class TimetableFeasibilityServiceTest {
         assertThat(report.feasible()).isFalse();
         assertThat(report.issues()).anySatisfy(issue -> {
             assertThat(issue.message()).contains("Asha Rao");
-            assertThat(issue.message()).contains("capacity for 2 free periods");
+            assertThat(issue.message()).contains("has 3 periods a week but only 2 free periods");
+            assertThat(issue.teacherName()).isEqualTo("Asha Rao");
+            assertThat(issue.assigned()).isEqualTo(3);
+            assertThat(issue.capacity()).isEqualTo(2);
             assertThat(issue.message()).doesNotContain("UUID", "TIMETABLE_");
         });
     }

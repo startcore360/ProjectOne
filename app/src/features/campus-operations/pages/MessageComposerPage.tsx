@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, DataTable, EmptyState, ErrorState, Notice, Panel } from "../../../design-system/components";
 import { feedback, useConfirm, useInstitutions } from "../../../hooks";
+import { PersonPicker } from "../components/PersonPicker";
+import { personBody } from "../components/personBody";
 import "./campusOperations.css";
 import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi } from "../api/campusOperationsApi";
@@ -46,7 +48,7 @@ export default function MessageComposerPage() {
   const [users, setUsers] = useState<UserSummary[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [body, setBody] = useState("");
-  const [channels, setChannels] = useState<Channel[]>([...availableChannels]);
+  const [channels, setChannels] = useState<Channel[]>(["IN_APP"]); // outside gateways (SMS, email, push) are ticked on purpose, never by default (UX-06)
   const [status, setStatus] = useState("");
   const [statusTone, setStatusTone] = useState<"info" | "warning" | "danger" | "success">("info");
   const [usersError, setUsersError] = useState("");
@@ -68,7 +70,8 @@ export default function MessageComposerPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!tenant) return;
+    // Wait for the institution: without it the server answers 400 and the page said recipients could not load.
+    if (!tenant || !institution) return;
     let active = true;
     setUsersLoading(true);
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
@@ -130,7 +133,7 @@ export default function MessageComposerPage() {
     try {
       const result = mode === "GROUP"
         ? await campusOperationsApi.dispatchGroup(tenant, { institutionId: institution, groupType, audienceKind, audienceId, templateId, channels })
-        : await campusOperationsApi.dispatch(tenant, { institutionId: institution, recipientUserId: recipient, body: body.trim(), channels });
+        : await campusOperationsApi.dispatch(tenant, { institutionId: institution, ...personBody(recipient, "recipientUserId", "recipientStudentId"), body: body.trim(), channels });
       if (result.status === "WAITING_PROVIDER") { setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider."); setStatusTone("warning"); }
       else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update."); setStatusTone("success"); }
       if (mode === "INDIVIDUAL") setBody("");
@@ -139,7 +142,7 @@ export default function MessageComposerPage() {
     finally { setBusy(false); }
   };
 
-  return <main className="app-page">
+  return <div className="app-page">
     {confirmDialog}
     <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully; contact your Admin to connect a provider." />
     <Panel title="Compose message" description="Send individual or group messages to parents or staff. School groups use Class/Section; college groups use Department, Program or Semester.">
@@ -150,10 +153,11 @@ export default function MessageComposerPage() {
           onChange={(event) => setMode(event.target.value as "INDIVIDUAL" | "GROUP")}
           options={[{ value: "INDIVIDUAL", label: "One person" }, { value: "GROUP", label: "Parent or staff group" }]} />
         {mode === "INDIVIDUAL" && <>
-          <SelectField id="msg-recipient" label="Recipient *" value={recipient} onChange={(event) => setRecipient(event.target.value)} required>
-            <option value="">{usersLoading ? "Loading recipients…" : "Select a recipient"}</option>
-            {users.map((u) => <option key={u.userAccountId} value={u.userAccountId}>{u.displayName} ({u.email || u.userType})</option>)}
-          </SelectField>
+          {/* Students are listed from their student record (148); a student without a sign-in account gets SMS or email. */}
+          <PersonPicker id="msg-recipient" label="Recipient" required tenant={tenant} institution={institution}
+            people={users.filter((u) => u.userType !== "STUDENT" && u.userType !== "SYSTEM")}
+            peopleWord={(u) => u.userType === "GUARDIAN" ? "Parent" : u.userType === "GOVERNANCE" ? "Management" : "Staff"}
+            value={recipient} onChange={setRecipient} />
           <TextAreaField id="msg-body" label="Message *" value={body} onChange={(event) => setBody(event.target.value)}
             maxLength={2000} rows={5} required placeholder="Write your message here..." />
         </>}
@@ -261,5 +265,5 @@ export default function MessageComposerPage() {
         )}
       </Panel>
     )}
-  </main>;
+  </div>;
 }

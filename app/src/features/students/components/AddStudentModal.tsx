@@ -17,7 +17,8 @@ import {
   type SchoolClassItem,
   type SectionItem,
 } from "../../institution-admin/api/institutionService";
-import { studentApi } from "../api/studentApi";
+import { studentApi, type NewLogin } from "../api/studentApi";
+import { NewLogins } from "./NewLogins";
 
 const RELATIONS = ["Father", "Mother", "Guardian", "Grandparent", "Sibling", "Other"];
 
@@ -60,6 +61,8 @@ export function AddStudentModal({
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // Sign-ins made by this save. Shown once, because the password is kept nowhere the admin can read it later.
+  const [logins, setLogins] = useState<NewLogin[] | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -163,18 +166,26 @@ export function AddStudentModal({
       };
       // With a guardian, the student, the guardian's sign-in and the link are saved together: if any step
       // fails nothing is saved, so there is never a half-added family to clean up.
+      let made: NewLogin[] = [];
       if (wantsGuardian) {
-        await studentApi.createWithGuardian(tenantId, body, {
+        const { data } = await studentApi.createWithGuardian(tenantId, body, {
           fullName: form.guardianName.trim(),
           relationship: form.guardianRelation,
           mobile: form.guardianMobile.trim(),
           email: form.guardianEmail.trim() || undefined,
         });
+        made = data.newLogins ?? [];
       } else {
-        await studentApi.create(tenantId, body);
+        const { data } = await studentApi.create(tenantId, body);
+        if (data.temporaryPassword) {
+          made = [
+            { name: data.fullName, role: "Student", signInName: data.studentCode, temporaryPassword: data.temporaryPassword },
+          ];
+        }
       }
       onCreated();
-      onClose();
+      if (made.length > 0) setLogins(made);
+      else onClose();
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -186,10 +197,13 @@ export function AddStudentModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Add a student"
-      description="Add one student and, if you like, their guardian. Use this for a student a file missed."
+      title={logins ? "Student added" : "Add a student"}
+      description={logins ? "Hand over the sign-in details below." : "Add one student and, if you like, their guardian. Use this for a student a file missed."}
       size="lg"
     >
+      {logins ? (
+        <NewLogins logins={logins} onDone={onClose} />
+      ) : (
       <form className="app-form" onSubmit={submit}>
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="app-form-grid">
@@ -205,7 +219,7 @@ export function AddStudentModal({
                 title="No class or section yet"
                 description="A student needs a class and section. Create them first, then come back."
                 action={
-                  <Link to="/admin/setup/structure?tab=sections">
+                  <Link to="/admin/setup/structure?tab=classes">
                     <Button type="button">Create classes and sections</Button>
                   </Link>
                 }
@@ -258,7 +272,7 @@ export function AddStudentModal({
                   type="date"
                   value={form.admissionDate}
                   onChange={(e) => set("admissionDate", e.target.value)}
-                  hint="Leave empty to use the first day of the academic year."
+                  hint="Leave empty to use today's date."
                 />
                 <TextField
                   id="add-student-roll"
@@ -273,7 +287,7 @@ export function AddStudentModal({
                   maxLength={40}
                   value={form.admissionNumber}
                   onChange={(e) => set("admissionNumber", e.target.value)}
-                  hint="Leave empty to create it automatically."
+                  hint="Leave empty to create it automatically. It is also the student's sign-in name."
                 />
               </div>
             </details>
@@ -327,6 +341,7 @@ export function AddStudentModal({
           </Button>
         </footer>
       </form>
+      )}
     </Modal>
   );
 }

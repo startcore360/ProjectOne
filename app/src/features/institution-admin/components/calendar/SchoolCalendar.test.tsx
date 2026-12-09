@@ -55,6 +55,9 @@ function renderPage() {
   );
 }
 
+const feedOf = (items: unknown[], canEdit = true) =>
+  ({ canEditEvents: canEdit, canEditWeek: canEdit, items, weeklyOff: [] }) as never;
+
 describe("SchoolCalendar", () => {
   beforeEach(() => {
     vi.mocked(institutionService.getCalendarFeed).mockReset();
@@ -64,11 +67,11 @@ describe("SchoolCalendar", () => {
   });
 
   it("picks the school and year for you and shows holidays, exams and assignment due dates together", async () => {
-    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue([
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([
       { kind: "HOLIDAY", title: "Founders Day", startDate: iso(10), endDate: iso(10), sourceId: "a", editable: true, eventType: "LOCAL_HOLIDAY", detail: null },
       { kind: "EXAM", title: "Term 1 Exams", startDate: iso(10), endDate: iso(12), sourceId: "b", editable: false, eventType: "EXAM", detail: null },
       { kind: "TASK", title: "Maths worksheet", startDate: iso(10), endDate: iso(10), sourceId: "c", editable: false, eventType: "ASSIGNMENT", detail: "Assignment due" },
-    ]);
+    ]));
     renderPage();
     await screen.findAllByText("Founders Day");
     expect(screen.queryByText(/choose an institution/i)).not.toBeInTheDocument();
@@ -79,8 +82,18 @@ describe("SchoolCalendar", () => {
     expect(screen.getAllByRole("button", { name: "Change" })).toHaveLength(1);
   });
 
+  it("lets a person without edit rights see the calendar but not change it", async () => {
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([
+      { kind: "HOLIDAY", title: "Founders Day", startDate: iso(10), endDate: iso(10), sourceId: "a", editable: false, eventType: "LOCAL_HOLIDAY", detail: null },
+    ], false));
+    renderPage();
+    await screen.findAllByText("Founders Day");
+    expect(screen.queryByRole("button", { name: "Add holidays" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change" })).not.toBeInTheDocument();
+  });
+
   it("adds a quick holiday from the tick list and skips ones that already exist", async () => {
-    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue([]);
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([]));
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Add holidays" }));
     fireEvent.click(await screen.findByLabelText(/Republic Day/));
@@ -95,7 +108,7 @@ describe("SchoolCalendar", () => {
   });
 
   it("asks for the academic year first when none exists", async () => {
-    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue([]);
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([]));
     vi.mocked(institutionService.listAcademicSessions).mockResolvedValue([]);
     renderPage();
     expect(await screen.findByText("Create your academic year first")).toBeInTheDocument();

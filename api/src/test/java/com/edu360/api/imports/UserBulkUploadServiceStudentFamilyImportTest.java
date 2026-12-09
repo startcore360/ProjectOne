@@ -88,11 +88,78 @@ class UserBulkUploadServiceStudentFamilyImportTest {
     }
 
     @Test
+    void flagsAnAdmissionDateOutsideTheAcademicYearWhileChecking() {
+        Mockito.doThrow(new StudentImportResolver.PlacementException("Admission date 2026-06-01 is outside the academic year 2027-28"))
+                .when(resolver).checkAdmissionDate(any(), any(), eq("2026-06-01"));
+
+        var response = validate("Asha Rao,8,A,,2014-05-12,2026-06-01,12,,Ramesh Rao,Father,9876543210,ramesh@example.com\n");
+
+        assertThat(response.errorRows()).isEqualTo(1);
+        assertThat(savedErrors()).anySatisfy(e -> {
+            assertThat(e.getFieldName()).isEqualTo("admissionDate");
+            assertThat(e.getErrorMessage()).contains("outside the academic year 2027-28");
+        });
+    }
+
+    /** ck_import_job_r1: while IMPORTING or COMPLETED, valid_rows + error_rows must equal total_rows. */
+    @Test
+    void aRowThatFailsDuringImportKeepsTheRowCountsTheDatabaseRequires() {
+        UUID jobId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        ImportJob job = ImportJob.builder().id(new ImportJobId(tenantId, jobId)).institutionId(institutionId)
+                .importKind("STUDENTS").sourceFileId(fileId).status("VALIDATED")
+                .totalRows(2).validRows(2).errorRows(0).build();
+        when(jobs.findByIdTenantIdAndIdImportJobId(tenantId, jobId)).thenReturn(Optional.of(job));
+        when(jobs.save(any(ImportJob.class))).thenAnswer(invocation -> {
+            ImportJob saved = invocation.getArgument(0);
+            if (List.of("IMPORTING", "COMPLETED").contains(saved.getStatus())) {
+                assertThat(saved.getValidRows() + saved.getErrorRows()).isEqualTo(saved.getTotalRows());
+            }
+            return saved;
+        });
+        FileObjectRepository files = mock(FileObjectRepository.class);
+        when(files.findById(any())).thenReturn(Optional.of(com.edu360.api.files.FileObject.builder()
+                .id(new com.edu360.api.files.FileObjectId(tenantId, fileId)).storageKey("stored.csv").build()));
+        when(storage.read("stored.csv")).thenReturn((HEADER
+                + "Asha Rao,8,A,,2014-05-12,2026-06-01,12,,Ramesh Rao,Father,9876543210,ramesh@example.com\n"
+                + "Ravi Rao,8,A,,2014-05-12,2026-06-01,13,,Ramesh Rao,Father,9876543210,ramesh@example.com\n")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UserBulkImportRowService rows = mock(UserBulkImportRowService.class);
+        when(rows.createStudentWithGuardians(any(), any(), any(), any()))
+                .thenThrow(new com.edu360.api.exception.BusinessRuleViolationException("ENROLLMENT_DATE_OUTSIDE_SESSION", "outside"))
+                .thenReturn(null);
+        UserBulkUploadService starter = new UserBulkUploadService(jobs, errors, files, storage,
+                mock(PermissionEvaluatorService.class), accounts, rows, mock(AuditLogService.class), resolver,
+                studentProfiles, idFormats, mock(com.edu360.api.institution.InstitutionRepository.class),
+                mock(StudentCredentialHandoff.class));
+
+        var response = starter.startImport(new RbacPrincipal(tenantId, actorId), tenantId, jobId,
+                new com.edu360.api.imports.dto.StartImportRequest("GOOD_ROWS_ONLY"));
+
+        assertThat(job.getStatus()).isEqualTo("COMPLETED");
+        assertThat(response.validRows()).isEqualTo(1);
+        assertThat(response.errorRows()).isEqualTo(1);
+    }
+
+    @Test
     void acceptsAStudentWithANewGuardianAndNoAdmissionNumberWhenAFormatExists() {
         var response = validate("Asha Rao,8,A,,2014-05-12,2026-06-01,12,,Ramesh Rao,Father,9876543210,ramesh@example.com\n");
 
         assertThat(response.validRows()).isEqualTo(1);
         assertThat(response.errorRows()).isZero();
+    }
+
+    /** app.import_job only accepts the D4 kinds; STUDENT_FAMILIES there made every import fail with 422. */
+    @Test
+    void savesTheJobWithAKindTheDatabaseAccepts() {
+        validate("Asha Rao,8,A,,2014-05-12,2026-06-01,12,,Ramesh Rao,Father,9876543210,ramesh@example.com\n");
+
+        ArgumentCaptor<ImportJob> job = ArgumentCaptor.forClass(ImportJob.class);
+        Mockito.verify(jobs).saveAndFlush(job.capture());
+        assertThat(job.getAllValues()).extracting(ImportJob::getImportKind).containsOnly("STUDENTS");
+        assertThat(UserBulkUploadService.storedKind("STUDENT_FAMILIES_COLLEGE")).isEqualTo("STUDENTS");
+        assertThat(UserBulkUploadService.storedKind("STAFF")).isEqualTo("STAFF");
+        assertThat(UserBulkUploadService.storedKind(null)).isEqualTo("USERS");
     }
 
     @Test

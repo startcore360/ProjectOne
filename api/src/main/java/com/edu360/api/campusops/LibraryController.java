@@ -83,8 +83,15 @@ public class LibraryController {
     }
     public record BookRequest(UUID institutionId,String isbn,String title,String author,String category,int copies) {}
     public record CopyRequest(UUID institutionId,String accessionNumber) {}
-    public record IssueRequest(UUID institutionId,UUID bookId,UUID copyId,UUID borrowerUserId,String borrowerRole,LocalDate dueDate) {}
-    public record ReservationRequest(UUID institutionId,UUID bookId,UUID borrowerUserId) {}
+    /** borrowerUserId: a staff member (or a student's sign-in account). borrowerStudentId: a student by their student record (148). Give one. */
+    public record IssueRequest(UUID institutionId,UUID bookId,UUID copyId,UUID borrowerUserId,String borrowerRole,LocalDate dueDate,UUID borrowerStudentId) {
+        public IssueRequest(UUID institutionId,UUID bookId,UUID copyId,UUID borrowerUserId,String borrowerRole,LocalDate dueDate) {
+            this(institutionId,bookId,copyId,borrowerUserId,borrowerRole,dueDate,null);
+        }
+    }
+    public record ReservationRequest(UUID institutionId,UUID bookId,UUID borrowerUserId,UUID borrowerStudentId) {
+        public ReservationRequest(UUID institutionId,UUID bookId,UUID borrowerUserId) { this(institutionId,bookId,borrowerUserId,null); }
+    }
     public record FinePolicyRequest(UUID institutionId,int gracePeriodDays,String calculationMode,BigDecimal dailyAmount,String dayBasis,BigDecimal fineCap,List<Integer> workingDays) {}
     public record MemberFinePolicyRequest(UUID institutionId,String memberType,int gracePeriodDays,BigDecimal dailyAmount,BigDecimal maximumAmount,int maxRenewals) {}
     public record RenewRequest(LocalDate dueDate) {}

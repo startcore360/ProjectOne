@@ -134,6 +134,15 @@ results see `docs/TEST_HANDOFF.md`.
     Decide the governance boundary.
 17. **Principal approver (C9, C13):** each institution must map `approver_for_principal_role` to
     its real Owner post, or Principal requests are blocked.
+18. **API request limits (OD-77, SEC-V4-12), added 2026-12-08:** `ApiRateLimitFilter` limits every
+    API call. Proposed numbers per minute: signed-in user 300 reads / 60 writes; no sign-in, per
+    network address 60 reads / 20 writes (`app.rate-limit.api.*`). Decide the real numbers. Open points:
+    (a) a school where everyone shares one public IP may hit the per-address limit at sign-in time,
+    and `RateLimitService` login (30 per address per 15 minutes) has the same problem;
+    (b) counters are in memory per API instance, so several instances need Redis;
+    (c) `RateLimitService` still uses the direct peer address, so behind a proxy all callers share
+    one address; switch it to `ApiRateLimitFilter.clientIp`;
+    (d) edge protection (Cloudflare rate-limit rule, Turnstile, nginx `limit_req`) is not set up.
 
 ## 7. Temporary permission mappings (need proper action codes)
 

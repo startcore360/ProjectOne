@@ -24,6 +24,9 @@ import com.edu360.api.rbac.RbacPrincipal;
 /** Atomic staff row worker. Account, profile, role, academic allocations and checklist share one transaction. */
 @Service
 public class StaffBulkImportRowService {
+    private static final java.util.Set<String> TEACHING_ROLES = java.util.Set.of("CLASS_TEACHER", "SUBJECT_TEACHER",
+            "HEAD_OF_DEPARTMENT", "PROFESSOR", "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR");
+
     private final StaffOnboardingService onboarding;
     private final StaffOnboardingChecklistService checklist;
     private final RoleAssignmentService roleAssignments;
@@ -36,12 +39,18 @@ public class StaffBulkImportRowService {
 
     public record Row(String fullName, String email, String mobile, String roleCode, String subjects,
             String classes, String department, LocalDate joiningDate, String employmentType,
-            String qualification, String experienceYears, String academicYear) {
+            String qualification, String experienceYears, String academicYear, StaffImportDetails details) {
+        public Row(String fullName, String email, String mobile, String roleCode, String subjects,
+                String classes, String department, LocalDate joiningDate, String employmentType,
+                String qualification, String experienceYears, String academicYear) {
+            this(fullName,email,mobile,roleCode,subjects,classes,department,joiningDate,employmentType,
+                    qualification,experienceYears,academicYear,null);
+        }
         public Row(String fullName, String email, String mobile, String roleCode, String subjects,
                 String classes, String department, LocalDate joiningDate, String employmentType,
                 String qualification, String experienceYears) {
             this(fullName,email,mobile,roleCode,subjects,classes,department,joiningDate,employmentType,
-                    qualification,experienceYears,null);
+                    qualification,experienceYears,null,null);
         }
     }
     public record Created(UUID staffProfileId, String fullName, String email, String roleCode,
@@ -83,16 +92,21 @@ public class StaffBulkImportRowService {
         boolean hod = "HEAD_OF_DEPARTMENT".equals(row.roleCode());
         StaffOnboardingResponse created = onboarding.onboard(actor, new StaffProfileRequest(
                 null, row.fullName(), null, row.email(), hod ? null : row.roleCode(), null, null, null, null,
-                "ACTIVE", null, row.joiningDate(), null));
+                "ACTIVE", null, row.joiningDate(), null), true);
         UUID staffId = created.staff().id();
         jdbc.update("update app.user_account set mobile=? where tenant_id=? and user_account_id=?",
                 normalizeMobile(row.mobile()), actor.tenantId(), created.login().userAccountId());
         BigDecimal experience = row.experienceYears()==null || row.experienceYears().isBlank()
                 ? null : new BigDecimal(row.experienceYears().trim());
-        jdbc.update("update app.staff_profile set employment_type=?,qualification=?,experience_years=?,updated_by=? where tenant_id=? and staff_profile_id=?",
+        // The sheet has no category column. Without one, the Setup Guide step "Staff categories" went back to
+        // "Not done yet" for every imported person. A teaching post is Teaching; any other post is Non-teaching.
+        // The admin can still change it on the staff page (for example to Contract).
+        String category = TEACHING_ROLES.contains(row.roleCode()) ? "TEACHING" : "NON_TEACHING";
+        jdbc.update("update app.staff_profile set employment_type=?,qualification=?,experience_years=?,staff_category=coalesce(staff_category,?),updated_by=? where tenant_id=? and staff_profile_id=?",
                 row.employmentType().trim().toUpperCase(java.util.Locale.ROOT),
                 row.qualification()==null || row.qualification().isBlank()?null:row.qualification().trim(),
-                experience, actor.userAccountId(), actor.tenantId(), staffId);
+                experience, category, actor.userAccountId(), actor.tenantId(), staffId);
+        if (row.details() != null) row.details().save(jdbc, actor.tenantId(), staffId, actor.userAccountId());
         if (hod) {
             roleAssignments.assignRole(actor, created.login().userAccountId(),
                     departmentHodAssignment(institutionId, departmentId));
@@ -126,12 +140,25 @@ public class StaffBulkImportRowService {
                     select co.course_offering_id from app.course_offering co
                     join app.subject s on s.tenant_id=co.tenant_id and s.subject_id=co.subject_id
                     join app.section sec on sec.tenant_id=co.tenant_id and sec.academic_session_id=co.academic_session_id
+                      -- The offering must be for this section's own class (school) or semester (college), exactly as the
+                      -- check step matches it; without this, a subject taught in two classes matched twice and was refused.
+                      and ((sec.class_id is not null and co.class_id=sec.class_id)
+                        or (sec.semester_id is not null and co.semester_id=sec.semester_id))
                     join app.academic_session ac on ac.tenant_id=sec.tenant_id and ac.academic_session_id=sec.academic_session_id
                     where co.tenant_id=? and co.institution_id=? and sec.section_id=?
                       and lower(s.subject_name)=lower(?) and s.status='ACTIVE'
                     """, (rs,n)->rs.getObject(1,UUID.class), actor.tenantId(), institutionId, sectionId, subject);
             if (offerings.size()!=1) throw new BusinessRuleViolationException("SUBJECT_NOT_FOUND",
                     "The subject '" + subject + "' was not found uniquely for the selected class or section. Add or correct it in Setup > Academic structure, then upload again.");
+            // Same 3-teacher limit as the Subject teachers screen (SubjectAllocationService.MAX_TEACHERS_PER_SUBJECT).
+            Integer teachersNow = jdbc.queryForObject("""
+                    select count(*) from app.subject_allocation
+                    where tenant_id=? and course_offering_id=? and section_id=? and status='ACTIVE'
+                    """, Integer.class, actor.tenantId(), offerings.get(0), sectionId);
+            if (teachersNow != null && teachersNow >= com.edu360.api.academic.SubjectAllocationService.MAX_TEACHERS_PER_SUBJECT)
+                throw new BusinessRuleViolationException("SUBJECT_TEACHER_LIMIT",
+                        "'" + subject + "' already has " + com.edu360.api.academic.SubjectAllocationService.MAX_TEACHERS_PER_SUBJECT
+                        + " teachers in one of this row's sections, the most allowed. Remove this subject from the row, or remove a teacher first in Subject teachers.");
             jdbc.update("""
                     insert into app.subject_allocation
                     (tenant_id,subject_allocation_id,institution_id,course_offering_id,section_id,staff_assignment_id,status,created_by,updated_by)
@@ -151,22 +178,9 @@ public class StaffBulkImportRowService {
     }
 
     private void assertActorMayAssign(RbacPrincipal actor, UUID institutionId, String targetRole) {
-        List<String> actorRoles=jdbc.query("""
-                select rd.role_code from app.user_role_assignment ura
-                join app.role_definition rd on rd.tenant_id=ura.tenant_id and rd.role_definition_id=ura.role_definition_id
-                where ura.tenant_id=? and ura.user_account_id=? and ura.status='ACTIVE'
-                  and (ura.institution_id=? or ura.scope_type='TENANT')
-                order by case ura.scope_type when 'DEPARTMENT' then 0 when 'INSTITUTION' then 1 else 2 end,
-                         ura.effective_from desc
-                """,(rs,n)->rs.getString(1),actor.tenantId(),actor.userAccountId(),institutionId);
-        if(actorRoles.isEmpty()) throw new BusinessRuleViolationException("ROLE_HIERARCHY_UNAVAILABLE",
-                "Your active role could not be verified for this institution. Sign in again or contact your Admin.");
-        int actorRank=StaffImportRoleHierarchy.rank(actorRoles.get(0));
-        int targetRank=StaffImportRoleHierarchy.rank(targetRole);
-        if(actorRank<0||targetRank<0) throw new BusinessRuleViolationException("ROLE_HIERARCHY_UNAVAILABLE",
-                "The role hierarchy could not be verified for this role. Contact your Admin before importing it.");
-        if(targetRank<actorRank) throw new BusinessRuleViolationException("ROLE_ABOVE_ACTOR",
-                "You cannot assign a role above your own role. Choose a role at your level or below, or ask an institution Admin to import this row.");
+        StaffImportRoleHierarchy.Problem problem = StaffImportRoleHierarchy.assignProblem(
+                jdbc, actor.tenantId(), actor.userAccountId(), institutionId, targetRole);
+        if (problem != null) throw new BusinessRuleViolationException(problem.code(), problem.message());
     }
 
 
@@ -179,8 +193,8 @@ public class StaffBulkImportRowService {
         boolean explicitYear=academicYearText!=null && !academicYearText.isBlank();
         Integer academicYear;
         if (explicitYear) {
-            try { academicYear=Integer.valueOf(academicYearText.trim()); }
-            catch (NumberFormatException ex) { throw new BusinessRuleViolationException("INVALID_ACADEMIC_YEAR","Enter academic year as a four-digit year, for example 2026."); }
+            academicYear=StaffCsvRowValidator.yearOf(academicYearText);
+            if (academicYear==null) throw new BusinessRuleViolationException("INVALID_ACADEMIC_YEAR","Write the academic year like 2026 or 2026-27.");
             if (academicYear<2000 || academicYear>2200) throw new BusinessRuleViolationException("INVALID_ACADEMIC_YEAR","Enter an academic year between 2000 and 2200.");
             Integer exists=jdbc.queryForObject("select count(*) from app.academic_session where tenant_id=? and (institution_id=? or institution_id is null) and academic_year=?",
                     Integer.class,tenantId,institutionId,academicYear);
@@ -225,9 +239,12 @@ public class StaffBulkImportRowService {
         }
         return List.copyOf(resolved);
     }
+    /** The same rule as the check step: "98765 43210" and "919876543210" both become +919876543210. */
     private static String normalizeMobile(String value) {
-        String cleaned=value.trim().replaceAll("[\\\\s()-]","");
-        return cleaned.matches("^[6-9][0-9]{9}$") ? "+91"+cleaned : cleaned;
+        String mobile = com.edu360.api.identity.PersonValues.mobile(value);
+        if (mobile == null) throw new BusinessRuleViolationException("INVALID_MOBILE",
+                "Mobile '" + (value == null ? "" : value.trim()) + "' is not a mobile number. " + com.edu360.api.identity.PersonValues.MOBILE_HELP);
+        return mobile;
     }
     private static List<String> split(String value) {
         if (value == null || value.isBlank()) return List.of();

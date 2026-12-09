@@ -34,7 +34,7 @@ describe("ActionMenu", () => {
     fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /More/ }));
-    fireEvent.mouseDown(screen.getByText("elsewhere"));
+    fireEvent.pointerDown(screen.getByText("elsewhere"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
 

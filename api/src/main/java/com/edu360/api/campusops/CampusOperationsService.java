@@ -53,7 +53,7 @@ public class CampusOperationsService {
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> listNotices(UUID tenant,TenantPrincipal p,UUID institution) {
-        allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY");
+        allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY","NOTICE_SUBMIT");
         boolean guardian=p.userType()!=null && "GUARDIAN".equals(p.userType().name());
         boolean staff=p.userType()!=null && "STAFF".equals(p.userType().name());
         String audienceSql=guardian ? """
@@ -139,7 +139,7 @@ public class CampusOperationsService {
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> noticeAudienceOptions(UUID tenant,TenantPrincipal p,UUID institution,String kind) {
-        allowAny(tenant,p.userAccountId(),institution,"NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY");
+        allowAny(tenant,p.userAccountId(),institution,"NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_SUBMIT");
         if("INSTITUTION".equals(kind)) {
             // R-5: the institution audience is the institution itself; no scope list to choose from.
             return jdbc.queryForList("SELECT institution_id AS value,institution_name AS label FROM app.institution WHERE tenant_id=? AND institution_id=?",tenant,institution);
@@ -162,6 +162,25 @@ public class CampusOperationsService {
         void postExtraCharge(UUID tenantId,UUID institutionId,UUID studentProfileId,BigDecimal amount,
                 String feeStructureReference,String sourceType,UUID sourceId,UUID actorUserId);
         boolean postReversalCredit(UUID tenantId,String sourceType,UUID sourceId,UUID referenceId,UUID actorUserId);
+    }
+
+    /**
+     * True when the caller may publish a notice straight away. False when they may only write one for approval:
+     * NOTICE_SUBMIT ("Write a notice for Principal approval"), for example the School Admin of a standalone school
+     * (decision TPA-16). Such a notice always waits for another person who can publish here; self-approval stays blocked.
+     * Throws AccessDenied when the caller has neither.
+     */
+    private boolean mayPublishNoticeDirectly(UUID tenant,UUID user,UUID institution) {
+        ScopeType active=com.edu360.api.tenant.TenantContext.currentActiveScopeType();
+        RbacScope scope=active==ScopeType.TENANT?RbacScope.tenant():RbacScope.institution(institution);
+        RbacPrincipal principal=new RbacPrincipal(tenant,user);
+        String publishAction=noticePublishAction();
+        var publish=permissions.can(principal,publishAction,scope,RbacTarget.NONE);
+        if(publish!=null && publish.allowed()) return true;
+        var submit=permissions.can(principal,"NOTICE_SUBMIT",scope,RbacTarget.NONE);
+        if(submit!=null && submit.allowed()) return false;
+        permissions.authorize(principal,publishAction,scope,RbacTarget.NONE);
+        return true;
     }
 
     private String noticePublishAction() {
@@ -212,7 +231,8 @@ public class CampusOperationsService {
         UUID audienceId=r.audienceId();
         if("ROLE".equals(r.targetKind())) { kind="INSTITUTION"; audienceId=null; }
         validateNoticeAudience(tenant,r.institutionId(),kind,audienceId);
-        allow(tenant,p.userAccountId(),noticePublishAction(),r.institutionId());
+        boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),r.institutionId());
+        boolean approvalRequired=r.approvalRequired() || !direct;
         if(r.urgent()) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",r.institutionId());
         if(r.expiresAt()!=null && !r.expiresAt().isAfter(java.time.LocalDateTime.now()))
             throw new BusinessRuleViolationException("NOTICE_EXPIRY_INVALID","Expiry must be in the future.");
@@ -225,7 +245,7 @@ public class CampusOperationsService {
             requires_acknowledgment,status,created_by,audience_kind,audience_id,approval_required,expires_at)
           VALUES (?,?,?,?,?,?::jsonb,?,?,'DRAFT',?,?,?, ?,?)
           """,id,tenant,r.institutionId(),r.title().trim(),r.body().trim(),targetRolesJson,
-          r.urgent(),r.requiresAcknowledgment(),p.userAccountId(),kind,audienceId,r.approvalRequired(),
+          r.urgent(),r.requiresAcknowledgment(),p.userAccountId(),kind,audienceId,approvalRequired,
           r.expiresAt()==null?null:r.expiresAt());
         if(r.targetRoles()!=null) for(String targetRole:r.targetRoles())
             jdbc.update("INSERT INTO app.notice_target(id,tenant_id,institution_id,notice_id,target_kind,role_code) VALUES (?,?,?,?,'ROLE',?)",
@@ -236,7 +256,7 @@ public class CampusOperationsService {
 
     @Transactional
     public Map<String,Object> publishNoticeDraft(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
-        allow(tenant,p.userAccountId(),noticePublishAction(),institution);
+        boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),institution);
         Map<String,Object> row=jdbc.query("""
           SELECT created_by,approval_required,status,is_urgent FROM app.notice_bulletin
            WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
@@ -246,7 +266,7 @@ public class CampusOperationsService {
         if(!p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_DRAFT_OWNER_REQUIRED","Only the person who prepared this draft can submit it for publication.");
         if(!"DRAFT".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_DRAFT","Only a saved draft can be submitted.");
         if(Boolean.TRUE.equals(row.get("urgent"))) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",institution);
-        String status=Boolean.TRUE.equals(row.get("approvalRequired"))?"PENDING_APPROVAL":"PUBLISHED";
+        String status=Boolean.TRUE.equals(row.get("approvalRequired")) || !direct?"PENDING_APPROVAL":"PUBLISHED";
         jdbc.update("UPDATE app.notice_bulletin SET status=?,published_at=CASE WHEN ?='PUBLISHED' THEN now() ELSE NULL END WHERE tenant_id=? AND institution_id=? AND id=?",
             status,status,tenant,institution,notice);
         audit.record(AuditEventType.EDIT,null,p.userAccountId().toString(),tenant.toString(),"Notice submitted for publication; status "+status+".");
@@ -280,7 +300,7 @@ public class CampusOperationsService {
 
     @Transactional
     public void acknowledgeNotice(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
-        allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY");
+        allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY","NOTICE_SUBMIT");
         boolean visible=listNotices(tenant,p,institution).stream()
             .anyMatch(item->notice.equals(item.get("notice_id")) && Boolean.TRUE.equals(item.get("requires_acknowledgment")));
         if(!visible) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
@@ -289,30 +309,103 @@ public class CampusOperationsService {
           VALUES (?,?,?,?,?) ON CONFLICT(tenant_id,notice_id,user_id) DO NOTHING
           """,UUID.randomUUID(),tenant,institution,notice,p.userAccountId());
     }
+    /** A student chosen by their student record: always the record, plus the sign-in account when they have a working one. */
+    record StudentRef(UUID studentProfileId,UUID userAccountId,String fullName,String email,String mobile) {}
+
+    /** The active student of this institution, found by the student record (148). Students do not need a sign-in account. */
+    StudentRef activeStudent(UUID tenant,UUID institution,UUID studentProfileId) {
+        List<StudentRef> rows=jdbc.query("""
+            SELECT sp.student_profile_id,
+                   CASE WHEN ua.status IS NOT NULL AND ua.status<>'DEACTIVATED' THEN sp.user_account_id END AS user_account_id,
+                   sp.full_name,COALESCE(ua.email,sp.email) AS email,COALESCE(ua.mobile,sp.mobile) AS mobile
+              FROM app.student_profile sp
+              LEFT JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id
+             WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.student_profile_id=? AND sp.status='ACTIVE'
+            """,(rs,n)->new StudentRef(rs.getObject(1,UUID.class),rs.getObject(2,UUID.class),rs.getString(3),rs.getString(4),rs.getString(5)),
+            tenant,institution,studentProfileId);
+        if(rows.isEmpty()) throw new BusinessRuleViolationException("STUDENT_NOT_ACTIVE","This student was not found or is not active in this institution. Choose another student.");
+        return rows.get(0);
+    }
+
+    /**
+     * Students of one institution for the Library, Transport and Messages pickers (148): name, code, class and
+     * section, and whether they have a sign-in account. Uses the pickers' own permissions, not STUDENT_SEARCH,
+     * so a librarian or transport manager can choose a student. At most 50 rows; q matches name or code.
+     */
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> studentChoices(UUID tenant,TenantPrincipal p,UUID institution,String q) {
+        allowAny(tenant,p.userAccountId(),institution,"BOOK_ISSUE_RETURN","RESERVATION_MANAGE","TRANSPORT_MANAGE","MESSAGE_SEND");
+        String like=q==null||q.isBlank()?"%":"%"+q.trim().toLowerCase().replace("\\","").replace("%","").replace("_","")+"%";
+        return jdbc.queryForList("""
+            SELECT sp.student_profile_id AS "studentProfileId",sp.full_name AS "fullName",sp.student_code AS "studentCode",
+                   NULLIF(concat_ws(' - ',sc.class_name,sec.section_name),'') AS "classLabel",
+                   (sp.user_account_id IS NOT NULL) AS "hasSignIn",
+                   (sp.email IS NOT NULL OR sp.mobile IS NOT NULL OR sp.user_account_id IS NOT NULL) AS "reachable"
+              FROM app.student_profile sp
+              LEFT JOIN LATERAL (SELECT se.section_id FROM app.student_enrollment se
+                 WHERE se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id AND se.outcome='IN_PROGRESS'
+                 ORDER BY se.started_on DESC LIMIT 1) e ON true
+              LEFT JOIN app.section sec ON sec.tenant_id=sp.tenant_id AND sec.section_id=e.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+             WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
+               AND (lower(sp.full_name) LIKE ? OR lower(sp.student_code) LIKE ?)
+             ORDER BY sp.full_name
+             LIMIT 50
+            """,tenant,institution,like,like);
+    }
+
+    /** The student record behind a sign-in account, or null when the account is not a student's. */
+    private UUID studentRecordOf(UUID tenant,UUID institution,UUID userAccountId) {
+        if(userAccountId==null) return null;
+        List<UUID> ids=jdbc.queryForList("SELECT student_profile_id FROM app.student_profile WHERE tenant_id=? AND institution_id=? AND user_account_id=? AND status='ACTIVE'",
+            UUID.class,tenant,institution,userAccountId);
+        return ids.isEmpty()?null:ids.get(0);
+    }
+
     @Transactional
     public Map<String,Object> dispatch(UUID tenant,TenantPrincipal p,CommunicationDispatchController.DispatchRequest r) {
         allow(tenant,p.userAccountId(),"MESSAGE_SEND",r.institutionId());
-        if(r.body()==null || r.body().isBlank() || r.recipientUserId()==null) throw new BusinessRuleViolationException("VALIDATION_FAILED","Recipient and message body are required.");
-        Map<String,Object> recipient;
-        try {
-            recipient=jdbc.queryForMap("SELECT email,mobile FROM app.user_account WHERE tenant_id=? AND user_account_id=? AND status='ACTIVE'",
-                tenant,r.recipientUserId());
-        } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new BusinessRuleViolationException("RECIPIENT_NOT_ACTIVE","Recipient must be an active user in this tenant.");
+        boolean byStudent=r.recipientStudentId()!=null;
+        if(r.body()==null || r.body().isBlank() || (r.recipientUserId()==null && !byStudent))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Recipient and message body are required.");
+        if(r.recipientUserId()!=null && byStudent)
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Choose one recipient: a person or a student, not both.");
+        UUID recipientUser; UUID recipientStudent; String recipientEmail; String recipientPhone;
+        if(byStudent) {
+            // A student without a sign-in account is reached by the email or mobile on their student record.
+            StudentRef student=activeStudent(tenant,r.institutionId(),r.recipientStudentId());
+            recipientUser=student.userAccountId(); recipientStudent=student.studentProfileId();
+            recipientEmail=student.email(); recipientPhone=student.mobile();
+        } else {
+            Map<String,Object> recipient;
+            try {
+                recipient=jdbc.queryForMap("SELECT email,mobile FROM app.user_account WHERE tenant_id=? AND user_account_id=? AND status<>'DEACTIVATED'",
+                    tenant,r.recipientUserId());
+            } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+                throw new BusinessRuleViolationException("RECIPIENT_NOT_ACTIVE","This person was not found or their account is switched off. Choose another recipient.");
+            }
+            recipientUser=r.recipientUserId(); recipientStudent=studentRecordOf(tenant,r.institutionId(),recipientUser);
+            recipientEmail=(String)recipient.get("email"); recipientPhone=(String)recipient.get("mobile");
         }
-        String recipientEmail=(String)recipient.get("email");
-        String recipientPhone=(String)recipient.get("mobile");
         List<String> chain=List.of("IN_APP","PUSH","SMS","EMAIL");
         List<String> requested=r.channels()==null||r.channels().isEmpty()?chain:r.channels();
-        List<String> selected=chain.stream().filter(requested::contains).toList();
+        final String email=recipientEmail, phone=recipientPhone;
+        // In-app and push need a sign-in account; SMS and email need a mobile or email.
+        List<String> selected=chain.stream().filter(requested::contains)
+            .filter(channel -> recipientUser!=null || ("SMS".equals(channel) && phone!=null && !phone.isBlank())
+                || ("EMAIL".equals(channel) && email!=null && !email.isBlank()))
+            .toList();
+        if(selected.isEmpty() && byStudent && recipientUser==null)
+            throw new BusinessRuleViolationException("STUDENT_NOT_REACHABLE",
+                "This student has no sign-in account and no email or mobile on record. Send a Parent group message instead, or add a contact on the student's profile.");
         if(selected.isEmpty()) throw new BusinessRuleViolationException("CHANNEL_REQUIRED","Choose at least one supported channel.");
         List<String> permitted=new ArrayList<>();
         for(String channel:selected) {
-            boolean optedOut=Boolean.TRUE.equals(jdbc.queryForObject("""
+            boolean optedOut=recipientUser!=null && Boolean.TRUE.equals(jdbc.queryForObject("""
                 SELECT EXISTS(SELECT 1 FROM app.communication_opt_out
                  WHERE tenant_id=? AND institution_id=? AND user_id=? AND channel=?
                    AND purpose='GENERAL' AND opted_out=true)
-                """,Boolean.class,tenant,r.institutionId(),r.recipientUserId(),channel));
+                """,Boolean.class,tenant,r.institutionId(),recipientUser,channel));
             if(!optedOut) permitted.add(channel);
         }
         if(permitted.isEmpty()) throw new BusinessRuleViolationException("RECIPIENT_OPTED_OUT",
@@ -327,10 +420,10 @@ public class CampusOperationsService {
                 String channel=permitted.get(i);
                 jdbc.update("""
                     INSERT INTO app.message_dispatch(id,tenant_id,institution_id,campaign_id,channel,attempt_order,
-                        recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,'WAITING',?,'NOT_CONFIGURED')
-                    """,UUID.randomUUID(),tenant,r.institutionId(),campaign,channel,i+1,r.recipientUserId(),
-                        recipientPhone,recipientEmail,r.body(),p.userAccountId());
+                        recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state,recipient_student_profile_id)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,'WAITING',?,'NOT_CONFIGURED',?)
+                    """,UUID.randomUUID(),tenant,r.institutionId(),campaign,channel,i+1,recipientUser,
+                        recipientPhone,recipientEmail,r.body(),p.userAccountId(),recipientStudent);
             }
             audit.record(AuditEventType.CREATE,null,null,null,"Communication campaign "+campaign+" saved pending provider");
             return Map.of("campaignId",campaign,"status","WAITING_PROVIDER",
@@ -344,10 +437,10 @@ public class CampusOperationsService {
             UUID id=UUID.randomUUID(); if(first==null) first=id;
             jdbc.update("""
                 INSERT INTO app.message_dispatch(id,tenant_id,institution_id,campaign_id,channel,attempt_order,
-                    recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
-                """,id,tenant,r.institutionId(),campaign,channel,i+1,r.recipientUserId(),recipientPhone,
-                    recipientEmail,r.body(),i==0?"QUEUED":"WAITING",p.userAccountId(),"PENDING");
+                    recipient_user_id,phone,email,message_body,status,dispatched_by_user_id,provider_state,recipient_student_profile_id)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,id,tenant,r.institutionId(),campaign,channel,i+1,recipientUser,recipientPhone,
+                    recipientEmail,r.body(),i==0?"QUEUED":"WAITING",p.userAccountId(),"PENDING",recipientStudent);
         }
         audit.record(AuditEventType.CREATE,null,null,null,"Communication campaign "+campaign+" queued");
         return Map.of("campaignId",campaign,"firstDispatchId",first,"status","QUEUED","fallbackOrder",configured);
@@ -441,7 +534,7 @@ public class CampusOperationsService {
                        COALESCE(pr.program_name,'') AS program_name,COALESCE(sem.label,'') AS semester_name
                   FROM app.student_guardian_link gl
                   JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
-                  JOIN app.user_account ua ON ua.tenant_id=gp.tenant_id AND ua.user_account_id=gp.user_account_id AND ua.status='ACTIVE'
+                  JOIN app.user_account ua ON ua.tenant_id=gp.tenant_id AND ua.user_account_id=gp.user_account_id AND ua.status<>'DEACTIVATED'
                   JOIN app.student_profile sp ON sp.tenant_id=gl.tenant_id AND sp.student_profile_id=gl.student_profile_id
                   JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
                     AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
@@ -460,7 +553,7 @@ public class CampusOperationsService {
                        '' AS child_name,'' AS class_name,'' AS program_name,'' AS semester_name
                   FROM app.staff_assignment sa
                   JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
-                  JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status='ACTIVE'
+                  JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status<>'DEACTIVATED'
                  WHERE sa.tenant_id=? AND sa.institution_id=? AND sa.status='ACTIVE'
                    AND sa.effective_from<=current_date AND (sa.effective_to IS NULL OR sa.effective_to>=current_date)
                    AND (
@@ -487,7 +580,7 @@ public class CampusOperationsService {
                        COALESCE(sem.label,'') AS semester_name
                   FROM app.staff_assignment sa
                   JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
-                  JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status='ACTIVE'
+                  JOIN app.user_account ua ON ua.tenant_id=sp.tenant_id AND ua.user_account_id=sp.user_account_id AND ua.status<>'DEACTIVATED'
                   LEFT JOIN app.program pr ON pr.tenant_id=sa.tenant_id AND pr.institution_id=sa.institution_id AND pr.department_id=sa.department_id
                   LEFT JOIN app.program_year py ON py.tenant_id=pr.tenant_id AND py.institution_id=pr.institution_id AND py.program_id=pr.program_id
                   LEFT JOIN app.semester sem ON sem.tenant_id=py.tenant_id AND sem.institution_id=py.institution_id AND sem.program_year_id=py.program_year_id
@@ -586,13 +679,15 @@ public class CampusOperationsService {
         return jdbc.queryForList("""
                 SELECT d.id,d.channel,d.status,
                        COALESCE(actor.display_name,'Staff account') AS dispatched_by,
-                       COALESCE(recipient.display_name,'Recipient') AS recipient,
+                       COALESCE(recipient.display_name,student.full_name,'Recipient') AS recipient,
                        d.message_body,d.failure_reason,d.sent_at,d.delivered_at,d.created_at
                   FROM app.message_dispatch d
                   LEFT JOIN app.user_account actor ON actor.tenant_id=d.tenant_id
                    AND actor.user_account_id=d.dispatched_by_user_id
                   LEFT JOIN app.user_account recipient ON recipient.tenant_id=d.tenant_id
                    AND recipient.user_account_id=d.recipient_user_id
+                  LEFT JOIN app.student_profile student ON student.tenant_id=d.tenant_id
+                   AND student.student_profile_id=d.recipient_student_profile_id
                  WHERE d.tenant_id=? AND d.institution_id=?
                  ORDER BY d.created_at DESC LIMIT 200
                 """,tenant,institution);
@@ -616,6 +711,7 @@ public class CampusOperationsService {
         allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",institution);
         return jdbc.queryForList("""
             SELECT c.id,c.book_id,b.title,c.copy_id,cp.accession_number,c.borrower_user_id,
+                   c.borrower_student_profile_id,COALESCE(st.full_name,ua.display_name) AS borrower_name,
                    c.borrower_role,c.issued_at,c.due_date,c.returned_at,c.status,
                    CASE WHEN c.returned_at IS NULL THEN app.fn_library_fine_amount(c.tenant_id,c.institution_id,c.due_date,
                             CASE WHEN c.borrower_role='STUDENT' THEN 'STUDENT' ELSE 'STAFF' END)
@@ -623,6 +719,8 @@ public class CampusOperationsService {
               FROM app.book_circulation c
               JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
               LEFT JOIN app.book_copy cp ON cp.id=c.copy_id AND cp.tenant_id=c.tenant_id
+              LEFT JOIN app.student_profile st ON st.tenant_id=c.tenant_id AND st.student_profile_id=c.borrower_student_profile_id
+              LEFT JOIN app.user_account ua ON ua.tenant_id=c.tenant_id AND ua.user_account_id=c.borrower_user_id
              WHERE c.tenant_id=? AND c.institution_id=?
              ORDER BY c.returned_at NULLS FIRST,c.due_date
              LIMIT 500
@@ -633,10 +731,13 @@ public class CampusOperationsService {
         allowAny(tenant,p.userAccountId(),institution,"FINE_COLLECT","CONCESSION_REQUEST","CONCESSION_APPROVE");
         return jdbc.queryForList("""
             SELECT f.id,f.circulation_id,f.amount,f.amount_paid,f.waived_amount,
-                   (f.amount-f.amount_paid-f.waived_amount) AS outstanding,f.status,f.assessed_at,c.borrower_user_id,b.title
+                   (f.amount-f.amount_paid-f.waived_amount) AS outstanding,f.status,f.assessed_at,c.borrower_user_id,b.title,
+                   c.borrower_student_profile_id,COALESCE(st.full_name,ua.display_name) AS borrower_name
               FROM app.library_fine f
               JOIN app.book_circulation c ON c.id=f.circulation_id AND c.tenant_id=f.tenant_id
               JOIN app.library_catalog b ON b.id=c.book_id AND b.tenant_id=c.tenant_id
+              LEFT JOIN app.student_profile st ON st.tenant_id=c.tenant_id AND st.student_profile_id=c.borrower_student_profile_id
+              LEFT JOIN app.user_account ua ON ua.tenant_id=c.tenant_id AND ua.user_account_id=c.borrower_user_id
              WHERE f.tenant_id=? AND f.institution_id=? AND f.status='OUTSTANDING'
                AND (f.amount-f.amount_paid-f.waived_amount)>0
              ORDER BY f.assessed_at DESC
@@ -647,9 +748,12 @@ public class CampusOperationsService {
     public List<Map<String,Object>> libraryReservations(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"RESERVATION_MANAGE",institution);
         return jdbc.queryForList("""
-            SELECT r.id,r.book_id,b.title,r.borrower_user_id,r.queue_position,r.status,r.created_at
+            SELECT r.id,r.book_id,b.title,r.borrower_user_id,r.queue_position,r.status,r.created_at,
+                   r.borrower_student_profile_id,COALESCE(st.full_name,ua.display_name) AS borrower_name
               FROM app.library_reservation r JOIN app.library_catalog b
                 ON b.id=r.book_id AND b.tenant_id=r.tenant_id
+              LEFT JOIN app.student_profile st ON st.tenant_id=r.tenant_id AND st.student_profile_id=r.borrower_student_profile_id
+              LEFT JOIN app.user_account ua ON ua.tenant_id=r.tenant_id AND ua.user_account_id=r.borrower_user_id
              WHERE r.tenant_id=? AND r.institution_id=? AND r.status='WAITING'
              ORDER BY b.title,r.queue_position
             """,tenant,institution);
@@ -688,31 +792,41 @@ public class CampusOperationsService {
     @Transactional
     public Map<String,Object> issueBook(UUID tenant,TenantPrincipal p,LibraryController.IssueRequest r) {
         allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",r.institutionId());
-        String borrowerType=jdbc.queryForObject("SELECT user_type FROM app.user_account WHERE tenant_id=? AND user_account_id=? AND status='ACTIVE' FOR UPDATE",String.class,tenant,r.borrowerUserId());
-        String actualRole;
-        if("STUDENT".equalsIgnoreCase(borrowerType)) actualRole="STUDENT";
-        else {
-            Integer faculty=jdbc.queryForObject("""
-                SELECT count(*) FROM app.user_role_assignment a JOIN app.role_definition d
-                  ON d.tenant_id=a.tenant_id AND d.role_definition_id=a.role_definition_id
-                 WHERE a.tenant_id=? AND a.user_account_id=? AND a.status='ACTIVE'
-                   AND d.status='ACTIVE' AND d.role_code IN ('PROFESSOR','ASSOCIATE_PROFESSOR','ASSISTANT_PROFESSOR')
-                """,Integer.class,tenant,r.borrowerUserId());
-            actualRole=faculty!=null&&faculty>0?"FACULTY":"OTHER";
-        }
-        if("STUDENT".equals(actualRole)) {
-            Integer linked=jdbc.queryForObject("SELECT count(*) FROM app.student_profile WHERE tenant_id=? AND institution_id=? AND user_account_id=? AND status='ACTIVE'",Integer.class,tenant,r.institutionId(),r.borrowerUserId());
-            if(linked==null||linked==0) throw new BusinessRuleViolationException("BORROWER_OUT_OF_SCOPE","Student is not active in this institution.");
-        } else if("FACULTY".equals(actualRole)) {
-            Integer linked=jdbc.queryForObject("""
-                SELECT count(*) FROM app.staff_profile p JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
-                 WHERE p.tenant_id=? AND a.institution_id=? AND p.user_account_id=? AND p.employment_status='ACTIVE'
-                   AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)
-                """,Integer.class,tenant,r.institutionId(),r.borrowerUserId());
-            if(linked==null||linked==0) throw new BusinessRuleViolationException("BORROWER_OUT_OF_SCOPE","Faculty member is not active in this institution.");
+        if((r.borrowerUserId()==null)==(r.borrowerStudentId()==null))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Choose one borrower: a student or a staff member.");
+        UUID borrowerUser; UUID borrowerStudent; String actualRole;
+        if(r.borrowerStudentId()!=null) {
+            // A student borrows by their student record; a sign-in account is optional (148).
+            StudentRef student=activeStudent(tenant,r.institutionId(),r.borrowerStudentId());
+            jdbc.queryForList("SELECT 1 FROM app.student_profile WHERE tenant_id=? AND student_profile_id=? FOR UPDATE",tenant,student.studentProfileId());
+            borrowerUser=student.userAccountId(); borrowerStudent=student.studentProfileId(); actualRole="STUDENT";
+        } else {
+            // Not signed in yet (PENDING_ACTIVATION) still counts; only a switched-off account is refused.
+            List<String> types=jdbc.queryForList("SELECT user_type FROM app.user_account WHERE tenant_id=? AND user_account_id=? AND status<>'DEACTIVATED' FOR UPDATE",String.class,tenant,r.borrowerUserId());
+            if(types.isEmpty()) throw new BusinessRuleViolationException("BORROWER_NOT_FOUND","This borrower was not found or their account is switched off. Choose another person.");
+            borrowerUser=r.borrowerUserId();
+            borrowerStudent=studentRecordOf(tenant,r.institutionId(),borrowerUser);
+            if("STUDENT".equalsIgnoreCase(types.get(0))) {
+                if(borrowerStudent==null) throw new BusinessRuleViolationException("BORROWER_OUT_OF_SCOPE","Student is not active in this institution.");
+                actualRole="STUDENT";
+            } else {
+                // Any working staff member of this institution borrows on the staff limit. Before, only college
+                // Professor roles counted, so a school Class Teacher or Subject Teacher was always refused.
+                Integer linked=jdbc.queryForObject("""
+                    SELECT count(*) FROM app.staff_profile p JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
+                     WHERE p.tenant_id=? AND a.institution_id=? AND p.user_account_id=? AND p.employment_status='ACTIVE'
+                       AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)
+                    """,Integer.class,tenant,r.institutionId(),borrowerUser);
+                if(linked==null||linked==0) throw new BusinessRuleViolationException("BORROWER_OUT_OF_SCOPE","Only students and working staff of this institution can borrow books.");
+                actualRole="FACULTY";
+                borrowerStudent=null;
+            }
         }
         Integer limit=switch(actualRole){case "STUDENT"->3;case "FACULTY"->10;default->throw new BusinessRuleViolationException("BORROW_ROLE_UNSUPPORTED","Borrow limits are defined for Student (3) and Faculty (10).");};
-        Integer active=jdbc.queryForObject("SELECT count(*) FROM app.book_circulation WHERE tenant_id=? AND institution_id=? AND borrower_user_id=? AND returned_at IS NULL",Integer.class,tenant,r.institutionId(),r.borrowerUserId());
+        // A student's open loans are counted by the student record, so loans made before and after they got an account add up.
+        Integer active=borrowerStudent!=null
+            ? jdbc.queryForObject("SELECT count(*) FROM app.book_circulation WHERE tenant_id=? AND institution_id=? AND borrower_student_profile_id=? AND returned_at IS NULL",Integer.class,tenant,r.institutionId(),borrowerStudent)
+            : jdbc.queryForObject("SELECT count(*) FROM app.book_circulation WHERE tenant_id=? AND institution_id=? AND borrower_user_id=? AND returned_at IS NULL",Integer.class,tenant,r.institutionId(),borrowerUser);
         if(active!=null&&active>=limit) throw new BusinessRuleViolationException("BORROW_LIMIT_REACHED","Borrow limit reached for role "+actualRole+": "+limit);
         if(r.dueDate()==null || r.dueDate().isBefore(java.time.LocalDate.now())) throw new BusinessRuleViolationException("INVALID_DUE_DATE","Due date must be today or later.");
         UUID id=UUID.randomUUID();
@@ -720,14 +834,14 @@ public class CampusOperationsService {
         if(changed!=1) throw new BusinessRuleViolationException("COPY_UNAVAILABLE","Book copy is not available.");
         int availableChanged=jdbc.update("UPDATE app.library_catalog SET available_copies=available_copies-1 WHERE id=? AND tenant_id=? AND institution_id=? AND available_copies>0",r.bookId(),tenant,r.institutionId());
         if(availableChanged!=1) throw new BusinessRuleViolationException("COPY_UNAVAILABLE","Catalog availability is exhausted.");
-        jdbc.update("INSERT INTO app.book_circulation(id,tenant_id,institution_id,book_id,copy_id,borrower_user_id,borrower_role,due_date,status) VALUES (?,?,?,?,?,?,?,?, 'ISSUED')",
-          id,tenant,r.institutionId(),r.bookId(),r.copyId(),r.borrowerUserId(),actualRole,r.dueDate());
+        jdbc.update("INSERT INTO app.book_circulation(id,tenant_id,institution_id,book_id,copy_id,borrower_user_id,borrower_role,due_date,status,borrower_student_profile_id) VALUES (?,?,?,?,?,?,?,?, 'ISSUED',?)",
+          id,tenant,r.institutionId(),r.bookId(),r.copyId(),borrowerUser,actualRole,r.dueDate(),borrowerStudent);
         return Map.of("circulationId",id,"status","ISSUED","borrowLimit",limit);
     }
     @Transactional
     public Map<String,Object> returnBook(UUID tenant,TenantPrincipal p,UUID institution,UUID circulation) {
         allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",institution);
-        List<Map<String,Object>> rows=jdbc.queryForList("SELECT book_id,copy_id,due_date,borrower_user_id,borrower_role FROM app.book_circulation WHERE id=? AND tenant_id=? AND institution_id=? AND returned_at IS NULL FOR UPDATE",circulation,tenant,institution);
+        List<Map<String,Object>> rows=jdbc.queryForList("SELECT book_id,copy_id,due_date,borrower_user_id,borrower_role,borrower_student_profile_id FROM app.book_circulation WHERE id=? AND tenant_id=? AND institution_id=? AND returned_at IS NULL FOR UPDATE",circulation,tenant,institution);
         if(rows.isEmpty()) throw new BusinessRuleViolationException("CIRCULATION_NOT_OPEN","Open circulation not found.");
         Map<String,Object> row=rows.get(0);
         jdbc.update("UPDATE app.book_circulation SET returned_at=now(),status='RETURNED' WHERE id=? AND tenant_id=? AND institution_id=?",circulation,tenant,institution);
@@ -744,7 +858,9 @@ public class CampusOperationsService {
             jdbc.update("INSERT INTO app.library_fine(id,tenant_id,institution_id,circulation_id,amount,status) VALUES (?,?,?, ?,?,'OUTSTANDING')",fineId,tenant,institution,circulation,fine);
             jdbc.update("UPDATE app.book_circulation SET accrued_fine=? WHERE id=?",fine,circulation);
             if ("STUDENT".equals(row.get("borrower_role"))) {
-                UUID studentProfileId=jdbc.queryForObject("""
+                // The fine goes to the student's fee account through the student record (148); old rows fall back to the account.
+                UUID studentProfileId=(UUID)row.get("borrower_student_profile_id");
+                if(studentProfileId==null) studentProfileId=jdbc.queryForObject("""
                     SELECT student_profile_id FROM app.student_profile
                      WHERE tenant_id=? AND institution_id=? AND user_account_id=?
                     """,UUID.class,tenant,institution,row.get("borrower_user_id"));
@@ -793,7 +909,7 @@ public class CampusOperationsService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryOverdue(UUID tenant,TenantPrincipal p,UUID institution) {
         allow(tenant,p.userAccountId(),"BOOK_ISSUE_RETURN",institution);
-        return jdbc.queryForList("SELECT circulation_id,title,copy_id,borrower_user_id,borrower_role,due_date,calendar_days_overdue,accrued_fine FROM app.v_library_overdue WHERE tenant_id=? AND institution_id=? ORDER BY due_date",tenant,institution);
+        return jdbc.queryForList("SELECT o.circulation_id,o.title,o.copy_id,o.borrower_user_id,o.borrower_role,o.due_date,o.calendar_days_overdue,o.accrued_fine,o.borrower_student_profile_id,COALESCE(st.full_name,ua.display_name) AS borrower_name FROM app.v_library_overdue o LEFT JOIN app.student_profile st ON st.tenant_id=o.tenant_id AND st.student_profile_id=o.borrower_student_profile_id LEFT JOIN app.user_account ua ON ua.tenant_id=o.tenant_id AND ua.user_account_id=o.borrower_user_id WHERE o.tenant_id=? AND o.institution_id=? ORDER BY o.due_date",tenant,institution);
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> memberFinePolicies(UUID tenant,TenantPrincipal p,UUID institution) {
@@ -890,19 +1006,28 @@ public class CampusOperationsService {
     @Transactional
     public Map<String,Object> reserveBook(UUID tenant,TenantPrincipal p,LibraryController.ReservationRequest r) {
         allow(tenant,p.userAccountId(),"RESERVATION_MANAGE",r.institutionId());
-        Integer eligible=jdbc.queryForObject("""
-            SELECT count(*) FROM app.user_account u
-             WHERE u.tenant_id=? AND u.user_account_id=? AND u.status='ACTIVE'
-               AND (EXISTS(SELECT 1 FROM app.student_profile s WHERE s.tenant_id=u.tenant_id AND s.institution_id=? AND s.user_account_id=u.user_account_id AND s.status='ACTIVE')
-                 OR EXISTS(SELECT 1 FROM app.staff_profile p JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
-                            WHERE p.tenant_id=u.tenant_id AND p.user_account_id=u.user_account_id AND p.employment_status='ACTIVE'
-                              AND a.institution_id=? AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)))
-            """,Integer.class,tenant,r.borrowerUserId(),r.institutionId(),r.institutionId());
-        if(eligible==null||eligible==0) throw new BusinessRuleViolationException("BORROWER_OUT_OF_SCOPE","Reservation borrower must be an active student or staff member of this institution.");
+        if((r.borrowerUserId()==null)==(r.borrowerStudentId()==null))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Choose one borrower: a student or a staff member.");
+        UUID borrowerUser; UUID borrowerStudent;
+        if(r.borrowerStudentId()!=null) {
+            StudentRef student=activeStudent(tenant,r.institutionId(),r.borrowerStudentId());
+            borrowerUser=student.userAccountId(); borrowerStudent=student.studentProfileId();
+        } else {
+            Integer eligible=jdbc.queryForObject("""
+                SELECT count(*) FROM app.user_account u
+                 WHERE u.tenant_id=? AND u.user_account_id=? AND u.status<>'DEACTIVATED'
+                   AND (EXISTS(SELECT 1 FROM app.student_profile s WHERE s.tenant_id=u.tenant_id AND s.institution_id=? AND s.user_account_id=u.user_account_id AND s.status='ACTIVE')
+                     OR EXISTS(SELECT 1 FROM app.staff_profile p JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
+                                WHERE p.tenant_id=u.tenant_id AND p.user_account_id=u.user_account_id AND p.employment_status='ACTIVE'
+                                  AND a.institution_id=? AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)))
+                """,Integer.class,tenant,r.borrowerUserId(),r.institutionId(),r.institutionId());
+            if(eligible==null||eligible==0) throw new BusinessRuleViolationException("BORROWER_OUT_OF_SCOPE","Reservation borrower must be an active student or staff member of this institution.");
+            borrowerUser=r.borrowerUserId(); borrowerStudent=studentRecordOf(tenant,r.institutionId(),borrowerUser);
+        }
         jdbc.queryForObject("SELECT id FROM app.library_catalog WHERE id=? AND tenant_id=? AND institution_id=? FOR UPDATE",UUID.class,r.bookId(),tenant,r.institutionId());
         Long next=jdbc.queryForObject("SELECT COALESCE(max(queue_position),0)+1 FROM app.library_reservation WHERE tenant_id=? AND institution_id=? AND book_id=? AND status='WAITING'",Long.class,tenant,r.institutionId(),r.bookId());
         UUID id=UUID.randomUUID();
-        jdbc.update("INSERT INTO app.library_reservation(id,tenant_id,institution_id,book_id,borrower_user_id,queue_position) VALUES (?,?,?,?,?,?)",id,tenant,r.institutionId(),r.bookId(),r.borrowerUserId(),next);
+        jdbc.update("INSERT INTO app.library_reservation(id,tenant_id,institution_id,book_id,borrower_user_id,queue_position,borrower_student_profile_id) VALUES (?,?,?,?,?,?,?)",id,tenant,r.institutionId(),r.bookId(),borrowerUser,next,borrowerStudent);
         return Map.of("reservationId",id,"queuePosition",next);
     }
     @Transactional
@@ -958,10 +1083,13 @@ public class CampusOperationsService {
             SELECT m.route_name,m.vehicle_number,m.driver_name,m.driver_phone,m.total_capacity,m.allocated_seats,
                    m.stop_id,m.stop_order,m.stop_name,m.pickup_time,m.drop_time,m.passenger_user_id,
                    sp.full_name AS student_name,m.pickup_stop_id,m.drop_stop_id,
-                   CASE WHEN ? THEN guardian.mobile ELSE NULL END AS parent_phone
+                   CASE WHEN ? THEN guardian.mobile ELSE NULL END AS parent_phone,
+                   m.passenger_student_profile_id,COALESCE(sp.full_name,ua.display_name) AS passenger_name
               FROM app.v_transport_route_manifest m
+              -- A student passenger is found by the student record (148), with or without a sign-in account.
               LEFT JOIN app.student_profile sp ON sp.tenant_id=m.tenant_id
-                AND sp.institution_id=m.institution_id AND sp.user_account_id=m.passenger_user_id
+                AND sp.institution_id=m.institution_id AND sp.student_profile_id=m.passenger_student_profile_id
+              LEFT JOIN app.user_account ua ON ua.tenant_id=m.tenant_id AND ua.user_account_id=m.passenger_user_id
               LEFT JOIN LATERAL (
                 SELECT gp.mobile FROM app.student_guardian_link gl
                 JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
@@ -970,7 +1098,7 @@ public class CampusOperationsService {
                 ORDER BY gl.is_primary DESC,gl.created_at LIMIT 1
               ) guardian ON true
              WHERE m.tenant_id=? AND m.institution_id=? AND m.route_id=?
-             ORDER BY m.stop_order,m.passenger_user_id
+             ORDER BY m.stop_order,passenger_name
             """,staffAccess,tenant,institution,routeId);
     }
     @Transactional(readOnly=true)
@@ -978,10 +1106,13 @@ public class CampusOperationsService {
         allow(tenant,p.userAccountId(),"TRANSPORT_MANAGE",institution);
         return jdbc.queryForList("""
             SELECT a.id,a.route_id,r.route_name,a.stop_id,s.stop_name,a.passenger_user_id,
-                   a.status,a.allocated_at,s.fee_amount,r.transport_fee_code
+                   a.status,a.allocated_at,s.fee_amount,r.transport_fee_code,
+                   a.passenger_student_profile_id,COALESCE(st.full_name,ua.display_name) AS passenger_name
               FROM app.transport_allocation a
               JOIN app.transport_route r ON r.id=a.route_id AND r.tenant_id=a.tenant_id
               JOIN app.route_stop s ON s.id=a.stop_id AND s.tenant_id=a.tenant_id
+              LEFT JOIN app.student_profile st ON st.tenant_id=a.tenant_id AND st.student_profile_id=a.passenger_student_profile_id
+              LEFT JOIN app.user_account ua ON ua.tenant_id=a.tenant_id AND ua.user_account_id=a.passenger_user_id
              WHERE a.tenant_id=? AND a.institution_id=?
              ORDER BY a.allocated_at DESC LIMIT 500
             """,tenant,institution);
@@ -1060,8 +1191,10 @@ public class CampusOperationsService {
         allow(tenant,p.userAccountId(),"TRANSPORT_MANAGE",r.institutionId());
         UUID pickupStopId=r.pickupStopId()==null?r.stopId():r.pickupStopId();
         UUID dropStopId=r.dropStopId()==null?pickupStopId:r.dropStopId();
-        if(r.passengerUserId()==null||r.routeId()==null||pickupStopId==null||dropStopId==null)
+        if((r.passengerUserId()==null && r.passengerStudentId()==null)||r.routeId()==null||pickupStopId==null||dropStopId==null)
             throw new BusinessRuleViolationException("INVALID_ALLOCATION","Route, pickup stop, drop stop and passenger are required.");
+        if(r.passengerUserId()!=null && r.passengerStudentId()!=null)
+            throw new BusinessRuleViolationException("INVALID_ALLOCATION","Choose one passenger: a student or a staff member.");
         Integer stopCount=jdbc.queryForObject("""
             SELECT count(*) FROM app.route_stop
              WHERE tenant_id=? AND institution_id=? AND route_id=? AND id IN (?,?)
@@ -1069,15 +1202,29 @@ public class CampusOperationsService {
         int expectedStops=pickupStopId.equals(dropStopId)?1:2;
         if(stopCount==null||stopCount!=expectedStops)
             throw new BusinessRuleViolationException("TRANSPORT_STOP_OUT_OF_ROUTE","Pickup and drop stops must belong to the selected route.");
-        Integer activeUser=jdbc.queryForObject("""
-            SELECT count(*) FROM app.user_account u
-             WHERE u.tenant_id=? AND u.user_account_id=? AND u.status='ACTIVE'
-               AND (EXISTS(SELECT 1 FROM app.student_profile s WHERE s.tenant_id=u.tenant_id AND s.institution_id=? AND s.user_account_id=u.user_account_id AND s.status='ACTIVE')
-                 OR EXISTS(SELECT 1 FROM app.staff_profile p JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
-                            WHERE p.tenant_id=u.tenant_id AND p.user_account_id=u.user_account_id AND p.employment_status='ACTIVE'
-                              AND a.institution_id=? AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)))
-            """,Integer.class,tenant,r.passengerUserId(),r.institutionId(),r.institutionId());
-        if(activeUser==null||activeUser==0) throw new BusinessRuleViolationException("PASSENGER_OUT_OF_SCOPE","Passenger must be an active student or staff member of this institution.");
+        UUID passengerUser; UUID passengerStudent;
+        if(r.passengerStudentId()!=null) {
+            // A student takes a seat by their student record; a sign-in account is optional (148).
+            StudentRef student=activeStudent(tenant,r.institutionId(),r.passengerStudentId());
+            passengerUser=student.userAccountId(); passengerStudent=student.studentProfileId();
+        } else {
+            Integer activeUser=jdbc.queryForObject("""
+                SELECT count(*) FROM app.user_account u
+                 WHERE u.tenant_id=? AND u.user_account_id=? AND u.status<>'DEACTIVATED'
+                   AND (EXISTS(SELECT 1 FROM app.student_profile s WHERE s.tenant_id=u.tenant_id AND s.institution_id=? AND s.user_account_id=u.user_account_id AND s.status='ACTIVE')
+                     OR EXISTS(SELECT 1 FROM app.staff_profile p JOIN app.staff_assignment a ON a.tenant_id=p.tenant_id AND a.staff_profile_id=p.staff_profile_id
+                                WHERE p.tenant_id=u.tenant_id AND p.user_account_id=u.user_account_id AND p.employment_status='ACTIVE'
+                                  AND a.institution_id=? AND a.status='ACTIVE' AND a.effective_from<=current_date AND (a.effective_to IS NULL OR a.effective_to>=current_date)))
+                """,Integer.class,tenant,r.passengerUserId(),r.institutionId(),r.institutionId());
+            if(activeUser==null||activeUser==0) throw new BusinessRuleViolationException("PASSENGER_OUT_OF_SCOPE","Passenger must be an active student or staff member of this institution.");
+            passengerUser=r.passengerUserId(); passengerStudent=studentRecordOf(tenant,r.institutionId(),passengerUser);
+        }
+        if(passengerStudent!=null) {
+            Integer seated=jdbc.queryForObject("SELECT count(*) FROM app.transport_allocation WHERE tenant_id=? AND institution_id=? AND passenger_student_profile_id=? AND status='ACTIVE'",
+                Integer.class,tenant,r.institutionId(),passengerStudent);
+            if(seated!=null&&seated>0) throw new BusinessRuleViolationException("PASSENGER_ALREADY_ALLOCATED",
+                "This student already has a seat. Cancel the current seat first, then allocate the new one.");
+        }
         Map<String,Object> pickupStop=jdbc.query("""
             SELECT fee_amount,fee_structure_reference FROM app.route_stop
              WHERE tenant_id=? AND institution_id=? AND route_id=? AND id=?
@@ -1094,16 +1241,13 @@ public class CampusOperationsService {
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.transport_allocation
-              (id,tenant_id,institution_id,route_id,stop_id,pickup_stop_id,drop_stop_id,passenger_user_id)
-            VALUES (?,?,?,?,?,?,?,?)
-            """,id,tenant,r.institutionId(),r.routeId(),pickupStopId,pickupStopId,dropStopId,r.passengerUserId());
+              (id,tenant_id,institution_id,route_id,stop_id,pickup_stop_id,drop_stop_id,passenger_user_id,passenger_student_profile_id)
+            VALUES (?,?,?,?,?,?,?,?,?)
+            """,id,tenant,r.institutionId(),r.routeId(),pickupStopId,pickupStopId,dropStopId,passengerUser,passengerStudent);
         String feePostingStatus="NOT_REQUIRED";
         String message="The passenger was allocated to the route.";
         if(transportFee!=null&&transportFee.signum()>0) {
-            UUID studentProfileId=jdbc.query("""
-                SELECT student_profile_id FROM app.student_profile
-                 WHERE tenant_id=? AND institution_id=? AND user_account_id=?
-                """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,r.institutionId(),r.passengerUserId());
+            UUID studentProfileId=passengerStudent;
             if(studentProfileId==null) {
                 feePostingStatus="NOT_APPLICABLE";
                 message += " No student fee account was charged because this passenger is not a student.";

@@ -4,8 +4,8 @@ import api from "../../../services/axios";
 import {
   Badge,
   Button,
-  CheckboxField,
   DataTable,
+  Drawer,
   EmptyState,
   Modal,
   Notice,
@@ -15,6 +15,10 @@ import {
   TextField,
 } from "../../../design-system/components";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
+import { WeeklyPeriodsGrid } from "./WeeklyPeriodsGrid";
+import type { GridAllocation } from "./weeklyPeriods";
+import "./TimetableGenerationPanel.css";
+import { startInside } from "./timetableDates";
 
 type AllocationOption = {
   subjectAllocationId: string;
@@ -30,19 +34,6 @@ type TeacherOption = {
   full_name: string;
   staff_assignment_id: string;
   designation: string;
-};
-type Requirement = {
-  requirement_id: string;
-  subject_allocation_id: string;
-  periods_per_week: number;
-  max_per_day: number | null;
-  needs_double_period: boolean;
-  preferred_part_of_day: string;
-  required_room_kind: string | null;
-  subject_name: string;
-  teacher_name: string;
-  section_name: string | null;
-  group_name: string | null;
 };
 type Availability = {
   teacher_availability_id: string;
@@ -94,11 +85,30 @@ type Substitute = {
   designation: string;
   availability: string;
 };
+type ReportIssue = {
+  message: string;
+  kind?:
+    | "TEACHER_OVERLOADED"
+    | "MISSING_WEEKLY_PERIODS"
+    | "SECTION_OVER_CAPACITY"
+    | "SAME_SUBJECT_SEVERAL_TEACHERS";
+  teacherName?: string;
+  assigned?: number;
+  capacity?: number;
+  subjectName?: string;
+  targetName?: string;
+  needed?: number;
+  available?: number;
+  teachers?: string[];
+  periods?: number;
+};
 type Report = {
+  kind?: "EDIT_COPY";
   feasible?: boolean;
   summary?: string;
-  feasibilityIssues?: Array<{ message: string }>;
-  configurationIssues?: Array<{ message: string }>;
+  warnings?: ReportIssue[];
+  feasibilityIssues?: ReportIssue[];
+  configurationIssues?: ReportIssue[];
   unplaced?: Array<{ subjectName: string; periodOrdinal: number; reason: string }>;
 };
 type Unavailable = { dayOfWeek: number; periodNo: number };
@@ -123,6 +133,8 @@ const localDate = () => {
   const date = new Date();
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+/** A fresh generation seed for each run (any whole number the server accepts). */
+const nextSeed = () => Math.floor(Math.random() * 2_000_000_000);
 const apiPath = (tenantId: string) => "/api/tenants/" + tenantId + "/academic/timetable/generation";
 const err = (e: unknown, fallback: string) => {
   const x = e as { response?: { status?: number; data?: { message?: string } } };
@@ -157,31 +169,200 @@ function reportValue(value: Report | string): Report {
   }
 }
 
+type FixAction = { label: string; run: () => void };
+type Fix = { key: string; title: string; detail?: string; action?: FixAction; check?: boolean };
+const plural = (n: number, word: string, many = word + "s") => n + " " + (n === 1 ? word : many);
+const slotLabel = (s: RunSlot) =>
+  (s.subject_name ?? "Subject") +
+  " · " +
+  s.target_name +
+  " · " +
+  DAYS[s.day_of_week - 1] +
+  " period " +
+  s.period_no;
+type FixRoutes = {
+  weekly: FixAction;
+  allocations: FixAction;
+  teacherLimits: FixAction;
+  /** Opens the periods-a-week table right here (no page change). */
+  setPeriods: FixAction;
+  /** Opens "give some of this teacher's classes to another teacher" right here. */
+  giveAway: (teacherName: string) => FixAction;
+};
+/**
+ * Turns the server report into a short list: one line per kind of problem, never one line per class or period,
+ * each with a button to the place where it is fixed. Lines marked check are warnings that do not block.
+ */
+function buildFixes(report: Report, go: FixRoutes): Fix[] {
+  const fixes: Fix[] = [];
+  for (const x of (report.feasibilityIssues ?? []).filter((y) => y.kind === "TEACHER_OVERLOADED")) {
+    const over = (x.assigned ?? 0) - (x.capacity ?? 0);
+    fixes.push({
+      key: "overloaded-" + (x.teacherName ?? ""),
+      title:
+        (x.teacherName ?? "A teacher") +
+        " has " +
+        x.assigned +
+        " periods a week, but only " +
+        x.capacity +
+        " fit",
+      detail:
+        over +
+        " too many. Give some of this teacher's classes to another teacher, or raise the limit if " +
+        "they really can teach more.",
+      action: go.giveAway(x.teacherName ?? ""),
+    });
+  }
+  const full = (report.configurationIssues ?? []).filter((x) => x.kind === "SECTION_OVER_CAPACITY");
+  if (full.length > 0) {
+    fixes.push({
+      key: "full",
+      title: plural(full.length, "class needs", "classes need") + " more periods than the week has",
+      detail: full
+        .map(
+          (x) =>
+            (x.targetName ?? "Class") +
+            ": " +
+            x.needed +
+            " needed, " +
+            x.available +
+            " in the week",
+        )
+        .join(" · "),
+      action: go.setPeriods,
+    });
+  }
+  const missing = (report.configurationIssues ?? []).filter(
+    (x) => x.kind === "MISSING_WEEKLY_PERIODS",
+  );
+  if (missing.length > 0) {
+    const byClass = new Map<string, number>();
+    for (const x of missing)
+      byClass.set(x.targetName ?? "A class", (byClass.get(x.targetName ?? "A class") ?? 0) + 1);
+    fixes.push({
+      key: "missing",
+      title:
+        "Periods a week not set for " +
+        plural(byClass.size, "class", "classes") +
+        " (" +
+        plural(missing.length, "subject") +
+        ")",
+      detail:
+        Array.from(byClass.entries())
+          .map(([name, n]) => name + " (" + n + ")")
+          .join(", ") + ". These classes are left out of the timetable until it is set.",
+      action: { label: "Set periods a week", run: go.setPeriods.run },
+    });
+  }
+  const other = new Set<string>();
+  for (const x of [...(report.feasibilityIssues ?? []), ...(report.configurationIssues ?? [])]) {
+    if (!x.kind) other.add(x.message);
+  }
+  for (const message of other) fixes.push({ key: "o-" + message, title: message });
+  const unplaced = report.unplaced ?? [];
+  if (unplaced.length > 0) {
+    const bySubject = new Map<string, number>();
+    for (const x of unplaced) bySubject.set(x.subjectName, (bySubject.get(x.subjectName) ?? 0) + 1);
+    const reasons = Array.from(new Set(unplaced.map((x) => x.reason)));
+    fixes.push({
+      key: "unplaced",
+      title: plural(unplaced.length, "period") + " could not be placed",
+      detail:
+        Array.from(bySubject.entries())
+          .map(([subject, n]) => subject + " " + n)
+          .join(", ") + (reasons.length === 1 ? ". " + reasons[0] : ""),
+      // Usually explained by a line above; only offer a button when it is the only problem.
+      action: fixes.length === 0 ? go.setPeriods : undefined,
+    });
+  }
+  for (const x of report.warnings ?? []) {
+    if (x.kind !== "SAME_SUBJECT_SEVERAL_TEACHERS") continue;
+    fixes.push({
+      key: "w-" + x.targetName + x.subjectName,
+      check: true,
+      title:
+        "Check: " +
+        x.targetName +
+        " " +
+        x.subjectName +
+        " has " +
+        plural(x.teachers?.length ?? 0, "teacher"),
+      detail:
+        (x.teachers ?? []).join(", ") +
+        ", " +
+        x.periods +
+        " periods a week in total. Fine for team teaching; " +
+        "otherwise remove the extra teachers.",
+      action: go.allocations,
+    });
+  }
+  return fixes;
+}
+/** What to press when an action fails, by the server's reason code. */
+function fixForCode(
+  code: string,
+  go: FixRoutes & { retry: FixAction; makeAgain: FixAction },
+): FixAction | null {
+  if (code === "TIMETABLE_NO_ACTIVE_ALLOCATIONS" || code === "TIMETABLE_ALLOCATION_CHANGED")
+    return go.allocations;
+  if (code.startsWith("TIMETABLE_REQUIREMENT") || code === "TIMETABLE_SUBJECT_DAILY_LIMIT")
+    return go.weekly;
+  if (code === "TIMETABLE_TEACHER_LOAD_CHANGED") return go.teacherLimits;
+  if (
+    code === "TIMETABLE_NOTHING_PUBLISHED" ||
+    code.includes("CONFLICT") ||
+    code.startsWith("TIMETABLE_DRAFT")
+  )
+    return go.makeAgain;
+  if (code === "NETWORK" || code === "SERVER") return go.retry;
+  return null;
+}
+const codeOf = (e: unknown) => {
+  const x = e as { response?: { status?: number; data?: { code?: string } } };
+  if (!x.response) return "NETWORK";
+  if ((x.response.status ?? 0) >= 500) return "SERVER";
+  return x.response.data?.code ?? "";
+};
+const dmy = (iso: string) =>
+  iso ? iso.slice(8, 10) + "-" + iso.slice(5, 7) + "-" + iso.slice(0, 4) : "";
+
 export function TimetableGenerationPanel(props: {
   tenantId: string;
   institutionId: string;
   academicSessionId: string;
+  /** First and last day of the chosen school year (YYYY-MM-DD), so the dates can only be picked inside it. */
+  sessionStart?: string;
+  sessionEnd?: string;
+  sessionLabel?: string;
+  /** Opens another screen (a fix button); defaults to a normal page change. */
+  onNavigate?: (path: string) => void;
   allocations: AllocationOption[];
   sections: SectionItem[];
   onRefresh: () => void;
+  /**
+   * Which part to show. "steps" (default) is the whole two-step panel. The 3-step timetable builder shows the
+   * parts on their own: "make" (make + result), "rules" (teacher days off and fixed periods) and "substitute".
+   */
+  view?: "steps" | "make" | "rules" | "substitute";
+  /** Builder only: open step 1 (periods a week) or step 3 (check and publish). */
+  onGoToStep?: (step: 1 | 3) => void;
+  /** Builder only: open the Rules drawer. */
+  onOpenRules?: () => void;
+  /** Builder only: change it to read the draft again (for example after publishing from the grid). */
+  refreshKey?: number;
 }) {
   const { tenantId, institutionId, academicSessionId, allocations, sections, onRefresh } = props;
+  const sessionStart = props.sessionStart ?? "";
+  const sessionEnd = props.sessionEnd ?? "";
   const [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [feedback, setFeedback] = useState("");
   const [overview, setOverview] = useState<OverviewRow[]>([]),
-    [requirements, setRequirements] = useState<Requirement[]>([]),
     [availability, setAvailability] = useState<Availability[]>([]),
     [pins, setPins] = useState<Pin[]>([]),
     [teachers, setTeachers] = useState<TeacherOption[]>([]),
     [generationAllocations, setGenerationAllocations] = useState<AllocationOption[]>([]);
-  const [allocationId, setAllocationId] = useState(""),
-    [periods, setPeriods] = useState("4"),
-    [maxPerDay, setMaxPerDay] = useState("2"),
-    [doublePeriod, setDoublePeriod] = useState(false),
-    [preferred, setPreferred] = useState("ANY"),
-    [roomKind, setRoomKind] = useState("");
   const [teacherId, setTeacherId] = useState(""),
     [workingDays, setWorkingDays] = useState<number[]>([1, 2, 3, 4, 5]),
     [maxDaily, setMaxDaily] = useState("6"),
@@ -195,9 +376,25 @@ export function TimetableGenerationPanel(props: {
     [pinDay, setPinDay] = useState("1"),
     [pinPeriod, setPinPeriod] = useState("1"),
     [pinLabel, setPinLabel] = useState("Assembly");
-  const [validFrom, setValidFrom] = useState(localDate()),
+  const [errorFix, setErrorFix] = useState<FixAction | null>(null),
+    [changesFrom, setChangesFrom] = useState("");
+  const [teacherDrawerOpen, setTeacherDrawerOpen] = useState(false),
+    [pinOpen, setPinOpen] = useState(false),
+    [drawerError, setDrawerError] = useState("");
+  const [weeklyOpen, setWeeklyOpen] = useState(false),
+    [giveFor, setGiveFor] = useState(""),
+    [gridRows, setGridRows] = useState<GridAllocation[]>([]),
+    [givePick, setGivePick] = useState<Record<string, string>>({}),
+    [giveBusy, setGiveBusy] = useState(""),
+    [giveMessage, setGiveMessage] = useState<{ tone: "success" | "danger"; text: string } | null>(
+      null,
+    );
+  const [extrasOpen, setExtrasOpen] = useState(false),
+    [substituteOpen, setSubstituteOpen] = useState(false);
+  const [validFrom, setValidFrom] = useState(() =>
+      startInside(localDate(), sessionStart, sessionEnd),
+    ),
     [validTo, setValidTo] = useState(""),
-    [seed, setSeed] = useState("41027"),
     [scopeType, setScopeType] = useState("ALL"),
     [scopeId, setScopeId] = useState("");
   const [run, setRun] = useState<Run | null>(null),
@@ -205,8 +402,6 @@ export function TimetableGenerationPanel(props: {
   const [currentStep, setCurrentStep] = useState(1);
   const [swapFirst, setSwapFirst] = useState(""),
     [swapSecond, setSwapSecond] = useState("");
-  const [reviewMode, setReviewMode] = useState("SECTION"),
-    [reviewFilter, setReviewFilter] = useState("");
   const [substituteAllocation, setSubstituteAllocation] = useState(""),
     [substituteDate, setSubstituteDate] = useState(localDate());
   const [substitutePeriod, setSubstitutePeriod] = useState("1"),
@@ -262,46 +457,187 @@ export function TimetableGenerationPanel(props: {
     [pinTargetType, sectionOptions, groupOptions],
   );
   const teacherOptions = useMemo(() => teachers, [teachers]);
+  const selectedTeacherName =
+    overview.find((row) => row.staff_profile_id === teacherId)?.full_name ??
+    teachers.find((row) => row.staff_profile_id === teacherId)?.full_name ??
+    "";
+  const sessionHint =
+    sessionStart && sessionEnd
+      ? "Pick a day in " +
+        (props.sessionLabel ? "school year " + props.sessionLabel : "the school year") +
+        ": " +
+        dmy(sessionStart) +
+        " to " +
+        dmy(sessionEnd) +
+        "."
+      : undefined;
+  useEffect(() => {
+    // A different school year was chosen: move the dates inside it.
+    setValidFrom((current) => startInside(current || localDate(), sessionStart, sessionEnd));
+    setValidTo((current) => (current && sessionEnd && current > sessionEnd ? "" : current));
+  }, [sessionStart, sessionEnd]);
+  function openTeacher(id: string) {
+    setDrawerError("");
+    setUnavailableDay("1");
+    setUnavailablePeriod("1");
+    setTeacherId(id);
+    setTeacherDrawerOpen(true);
+  }
+  function closeTeacher() {
+    if (busy) return;
+    setTeacherDrawerOpen(false);
+    setTeacherId("");
+    setDrawerError("");
+  }
+  function closePin() {
+    if (busy) return;
+    setPinOpen(false);
+    setDrawerError("");
+  }
   const report = run ? reportValue(run.report_json) : null;
-  const reviewOptions = useMemo(() => {
-    const values = new Map<string, string>();
-    for (const slot of run?.slots ?? []) {
-      const id =
-        reviewMode === "SECTION"
-          ? (slot.section_id ?? slot.subject_group_id)
-          : reviewMode === "TEACHER"
-            ? slot.teacher_id
-            : slot.room_id;
-      const label =
-        reviewMode === "SECTION"
-          ? slot.target_name
-          : reviewMode === "TEACHER"
-            ? (slot.teacher_name ?? "Teacher")
-            : (slot.room_name ?? "Room");
-      if (id) values.set(id, label);
-    }
-    return Array.from(values.entries()).map(([value, label]) => ({ value, label }));
-  }, [run, reviewMode]);
-  const reviewSlots = useMemo(
-    () =>
-      (run?.slots ?? []).filter((slot) => {
-        if (!reviewFilter) return true;
-        const id =
-          reviewMode === "SECTION"
-            ? (slot.section_id ?? slot.subject_group_id)
-            : reviewMode === "TEACHER"
-              ? slot.teacher_id
-              : slot.room_id;
-        return id === reviewFilter;
-      }),
-    [run, reviewMode, reviewFilter],
+  const canPublish =
+    !!run &&
+    !!report &&
+    run.status === "DRAFT" &&
+    !!report.feasible &&
+    run.unplaced_period_count === 0;
+  const draftSlots = useMemo(
+    () => (run?.slots ?? []).filter((slot) => slot.status === "DRAFT"),
+    [run],
   );
-
-  const reload = useCallback(async () => {
-    const [r, a, p, t, g, o] = await Promise.all([
-      api.get<Requirement[]>(apiPath(tenantId) + "/requirements", {
-        params: { institutionId, academicSessionId },
+  const navigate = props.onNavigate;
+  const routes = useMemo<FixRoutes>(
+    () => ({
+      setPeriods: { label: "Set periods a week", run: () => setWeeklyOpen(true) },
+      giveAway: (teacherName: string) => ({
+        label: "Give classes to another teacher",
+        run: () => setGiveFor(teacherName),
       }),
+      weekly: {
+        label: "Change periods a week",
+        run: () => (props.onGoToStep ? props.onGoToStep(1) : setCurrentStep(1)),
+      },
+      allocations: {
+        label: "Open Subject allocations",
+        run: () => {
+          const path = "/admin/setup/academic-governance?tab=allocation";
+          if (navigate) navigate(path);
+          else window.location.assign(path);
+        },
+      },
+      teacherLimits: {
+        label: "Open teacher limits",
+        run: () => {
+          if (props.onOpenRules) return props.onOpenRules();
+          setCurrentStep(2);
+          setExtrasOpen(true);
+        },
+      },
+    }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [navigate, props.onGoToStep, props.onOpenRules],
+  );
+  const fixes = useMemo(() => (report ? buildFixes(report, routes) : []), [report, routes]);
+  const blocking = fixes.filter((fix) => !fix.check);
+  const isEditCopy = report?.kind === "EDIT_COPY";
+  // The day the changes start: what the person picked, else tomorrow (inside the school year). Always sent as shown.
+  const tomorrow = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() + 1);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  })();
+  const changeDay = changesFrom || startInside(tomorrow, sessionStart, sessionEnd);
+  /** Shows a failure with a button that leads to the fix, or a retry. */
+  function fail(ex: unknown, fallback: string, retry: () => void) {
+    setError(err(ex, fallback));
+    setErrorFix(
+      fixForCode(codeOf(ex), {
+        ...routes,
+        retry: { label: "Try again", run: retry },
+        makeAgain: {
+          label: "Go to Make timetable",
+          run: () => {
+            setCurrentStep(2);
+            document
+              .getElementById("c7-valid-from")
+              ?.scrollIntoView({ behavior: "smooth", block: "center" });
+          },
+        },
+      }),
+    );
+  }
+  // "Give classes to another teacher": the classes this teacher teaches, with the periods and the other teachers' load.
+  const loadGrid = useCallback(async () => {
+    const res = await api.get<GridAllocation[]>(apiPath(tenantId) + "/requirements/grid", {
+      params: { institutionId, academicSessionId },
+    });
+    setGridRows(Array.isArray(res.data) ? res.data : []);
+  }, [tenantId, institutionId, academicSessionId]);
+  useEffect(() => {
+    if (!giveFor) return;
+    setGiveMessage(null);
+    setGivePick({});
+    loadGrid().catch((e) =>
+      setGiveMessage({ tone: "danger", text: err(e, "Could not load this teacher's classes.") }),
+    );
+  }, [giveFor, loadGrid]);
+  const loadByName = useMemo(() => {
+    const out = new Map<string, number>();
+    for (const row of gridRows)
+      out.set(row.teacher_name, (out.get(row.teacher_name) ?? 0) + (row.periods_per_week ?? 0));
+    return out;
+  }, [gridRows]);
+  const capOf = (staffProfileId: string) =>
+    overview.find((row) => row.staff_profile_id === staffProfileId)?.max_periods_per_week ?? 30;
+  const giveTeacherRow = overview.find((row) => row.full_name === giveFor);
+  const giveLoad = loadByName.get(giveFor) ?? 0;
+  const giveCap = giveTeacherRow ? capOf(giveTeacherRow.staff_profile_id) : 30;
+  const giveRows = gridRows.filter(
+    (row) => row.teacher_name === giveFor && (row.periods_per_week ?? 0) > 0,
+  );
+  async function giveClass(row: GridAllocation) {
+    const staffAssignmentId = givePick[row.subject_allocation_id];
+    if (!staffAssignmentId) return;
+    if (!teachers.some((t) => t.staff_assignment_id === staffAssignmentId)) {
+      setGiveMessage({
+        tone: "danger",
+        text: "We could not tell which teacher you picked. Reload the page and try again.",
+      });
+      return;
+    }
+    setGiveBusy(row.subject_allocation_id);
+    setGiveMessage(null);
+    try {
+      await api.post(apiPath(tenantId) + "/allocations/give-to-teacher", {
+        institutionId,
+        academicSessionId,
+        subjectAllocationId: row.subject_allocation_id,
+        staffAssignmentId,
+      });
+      const to =
+        teachers.find((t) => t.staff_assignment_id === staffAssignmentId)?.full_name ??
+        "the other teacher";
+      setGiveMessage({
+        tone: "success",
+        text:
+          (row.class_name ? row.class_name + " " : "") +
+          row.section_name +
+          " " +
+          row.subject_name +
+          " now goes to " +
+          to +
+          ". Close this and press Make it again when you are done.",
+      });
+      await Promise.all([loadGrid(), reload()]);
+      onRefresh();
+    } catch (ex) {
+      setGiveMessage({ tone: "danger", text: err(ex, "Nothing was changed. Try again.") });
+    } finally {
+      setGiveBusy("");
+    }
+  }
+  const reload = useCallback(async () => {
+    const [a, p, t, g, o] = await Promise.all([
       api.get<Availability[]>(apiPath(tenantId) + "/teacher-availability", {
         params: { institutionId, academicSessionId },
       }),
@@ -318,13 +654,24 @@ export function TimetableGenerationPanel(props: {
         })
         .catch(() => ({ data: [] as OverviewRow[] })),
     ]);
+    // The open draft comes back after a page reload (204 = none).
+    const current = await api
+      .get<Run | "">(apiPath(tenantId) + "/runs/current", {
+        params: { institutionId, academicSessionId },
+      })
+      .catch(() => ({ data: "" as const }));
+    if (current.data && typeof current.data === "object" && "generation_run_id" in current.data) {
+      setRun(current.data);
+    } else if (props.refreshKey) {
+      // Builder: the draft was published or replaced elsewhere (for example from the grid).
+      setRun(null);
+    }
     setOverview(Array.isArray(o.data) ? o.data : []);
-    setRequirements(r.data);
     setAvailability(a.data);
     setPins(p.data);
     setTeachers(t.data);
     setGenerationAllocations(g.data);
-  }, [tenantId, institutionId, academicSessionId]);
+  }, [tenantId, institutionId, academicSessionId, props.refreshKey]);
   useEffect(() => {
     let active = true;
     setLoading(true);
@@ -339,7 +686,7 @@ export function TimetableGenerationPanel(props: {
     return () => {
       active = false;
     };
-  }, [reload]);
+  }, [reload, props.refreshKey]);
   useEffect(() => {
     // Saved values first; otherwise what the server worked out automatically for this teacher.
     const row =
@@ -358,33 +705,11 @@ export function TimetableGenerationPanel(props: {
     setMaxWeekly(String(row.max_periods_per_week));
   }, [teacherId, availability, overview]);
 
-  async function saveRequirement(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    setFeedback("");
-    try {
-      await api.put(apiPath(tenantId) + "/requirements", {
-        institutionId,
-        academicSessionId,
-        subjectAllocationId: allocationId,
-        periodsPerWeek: Number(periods),
-        maxPerDay: maxPerDay ? Number(maxPerDay) : null,
-        needsDoublePeriod: doublePeriod,
-        preferredPartOfDay: preferred,
-        requiredRoomKind: roomKind || null,
-      });
-      await reload();
-      setFeedback("Weekly subject requirement saved using the existing teacher allocation.");
-    } catch (ex) {
-      setError(err(ex, "Unable to save the weekly requirement."));
-    } finally {
-      setBusy(false);
-    }
-  }
   async function saveAvailability(e: FormEvent) {
     e.preventDefault();
+    if (!teacherId || workingDays.length === 0) return;
     setBusy(true);
+    setDrawerError("");
     setError("");
     setFeedback("");
     try {
@@ -398,11 +723,11 @@ export function TimetableGenerationPanel(props: {
         maxPeriodsPerWeek: Number(maxWeekly),
       });
       await reload();
-      setFeedback(
-        "Teacher availability saved. Approved leave and daily attendance are checked for substitute suggestions.",
-      );
+      setFeedback((selectedTeacherName || "Teacher") + "'s availability saved.");
+      setTeacherDrawerOpen(false);
+      setTeacherId("");
     } catch (ex) {
-      setError(err(ex, "Unable to save teacher availability."));
+      setDrawerError(err(ex, "Unable to save teacher availability."));
     } finally {
       setBusy(false);
     }
@@ -417,7 +742,9 @@ export function TimetableGenerationPanel(props: {
   }
   async function addPin(e: FormEvent) {
     e.preventDefault();
+    if (!pinTargetId || !pinLabel.trim()) return;
     setBusy(true);
+    setDrawerError("");
     setError("");
     try {
       await api.post(apiPath(tenantId) + "/pins", {
@@ -429,12 +756,15 @@ export function TimetableGenerationPanel(props: {
         roomId: null,
         dayOfWeek: Number(pinDay),
         periodNo: Number(pinPeriod),
-        label: pinLabel,
+        label: pinLabel.trim(),
       });
       await reload();
-      setFeedback("Fixed period saved for future drafts.");
+      setFeedback("Fixed period saved. The next timetable you make keeps it.");
+      setPinOpen(false);
+      setPinTargetId("");
+      setPinAllocation("");
     } catch (ex) {
-      setError(err(ex, "Unable to save the fixed period."));
+      setDrawerError(err(ex, "Unable to save the fixed period."));
     } finally {
       setBusy(false);
     }
@@ -477,9 +807,10 @@ export function TimetableGenerationPanel(props: {
       setSubstituteLoading(false);
     }
   }
-  async function generate(e: FormEvent) {
-    e.preventDefault();
+  async function generate(e?: FormEvent) {
+    e?.preventDefault();
     setBusy(true);
+    setErrorFix(null);
     setError("");
     setFeedback("");
     setRun(null);
@@ -489,16 +820,16 @@ export function TimetableGenerationPanel(props: {
         academicSessionId,
         validFrom,
         validTo: validTo || null,
-        seed: Number(seed),
+        // A new seed each time, so "Make it again" can give a different arrangement. The run keeps it.
+        seed: nextSeed(),
         scopeType,
         scopeId: scopeType === "ALL" ? null : scopeId,
       });
       setRun(res.data);
       setFeedback("Draft generated. Existing published timetable periods have not been changed.");
       onRefresh();
-      setCurrentStep(6);
     } catch (ex) {
-      setError(err(ex, "Unable to generate the timetable draft."));
+      fail(ex, "Unable to generate the timetable draft.", () => void generate());
     } finally {
       setBusy(false);
     }
@@ -532,171 +863,157 @@ export function TimetableGenerationPanel(props: {
     if (!run) return;
     setBusy(true);
     setError("");
+    setErrorFix(null);
     setFeedback("");
     try {
       const res = await api.post<Run>(
         apiPath(tenantId) + "/runs/" + run.generation_run_id + "/publish",
         {},
-        { params: { institutionId } },
+        { params: isEditCopy ? { institutionId, effectiveFrom: changeDay } : { institutionId } },
       );
       setRun(res.data);
       setConfirmPublish(false);
       setFeedback(
-        "The Admin-confirmed timetable is published. Previous published periods remain in history.",
+        isEditCopy
+          ? "Changes published. They start on " +
+              dmy(changeDay) +
+              "; before that day the old timetable stays (kept as history)."
+          : "The timetable is published. The previous one is kept as history.",
       );
       onRefresh();
     } catch (ex) {
-      setError(
-        err(ex, "Unable to publish this draft. The published timetable has not been changed."),
+      setConfirmPublish(false);
+      fail(ex, "Unable to publish. The published timetable has not been changed.", () =>
+        setConfirmPublish(true),
       );
     } finally {
       setBusy(false);
     }
   }
+  /** Makes (or reopens) the one editable copy of the published timetable. */
+  async function startEdit() {
+    setBusy(true);
+    setError("");
+    setErrorFix(null);
+    setFeedback("");
+    try {
+      const res = await api.post<Run>(apiPath(tenantId) + "/runs/edit-copy", null, {
+        params: { institutionId, academicSessionId },
+      });
+      setRun(res.data);
+      setChangesFrom("");
+      setFeedback(
+        "Editing a copy. Move or swap lessons in the weekly grid above, then publish the changes.",
+      );
+      onRefresh();
+    } catch (ex) {
+      fail(ex, "Unable to start editing the published timetable.", () => void startEdit());
+    } finally {
+      setBusy(false);
+    }
+  }
   if (!institutionId || !academicSessionId) return null;
-  return (
-    <Panel
-      title="Automatic timetable draft"
-      description="Set weekly teaching demand, teacher availability and fixed periods. Generate a reproducible draft, review every unplaced period, then confirm publication."
-    >
+  const view = props.view ?? "steps";
+  const showStepBar = view === "steps";
+  const showWeekly = view === "steps" && currentStep === 1;
+  const showExtrasToggle = view === "steps" && currentStep === 2;
+  const showExtras = view === "rules" || (view === "steps" && currentStep === 2 && extrasOpen);
+  const showMake = view === "make" || (view === "steps" && currentStep === 2);
+  const showSubstitute = view === "steps" || view === "substitute";
+  const body = (
+    <div className="tg-body">
       {loading && (
         <div role="status" aria-busy="true">
           <span className="sr-only">Loading timetable generation setup…</span>
           <SkeletonCard />
         </div>
       )}
-      {error && <Notice tone="danger">{error}</Notice>}
-      {feedback && <Notice tone="info">{feedback}</Notice>}
-      <div className="app-inline-actions" aria-label="Timetable setup progress">
-        <strong>Step {currentStep} of 6</strong>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={currentStep === 1}
-          onClick={() => setCurrentStep((step) => Math.max(1, step - 1))}
+      {error && (
+        <Notice
+          tone="danger"
+          onDismiss={() => {
+            setError("");
+            setErrorFix(null);
+          }}
         >
-          Back
-        </Button>
-        {currentStep < 6 && (
-          <Button type="button" onClick={() => setCurrentStep((step) => Math.min(6, step + 1))}>
-            Continue
-          </Button>
-        )}
-      </div>
-      {currentStep === 1 && (
-        <Panel
-          title="1. Weekly subject requirements"
-          description="Use only active subject and teacher allocations already assigned to this institution."
-        >
-          <form onSubmit={saveRequirement} className="app-form">
-            <div className="app-form-grid">
-              <SelectField
-                id="c7-allocation"
-                label="Subject, class and assigned teacher"
-                required
-                value={allocationId}
-                onChange={(e) => setAllocationId(e.target.value)}
+          {error}
+          {errorFix && (
+            <span className="tg-fix-actions">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const next = errorFix;
+                  setError("");
+                  setErrorFix(null);
+                  next.run();
+                }}
               >
-                <option value="">Choose an active allocation</option>
-                {activeAllocations.map((a) => (
-                  <option key={a.subjectAllocationId} value={a.subjectAllocationId}>
-                    {a.label}
-                  </option>
-                ))}
-              </SelectField>
-              <TextField
-                id="c7-periods-week"
-                label="Periods per week"
-                type="number"
-                min="1"
-                max="40"
-                required
-                value={periods}
-                onChange={(e) => setPeriods(e.target.value)}
-              />
-              <TextField
-                id="c7-max-day"
-                label="Maximum periods per day"
-                type="number"
-                min="1"
-                max="20"
-                value={maxPerDay}
-                onChange={(e) => setMaxPerDay(e.target.value)}
-              />
-              <SelectField
-                id="c7-preferred"
-                label="Preferred time"
-                value={preferred}
-                onChange={(e) => setPreferred(e.target.value)}
-              >
-                <option value="ANY">Any time</option>
-                <option value="MORNING">Morning</option>
-                <option value="AFTERNOON">Afternoon</option>
-              </SelectField>
-              <SelectField
-                id="c7-room-kind"
-                label="Required room (optional)"
-                value={roomKind}
-                onChange={(e) => setRoomKind(e.target.value)}
-              >
-                <option value="">No special room</option>
-                <option value="CLASSROOM">Classroom</option>
-                <option value="LAB">Laboratory</option>
-                <option value="GROUND">Sports ground</option>
-                <option value="HALL">Hall</option>
-                <option value="OTHER">Other</option>
-              </SelectField>
-            </div>
-            <CheckboxField
-              id="c7-double"
-              label="Keep periods together in double blocks where possible"
-              checked={doublePeriod}
-              onChange={(e) => setDoublePeriod(e.target.checked)}
-            />
-            <div className="app-inline-actions">
-              <Button type="submit" busy={busy} disabled={busy || !allocationId}>
-                Save weekly requirement
+                {errorFix.label}
               </Button>
-            </div>
-          </form>
-          <DataTable
-            headers={[
-              "Subject / teaching group",
-              "Teacher",
-              "Periods / week",
-              "Daily maximum",
-              "Pattern",
-              "Room",
-            ]}
-            empty={requirements.length === 0}
-            emptyMessage="No weekly requirements saved yet."
-          >
-            {requirements.map((r) => (
-              <tr key={r.requirement_id}>
-                <td>
-                  <strong>{r.subject_name}</strong>
-                  <br />
-                  {r.section_name ?? r.group_name ?? "Class or elective group"}
-                </td>
-                <td>{r.teacher_name}</td>
-                <td>{r.periods_per_week}</td>
-                <td>{r.max_per_day ?? "No limit"}</td>
-                <td>
-                  {r.needs_double_period ? "Double blocks" : "Single periods"} ·{" "}
-                  {r.preferred_part_of_day.toLowerCase()}
-                </td>
-                <td>{r.required_room_kind ?? "No special room"}</td>
-              </tr>
-            ))}
-          </DataTable>
-        </Panel>
+            </span>
+          )}
+        </Notice>
       )}
-      {currentStep === 2 && (
+      {feedback && <Notice tone="info">{feedback}</Notice>}
+      {showStepBar && (
+        <div className="tg-steps" aria-label="Timetable setup progress">
+          <strong className="tg-steps__label">Step {currentStep} of 2</strong>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={currentStep === 1}
+            onClick={() => setCurrentStep((step) => Math.max(1, step - 1))}
+          >
+            Back
+          </Button>
+          {currentStep < 2 && (
+            <Button type="button" size="sm" onClick={() => setCurrentStep(2)}>
+              Next: make the timetable
+            </Button>
+          )}
+        </div>
+      )}
+      {showWeekly && (
+        <WeeklyPeriodsGrid
+          tenantId={tenantId}
+          institutionId={institutionId}
+          academicSessionId={academicSessionId}
+          onSaved={() => void reload()}
+        />
+      )}
+      {showExtrasToggle && (
+        <div className="tg-extras">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-expanded={extrasOpen}
+            onClick={() => setExtrasOpen((open) => !open)}
+          >
+            {extrasOpen ? "▾" : "▸"} Extra rules (optional): teacher days off, fixed periods like
+            Assembly
+          </Button>
+          {!extrasOpen && (
+            <p className="app-hint">
+              Not needed for most schools: teacher availability is already worked out from weekly
+              offs and leave.
+            </p>
+          )}
+        </div>
+      )}
+      {showExtras && (
         <Panel
-          title="2. Teacher availability"
-          description="Filled in for you from the weekly off days, approved leave and the periods teachers already teach. Change a teacher only if the automatic result is wrong."
+          title="Teacher days off and free periods"
+          description="Filled in for you from the weekly off days, approved leave and the periods teachers already teach. Press Change only if a teacher's row is wrong."
         >
-          {overview.length > 0 &&
+          {overview.length === 0 ? (
+            <EmptyState
+              title="No teachers to show yet"
+              description="Allocate subjects to teachers first. Their availability then appears here automatically."
+            />
+          ) : (
             (() => {
               const showSunday = overview.some(
                 (row) => row.working_days.includes(7) || (row.periods_by_day["7"] ?? 0) > 0,
@@ -721,7 +1038,7 @@ export function TimetableGenerationPanel(props: {
                   <DataTable
                     pagination={false}
                     ariaLabel="Teacher availability for the week"
-                    headers={["Teacher", ...days, "Limits", "Source"]}
+                    headers={["Teacher", ...days.map((d) => d.slice(0, 3)), "Limits", ""]}
                   >
                     {overview.map((row) => (
                       <tr key={row.staff_profile_id}>
@@ -791,15 +1108,16 @@ export function TimetableGenerationPanel(props: {
                             {row.max_periods_per_week} a week
                           </small>
                         </td>
-                        <td>
+                        <td className="tg-row-action">
                           <Badge tone={row.source === "SAVED" ? "info" : "neutral"}>
                             {row.source === "SAVED" ? "Saved by you" : "Automatic"}
-                          </Badge>{" "}
+                          </Badge>
                           <Button
                             type="button"
                             size="sm"
-                            variant="tertiary"
-                            onClick={() => setTeacherId(row.staff_profile_id)}
+                            variant="secondary"
+                            aria-label={"Change " + row.full_name}
+                            onClick={() => openTeacher(row.staff_profile_id)}
                           >
                             Change
                           </Button>
@@ -809,201 +1127,24 @@ export function TimetableGenerationPanel(props: {
                   </DataTable>
                 </>
               );
-            })()}
-          <form onSubmit={saveAvailability} className="app-form">
-            <SelectField
-              id="c7-teacher"
-              label="Assigned teacher"
-              required
-              value={teacherId}
-              onChange={(e) => setTeacherId(e.target.value)}
-            >
-              <option value="">Choose an assigned teacher</option>
-              {teacherOptions.map((t) => (
-                <option key={t.staff_profile_id} value={t.staff_profile_id}>
-                  {t.full_name} · {t.designation}
-                </option>
-              ))}
-            </SelectField>
-            {teacherId && (
-              <>
-                <div className="app-form-grid">
-                  <TextField
-                    id="c7-max-daily"
-                    label="Maximum periods per day"
-                    type="number"
-                    min="1"
-                    max="20"
-                    value={maxDaily}
-                    onChange={(e) => setMaxDaily(e.target.value)}
-                  />
-                  <TextField
-                    id="c7-max-weekly"
-                    label="Maximum periods per week"
-                    type="number"
-                    min="1"
-                    max="140"
-                    value={maxWeekly}
-                    onChange={(e) => setMaxWeekly(e.target.value)}
-                  />
-                </div>
-                <div className="app-form-grid">
-                  {DAYS.map((name, i) => (
-                    <CheckboxField
-                      key={name}
-                      id={"c7-working-" + (i + 1)}
-                      label={name}
-                      checked={workingDays.includes(i + 1)}
-                      onChange={(e) =>
-                        setWorkingDays((rows) =>
-                          e.target.checked ? [...rows, i + 1] : rows.filter((day) => day !== i + 1),
-                        )
-                      }
-                    />
-                  ))}
-                </div>
-                <div className="app-form-grid">
-                  <SelectField
-                    id="c7-unavailable-day"
-                    label="Unavailable day"
-                    value={unavailableDay}
-                    onChange={(e) => setUnavailableDay(e.target.value)}
-                  >
-                    {DAYS.map((d, i) => (
-                      <option key={d} value={i + 1}>
-                        {d}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <SelectField
-                    id="c7-unavailable-period"
-                    label="Unavailable period"
-                    value={unavailablePeriod}
-                    onChange={(e) => setUnavailablePeriod(e.target.value)}
-                  >
-                    {PERIODS.map((p) => (
-                      <option key={p} value={p}>
-                        Period {p}
-                      </option>
-                    ))}
-                  </SelectField>
-                  <Button type="button" variant="secondary" onClick={addUnavailable}>
-                    Add unavailable period
-                  </Button>
-                </div>
-                {unavailable.length > 0 && (
-                  <p>
-                    Unavailable:{" "}
-                    {unavailable
-                      .map((p) => DAYS[p.dayOfWeek - 1] + " period " + p.periodNo)
-                      .join(", ")}
-                  </p>
-                )}
-                <div className="app-inline-actions">
-                  <Button type="submit" busy={busy} disabled={busy || workingDays.length === 0}>
-                    Save teacher availability
-                  </Button>
-                </div>
-              </>
-            )}
-          </form>
+            })()
+          )}
         </Panel>
       )}
-      {currentStep === 3 && (
+      {showExtras && (
         <Panel
-          title="3. Fixed periods and blocked time"
-          description="Pin an allocated lesson or block a class period for assembly, sports or another fixed event."
+          title="Fixed periods and blocked time"
+          description="Keep a period free for assembly, sports or another event, or fix a lesson to one period."
+          action={
+            <Button type="button" size="sm" onClick={() => setPinOpen(true)} disabled={busy}>
+              Add fixed period
+            </Button>
+          }
         >
-          <form onSubmit={addPin} className="app-form">
-            <div className="app-form-grid">
-              <SelectField
-                id="c7-pin-target-type"
-                label="Teaching group type"
-                value={pinTargetType}
-                onChange={(e) => {
-                  setPinTargetType(e.target.value);
-                  setPinTargetId("");
-                  setPinAllocation("");
-                }}
-              >
-                <option value="SECTION">Class or section</option>
-                <option value="GROUP">Elective group</option>
-              </SelectField>
-              <SelectField
-                id="c7-pin-section"
-                label={pinTargetType === "SECTION" ? "Class / section" : "Elective group"}
-                required
-                value={pinTargetId}
-                onChange={(e) => setPinTargetId(e.target.value)}
-              >
-                <option value="">Choose a teaching group</option>
-                {pinTargets.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </SelectField>
-              <SelectField
-                id="c7-pin-allocation"
-                label="Pin a lesson (optional)"
-                value={pinAllocation}
-                onChange={(e) => setPinAllocation(e.target.value)}
-              >
-                <option value="">Block this period for a fixed event</option>
-                {activeAllocations
-                  .filter((a) =>
-                    pinTargetType === "SECTION"
-                      ? a.sectionId === pinTargetId
-                      : a.subjectGroupId === pinTargetId,
-                  )
-                  .map((a) => (
-                    <option key={a.subjectAllocationId} value={a.subjectAllocationId}>
-                      {a.label}
-                    </option>
-                  ))}
-              </SelectField>
-              <SelectField
-                id="c7-pin-day"
-                label="Day"
-                value={pinDay}
-                onChange={(e) => setPinDay(e.target.value)}
-              >
-                {DAYS.map((d, i) => (
-                  <option key={d} value={i + 1}>
-                    {d}
-                  </option>
-                ))}
-              </SelectField>
-              <SelectField
-                id="c7-pin-period"
-                label="Period"
-                value={pinPeriod}
-                onChange={(e) => setPinPeriod(e.target.value)}
-              >
-                {PERIODS.map((p) => (
-                  <option key={p} value={p}>
-                    Period {p}
-                  </option>
-                ))}
-              </SelectField>
-              <TextField
-                id="c7-pin-label"
-                label="Reason / event"
-                required
-                value={pinLabel}
-                onChange={(e) => setPinLabel(e.target.value)}
-              />
-            </div>
-            <div className="app-inline-actions">
-              <Button type="submit" busy={busy} disabled={busy || !pinTargetId}>
-                Save fixed period
-              </Button>
-            </div>
-          </form>
           <DataTable
-            headers={["Class", "Day", "Period", "Fixed item", "Action"]}
+            headers={["Class", "Day", "Period", "Fixed item", ""]}
             empty={pins.length === 0}
-            emptyMessage="No fixed periods saved."
+            emptyMessage="No fixed periods yet. Press Add fixed period to keep a period for assembly or sports."
           >
             {pins.map((p) => (
               <tr key={p.timetable_pin_id}>
@@ -1016,6 +1157,7 @@ export function TimetableGenerationPanel(props: {
                     size="sm"
                     variant="tertiary"
                     disabled={busy}
+                    aria-label={"Remove " + p.pin_label + " for " + p.target_name}
                     onClick={() => void removePin(p.timetable_pin_id)}
                   >
                     Remove
@@ -1026,9 +1168,669 @@ export function TimetableGenerationPanel(props: {
           </DataTable>
         </Panel>
       )}
-      {currentStep === 4 && (
+      <Drawer
+        isOpen={teacherDrawerOpen}
+        onClose={closeTeacher}
+        title={"Change " + (selectedTeacherName || "teacher") + "'s availability"}
+        description="Only change what is wrong. Everything else stays automatic."
+        footer={
+          <div className="tg-drawer__footer">
+            <Button type="button" variant="secondary" onClick={closeTeacher} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="tg-teacher-form"
+              busy={busy}
+              disabled={busy || workingDays.length === 0}
+            >
+              Save
+            </Button>
+          </div>
+        }
+      >
+        <form id="tg-teacher-form" onSubmit={saveAvailability} className="tg-drawer">
+          {drawerError && <Notice tone="danger">{drawerError}</Notice>}
+          <fieldset className="tg-drawer__group">
+            <legend>Working days</legend>
+            <div className="tg-days" role="group" aria-label="Working days">
+              {DAYS.map((name, i) => {
+                const on = workingDays.includes(i + 1);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    className="tg-day"
+                    aria-pressed={on}
+                    title={name + (on ? ": working" : ": off")}
+                    onClick={() =>
+                      setWorkingDays((rows) =>
+                        on ? rows.filter((day) => day !== i + 1) : [...rows, i + 1].sort(),
+                      )
+                    }
+                  >
+                    {name.slice(0, 3)}
+                  </button>
+                );
+              })}
+            </div>
+            {workingDays.length === 0 && (
+              <p className="app-hint">Choose at least one working day.</p>
+            )}
+          </fieldset>
+          <div className="tg-drawer__pair">
+            <TextField
+              id="c7-max-daily"
+              label="Most periods a day"
+              type="number"
+              min="1"
+              max="20"
+              value={maxDaily}
+              onChange={(e) => setMaxDaily(e.target.value)}
+            />
+            <TextField
+              id="c7-max-weekly"
+              label="Most periods a week"
+              type="number"
+              min="1"
+              max="140"
+              value={maxWeekly}
+              onChange={(e) => setMaxWeekly(e.target.value)}
+            />
+          </div>
+          <fieldset className="tg-drawer__group">
+            <legend>Periods this teacher cannot take</legend>
+            <div className="tg-drawer__add">
+              <SelectField
+                id="c7-unavailable-day"
+                label="Day"
+                value={unavailableDay}
+                onChange={(e) => setUnavailableDay(e.target.value)}
+              >
+                {DAYS.map((d, i) => (
+                  <option key={d} value={i + 1}>
+                    {d}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                id="c7-unavailable-period"
+                label="Period"
+                value={unavailablePeriod}
+                onChange={(e) => setUnavailablePeriod(e.target.value)}
+              >
+                {PERIODS.map((p) => (
+                  <option key={p} value={p}>
+                    Period {p}
+                  </option>
+                ))}
+              </SelectField>
+              <Button type="button" variant="secondary" onClick={addUnavailable}>
+                Add
+              </Button>
+            </div>
+            {unavailable.length === 0 ? (
+              <p className="app-hint">None. The teacher can take any period on a working day.</p>
+            ) : (
+              <ul className="tg-chips" aria-label="Blocked periods">
+                {unavailable.map((p) => {
+                  const label = DAYS[p.dayOfWeek - 1] + ", period " + p.periodNo;
+                  return (
+                    <li key={p.dayOfWeek + "-" + p.periodNo} className="tg-chip">
+                      {label}
+                      <button
+                        type="button"
+                        className="tg-chip__remove"
+                        aria-label={"Remove " + label}
+                        onClick={() =>
+                          setUnavailable((rows) =>
+                            rows.filter(
+                              (x) => !(x.dayOfWeek === p.dayOfWeek && x.periodNo === p.periodNo),
+                            ),
+                          )
+                        }
+                      >
+                        ×
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </fieldset>
+        </form>
+      </Drawer>
+      <Drawer
+        isOpen={pinOpen}
+        onClose={closePin}
+        title="Add fixed period"
+        description="The timetable keeps this period for the event, or puts the chosen lesson there."
+        footer={
+          <div className="tg-drawer__footer">
+            <Button type="button" variant="secondary" onClick={closePin} disabled={busy}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="tg-pin-form"
+              busy={busy}
+              disabled={busy || !pinTargetId || !pinLabel.trim()}
+            >
+              Save
+            </Button>
+          </div>
+        }
+      >
+        <form id="tg-pin-form" onSubmit={addPin} className="tg-drawer">
+          {drawerError && <Notice tone="danger">{drawerError}</Notice>}
+          <div className="tg-drawer__pair">
+            <SelectField
+              id="c7-pin-target-type"
+              label="For"
+              value={pinTargetType}
+              onChange={(e) => {
+                setPinTargetType(e.target.value);
+                setPinTargetId("");
+                setPinAllocation("");
+              }}
+            >
+              <option value="SECTION">A class</option>
+              <option value="GROUP">An elective group</option>
+            </SelectField>
+            <SelectField
+              id="c7-pin-section"
+              label={pinTargetType === "SECTION" ? "Class" : "Elective group"}
+              required
+              value={pinTargetId}
+              onChange={(e) => setPinTargetId(e.target.value)}
+            >
+              <option value="">Choose</option>
+              {pinTargets.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="tg-drawer__pair">
+            <SelectField
+              id="c7-pin-day"
+              label="Day"
+              value={pinDay}
+              onChange={(e) => setPinDay(e.target.value)}
+            >
+              {DAYS.map((d, i) => (
+                <option key={d} value={i + 1}>
+                  {d}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="c7-pin-period"
+              label="Period"
+              value={pinPeriod}
+              onChange={(e) => setPinPeriod(e.target.value)}
+            >
+              {PERIODS.map((p) => (
+                <option key={p} value={p}>
+                  Period {p}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <TextField
+            id="c7-pin-label"
+            label="Event or reason"
+            required
+            value={pinLabel}
+            onChange={(e) => setPinLabel(e.target.value)}
+          />
+          <SelectField
+            id="c7-pin-allocation"
+            label="Fix a lesson here instead (optional)"
+            value={pinAllocation}
+            onChange={(e) => setPinAllocation(e.target.value)}
+            disabled={!pinTargetId}
+          >
+            <option value="">No lesson: keep the period for the event</option>
+            {activeAllocations
+              .filter((a) =>
+                pinTargetType === "SECTION"
+                  ? a.sectionId === pinTargetId
+                  : a.subjectGroupId === pinTargetId,
+              )
+              .map((a) => (
+                <option key={a.subjectAllocationId} value={a.subjectAllocationId}>
+                  {a.label}
+                </option>
+              ))}
+          </SelectField>
+        </form>
+      </Drawer>
+      {showMake && (
         <Panel
-          title="4. Substitute planning"
+          title="Make the timetable"
+          description="Press Make timetable. Nobody is booked twice and teacher days off are kept. Nothing changes for students until you publish."
+        >
+          <form onSubmit={generate} className="app-form">
+            <div className="app-form-grid">
+              <TextField
+                id="c7-valid-from"
+                label="Timetable starts"
+                type="date"
+                required
+                min={sessionStart || undefined}
+                max={sessionEnd || undefined}
+                hint={sessionHint}
+                value={validFrom}
+                onChange={(e) => setValidFrom(e.target.value)}
+              />
+            </div>
+            <details className="tg-more">
+              <summary>More options</summary>
+              <div className="app-form-grid">
+                <TextField
+                  id="c7-valid-to"
+                  label="Timetable ends (optional)"
+                  type="date"
+                  min={validFrom}
+                  max={sessionEnd || undefined}
+                  value={validTo}
+                  onChange={(e) => setValidTo(e.target.value)}
+                />
+                <SelectField
+                  id="c7-scope"
+                  label="Regenerate"
+                  value={scopeType}
+                  onChange={(e) => {
+                    setScopeType(e.target.value);
+                    setScopeId("");
+                  }}
+                >
+                  <option value="ALL">Every class</option>
+                  <option value="SECTION">Only one class / section</option>
+                  <option value="TEACHER">Only one teacher</option>
+                </SelectField>
+                {scopeType === "SECTION" && (
+                  <SelectField
+                    id="c7-scope-section"
+                    label="Class / section"
+                    required
+                    value={scopeId}
+                    onChange={(e) => setScopeId(e.target.value)}
+                  >
+                    <option value="">Choose a class</option>
+                    {sectionOptions.map((s) => (
+                      <option key={s.sectionId} value={s.sectionId}>
+                        {s.sectionName}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+                {scopeType === "TEACHER" && (
+                  <SelectField
+                    id="c7-scope-teacher"
+                    label="Teacher"
+                    required
+                    value={scopeId}
+                    onChange={(e) => setScopeId(e.target.value)}
+                  >
+                    <option value="">Choose a teacher</option>
+                    {teacherOptions.map((t) => (
+                      <option key={t.staff_profile_id} value={t.staff_profile_id}>
+                        {t.full_name}
+                      </option>
+                    ))}
+                  </SelectField>
+                )}
+              </div>
+            </details>
+            <div className="app-inline-actions">
+              <Button
+                type="submit"
+                busy={busy}
+                disabled={busy || !validFrom || (scopeType !== "ALL" && !scopeId)}
+              >
+                {busy ? "Making the timetable…" : run ? "Make it again" : "Make timetable"}
+              </Button>
+            </div>
+          </form>
+          {run && report && (
+            <section className="tg-result" aria-label="Result">
+              <div className="tg-result__head">
+                <strong className="tg-result__count">
+                  {isEditCopy
+                    ? "Editing a copy of the published timetable"
+                    : run.placed_period_count +
+                      " of " +
+                      (run.placed_period_count + run.unplaced_period_count) +
+                      " periods placed"}
+                </strong>
+                <Badge
+                  tone={
+                    run.status === "PUBLISHED"
+                      ? "info"
+                      : blocking.length === 0
+                        ? "success"
+                        : "warning"
+                  }
+                >
+                  {run.status === "PUBLISHED"
+                    ? "Published"
+                    : blocking.length === 0
+                      ? "Ready to publish"
+                      : "Draft, not published"}
+                </Badge>
+              </div>
+              {isEditCopy && run.status === "DRAFT" ? (
+                <p className="tg-result__text">
+                  Move or swap lessons in the weekly grid above. Students and teachers keep seeing
+                  the published timetable until you publish the changes.
+                </p>
+              ) : blocking.length === 0 ? (
+                <p className="tg-result__text">
+                  {run.status === "PUBLISHED"
+                    ? "This timetable is live."
+                    : "Every period is placed. Check the weekly grid above, then publish."}
+                </p>
+              ) : (
+                <p className="tg-result__text">
+                  Fix {blocking.length === 1 ? "this" : "these " + blocking.length + " things"},
+                  then press Make it again:
+                </p>
+              )}
+              {fixes.length > 0 && run.status === "DRAFT" && (
+                <ul className="tg-fixes">
+                  {fixes.map((fix) => (
+                    <li key={fix.key} className={"tg-fix" + (fix.check ? " tg-fix--check" : "")}>
+                      <div className="tg-fix__text">
+                        <strong>{fix.title}</strong>
+                        {fix.detail && <span>{fix.detail}</span>}
+                      </div>
+                      {fix.action && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={fix.action.run}
+                        >
+                          {fix.action.label}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {run.status === "DRAFT" && (run.slots ?? []).length > 1 && (
+                <details className="tg-more">
+                  <summary>Swap two periods</summary>
+                  <form onSubmit={swapPeriods} className="tg-swap">
+                    <SelectField
+                      id="c7-swap-first"
+                      label="First period"
+                      required
+                      value={swapFirst}
+                      onChange={(e) => setSwapFirst(e.target.value)}
+                    >
+                      <option value="">Choose a period</option>
+                      {draftSlots.map((slot) => (
+                        <option key={slot.timetable_slot_id} value={slot.timetable_slot_id}>
+                          {slotLabel(slot)}
+                        </option>
+                      ))}
+                    </SelectField>
+                    <SelectField
+                      id="c7-swap-second"
+                      label="Second period"
+                      required
+                      value={swapSecond}
+                      onChange={(e) => setSwapSecond(e.target.value)}
+                    >
+                      <option value="">Choose another period</option>
+                      {draftSlots
+                        .filter((slot) => slot.timetable_slot_id !== swapFirst)
+                        .map((slot) => (
+                          <option key={slot.timetable_slot_id} value={slot.timetable_slot_id}>
+                            {slotLabel(slot)}
+                          </option>
+                        ))}
+                    </SelectField>
+                    <Button
+                      type="submit"
+                      variant="secondary"
+                      busy={busy}
+                      disabled={busy || !swapFirst || !swapSecond || swapFirst === swapSecond}
+                    >
+                      Swap
+                    </Button>
+                  </form>
+                </details>
+              )}
+              {run.status === "DRAFT" && (
+                <div className="tg-result__publish">
+                  {isEditCopy && (
+                    <TextField
+                      id="c7-changes-from"
+                      label="Changes start from"
+                      type="date"
+                      required
+                      min={startInside(localDate(), sessionStart, sessionEnd)}
+                      max={sessionEnd || undefined}
+                      hint="Before this day the current timetable stays, so attendance already taken still matches."
+                      value={changeDay}
+                      onChange={(e) => setChangesFrom(e.target.value)}
+                    />
+                  )}
+                  <Button onClick={() => setConfirmPublish(true)} disabled={busy || !canPublish}>
+                    {isEditCopy ? "Publish changes" : "Publish timetable"}
+                  </Button>
+                  {!canPublish && (
+                    <span className="app-hint">Publish opens once every period is placed.</span>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+          {(!run || run.status === "PUBLISHED") && (
+            <div className="tg-edit">
+              <div>
+                <strong>Change the published timetable</strong>
+                <span className="app-hint">
+                  Makes an editable copy. Nothing changes for students until you publish the
+                  changes.
+                </span>
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                busy={busy}
+                disabled={busy}
+                onClick={() => void startEdit()}
+              >
+                Edit timetable
+              </Button>
+            </div>
+          )}
+        </Panel>
+      )}
+      <Drawer
+        isOpen={weeklyOpen}
+        onClose={() => {
+          setWeeklyOpen(false);
+          void reload();
+        }}
+        title="Set periods a week"
+        description="Type how many periods a week each subject gets. Use Copy to fill the other sections at once, then Save."
+        size="lg"
+      >
+        {weeklyOpen && (
+          <WeeklyPeriodsGrid
+            tenantId={tenantId}
+            institutionId={institutionId}
+            academicSessionId={academicSessionId}
+            onSaved={() => {
+              void reload();
+              onRefresh();
+            }}
+          />
+        )}
+        <p className="app-hint">When you are done, close this and press Make it again.</p>
+      </Drawer>
+      <Drawer
+        isOpen={Boolean(giveFor)}
+        onClose={() => setGiveFor("")}
+        title="Give classes to another teacher"
+        description={
+          giveFor +
+          " has " +
+          giveLoad +
+          " periods a week and the limit is " +
+          giveCap +
+          (giveLoad > giveCap
+            ? ". Give away at least " + (giveLoad - giveCap) + " periods."
+            : ". That fits now.")
+        }
+        size="lg"
+        footer={
+          <div className="tg-fix-actions">
+            {giveTeacherRow && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  const id = giveTeacherRow.staff_profile_id;
+                  setGiveFor("");
+                  openTeacher(id);
+                }}
+              >
+                Raise the limit instead
+              </Button>
+            )}
+            <Button type="button" onClick={() => setGiveFor("")}>
+              Done
+            </Button>
+          </div>
+        }
+      >
+        {giveMessage && (
+          <Notice className="tg-give__notice" tone={giveMessage.tone} inline>
+            {giveMessage.text}
+          </Notice>
+        )}
+        {giveRows.length === 0 ? (
+          <EmptyState
+            title="No classes left to give"
+            description={
+              giveFor + " has no classes with periods set. Close this and press Make it again."
+            }
+          />
+        ) : (
+          <ul className="tg-give">
+            {giveRows.map((row) => (
+              <li key={row.subject_allocation_id} className="tg-give__row">
+                <div className="tg-give__text">
+                  <strong>
+                    {(row.class_name ? row.class_name + " " : "") +
+                      row.section_name +
+                      " · " +
+                      row.subject_name}
+                  </strong>
+                  <span>{row.periods_per_week} periods a week</span>
+                </div>
+                <SelectField
+                  id={"give-" + row.subject_allocation_id}
+                  label="Give to"
+                  value={givePick[row.subject_allocation_id] ?? ""}
+                  onChange={(e) =>
+                    setGivePick((cur) => ({ ...cur, [row.subject_allocation_id]: e.target.value }))
+                  }
+                >
+                  <option value="">Choose a teacher</option>
+                  {teachers
+                    .filter((t) => t.full_name !== giveFor)
+                    // Best choice first: who fits with the most spare periods, then who goes over by the least.
+                    .map((t) => ({
+                      t,
+                      spare: capOf(t.staff_profile_id) - (loadByName.get(t.full_name) ?? 0) - (row.periods_per_week ?? 0),
+                    }))
+                    .sort((a, b) => b.spare - a.spare || a.t.full_name.localeCompare(b.t.full_name))
+                    .map(({ t }) => {
+                      const load = loadByName.get(t.full_name) ?? 0;
+                      const cap = capOf(t.staff_profile_id);
+                      const fits = load + (row.periods_per_week ?? 0) <= cap;
+                      return (
+                        <option key={t.staff_assignment_id} value={t.staff_assignment_id}>
+                          {t.full_name +
+                            " · " +
+                            load +
+                            " of " +
+                            cap +
+                            (fits ? " · fits" : " · would be over")}
+                        </option>
+                      );
+                    })}
+                </SelectField>
+                <Button
+                  type="button"
+                  size="sm"
+                  busy={giveBusy === row.subject_allocation_id}
+                  disabled={!givePick[row.subject_allocation_id] || Boolean(giveBusy)}
+                  onClick={() => void giveClass(row)}
+                >
+                  Give class
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Drawer>
+      <Modal
+        isOpen={confirmPublish}
+        onClose={() => setConfirmPublish(false)}
+        kicker="ADMIN CONFIRMATION"
+        title={isEditCopy ? "Publish these changes?" : "Publish this timetable?"}
+        titleId="c7-confirm-publish"
+        size="md"
+        description={
+          isEditCopy
+            ? "The changed timetable starts on " +
+              dmy(changeDay) +
+              ". The current one stays until the day before and is kept as history."
+            : "The new timetable replaces the current one for every class. The current one is kept as history."
+        }
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmPublish(false)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={() => void publish()} busy={busy} disabled={busy}>
+              Confirm publication
+            </Button>
+          </>
+        }
+      >
+        <p>
+          Confirm that the placed periods and timetable validity dates have been reviewed. The
+          published timetable remains unchanged until you confirm.
+        </p>
+      </Modal>
+      {showSubstitute && (
+        <div className="tg-extras">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-expanded={substituteOpen}
+            onClick={() => setSubstituteOpen((open) => !open)}
+          >
+            {substituteOpen ? "▾" : "▸"} Plan a substitute for an absent teacher
+          </Button>
+        </div>
+      )}
+      {showSubstitute && substituteOpen && (
+        <Panel
+          title="Plan a substitute for an absent teacher"
           description="Suggestions use existing same-subject allocations, C5 approved leave, C13 daily attendance, teacher availability and current timetable load."
         >
           <form onSubmit={findSubstitutes} className="app-form">
@@ -1104,341 +1906,15 @@ export function TimetableGenerationPanel(props: {
           )}
         </Panel>
       )}
-
-      {currentStep === 5 && (
-        <Panel
-          title="5. Generate a draft"
-          description="Choose the timetable dates, a fixed seed and the section or teacher scope. Generation never changes the published timetable."
-        >
-          <form onSubmit={generate} className="app-form">
-            <div className="app-form-grid">
-              <TextField
-                id="c7-valid-from"
-                label="Timetable starts"
-                type="date"
-                required
-                value={validFrom}
-                onChange={(e) => setValidFrom(e.target.value)}
-              />
-              <TextField
-                id="c7-valid-to"
-                label="Timetable ends (optional)"
-                type="date"
-                min={validFrom}
-                value={validTo}
-                onChange={(e) => setValidTo(e.target.value)}
-              />
-              <TextField
-                id="c7-seed"
-                label="Generation seed"
-                type="number"
-                min="-9007199254740991"
-                max="9007199254740991"
-                step="1"
-                required
-                value={seed}
-                onChange={(e) => setSeed(e.target.value)}
-              />
-              <SelectField
-                id="c7-scope"
-                label="Regenerate"
-                value={scopeType}
-                onChange={(e) => {
-                  setScopeType(e.target.value);
-                  setScopeId("");
-                }}
-              >
-                <option value="ALL">All timetables in my authorised scope</option>
-                <option value="SECTION">One class / section</option>
-                <option value="TEACHER">One teacher</option>
-              </SelectField>
-              {scopeType === "SECTION" && (
-                <SelectField
-                  id="c7-scope-section"
-                  label="Class / section"
-                  required
-                  value={scopeId}
-                  onChange={(e) => setScopeId(e.target.value)}
-                >
-                  <option value="">Choose a class</option>
-                  {sectionOptions.map((s) => (
-                    <option key={s.sectionId} value={s.sectionId}>
-                      {s.sectionName}
-                    </option>
-                  ))}
-                </SelectField>
-              )}
-              {scopeType === "TEACHER" && (
-                <SelectField
-                  id="c7-scope-teacher"
-                  label="Teacher"
-                  required
-                  value={scopeId}
-                  onChange={(e) => setScopeId(e.target.value)}
-                >
-                  <option value="">Choose a teacher</option>
-                  {teacherOptions.map((t) => (
-                    <option key={t.staff_profile_id} value={t.staff_profile_id}>
-                      {t.full_name}
-                    </option>
-                  ))}
-                </SelectField>
-              )}
-            </div>
-            <div className="app-inline-actions">
-              <Button
-                type="submit"
-                busy={busy}
-                disabled={busy || !validFrom || !seed || (scopeType !== "ALL" && !scopeId)}
-              >
-                Generate draft timetable
-              </Button>
-            </div>
-          </form>
-        </Panel>
-      )}
-      {currentStep === 6 && (
-        <Panel
-          title="6. Review, adjust and publish"
-          description="Review the generated periods by class, teacher or room in the timetable grid above. Resolve every unplaced period, then publish only after explicit Admin confirmation."
-        >
-          {run && report ? (
-            <>
-              <Notice tone="info">
-                {report.summary ?? "Draft generated. Review its placement report."}
-              </Notice>
-              <div className="app-inline-actions">
-                <strong>{run.placed_period_count} periods placed</strong>
-                <strong>{run.unplaced_period_count} unplaced</strong>
-                <span>Seed: {run.seed}</span>
-              </div>
-              {report.feasibilityIssues?.map((x, i) => (
-                <Notice key={"f" + i} tone="warning">
-                  {x.message}
-                </Notice>
-              ))}
-              {report.configurationIssues?.map((x, i) => (
-                <Notice key={"c" + i} tone="warning">
-                  {x.message}
-                </Notice>
-              ))}
-              <Panel
-                title="Draft timetable views"
-                description="Inspect the same draft by class or elective group, assigned teacher, or room. You can also use the weekly grid above."
-              >
-                <div className="app-form-grid">
-                  <SelectField
-                    id="c7-review-mode"
-                    label="View by"
-                    value={reviewMode}
-                    onChange={(e) => {
-                      setReviewMode(e.target.value);
-                      setReviewFilter("");
-                    }}
-                  >
-                    <option value="SECTION">Class / section</option>
-                    <option value="TEACHER">Teacher</option>
-                    <option value="ROOM">Room</option>
-                  </SelectField>
-                  <SelectField
-                    id="c7-review-filter"
-                    label={
-                      reviewMode === "SECTION"
-                        ? "Class / section"
-                        : reviewMode === "TEACHER"
-                          ? "Teacher"
-                          : "Room"
-                    }
-                    value={reviewFilter}
-                    onChange={(e) => setReviewFilter(e.target.value)}
-                  >
-                    <option value="">
-                      All{" "}
-                      {reviewMode === "SECTION"
-                        ? "classes"
-                        : reviewMode === "TEACHER"
-                          ? "teachers"
-                          : "rooms"}
-                    </option>
-                    {reviewOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </SelectField>
-                </div>
-                <DataTable
-                  headers={[
-                    "Subject",
-                    "Class / group",
-                    "Teacher",
-                    "Room",
-                    "Day",
-                    "Period",
-                    "Status",
-                  ]}
-                  empty={reviewSlots.length === 0}
-                  emptyMessage="No draft periods match this view."
-                >
-                  {reviewSlots.map((slot) => (
-                    <tr key={slot.timetable_slot_id}>
-                      <td>{slot.subject_name ?? "Subject"}</td>
-                      <td>{slot.target_name}</td>
-                      <td>{slot.teacher_name ?? "Teacher"}</td>
-                      <td>{slot.room_name}</td>
-                      <td>{DAYS[slot.day_of_week - 1]}</td>
-                      <td>
-                        {slot.period_no} · {slot.start_time.slice(0, 5)}–{slot.end_time.slice(0, 5)}
-                      </td>
-                      <td>{slot.status}</td>
-                    </tr>
-                  ))}
-                </DataTable>
-              </Panel>
-              <DataTable
-                headers={["Subject", "Period", "Reason it could not be placed"]}
-                empty={(report.unplaced ?? []).length === 0}
-                emptyMessage="Every required period has been placed. Review the DRAFT periods in the weekly timetable above."
-              >
-                {(report.unplaced ?? []).map((x, i) => (
-                  <tr key={i}>
-                    <td>{x.subjectName}</td>
-                    <td>{x.periodOrdinal}</td>
-                    <td>{x.reason}</td>
-                  </tr>
-                ))}
-              </DataTable>
-              <Panel
-                title="Manual period swap"
-                description="Choose two periods from this draft. The system checks teacher, class, room, availability, bell schedule and fixed-period conflicts before saving the swap."
-              >
-                <form onSubmit={swapPeriods} className="app-form">
-                  <div className="app-form-grid">
-                    <SelectField
-                      id="c7-swap-first"
-                      label="First period"
-                      required
-                      value={swapFirst}
-                      onChange={(e) => setSwapFirst(e.target.value)}
-                    >
-                      <option value="">Choose a period</option>
-                      {(run.slots ?? [])
-                        .filter((s) => s.status === "DRAFT")
-                        .map((s) => (
-                          <option key={s.timetable_slot_id} value={s.timetable_slot_id}>
-                            {(s.subject_name ?? "Subject") +
-                              " · " +
-                              s.target_name +
-                              " · " +
-                              (s.teacher_name ?? "Teacher") +
-                              " · " +
-                              DAYS[s.day_of_week - 1] +
-                              " P" +
-                              s.period_no +
-                              " · " +
-                              s.start_time.slice(0, 5) +
-                              "–" +
-                              s.end_time.slice(0, 5)}
-                          </option>
-                        ))}
-                    </SelectField>
-                    <SelectField
-                      id="c7-swap-second"
-                      label="Second period"
-                      required
-                      value={swapSecond}
-                      onChange={(e) => setSwapSecond(e.target.value)}
-                    >
-                      <option value="">Choose another period</option>
-                      {(run.slots ?? [])
-                        .filter((s) => s.status === "DRAFT" && s.timetable_slot_id !== swapFirst)
-                        .map((s) => (
-                          <option key={s.timetable_slot_id} value={s.timetable_slot_id}>
-                            {(s.subject_name ?? "Subject") +
-                              " · " +
-                              s.target_name +
-                              " · " +
-                              (s.teacher_name ?? "Teacher") +
-                              " · " +
-                              DAYS[s.day_of_week - 1] +
-                              " P" +
-                              s.period_no +
-                              " · " +
-                              s.start_time.slice(0, 5) +
-                              "–" +
-                              s.end_time.slice(0, 5)}
-                          </option>
-                        ))}
-                    </SelectField>
-                  </div>
-                  <div className="app-inline-actions">
-                    <Button
-                      type="submit"
-                      variant="secondary"
-                      busy={busy}
-                      disabled={
-                        busy ||
-                        !swapFirst ||
-                        !swapSecond ||
-                        swapFirst === swapSecond ||
-                        run.status !== "DRAFT"
-                      }
-                    >
-                      Swap draft periods
-                    </Button>
-                  </div>
-                </form>
-              </Panel>
-              <div className="app-inline-actions">
-                <Button variant="secondary" onClick={onRefresh}>
-                  Refresh timetable views
-                </Button>
-                <Button
-                  onClick={() => setConfirmPublish(true)}
-                  disabled={
-                    busy ||
-                    !report.feasible ||
-                    run.unplaced_period_count > 0 ||
-                    run.status !== "DRAFT"
-                  }
-                >
-                  Confirm and publish timetable
-                </Button>
-              </div>
-            </>
-          ) : (
-            <EmptyState
-              title="No generated draft yet"
-              icon="calendar"
-              description="Save weekly requirements and teacher availability, then generate a draft to review placed and unplaced periods."
-            />
-          )}
-        </Panel>
-      )}
-      <Modal
-        isOpen={confirmPublish}
-        onClose={() => setConfirmPublish(false)}
-        kicker="ADMIN CONFIRMATION"
-        title="Publish this timetable?"
-        titleId="c7-confirm-publish"
-        size="md"
-        description="Only the selected replacement scope will be superseded. Other classes and teachers remain unchanged."
-        footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirmPublish(false)} disabled={busy}>
-              Cancel
-            </Button>
-            <Button onClick={() => void publish()} busy={busy} disabled={busy}>
-              Confirm publication
-            </Button>
-          </>
-        }
-      >
-        <p>
-          Confirm that the placed periods and timetable validity dates have been reviewed. The
-          published timetable remains unchanged until you confirm.
-        </p>
-      </Modal>
+    </div>
+  );
+  if (view !== "steps") return body;
+  return (
+    <Panel
+      title="Automatic timetable draft"
+      description="Two steps: say how many periods a week each subject gets, then make the timetable and publish it."
+    >
+      {body}
     </Panel>
   );
 }

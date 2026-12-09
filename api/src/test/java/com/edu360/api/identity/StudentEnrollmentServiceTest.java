@@ -93,7 +93,7 @@ class StudentEnrollmentServiceTest {
         assertThatThrownBy(() -> service.enrolExistingStudent(actor, studentId, institutionId,
                 sectionId, sessionId, null, sessionStart.minusDays(1)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("startedOn must fall within");
+                .hasMessageContaining("is outside the academic year");
         verify(enrollments, never()).save(any());
     }
 

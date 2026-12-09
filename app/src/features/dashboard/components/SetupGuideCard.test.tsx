@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SetupGuideCard } from "./SetupGuideCard";
 
 const steps = [
@@ -119,5 +119,31 @@ describe("SetupGuideCard", () => {
     renderCard(steps.map((s) => ({ ...s, done: true })), "COLLEGE");
     expect(screen.getByText("Your college is ready")).toBeInTheDocument();
     window.localStorage.removeItem("edu360.setupGuide.dismissed");
+  });
+});
+
+describe("SetupGuideCard for a school", () => {
+  it("lists every setup step on the dashboard, the same list as the setup guide", async () => {
+    const { institutionService } = await import("../../institution-admin/api/institutionService");
+    const spy = vi.spyOn(institutionService, "getSetupStatus").mockResolvedValue({
+      academicSessionId: "s1", sessionLabel: "2026-27", sessions: 1, classes: 0, sections: 0, subjects: 0, classSubjects: 0,
+      classesWithSubjects: 0, teacherSlotsNeeded: 0, teacherSlotsFilled: 0, classTeachersSet: 0, weeklyOffRules: 0, bellSchedules: 0, timetableSlots: 0,
+    });
+    render(
+      <MemoryRouter>
+        <SetupGuideCard steps={steps} institutionType="SCHOOL" tenantId="t-1" institutionId="inst-1" />
+      </MemoryRouter>,
+    );
+    // 8 academic steps + 8 school steps (staff, categories, approver, location, leave, fees, students, notice).
+    expect(await screen.findByText(/^1 of 17 steps done\./)).toBeInTheDocument();
+    // Every step is listed on the dashboard (not only the next one), each with a button to its screen.
+    expect(screen.getAllByRole("listitem")).toHaveLength(17);
+    expect(screen.getByText("Classes and sections")).toBeInTheDocument();
+    expect(screen.getByText("Next")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open the setup guide" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show only the next step" }));
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.queryByText("Get your school ready")).not.toBeInTheDocument();
+    spy.mockRestore();
   });
 });

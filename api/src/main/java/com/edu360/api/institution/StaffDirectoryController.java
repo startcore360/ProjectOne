@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -72,6 +73,22 @@ public class StaffDirectoryController {
             @PathVariable UUID id, @RequestHeader(value = "If-Match", required = false) String ifMatch,
             @Valid @RequestBody StaffProfileUpdateRequest request, Authentication authentication) {
         StaffProfileResponse response = service.update(principal(authentication, tenantId), id, ifMatch, request);
+        return ResponseEntity.ok().eTag(etag(response.version())).body(response);
+    }
+
+    /** Personal details (address, emergency contact, medical and so on). STAFF_RECORD_MANAGE only; audited. */
+    @GetMapping("/{id}/personal-details")
+    public ResponseEntity<StaffPersonalDetails> personalDetails(@PathVariable UUID tenantId,
+            @PathVariable UUID id, Authentication authentication) {
+        StaffPersonalDetails response = service.personalDetails(principal(authentication, tenantId), id);
+        return ResponseEntity.ok().eTag(etag(response.version())).body(response);
+    }
+
+    @PutMapping("/{id}/personal-details")
+    public ResponseEntity<StaffPersonalDetails> updatePersonalDetails(@PathVariable UUID tenantId,
+            @PathVariable UUID id, @RequestHeader(value = "If-Match", required = false) String ifMatch,
+            @Valid @RequestBody StaffPersonalDetails request, Authentication authentication) {
+        StaffPersonalDetails response = service.updatePersonalDetails(principal(authentication, tenantId), id, ifMatch, request);
         return ResponseEntity.ok().eTag(etag(response.version())).body(response);
     }
 

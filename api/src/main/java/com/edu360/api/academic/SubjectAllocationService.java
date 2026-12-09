@@ -31,6 +31,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 public class SubjectAllocationService {
 
+    /** A subject in one section may have at most this many active teachers (school rule, 2026-12-07). */
+    public static final int MAX_TEACHERS_PER_SUBJECT = 3;
+    public static final String TEACHER_LIMIT_MESSAGE = "This subject already has " + MAX_TEACHERS_PER_SUBJECT
+            + " teachers in this section, the most allowed. Remove one first, or use Change to replace a teacher.";
+
     private final SubjectAllocationRepository repository;
     private final PermissionEvaluatorService permissionEvaluatorService;
     private final AuditLogService auditLogService;
@@ -145,6 +150,16 @@ public class SubjectAllocationService {
             }
         }
 
+        if (request.sectionId() != null && request.staffAssignmentId() != null) {
+            if (repository.countByIdTenantIdAndCourseOfferingIdAndSectionIdAndStaffAssignmentIdAndStatus(tenantId,
+                    request.courseOfferingId(), request.sectionId(), request.staffAssignmentId(), "ACTIVE") > 0)
+                throw new BusinessRuleViolationException("SUBJECT_TEACHER_ALREADY_ASSIGNED",
+                        "This teacher already teaches this subject in this section.");
+            if (repository.countByIdTenantIdAndCourseOfferingIdAndSectionIdAndStatus(tenantId,
+                    request.courseOfferingId(), request.sectionId(), "ACTIVE") >= MAX_TEACHERS_PER_SUBJECT)
+                throw new BusinessRuleViolationException("SUBJECT_TEACHER_LIMIT", TEACHER_LIMIT_MESSAGE);
+        }
+
         UUID allocationId = UUID.randomUUID();
         SubjectAllocation allocation = SubjectAllocation.builder()
                 .id(new SubjectAllocationId(tenantId, allocationId))
@@ -162,6 +177,8 @@ public class SubjectAllocationService {
                 .build();
 
         allocation = repository.save(allocation);
+        // Write now: other code in the same request (raw SQL) must see this change, and the end must reach the database before a new allocation is added.
+        repository.flush();
 
         auditLogService.record(new AuditEntry(
                 AuditEventType.SUBJECT_ALLOCATION_CREATED,
@@ -201,6 +218,8 @@ public class SubjectAllocationService {
         allocation.setUpdatedAt(Instant.now());
         allocation.setUpdatedBy(principal.userAccountId());
         allocation = repository.save(allocation);
+        // Write now: other code in the same request (raw SQL) must see this change, and the end must reach the database before a new allocation is added.
+        repository.flush();
 
         auditLogService.record(new AuditEntry(
                 AuditEventType.SUBJECT_ALLOCATION_ENDED,

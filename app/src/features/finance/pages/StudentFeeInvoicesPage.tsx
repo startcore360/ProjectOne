@@ -26,10 +26,10 @@ export default function StudentFeeInvoicesPage() {
 
   if (seesLedger && tenantId) {
     return (
-      <main className="app-page">
+      <div className="app-page">
         <PageHeader title="Fee invoices" description="Student fee invoices and instalments, with what has been paid and what is still due." />
         <StaffInvoiceList tenantId={tenantId} />
-      </main>
+      </div>
     );
   }
   return <OwnFeeInvoices tenantId={tenantId} />;
@@ -86,7 +86,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
   const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value || 0));
 
   return (
-    <main className="app-page">
+    <div className="app-page">
       <PageHeader title="Fee invoices" description="See your fee invoices and instalments, along with any concessions, scholarships and late fees. Check what has been paid and how much is still due." />
       <form onSubmit={loadInvoices} className="app-form app-panel" style={{ padding: "var(--space-5)" }}>
         <div className="app-form-grid">
@@ -131,6 +131,6 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
           </tr>)}
         </DataTable>
       </Panel>
-    </main>
+    </div>
   );
 }

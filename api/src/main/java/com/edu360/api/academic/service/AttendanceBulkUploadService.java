@@ -114,10 +114,11 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                 .uploadedBy(actor.userAccountId()).createdBy(actor.userAccountId()).updatedBy(actor.userAccountId()).build());
         int total=(int)parsed.subList(1,parsed.size()).stream().filter(row->!blank(row)).count();
         if(total==0) throw new BusinessRuleViolationException("ATTENDANCE_CSV_EMPTY","The file does not contain any student rows.");
+        Instant at=com.edu360.api.imports.DbClock.now(jdbc);
         ImportJob job=ImportJob.builder().id(new ImportJobId(tenantId,jobId)).institutionId(institutionId)
                 .importKind("ATTENDANCE").uploadedBy(actor.userAccountId()).sourceFileId(fileId).status("VALIDATED")
-                .totalRows(total).validRows(0).errorRows(0).createdAt(Instant.now()).createdBy(actor.userAccountId())
-                .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build();
+                .totalRows(total).validRows(0).errorRows(0).createdAt(at).createdBy(actor.userAccountId())
+                .updatedAt(at).updatedBy(actor.userAccountId()).rowVersion(1).build();
         jobs.save(job);
         String uploaderKind=adminUpload?"ADMIN":"ASSIGNED_TEACHER";
         Set<String> seen=new HashSet<>(); int valid=0, invalid=0;
@@ -146,9 +147,11 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
             if(issues.isEmpty()) { valid++; }
             else {
                 invalid++;
-                for(String issue:issues) errors.save(ImportRowError.builder().id(new ImportRowErrorId(tenantId,UUID.randomUUID()))
+                // One record per row (unique per tenant, job, row): several problems are joined into one message.
+                String joined=String.join("; ",issues);
+                errors.save(ImportRowError.builder().id(new ImportRowErrorId(tenantId,UUID.randomUUID()))
                         .importJobId(jobId).rowNumber(i+1).fieldName("row").errorCode("ATTENDANCE_ROW_INVALID")
-                        .errorMessage(issue).rowData("{}").createdAt(Instant.now()).createdBy(actor.userAccountId())
+                        .errorMessage(joined.length()>500?joined.substring(0,499)+"…":joined).rowData("{}").createdAt(Instant.now()).createdBy(actor.userAccountId())
                          .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).rowVersion(1).build());
             }
         }

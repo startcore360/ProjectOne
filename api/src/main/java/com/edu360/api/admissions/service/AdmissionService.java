@@ -45,9 +45,11 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
                 actor.tenantId(), institutionId);
     }
 
-    /** Cycle rows carry the class (school) or program (college) name, so screens need no structure rights to show it. */
+    /** Cycle rows carry the class (school) or program (college) name, so screens need no structure rights to show it.
+     *  Dates go out as plain YYYY-MM-DD text: a raw SQL date became a time-zone timestamp and the list showed "Invalid Date". */
     private static final String CYCLE_LIST = """
-            select c.*, sc.class_name, p.program_name from app.admission_cycle c
+            select c.*, to_char(c.start_date,'YYYY-MM-DD') as start_date, to_char(c.end_date,'YYYY-MM-DD') as end_date,
+                   sc.class_name, p.program_name from app.admission_cycle c
             left join app.school_class sc on sc.tenant_id=c.tenant_id and sc.class_id=c.class_id
             left join app.program p on p.tenant_id=c.tenant_id and p.program_id=c.program_id""";
 

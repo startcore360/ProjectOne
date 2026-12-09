@@ -69,7 +69,7 @@ export default function ExecutiveDashboardPage() {
   };
 
   return (
-    <main className="app-page">
+    <div className="app-page">
       <PageHeader
         title="Reports"
         description="See the key indicators and governance figures for your institution. This page is for viewing only."
@@ -146,6 +146,6 @@ export default function ExecutiveDashboardPage() {
           ))}
         </div>
       </Panel>
-    </main>
+    </div>
   );
 }

@@ -113,7 +113,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
 
   // setup
   T({ label: { university: "Institutions", default: "Institution" }, to: "/admin/institutions", icon: "building", important: false, group: GROUP.setup, anyOf: A.institutions }),
-  T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.setup, anyOf: [...A.calendarEvents, ...A.weeklyOff] }),
+  T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.setup }),
   T({ label: "Leave policy", to: "/admin/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
   T({ label: "Student login", to: "/admin/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
   T({ label: "Term lock", to: "/admin/setup/term-lock", icon: "lock", important: false, group: GROUP.setup, anyOf: A.termLock }),

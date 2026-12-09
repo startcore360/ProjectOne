@@ -220,16 +220,16 @@ export default function DisciplinaryIncidentManagementPage() {
 
   if (!tenantId) {
     return (
-      <main className="app-page">
+      <div className="app-page">
         <SkeletonText lines={3} />
-      </main>
+      </div>
     );
   }
 
   const incidentReason = noInstitution ? "Choose an institution first." : "";
 
   return (
-    <main className="app-page">
+    <div className="app-page">
       {dialog}
       <PageHeader
         title="Disciplinary"
@@ -423,7 +423,7 @@ export default function DisciplinaryIncidentManagementPage() {
           )}
         </Panel>
       )}
-    </main>
+    </div>
   );
 }
 

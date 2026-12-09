@@ -69,7 +69,9 @@ class StudentCreationIdFormatGuardTest {
                         ((BusinessRuleViolationException) error).getErrorCode())
                         .isEqualTo("STUDENT_ID_FORMAT_NOT_SET"));
 
-        verifyNoInteractions(accounts, enrollments);
+        // The roll number is checked before any account exists, so the enrollment service may be asked that one question.
+        verifyNoInteractions(accounts);
+        verify(enrollments, never()).enrolExistingStudent(any(), any(), any(), any(), any(), any(), any());
         verify(students, never()).saveAndFlush(any(StudentProfile.class));
     }
 }

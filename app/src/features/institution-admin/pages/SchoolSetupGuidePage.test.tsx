@@ -42,7 +42,7 @@ function renderPage() {
 
 const base = {
   academicSessionId: "s1", sessionLabel: "2026-27", sessions: 1, classes: 0, sections: 0, subjects: 0, classSubjects: 0,
-  classesWithSubjects: 0, teacherSlotsNeeded: 0, teacherSlotsFilled: 0, classTeachersSet: 0, bellSchedules: 0, timetableSlots: 0,
+  classesWithSubjects: 0, teacherSlotsNeeded: 0, teacherSlotsFilled: 0, classTeachersSet: 0, weeklyOffRules: 0, bellSchedules: 0, timetableSlots: 0,
 };
 
 describe("SchoolSetupGuidePage", () => {
@@ -51,7 +51,7 @@ describe("SchoolSetupGuidePage", () => {
   it("shows progress, marks the year done and offers the next step", async () => {
     vi.mocked(institutionService.getSetupStatus).mockResolvedValue(base);
     renderPage();
-    expect(await screen.findByText("1 of 8 steps done")).toBeInTheDocument();
+    expect(await screen.findByText("1 of 9 steps done")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add classes" })).toBeInTheDocument();
     expect(screen.getByText("Current year: 2026-27")).toBeInTheDocument();
   });
@@ -62,6 +62,6 @@ describe("SchoolSetupGuidePage", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
     vi.mocked(institutionService.getSetupStatus).mockResolvedValue(base);
     screen.getByRole("button", { name: "Try again" }).click();
-    await waitFor(() => expect(screen.getByText("1 of 8 steps done")).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText("1 of 9 steps done")).toBeInTheDocument());
   });
 });

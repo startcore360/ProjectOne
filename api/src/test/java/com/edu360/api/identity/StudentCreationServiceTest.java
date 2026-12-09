@@ -130,6 +130,16 @@ class StudentCreationServiceTest {
     }
 
     @Test
+    void tidiesGenderToTheValuesTheDatabaseAccepts() {
+        assertThat(StudentCreationService.normalizeGender("Female")).isEqualTo("FEMALE");
+        assertThat(StudentCreationService.normalizeGender(" non binary ")).isEqualTo("NON_BINARY");
+        assertThat(StudentCreationService.normalizeGender("")).isNull();
+        assertThatThrownBy(() -> StudentCreationService.normalizeGender("girl"))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("Use Female, Male, Non binary");
+    }
+
+    @Test
     void rejectsAdmissionOutsideSessionBeforeProvisioningAccount() {
         arrangeCollege();
 
@@ -137,7 +147,7 @@ class StudentCreationServiceTest {
                 institutionId, "A Student", null, LocalDate.of(2027, 4, 1),
                 sectionId, sessionId, null)))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("admissionDate must fall within");
+                .hasMessageContaining("is outside the academic year");
         verifyNoInteractions(accounts);
         verify(students, never()).saveAndFlush(any(StudentProfile.class));
         verifyNoInteractions(idFormats);

@@ -70,4 +70,14 @@ class StaffCsvRowValidatorTest {
         assertThat(second.issues()).extracting(StaffCsvRowValidator.Issue::code)
                 .contains("DUPLICATE_EMAIL","INVALID_MOBILE","INVALID_EMPLOYMENT_TYPE");
     }
+
+    @Test void readsTheAcademicYearAsSchoolsWriteIt() {
+        assertThat(StaffCsvRowValidator.yearOf("2026")).isEqualTo(2026);
+        assertThat(StaffCsvRowValidator.yearOf(" 2026-27 ")).isEqualTo(2026);
+        assertThat(StaffCsvRowValidator.yearOf("2026-2027")).isEqualTo(2026);
+        assertThat(StaffCsvRowValidator.yearOf("2026 / 27")).isEqualTo(2026);
+        assertThat(StaffCsvRowValidator.yearOf("2026–27")).isEqualTo(2026);
+        assertThat(StaffCsvRowValidator.yearOf("26-27")).isNull();
+        assertThat(StaffCsvRowValidator.yearOf("next year")).isNull();
+    }
 }

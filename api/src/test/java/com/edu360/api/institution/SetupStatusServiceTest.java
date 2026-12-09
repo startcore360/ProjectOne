@@ -52,6 +52,8 @@ class SetupStatusServiceTest {
         assertThat(status.academicSessionId()).isNull();
         assertThat(status.sections()).isZero();
         assertThat(status.timetableSlots()).isZero();
+        // weekly off is not tied to a year, so it is counted even before the first academic year exists
+        assertThat(status.weeklyOffRules()).isZero();
     }
 
     @Test
@@ -66,5 +68,6 @@ class SetupStatusServiceTest {
         assertThat(status.classes()).isEqualTo(4);
         assertThat(status.teacherSlotsNeeded()).isEqualTo(4);
         assertThat(status.bellSchedules()).isEqualTo(4);
+        assertThat(status.weeklyOffRules()).isEqualTo(4);
     }
 }

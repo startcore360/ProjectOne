@@ -15,6 +15,9 @@ public interface StudentEnrollmentRepository extends JpaRepository<StudentEnroll
     Optional<StudentEnrollment> findFirstByIdTenantIdAndStudentProfileIdAndOutcome(
             UUID tenantId, UUID studentProfileId, String outcome);
 
+    /** True when the roll number is already taken in this section (ux_student_enrollment_2). */
+    boolean existsByIdTenantIdAndSectionIdAndRollNumber(UUID tenantId, UUID sectionId, String rollNumber);
+
     @Query(value = """
             SELECT e.*
               FROM app.student_enrollment e

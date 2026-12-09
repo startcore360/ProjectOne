@@ -85,6 +85,7 @@ export default function CertificateRequestPage() {
   const [printHtml, setPrintHtml] = useState(""), [printTitle, setPrintTitle] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [verification, setVerification] = useState<CertificateVerification | null>(null);
+  const [verifyError, setVerifyError] = useState("");
 
   const load = useCallback(async () => {
     if (!tenantId || !institutionId.trim()) return;
@@ -204,15 +205,21 @@ export default function CertificateRequestPage() {
     } catch (err) { fail(err, "The clearance was not recorded. Check the student, department and number of items, then try again."); } finally { setBusy(false); }
   }
   async function verify() {
-    setBusy(true); setError(""); setVerification(null);
+    setBusy(true); setError(""); setVerification(null); setVerifyError("");
     try { setVerification(await documentsApi.verifyCertificate(verificationCode.trim())); }
-    catch (err) { fail(err, "The certificate could not be verified. Check the code and try again."); } finally { setBusy(false); }
+    catch (err) {
+      // Shown inside this panel. Before, an unknown code showed nothing next to the form (QA-015).
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setVerifyError(status === 404
+        ? "No certificate has this code. Check the code for typing mistakes and try again."
+        : messageOf(err, "The certificate could not be verified. Check the code and try again."));
+    } finally { setBusy(false); }
   }
 
-  if (!tenantId) return <main className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></main>;
+  if (!tenantId) return <div className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></div>;
   const templateOf = (id: string) => templates.find((t) => t.certificateTemplateId === id);
   const requestBlocker = !institutionId ? "Choose an institution first." : !studentId ? "Choose a student." : !templateId ? "Choose a template." : !reason.trim() ? "Write the reason." : "";
-  return <main className="app-page">
+  return <div className="app-page">
     {dialog}
     {confirmDialog}
     <PageHeader title="Certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its code." />
@@ -255,6 +262,12 @@ export default function CertificateRequestPage() {
           </div>
           <div className="docs-form-actions"><Button type="submit" busy={busy}>Create template</Button></div>
         </form>
+        <div className="app-panel__body">
+          <h3 className="docs-item__title">Saved templates</h3>
+          {templates.length === 0
+            ? <p className="app-note">{listLoading ? "Loading templates…" : "No templates yet. Create one above."}</p>
+            : <ul className="app-stack">{templates.map((t) => <li key={t.certificateTemplateId}>{t.name} · {humanizeStatus(t.type)}</li>)}</ul>}
+        </div>
       </Panel>
       <Panel title="Live preview" description="How the certificate will look, with sample student details. Real details are filled in when it is issued.">
         <div className="app-panel__body"><iframe title="Certificate template preview" sandbox="" srcDoc={previewHtml} className="docs-frame" /></div>
@@ -367,6 +380,7 @@ export default function CertificateRequestPage() {
         <div className="docs-form-actions"><Button variant="secondary" onClick={() => void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button>
           {!verificationCode.trim() && <p className="eds-field__hint">Enter the code first.</p>}</div>
       </div>
+      {verifyError && <div className="app-panel__body"><Notice tone="danger">{verifyError}</Notice></div>}
       {verification && <div className="app-panel__body"><dl className="docs-facts">
         <div><dt>Status</dt><dd><StatusBadge value={verification.status === "VALID" ? "ACTIVE" : "REVOKED"} label={verification.status === "VALID" ? "Valid" : "Revoked"} /></dd></div>
         <div><dt>Type</dt><dd>{humanizeStatus(verification.certificateType)}</dd></div>
@@ -376,5 +390,5 @@ export default function CertificateRequestPage() {
         <div><dt>Issued</dt><dd>{verification.issuedAt}</dd></div>
       </dl></div>}
     </Panel>}
-  </main>;
+  </div>;
 }

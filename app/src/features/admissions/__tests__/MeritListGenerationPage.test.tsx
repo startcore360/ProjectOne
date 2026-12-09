@@ -68,7 +68,7 @@ describe("MeritListGenerationPage", () => {
     });
     render(<MeritListGenerationPage />);
     await pickCycle();
-    fireEvent.click(screen.getByRole("button", { name: "Load lists and seats" }));
+    // The lists and seats load by themselves once a cycle is chosen (UX-12); no button press is needed.
     expect(await screen.findByText(/Round 1/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "View ranking" }));
     expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
@@ -109,7 +109,7 @@ describe("MeritListGenerationPage", () => {
 
     render(<MeritListGenerationPage />);
     await pickCycle();
-    fireEvent.click(screen.getByRole("button", { name: "Load lists and seats" }));
+    // The lists and seats load by themselves once a cycle is chosen (UX-12); no button press is needed.
 
     expect(await screen.findByText("ADM-001 · Asha Rao")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Convert to student" }));

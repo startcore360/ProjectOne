@@ -41,6 +41,12 @@ public class StaffOnboardingService {
 
     @Transactional
     public StaffOnboardingResponse onboard(RbacPrincipal actor, StaffProfileRequest request) {
+        return onboard(actor, request, false);
+    }
+
+    /** {@code existingStaff}: the bulk import brings in people who already work there, so past joining dates are fine. */
+    @Transactional
+    public StaffOnboardingResponse onboard(RbacPrincipal actor, StaffProfileRequest request, boolean existingStaff) {
         String officialEmail = normalize(request.officialEmail());
         String personalEmail = normalize(request.personalEmail());
         if (officialEmail == null) {
@@ -49,6 +55,8 @@ public class StaffOnboardingService {
         if (officialEmail.equals(personalEmail)) {
             throw new IllegalArgumentException("Official and personal email addresses must be different.");
         }
+        // Check the date before the sign-in account is created: a refusal after it would leave a login with no staff record.
+        StaffDirectoryService.validateJoiningDate(request.joinedOn(), existingStaff);
 
         var active = permissions.activeAssignment(actor)
                 .orElseThrow(() -> new com.edu360.api.exception.UnauthorizedException(
@@ -79,9 +87,9 @@ public class StaffOnboardingService {
                 request.staffCode(), request.fullName(), request.dateOfBirth(),
                 officialEmail, request.initialRoleCode(), personalEmail, request.personalMobile(),
                 request.nationalIdLast4(), request.photoFileId(), request.employmentStatus(),
-                request.staffCategory(), request.joinedOn(), request.leftOn(), institutionId,
+                categoryFor(request.staffCategory(), request.initialRoleCode()), request.joinedOn(), request.leftOn(), institutionId,
                 request.employmentType(), request.qualification(), request.experienceYears());
-        StaffProfileResponse profile = staffDirectory.create(actor, profileRequest, login.userAccountId());
+        StaffProfileResponse profile = staffDirectory.create(actor, profileRequest, login.userAccountId(), existingStaff);
 
         if (personalEmail != null) {
             jdbc.update("""
@@ -98,6 +106,10 @@ public class StaffOnboardingService {
             roleAssignments.assignRole(actor, login.userAccountId(),
                     new AssignRoleRequest(null, request.initialRoleCode().trim().toUpperCase(),
                             scopeType, institutionId, departmentId, null, null));
+            // The account was created before the role was given, so its response said "no role". Say what was saved.
+            login = new CreateUserResponse(login.userAccountId(), login.tenantId(), login.userType(), login.displayName(),
+                    login.email(), login.mobile(), login.status(), login.temporaryPassword(),
+                    request.initialRoleCode().trim().toUpperCase(), login.createdAt(), login.message());
         }
 
         return new StaffOnboardingResponse(profile, login, personalEmail != null);
@@ -122,5 +134,18 @@ public class StaffOnboardingService {
 
     private static String normalize(String value) {
         return value == null || value.isBlank() ? null : value.trim().toLowerCase();
+    }
+
+    private static final java.util.Set<String> TEACHING_ROLE_CODES = java.util.Set.of("CLASS_TEACHER", "SUBJECT_TEACHER",
+            "HEAD_OF_DEPARTMENT", "PROFESSOR", "ASSOCIATE_PROFESSOR", "ASSISTANT_PROFESSOR");
+
+    /**
+     * The staff category drives leave rules, so it is never left empty when the role says what it is (QA-005).
+     * What the admin chose wins; otherwise a teaching role is Teaching and any other role is Non-teaching.
+     */
+    static String categoryFor(String chosen, String initialRoleCode) {
+        if (chosen != null && !chosen.isBlank()) return chosen;
+        if (initialRoleCode == null || initialRoleCode.isBlank()) return null;
+        return TEACHING_ROLE_CODES.contains(initialRoleCode.trim().toUpperCase(java.util.Locale.ROOT)) ? "TEACHING" : "NON_TEACHING";
     }
 }

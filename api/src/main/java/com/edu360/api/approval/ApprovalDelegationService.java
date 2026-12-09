@@ -87,6 +87,8 @@ public class ApprovalDelegationService {
         permissionEvaluatorService.authorize(delegator, "APPROVAL_DELEGATE", scope, RbacTarget.NONE);
         return userAccountRepository.findByIdTenantId(tenantId).stream()
                 .filter(account -> account.getStatus() == UserAccountStatus.ACTIVE)
+                // The built-in "EDU 360 System" account is not a person and can never approve (QA-026).
+                .filter(account -> account.getUserType() != com.edu360.api.identity.UserType.SYSTEM)
                 .filter(account -> !account.getId().getUserAccountId().equals(principal.userAccountId()))
                 .filter(account -> inScope(tenantId, account.getId().getUserAccountId(), scope))
                 .map(account -> new EligibleDelegateResponse(

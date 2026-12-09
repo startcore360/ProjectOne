@@ -140,6 +140,7 @@ export function CreateUserModal({
             { value: "GOVERNANCE", label: "Governance or board" },
           ]}
           error={fieldErrors.userType}
+          hint={userType === "GOVERNANCE" ? "For Management, trustees or a Governing Body approver, close this form and use More, then Add management or governance user." : undefined}
         />
         <TextField
           id="create-email"

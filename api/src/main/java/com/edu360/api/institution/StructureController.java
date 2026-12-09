@@ -366,6 +366,16 @@ public class StructureController {
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
+    @DeleteMapping("/course-offerings/{courseOfferingId}")
+    @Operation(summary = "Remove a subject from a class (STRUCTURE_MANAGE). 409 OFFERING_IN_USE once anything uses it.")
+    public ResponseEntity<Void> removeCourseOffering(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, @PathVariable UUID courseOfferingId,
+            @RequestHeader("If-Match") String ifMatch, Authentication authentication) {
+        RbacPrincipal principal = requireTenantPrincipal(tenantId, authentication);
+        structureService.removeCourseOffering(principal, institutionId, courseOfferingId, ifMatch);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/course-offerings")
     @Operation(summary = "List course offerings for an institution (STRUCTURE_MANAGE)")
     public ResponseEntity<List<CourseOfferingResponse>> listCourseOfferings(

@@ -93,11 +93,11 @@ describe("TimetableGenerationPanel", () => {
     await waitFor(() =>
       expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument(),
     );
-    for (let step = 0; step < 4; step++)
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Generate draft timetable" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next: make the timetable" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make timetable" }));
     expect(await screen.findByText(/No teacher-free period remains/)).toBeInTheDocument();
-    const publish = screen.getByRole("button", { name: "Confirm and publish timetable" });
+    expect(screen.getByText("1 period could not be placed")).toBeInTheDocument();
+    const publish = screen.getByRole("button", { name: "Publish timetable" });
     expect(publish).toBeDisabled();
     expect(document.body.textContent).not.toMatch(/run-2|allocation-1|staff-1/);
   });
@@ -119,8 +119,7 @@ describe("TimetableGenerationPanel", () => {
     await waitFor(() =>
       expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument(),
     );
-    for (let step = 0; step < 3; step++)
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "▸ Plan a substitute for an absent teacher" }));
     fireEvent.change(screen.getByLabelText(/Absent teacher's subject allocation/), {
       target: { value: "allocation-1" },
     });
@@ -145,11 +144,10 @@ describe("TimetableGenerationPanel", () => {
     await waitFor(() =>
       expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument(),
     );
-    for (let step = 0; step < 4; step++)
-      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Generate draft timetable" }));
-    await screen.findByText("The draft was generated.");
-    fireEvent.click(screen.getByRole("button", { name: "Confirm and publish timetable" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next: make the timetable" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make timetable" }));
+    await screen.findByText("4 of 4 periods placed");
+    fireEvent.click(screen.getByRole("button", { name: "Publish timetable" }));
     const dialog = await screen.findByRole("dialog");
     expect(
       within(dialog).getByText(/published timetable remains unchanged until you confirm/i),

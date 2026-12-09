@@ -13,6 +13,14 @@ export type CalendarFeedItem = {
   detail: string | null;
 };
 
+/** What the calendar screen draws, and what the signed-in person may change on it. */
+export type CalendarFeed = {
+  canEditEvents: boolean;
+  canEditWeek: boolean;
+  items: CalendarFeedItem[];
+  weeklyOff: WeeklyOffRuleItem[];
+};
+
 export type LocalCalendarEventPayload = {
   institutionId: string;
   academicSessionId: string;
@@ -33,6 +41,8 @@ export type WeeklyOffRuleItem = {
   halfDayPeriods?: number | null;
   effectiveFrom: string;
   effectiveTo?: string | null;
+  /** Existing draft/published timetable periods this rule rules out (kept, not deleted). */
+  periodsAffected?: number;
 };
 
 export type WeeklyOffRulePayload = {
@@ -153,6 +163,13 @@ export type CreateProgramPayload = {
   semestersPerYear?: number;
 };
 
+export type CurrentClassTeacherItem = {
+  sectionId: string;
+  staffAssignmentId: string;
+  teacherName: string;
+  since: string;
+};
+
 export type SchoolClassItem = {
   classId: string;
   institutionId: string;
@@ -193,6 +210,7 @@ export type CourseOfferingItem = {
   academicSessionId: string;
   semesterId: string | null;
   classId: string | null;
+  rowVersion?: number;
 };
 
 export type CreateSchoolClassPayload = { className: string; displayOrder: number };
@@ -225,6 +243,8 @@ export type SetupStatus = {
   teacherSlotsNeeded: number;
   teacherSlotsFilled: number;
   classTeachersSet: number;
+  /** Weekly off and half-day rules in force today or later (not tied to an academic year). */
+  weeklyOffRules: number;
   bellSchedules: number;
   timetableSlots: number;
 };
@@ -664,6 +684,14 @@ export const institutionService = {
     });
   },
 
+  /** Who is class teacher of each section today (one row per section that has one). */
+  async listClassTeachers(tenantId: string, institutionId: string): Promise<CurrentClassTeacherItem[]> {
+    const res = await api.get<CurrentClassTeacherItem[]>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/class-teachers`,
+    );
+    return res.data;
+  },
+
   async listSchoolClasses(tenantId: string, institutionId: string): Promise<SchoolClassItem[]> {
     const res = await api.get<SchoolClassItem[]>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/classes`,
@@ -746,6 +774,13 @@ export const institutionService = {
     return res.data;
   },
 
+  /** Takes a subject out of a class. 409 OFFERING_IN_USE once exams, marks or teachers use it. */
+  async removeCourseOffering(tenantId: string, institutionId: string, courseOfferingId: string, rowVersion: number): Promise<void> {
+    await api.delete(`/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings/${courseOfferingId}`, {
+      headers: { "If-Match": `"${rowVersion}"` },
+    });
+  },
+
   async listCourseOfferings(
     tenantId: string,
     institutionId: string,
@@ -820,8 +855,8 @@ export const institutionService = {
     return res.data;
   },
 
-  async getCalendarFeed(tenantId: string, institutionId: string, from: string, to: string): Promise<CalendarFeedItem[]> {
-    const res = await api.get<CalendarFeedItem[]>(`/api/tenants/${tenantId}/calendar-feed`, {
+  async getCalendarFeed(tenantId: string, institutionId: string, from: string, to: string): Promise<CalendarFeed> {
+    const res = await api.get<CalendarFeed>(`/api/tenants/${tenantId}/calendar-feed`, {
       params: { institutionId, from, to },
     });
     return res.data;
@@ -948,6 +983,18 @@ export const institutionService = {
     const res = await api.post<RoomItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/rooms`,
       payload,
+    );
+    return res.data;
+  },
+  /** Many rooms in one call: all are saved, or none (the error lists each room to fix). */
+  async createRoomsBulk(
+    tenantId: string,
+    institutionId: string,
+    rooms: { name: string; kind: RoomItem["kind"]; capacity: number | null }[],
+  ): Promise<RoomItem[]> {
+    const res = await api.post<RoomItem[]>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/rooms/bulk`,
+      { rooms },
     );
     return res.data;
   },

@@ -39,6 +39,33 @@ public class TimetableService {
         this.permissions = permissions;
     }
 
+    private static final String[] DAY_NAMES={"","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"};
+
+    /**
+     * The school's weekly pattern decides which periods can exist (migrations 140/141): no period on a day that is
+     * off EVERY week, and on a half day only periods 1..half_day_periods. A day that is off only on alternate weeks
+     * (1st/3rd/5th or 2nd/4th) stays allowed: the other weeks are working days and the calendar marks the off ones.
+     * The automatic draft (TimetableGenerationService) applies the same rule, so both ways of building agree.
+     */
+    void ensureSchoolDay(UUID tenantId,UUID institutionId,int dayOfWeek,int periodNo){
+        List<Map<String,Object>> rules=jdbc.queryForList("""
+            SELECT day_type,half_day_periods FROM app.weekly_off_rule
+             WHERE tenant_id=? AND institution_id=? AND day_of_week=? AND occurrence='ALL'
+               AND (effective_to IS NULL OR effective_to>=current_date)
+            """,tenantId,institutionId,dayOfWeek);
+        String day=dayOfWeek>=1&&dayOfWeek<=7?DAY_NAMES[dayOfWeek]:"This day";
+        for(Map<String,Object> rule:rules){
+            if("OFF".equals(rule.get("day_type")))
+                throw new BusinessRuleViolationException("WEEKLY_OFF_DAY",
+                    day+" is a weekly off, so no period can be added on it. Change the weekly off in Calendar if this is wrong.");
+        }
+        Integer limit=rules.stream().filter(r->"HALF_DAY".equals(r.get("day_type"))&&r.get("half_day_periods")!=null)
+            .map(r->((Number)r.get("half_day_periods")).intValue()).min(Integer::compare).orElse(null);
+        if(limit!=null&&periodNo>limit)
+            throw new BusinessRuleViolationException("HALF_DAY_PERIOD_LIMIT",
+                day+" is a half day: only periods 1 to "+limit+" are held. Pick an earlier period.");
+    }
+
     @Transactional
     public Map<String,Object> createRoom(UUID tenantId,TenantPrincipal actor,UUID institutionId,String roomNumber,
             String building,int capacity,String roomType) {
@@ -81,7 +108,11 @@ public class TimetableService {
         UUID departmentId=sectionId!=null?departmentForSection(tenantId,institutionId,sectionId)
             :departmentForAllocation(tenantId,institutionId,subjectAllocationId);
         authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,departmentId);
+        ensureInsideSchoolYear(tenantId,institutionId,academicSessionId,validFrom,validTo);
+        ensureSchoolDay(tenantId,institutionId,dayOfWeek,periodNo);
         ensureActiveRoom(tenantId,institutionId,roomId);
+        ensureNoClash(tenantId,institutionId,academicSessionId,null,null,false,sectionId,subjectGroupId,
+            subjectAllocationId,roomId,dayOfWeek,periodNo,LocalTime.parse(startTime),LocalTime.parse(endTime),validFrom,validTo);
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.timetable_slot(tenant_id,timetable_slot_id,institution_id,academic_session_id,
@@ -99,7 +130,8 @@ public class TimetableService {
             int dayOfWeek,int periodNo,String startTime,String endTime,UUID roomId) {
         Map<String,Object> existing;
         try{existing=jdbc.queryForMap("""
-            SELECT section_id,subject_group_id,subject_allocation_id,status FROM app.timetable_slot
+            SELECT section_id,subject_group_id,subject_allocation_id,status,academic_session_id,generation_run_id,
+                   valid_from,valid_to FROM app.timetable_slot
              WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?
             """,tenantId,institutionId,slotId);}
         catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Timetable slot not found.");}
@@ -108,8 +140,13 @@ public class TimetableService {
         UUID departmentId=sectionId!=null?departmentForSection(tenantId,institutionId,sectionId)
             :departmentForAllocation(tenantId,institutionId,allocationId);
         authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,departmentId);
+        ensureSchoolDay(tenantId,institutionId,dayOfWeek,periodNo);
         ensureActiveRoom(tenantId,institutionId,roomId);
         if(!"DRAFT".equals(existing.get("status")))throw new BusinessRuleViolationException("PUBLISHED_SLOT_IMMUTABLE","Only draft timetable slots can be moved. Supersede and republish a published slot.");
+        ensureNoClash(tenantId,institutionId,(UUID)existing.get("academic_session_id"),slotId,
+            (UUID)existing.get("generation_run_id"),false,sectionId,(UUID)existing.get("subject_group_id"),allocationId,
+            roomId,dayOfWeek,periodNo,LocalTime.parse(startTime),LocalTime.parse(endTime),
+            toLocalDate(existing.get("valid_from")),toLocalDate(existing.get("valid_to")));
         int updated=jdbc.update("""
             UPDATE app.timetable_slot SET day_of_week=?,period_no=?,start_time=?,end_time=?,room_id=?,updated_by=?
              WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=? AND status='DRAFT'
@@ -119,11 +156,108 @@ public class TimetableService {
         return slot(tenantId,slotId);
     }
 
+    /** The problems the timetable builder must fix, in plain words; see {@link TimetableProblemFinder}. */
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> problems(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID sessionId){
+        authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,null);
+        List<TimetableProblemFinder.Period> periods=jdbc.query("""
+            SELECT ts.timetable_slot_id,ts.section_id,ts.subject_group_id,ts.room_id,
+                   COALESCE(ts.teacher_id,st.staff_profile_id) AS teacher_id,ts.day_of_week,ts.period_no,
+                   ts.start_time,ts.end_time,ts.valid_from,ts.valid_to,ts.status,ts.generation_run_id,gr.status AS run_status,
+                   sub.subject_name,sp.full_name AS teacher_name,
+                   COALESCE(NULLIF(trim(COALESCE(sc.class_name,'')||' - '||COALESCE(sec.section_name,'')),'-'),sg.group_name,'a class') AS class_name,
+                   COALESCE(r.name,ts.room_label) AS room_name
+              FROM app.timetable_slot ts
+              JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.subject_allocation_id=ts.subject_allocation_id
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.course_offering_id=sa.course_offering_id
+              JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+              LEFT JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              LEFT JOIN app.staff_profile sp ON sp.tenant_id=ts.tenant_id AND sp.staff_profile_id=COALESCE(ts.teacher_id,st.staff_profile_id)
+              LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.section_id=ts.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=ts.tenant_id AND sg.subject_group_id=ts.subject_group_id
+              LEFT JOIN app.room r ON r.tenant_id=ts.tenant_id AND r.room_id=ts.room_id
+              LEFT JOIN app.timetable_generation_run gr ON gr.tenant_id=ts.tenant_id AND gr.generation_run_id=ts.generation_run_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND (?::uuid IS NULL OR ts.academic_session_id=?)
+               AND ts.status IN ('DRAFT','PUBLISHED')
+             ORDER BY ts.day_of_week,ts.start_time,ts.period_no
+            """,(rs,n)->new TimetableProblemFinder.Period(rs.getObject("timetable_slot_id",UUID.class),
+                rs.getObject("section_id",UUID.class),rs.getObject("subject_group_id",UUID.class),
+                rs.getObject("room_id",UUID.class),rs.getObject("teacher_id",UUID.class),rs.getInt("day_of_week"),
+                rs.getInt("period_no"),toLocalTime(rs.getObject("start_time")),toLocalTime(rs.getObject("end_time")),
+                toLocalDate(rs.getObject("valid_from")),toLocalDate(rs.getObject("valid_to")),rs.getString("status"),
+                rs.getObject("generation_run_id",UUID.class),rs.getString("run_status"),rs.getString("subject_name"),
+                rs.getString("teacher_name"),rs.getString("class_name"),rs.getString("room_name")),
+            tenantId,institutionId,sessionId,sessionId);
+        List<TimetableProblemFinder.DraftRun> drafts=jdbc.query("""
+            SELECT generation_run_id,COALESCE(unplaced_period_count,0) AS unplaced FROM app.timetable_generation_run
+             WHERE tenant_id=? AND institution_id=? AND (?::uuid IS NULL OR academic_session_id=?) AND status='DRAFT'
+            """,(rs,n)->new TimetableProblemFinder.DraftRun(rs.getObject("generation_run_id",UUID.class),rs.getInt("unplaced")),
+            tenantId,institutionId,sessionId,sessionId);
+        return TimetableProblemFinder.find(periods,drafts,LocalDate.now());
+    }
+
+    /**
+     * Puts a period of a made timetable that was published on its own back into that timetable's draft, so it is
+     * published with the whole timetable. Allowed only before the period starts (so no attendance can depend on
+     * it) and only while its made timetable is still a draft.
+     */
+    @Transactional
+    public Map<String,Object> returnToDraft(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID slotId){
+        Map<String,Object> row;
+        try{row=jdbc.queryForMap("""
+            SELECT ts.section_id,ts.subject_allocation_id,ts.status,ts.valid_from,ts.generation_run_id,gr.status AS run_status
+              FROM app.timetable_slot ts
+              LEFT JOIN app.timetable_generation_run gr ON gr.tenant_id=ts.tenant_id AND gr.generation_run_id=ts.generation_run_id
+             WHERE ts.tenant_id=? AND ts.institution_id=? AND ts.timetable_slot_id=?
+            """,tenantId,institutionId,slotId);}
+        catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Timetable slot not found.");}
+        UUID section=(UUID)row.get("section_id"), allocation=(UUID)row.get("subject_allocation_id");
+        UUID department=section!=null?departmentForSection(tenantId,institutionId,section):departmentForAllocation(tenantId,institutionId,allocation);
+        authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,department);
+        if(!"PUBLISHED".equals(row.get("status"))||row.get("generation_run_id")==null||!"DRAFT".equals(row.get("run_status")))
+            throw new BusinessRuleViolationException("TIMETABLE_NOT_PUBLISHED_ALONE","Only a period that was published on its own "
+                +"while its made timetable is still a draft can be put back. Refresh the page to see the current timetable.");
+        if(!toLocalDate(row.get("valid_from")).isAfter(LocalDate.now()))
+            throw new BusinessRuleViolationException("TIMETABLE_PERIOD_STARTED","This period has already started, so it "
+                +"can't be put back into the draft. Publish the whole timetable under Make the timetable to replace it.");
+        int changed=jdbc.update("UPDATE app.timetable_slot SET status='DRAFT',updated_by=? WHERE tenant_id=? AND institution_id=? "
+            +"AND timetable_slot_id=? AND status='PUBLISHED'",actor.userAccountId(),tenantId,institutionId,slotId);
+        if(changed==0)throw new BusinessRuleViolationException("TIMETABLE_SLOT_CHANGED","This period was just changed by someone else. Refresh the page.");
+        return slot(tenantId,slotId);
+    }
+
+    /**
+     * The period's dates must sit inside its school year. The database refuses it anyway
+     * (TIMETABLE_VALIDITY_OUTSIDE_SESSION), but only with a bare code; this says which dates to pick.
+     */
+    void ensureInsideSchoolYear(UUID tenantId,UUID institutionId,UUID sessionId,LocalDate from,LocalDate to){
+        if(from==null)return;
+        Map<String,Object> year;
+        try{year=jdbc.queryForMap("""
+            SELECT session_label,start_date,end_date FROM app.academic_session
+             WHERE tenant_id=? AND academic_session_id=? AND (institution_id IS NULL OR institution_id=?)
+            """,tenantId,sessionId,institutionId);}
+        catch(org.springframework.dao.EmptyResultDataAccessException ex){return;}
+        LocalDate start=toLocalDate(year.get("start_date")), end=toLocalDate(year.get("end_date"));
+        if(start==null||end==null)return;
+        boolean fromBad=from.isBefore(start)||from.isAfter(end);
+        boolean toBad=to!=null&&(to.isBefore(from)||to.isAfter(end));
+        if(!fromBad&&!toBad)return;
+        java.time.format.DateTimeFormatter dmy=java.time.format.DateTimeFormatter.ofPattern("dd-MM-yyyy");
+        String which=fromBad?"Starts from date ("+from.format(dmy)+")":"end date ("+to.format(dmy)+")";
+        throw new BusinessRuleViolationException("TIMETABLE_VALIDITY_OUTSIDE_SESSION","The "+which
+            +" is outside the school year "+year.get("session_label")+", which runs from "+start.format(dmy)
+            +" to "+end.format(dmy)+". Open More options and pick a date in that range, for example "
+            +start.format(dmy)+".");
+    }
+
     @Transactional
     public Map<String,Object> publishSlot(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID slotId) {
         Map<String,Object> existing;
         try{existing=jdbc.queryForMap("""
-            SELECT section_id,subject_group_id,subject_allocation_id,status,is_online
+            SELECT section_id,subject_group_id,subject_allocation_id,status,is_online,academic_session_id,
+                   room_id,day_of_week,period_no,start_time,end_time,valid_from,valid_to,generation_run_id
               FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?
             """,tenantId,institutionId,slotId);}
         catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Timetable slot not found.");}
@@ -134,6 +268,18 @@ public class TimetableService {
         authorize(tenantId,actor,"TIMETABLE_BUILD",institutionId,departmentId);
         if(!"DRAFT".equals(existing.get("status")))
             throw new BusinessRuleViolationException("TIMETABLE_SLOT_NOT_DRAFT","Only draft timetable slots can be published.");
+        // A period from a made (generated) timetable is published only with its whole timetable, so the
+        // completeness, clash, teacher-limit and confirmation checks of that publish always run and the old
+        // timetable is replaced in one step. Publishing such periods one by one skipped all of that.
+        if(existing.get("generation_run_id")!=null)
+            throw new BusinessRuleViolationException("TIMETABLE_PUBLISH_WHOLE_DRAFT","This period belongs to a timetable "
+                +"that was made automatically. Publish the whole timetable with Publish timetable under Make the timetable.");
+        // Publishing one period: it must not clash with anything already published.
+        ensureNoClash(tenantId,institutionId,(UUID)existing.get("academic_session_id"),slotId,null,true,sectionId,
+            (UUID)existing.get("subject_group_id"),allocationId,(UUID)existing.get("room_id"),
+            ((Number)existing.get("day_of_week")).intValue(),((Number)existing.get("period_no")).intValue(),
+            toLocalTime(existing.get("start_time")),toLocalTime(existing.get("end_time")),
+            toLocalDate(existing.get("valid_from")),toLocalDate(existing.get("valid_to")));
         if(Boolean.TRUE.equals(existing.get("is_online"))){
             Integer links=jdbc.queryForObject("""
                 SELECT count(*) FROM app.meeting_link WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?
@@ -232,7 +378,7 @@ public class TimetableService {
             SELECT ts.timetable_slot_id,ts.institution_id,ts.academic_session_id,ts.section_id,ts.subject_group_id,
                    ts.subject_allocation_id,ts.period_no,staff_sa.staff_profile_id AS teacher_id,sp.full_name AS teacher_name,
                    sa.course_offering_id,ts.room_id,COALESCE(r.name,ts.room_label) AS room_number,NULL::text AS building,ts.day_of_week,ts.start_time,ts.end_time,
-                   ts.is_online,ts.valid_from,ts.valid_to,ts.status,ts.row_version,
+                   ts.is_online,ts.valid_from,ts.valid_to,ts.status,ts.row_version,ts.generation_run_id,
                    ml.meeting_link_id,ml.provider,ml.occurrence_date,ml.status AS meeting_status
               FROM app.timetable_slot ts
               JOIN app.subject_allocation sa ON sa.tenant_id=ts.tenant_id AND sa.institution_id=ts.institution_id
@@ -365,6 +511,102 @@ public class TimetableService {
             row.get("student_profile_id"),allowed?"ALLOWED":"DENIED");
         if(!allowed)throw new BusinessRuleViolationException("ONLINE_SESSION_ACCESS_DENIED","The online meeting is expired, cancelled or the student is not enrolled.");
         return Map.of("meetingUrl",row.get("join_url"),"provider",row.get("provider"),"occurrenceDate",row.get("occurrence_date").toString());
+    }
+
+
+    private static LocalDate toLocalDate(Object value){
+        if(value==null)return null;
+        if(value instanceof java.sql.Date d)return d.toLocalDate();
+        if(value instanceof LocalDate d)return d;
+        return LocalDate.parse(value.toString().substring(0,10));
+    }
+
+    private static LocalTime toLocalTime(Object value){
+        if(value instanceof java.sql.Time t)return t.toLocalTime();
+        if(value instanceof LocalTime t)return t;
+        return LocalTime.parse(value.toString());
+    }
+
+    /**
+     * Refuses a period that puts a class, elective group, teacher or room in two places at once, and says in plain
+     * words who already has that time and what to do. The database only guards teachers and rooms (and not for
+     * generated drafts), so a class could get two subjects in one period before this check.
+     * Which periods count: a draft from a generated timetable is compared with its own draft only (publishing the
+     * draft checks everything else); a manual draft is compared with the published timetable and other manual
+     * drafts; publishing one period (publishedOnly) is compared with the published timetable.
+     */
+    void ensureNoClash(UUID tenantId,UUID institutionId,UUID sessionId,UUID slotId,UUID runId,boolean publishedOnly,
+            UUID sectionId,UUID groupId,UUID allocationId,UUID roomId,int day,int periodNo,
+            LocalTime start,LocalTime end,LocalDate validFrom,LocalDate validTo){
+        UUID teacherId=jdbc.query("""
+            SELECT st.staff_profile_id FROM app.subject_allocation sa
+              JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+             WHERE sa.tenant_id=? AND sa.subject_allocation_id=?
+            """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,allocationId);
+        String which=publishedOnly?"o.status='PUBLISHED'"
+            :runId!=null?"o.status='DRAFT' AND o.generation_run_id=?"
+            :"(o.status='PUBLISHED' OR (o.status='DRAFT' AND o.generation_run_id IS NULL))";
+        List<Object> args=new ArrayList<>(List.of(tenantId,institutionId,sessionId,day));
+        String sql="""
+            SELECT sub.subject_name,
+                   trim(COALESCE(sc.class_name,'')||' '||COALESCE(sec.section_name,'')) AS class_name,
+                   sg.group_name,sp.full_name AS teacher_name,r.name AS room_name,
+                   (o.section_id IS NOT NULL AND o.section_id IS NOT DISTINCT FROM ?::uuid) AS same_class,
+                   (o.subject_group_id IS NOT NULL AND o.subject_group_id IS NOT DISTINCT FROM ?::uuid) AS same_group,
+                   (COALESCE(o.teacher_id,st.staff_profile_id) IS NOT DISTINCT FROM ?::uuid AND ?::uuid IS NOT NULL) AS same_teacher,
+                   (o.room_id IS NOT NULL AND o.room_id IS NOT DISTINCT FROM ?::uuid) AS same_room
+              FROM app.timetable_slot o
+              JOIN app.subject_allocation sa ON sa.tenant_id=o.tenant_id AND sa.subject_allocation_id=o.subject_allocation_id
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.course_offering_id=sa.course_offering_id
+              JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+              LEFT JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id
+              LEFT JOIN app.staff_profile sp ON sp.tenant_id=o.tenant_id
+               AND sp.staff_profile_id=COALESCE(o.teacher_id,st.staff_profile_id)
+              LEFT JOIN app.section sec ON sec.tenant_id=o.tenant_id AND sec.section_id=o.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.subject_group sg ON sg.tenant_id=o.tenant_id AND sg.subject_group_id=o.subject_group_id
+              LEFT JOIN app.room r ON r.tenant_id=o.tenant_id AND r.room_id=o.room_id
+             WHERE o.tenant_id=? AND o.institution_id=? AND o.academic_session_id=? AND o.day_of_week=?
+               AND o.start_time<? AND o.end_time>?
+               AND o.timetable_slot_id IS DISTINCT FROM ?::uuid
+               AND o.valid_from<=COALESCE(?::date,'infinity'::date)
+               AND (o.valid_to IS NULL OR ?::date IS NULL OR o.valid_to>=?::date)
+               AND """+which+"""
+
+             ORDER BY same_class DESC,same_group DESC,same_teacher DESC
+            """;
+        List<Object> all=new ArrayList<>();
+        all.add(sectionId);all.add(groupId);all.add(teacherId);all.add(teacherId);all.add(roomId);
+        all.addAll(args);
+        all.add(end);all.add(start);all.add(slotId);all.add(validTo);all.add(validFrom);all.add(validFrom);
+        if(!publishedOnly&&runId!=null)all.add(runId);
+        List<Map<String,Object>> rows=jdbc.queryForList(sql,all.toArray());
+        String when=(day>=1&&day<=7?DAY_NAMES[day]:"That day")+", period "+periodNo;
+        String subject=jdbc.query("""
+            SELECT sub.subject_name FROM app.subject_allocation sa
+              JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.course_offering_id=sa.course_offering_id
+              JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+             WHERE sa.tenant_id=? AND sa.subject_allocation_id=?
+            """,rs->rs.next()?rs.getString(1):"This lesson",tenantId,allocationId);
+        for(Map<String,Object> o:rows){
+            String other=String.valueOf(o.get("subject_name"));
+            String otherClass=o.get("group_name")!=null?String.valueOf(o.get("group_name")):"class "+o.get("class_name");
+            String teacher=o.get("teacher_name")==null?"the teacher":String.valueOf(o.get("teacher_name"));
+            if(Boolean.TRUE.equals(o.get("same_class"))||Boolean.TRUE.equals(o.get("same_group"))){
+                throw new BusinessRuleViolationException("TIMETABLE_CLASS_BUSY",subject+" can't go on "+when+": "
+                    +otherClass+" already has "+other+" with "+teacher+" then. A class can have only one lesson at a time. "
+                    +"Choose a free period for "+otherClass+", or move "+other+" somewhere else first.");
+            }
+            if(Boolean.TRUE.equals(o.get("same_teacher"))){
+                throw new BusinessRuleViolationException("TIMETABLE_TEACHER_BUSY",subject+" can't go on "+when+": "
+                    +teacher+" is teaching "+other+" to "+otherClass+" then. Choose another period, "
+                    +"or move "+otherClass+"'s "+other+" to a different time first.");
+            }
+            if(Boolean.TRUE.equals(o.get("same_room"))){
+                throw new BusinessRuleViolationException("TIMETABLE_ROOM_BUSY",subject+" can't go on "+when+": "
+                    +o.get("room_name")+" is used by "+otherClass+" for "+other+" then. Choose another room or another period.");
+            }
+        }
     }
 
     private Map<String,Object> slot(UUID tenantId,UUID slotId){

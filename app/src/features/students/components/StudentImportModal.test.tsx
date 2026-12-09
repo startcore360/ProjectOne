@@ -8,6 +8,9 @@ import { institutionService } from "../../institution-admin/api/institutionServi
 vi.mock("../../user-management/api/userManagementService", () => ({
   userManagementService: {
     getImportTemplate: vi.fn(),
+    getStudentFamilyTemplate: vi.fn(),
+    getStudentFamilyTemplateXlsx: vi.fn(),
+    checkStudentFamilyFile: vi.fn(),
     createUserImport: vi.fn(),
     listImportErrors: vi.fn(),
     startImport: vi.fn(),
@@ -57,6 +60,20 @@ describe("StudentImportModal", () => {
         { institutionId: "inst-1", institutionName: "Northbridge School", institutionCode: "NB" },
       ],
     } as never);
+    vi.mocked(userManagementService.getStudentFamilyTemplate).mockResolvedValue({
+      data: {
+        csvTemplate: "studentName\n",
+        columns: [
+          { header: "studentName", required: true, note: "The student's full name.", choices: [] },
+          {
+            header: "gender",
+            required: false,
+            note: "Female, Male, Non binary or Undisclosed.",
+            choices: ["Female", "Male"],
+          },
+        ],
+      },
+    } as never);
   });
 
   it("preselects the only institution so the owner is not asked", async () => {
@@ -68,20 +85,49 @@ describe("StudentImportModal", () => {
     );
   });
 
-  it("downloads the names-based template, not the id-based one", async () => {
-    vi.mocked(userManagementService.getImportTemplate).mockResolvedValue({
-      data: { csvTemplate: "studentName\n" },
+  it("downloads the Excel template made for the chosen school", async () => {
+    vi.mocked(userManagementService.getStudentFamilyTemplateXlsx).mockResolvedValue({
+      data: new Blob(["PK"]),
     } as never);
     URL.createObjectURL = vi.fn(() => "blob:x");
     URL.revokeObjectURL = vi.fn();
     renderModal();
-    fireEvent.click(screen.getByRole("button", { name: /Download template/i }));
+    const download = screen.getByRole("button", { name: /Download template/i });
+    await waitFor(() => expect(download).toBeEnabled());
+    fireEvent.click(download);
     await waitFor(() =>
-      expect(userManagementService.getImportTemplate).toHaveBeenCalledWith(
-        "t1",
-        "STUDENT_FAMILIES",
+      expect(userManagementService.getStudentFamilyTemplateXlsx).toHaveBeenCalledWith("t1", "inst-1"),
+    );
+  });
+
+  it("explains every column in the window, from the server's template", async () => {
+    renderModal();
+    fireEvent.click(screen.getByText("What to put in each column"));
+    expect(await screen.findByText("The student's full name.")).toBeInTheDocument();
+    expect(screen.getByText("Choose from: Female, Male")).toBeInTheDocument();
+    expect(screen.getByText("Required")).toBeInTheDocument();
+  });
+
+  it("sends an Excel file to the server as it is", async () => {
+    vi.mocked(userManagementService.checkStudentFamilyFile).mockResolvedValue({ data: job() } as never);
+    renderModal();
+    await waitFor(() =>
+      expect((screen.getByLabelText("School or college") as HTMLSelectElement).value).toBe(
+        "inst-1",
       ),
     );
+    const file = new File(["PK"], "students.xlsx", {
+      type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    });
+    fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, {
+      target: { files: [file] },
+    });
+    expect(await screen.findByText("Ready to check: students.xlsx")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Check my file/i }));
+    await waitFor(() =>
+      expect(userManagementService.checkStudentFamilyFile).toHaveBeenCalledWith("t1", "inst-1", file),
+    );
+    expect(userManagementService.createUserImport).not.toHaveBeenCalled();
   });
 
   it("checks the file, then adds every student when all rows are clean", async () => {
@@ -124,7 +170,7 @@ describe("StudentImportModal", () => {
           errorCode: "SECTION_NOT_FOUND",
           errorMessage:
             "Class '9' is not set up yet. Open Setup > Academic structure and add this class.",
-          rowData: "{}",
+          rowData: '{"fullName":"Arun Kumar"}',
         },
       ],
     } as never);
@@ -137,6 +183,10 @@ describe("StudentImportModal", () => {
     await paste("studentName\nAsha\nArun\n");
     fireEvent.click(screen.getByRole("button", { name: /Check my file/i }));
     expect(await screen.findByText(/Row 3/)).toBeInTheDocument();
+    // Whose row it is, and the column in plain words (not "sectionName").
+    expect(screen.getByText("Arun Kumar")).toBeInTheDocument();
+    expect(screen.getByText("Class and section")).toBeInTheDocument();
+    expect(screen.queryByText("sectionName")).not.toBeInTheDocument();
     expect(screen.getByText(/Open Setup > Academic structure/)).toBeInTheDocument();
     expect(screen.getByText(/contact EDU 360 support/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Add the 1 ready student now/i })).toBeEnabled();

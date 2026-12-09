@@ -43,4 +43,40 @@ class TimetableGenerationServiceTest {
         // A midweek holiday is respected too.
         assertThat(List.copyOf(TimetableGenerationService.defaultWorkingDays(Set.of(3, 7)))).containsExactly(1, 2, 4, 5, 6);
     }
+
+    private static TimetableGenerationService service(JdbcTemplate jdbc) {
+        return new TimetableGenerationService(jdbc, mock(PermissionEvaluatorService.class), mock(StaffLeaveReadPort.class),
+                mock(SubstitutePlanningAttendanceReadPort.class), new ObjectMapper());
+    }
+
+    private static TimetableGenerationService.BulkRequirementItem item(UUID allocation, int periods) {
+        return new TimetableGenerationService.BulkRequirementItem(allocation, periods, null, false, "ANY", null);
+    }
+
+    @Test
+    void bulkWeeklyPeriodsRefuseAnEmptyListOrATeacherListedTwice() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        TimetableGenerationService service = service(jdbc);
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), session = UUID.randomUUID();
+        UUID allocation = UUID.randomUUID();
+        assertThatThrownBy(() -> service.saveRequirements(tenant, null, institution, session, List.of()))
+                .hasMessageContaining("no weekly periods");
+        assertThatThrownBy(() -> service.saveRequirements(tenant, null, institution, session,
+                List.of(item(allocation, 3), item(allocation, 3))))
+                .hasMessageContaining("only once");
+        verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void weeklyPeriodsAllowZeroToLeaveATeacherOutButNotOutsideZeroToForty() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        TimetableGenerationService service = service(jdbc);
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), session = UUID.randomUUID();
+        for (int bad : new int[] {-1, 41}) {
+            assertThatThrownBy(() -> service.saveRequirement(tenant, null, new TimetableGenerationService.RequirementInput(
+                    institution, session, UUID.randomUUID(), bad, null, false, "ANY", null)))
+                    .hasMessageContaining("between 0 and 40");
+        }
+        verifyNoInteractions(jdbc);
+    }
 }

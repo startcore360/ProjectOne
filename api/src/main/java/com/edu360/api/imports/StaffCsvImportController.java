@@ -38,6 +38,27 @@ public class StaffCsvImportController {
             Authentication authentication) {
         return service.template(principal(tenantId,authentication),institutionId);
     }
+    /** The staff template as an Excel file (text columns, dropdowns, instructions sheet). */
+    @GetMapping("/staff-import-template.xlsx")
+    public ResponseEntity<byte[]> templateXlsx(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            Authentication authentication) {
+        byte[] file=service.templateXlsx(principal(tenantId,authentication),institutionId);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"staff_import_template.xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(file);
+    }
+    /** Upload an .xlsx (or .csv) staff file; checked exactly like the CSV body below. */
+    @PostMapping(value="/staff-imports/check-file",consumes=org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ImportJobResponse> checkFile(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
+            @RequestParam("file") org.springframework.web.multipart.MultipartFile file,Authentication authentication)
+            throws java.io.IOException {
+        RbacPrincipal actor = principal(tenantId,authentication);
+        if(rateLimits!=null) rateLimits.checkBulkImport(tenantId,actor.userAccountId(),remoteAddress());
+        if(file.getSize()>XlsxSheets.MAX_BYTES) throw new com.edu360.api.exception.BusinessRuleViolationException(
+                "IMPORT_FILE_TOO_LARGE","The file is larger than 5 MB. Split it into smaller files.");
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(service.checkFile(actor,institutionId,file.getBytes()));
+    }
     @PostMapping("/staff-imports/check")
     public ResponseEntity<ImportJobResponse> check(@PathVariable UUID tenantId,@RequestParam UUID institutionId,
             @RequestBody CsvBody body,Authentication authentication) {

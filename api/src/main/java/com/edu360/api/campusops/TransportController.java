@@ -49,9 +49,13 @@ public class TransportController {
         public StopRequest(String name,LocalTime pickupTime,LocalTime dropTime,BigDecimal feeAmount,int order) { this(name,pickupTime,dropTime,feeAmount,order,null); }
     }
     public record RouteRequest(UUID institutionId,String routeName,String vehicleNumber,String driverName,String driverPhone,int capacity,String transportFeeCode,List<StopRequest> stops) {}
-    public record AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId,UUID pickupStopId,UUID dropStopId) {
+    /** passengerUserId: a staff member (or a student's sign-in account). passengerStudentId: a student by their student record (148). Give one. */
+    public record AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId,UUID pickupStopId,UUID dropStopId,UUID passengerStudentId) {
+        public AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId,UUID pickupStopId,UUID dropStopId) {
+            this(institutionId,routeId,stopId,passengerUserId,pickupStopId,dropStopId,null);
+        }
         public AllocationRequest(UUID institutionId,UUID routeId,UUID stopId,UUID passengerUserId) {
-            this(institutionId,routeId,stopId,passengerUserId,stopId,null);
+            this(institutionId,routeId,stopId,passengerUserId,stopId,null,null);
         }
     }
 }

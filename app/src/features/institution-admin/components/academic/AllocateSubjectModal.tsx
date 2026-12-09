@@ -23,6 +23,8 @@ export interface AllocateSubjectModalProps {
     staffAssignmentId: string;
   }) => Promise<void>;
   saving: boolean;
+  /** Opens the form with this subject and section already chosen (the "Assign" button on a missing row). */
+  preset?: { institutionId: string; courseOfferingId: string; sectionId: string } | null;
 }
 
 export function AllocateSubjectModal({
@@ -31,6 +33,7 @@ export function AllocateSubjectModal({
   onClose,
   onSubmit,
   saving,
+  preset = null,
 }: AllocateSubjectModalProps) {
   const {
     institutions,
@@ -39,7 +42,8 @@ export function AllocateSubjectModal({
   } = useInstitutions(tenantId, { enabled: isOpen });
   const [pickedInstitutionId, setInstitutionId] = useState("");
   // The first institution is used until the person picks another one.
-  const institutionId = pickedInstitutionId || institutions[0]?.institutionId || "";
+  const institutionId =
+    preset?.institutionId || pickedInstitutionId || institutions[0]?.institutionId || "";
   const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
@@ -60,8 +64,9 @@ export function AllocateSubjectModal({
     let cancelled = false;
     setLookupsLoading(true);
     setLookupError("");
-    setCourseOfferingId("");
-    setSectionId("");
+    const presetHere = preset && preset.institutionId === institutionId ? preset : null;
+    setCourseOfferingId(presetHere?.courseOfferingId ?? "");
+    setSectionId(presetHere?.sectionId ?? "");
     setStaffAssignmentId("");
     Promise.all([
       institutionService.listAcademicSessions(tenantId, institutionId),
@@ -93,7 +98,7 @@ export function AllocateSubjectModal({
     return () => {
       cancelled = true;
     };
-  }, [tenantId, isOpen, institutionId]);
+  }, [tenantId, isOpen, institutionId, preset]);
 
   const offeringOptions = useMemo(
     () =>
@@ -176,12 +181,14 @@ export function AllocateSubjectModal({
       error={modalError || lookupMessage || null}
       size="sm"
     >
-      <InstitutionPicker
-        id="alloc-institution"
-        institutions={institutions}
-        value={institutionId}
-        onChange={setInstitutionId}
-      />
+      {!preset && (
+        <InstitutionPicker
+          id="alloc-institution"
+          institutions={institutions}
+          value={institutionId}
+          onChange={setInstitutionId}
+        />
+      )}
       <SelectField
         id="alloc-course-offering"
         label="Course offering"

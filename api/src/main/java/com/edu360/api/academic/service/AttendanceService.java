@@ -17,14 +17,20 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
   authorize(tenant,actor,notHeld?"ATTENDANCE_NOT_HELD":"ATTENDANCE_MARK",institution,dept);
   Short year=jdbc.queryForObject("SELECT academic_year FROM app.academic_session WHERE tenant_id=? AND academic_session_id=?",Short.class,tenant,session);
-  // A draft left by an earlier try (session saved, entries not yet) is continued, not duplicated.
-  List<UUID> draft=jdbc.queryForList("""
-   SELECT attendance_session_id FROM app.attendance_session
-    WHERE tenant_id=? AND institution_id=? AND submitted_at IS NULL AND attendance_date=? AND session_kind=? AND marked_by_user_id=?
+  // The register for this class, slot, kind and date is unique (ux_attendance_session_1). Continue our own unsent draft;
+  // refuse clearly when it is already submitted or another person started it, instead of failing on the index.
+  List<Map<String,Object>> found=jdbc.queryForList("""
+   SELECT attendance_session_id,submitted_at,marked_by_user_id FROM app.attendance_session
+    WHERE tenant_id=? AND institution_id=? AND attendance_date=? AND session_kind=?
       AND section_id IS NOT DISTINCT FROM ? AND subject_group_id IS NOT DISTINCT FROM ? AND timetable_slot_id IS NOT DISTINCT FROM ?
-   """,UUID.class,tenant,institution,date,kind,actor.userAccountId(),section,group,slot);
-  if(!draft.isEmpty()){
-   UUID existing=draft.get(0);
+   """,tenant,institution,date,kind,section,group,slot);
+  if(!found.isEmpty()){
+   Map<String,Object> row=found.get(0);
+   if(row.get("submitted_at")!=null)throw new BusinessRuleViolationException("ATTENDANCE_ALREADY_SUBMITTED",
+    "Attendance for this class and date is already submitted. To change it, raise an attendance correction request.");
+   if(!actor.userAccountId().equals(row.get("marked_by_user_id")))throw new BusinessRuleViolationException("ATTENDANCE_IN_PROGRESS",
+    "Someone else has already started this register. Ask them to finish it, or ask the school admin to step in.");
+   UUID existing=(UUID)row.get("attendance_session_id");
    jdbc.update("UPDATE app.attendance_session SET held_status=?,updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND attendance_session_id=? AND held_status<>?",
     notHeld?"NOT_HELD":"HELD",actor.userAccountId(),tenant,existing,notHeld?"NOT_HELD":"HELD");
    return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,existing);

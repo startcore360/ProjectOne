@@ -50,3 +50,8 @@
 .setup-guide__toggle {
   margin-top: var(--space-3);
 }
+.setup-guide__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

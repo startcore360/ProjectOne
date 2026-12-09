@@ -69,6 +69,8 @@ export default function AttendanceRegisterPage() {
   const [students, setStudents] = useState<Student[]>([]);
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [notHeld, setNotHeld] = useState(false);
+  // A submitted register is changed only through an attendance correction, so Save is switched off for it (QA-032).
+  const [alreadySubmitted, setAlreadySubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isError, setIsError] = useState(false);
@@ -174,8 +176,30 @@ export default function AttendanceRegisterPage() {
       );
       if (requestId !== rosterRequestRef.current) return;
       const rosterData = Array.isArray(res.data) ? res.data : [];
+      // Marks already saved for this class, date and session show again after a reload (QA-021). Before, the
+      // page read only the roster, so saved attendance looked "not marked". A failed read just leaves them blank.
+      const saved: Record<string, Status> = {};
+      let submitted = false;
+      if (sessionKind !== "PERIOD") {
+        try {
+          const reg = await api.get<Array<{ session_kind?: string; enrollment_id?: string; attendance_status?: string; submitted_at?: string | null }>>(
+            "/api/tenants/" + tenantId + "/academic/attendance/register",
+            { params: { institutionId, sectionId, date } },
+          );
+          for (const row of Array.isArray(reg.data) ? reg.data : []) {
+            if (row.session_kind === sessionKind && row.enrollment_id && row.attendance_status) {
+              saved[row.enrollment_id] = row.attendance_status as Status;
+            }
+            if (row.session_kind === sessionKind && row.submitted_at) submitted = true;
+          }
+        } catch {
+          /* keep blank marks */
+        }
+        if (requestId !== rosterRequestRef.current) return;
+      }
       setStudents(rosterData);
-      setMarks(Object.fromEntries(rosterData.map((x) => [x.enrollment_id, ""])));
+      setAlreadySubmitted(submitted);
+      setMarks(Object.fromEntries(rosterData.map((x) => [x.enrollment_id, saved[x.enrollment_id] ?? ""])));
       setIsError(false);
     } catch (e) {
       if (requestId !== rosterRequestRef.current) return;
@@ -184,7 +208,7 @@ export default function AttendanceRegisterPage() {
     } finally {
       if (requestId === rosterRequestRef.current) setBusy(false);
     }
-  }, [tenantId, institutionId, sectionId, date]);
+  }, [tenantId, institutionId, sectionId, date, sessionKind]);
 
   useEffect(() => {
     void loadRoster();
@@ -258,7 +282,7 @@ export default function AttendanceRegisterPage() {
         setFeedback(
           "Attendance is normally marked by the teacher. Step in and write why to continue.",
         );
-        setIsError(true);
+        setIsError(false); // a normal next step, not a failure (UX-09)
         setStepInOpen(true);
       } else {
         setFeedback(getApiErrorMessage(e));
@@ -275,7 +299,7 @@ export default function AttendanceRegisterPage() {
     <div className="app-page">
       <PageHeader
         title="Attendance"
-        description="Record attendance for the class and session you are teaching. Choose the class, then mark each student as Present (P), Absent (A) or On approved leave (O). The counts update as you mark."
+        description="Record attendance for the class and session you are teaching. Choose the class, then mark each student as Present (P), Absent (A) or On approved leave (L). The counts update as you mark."
       />
 
       {feedback && <Notice tone={isError ? "danger" : "success"}>{feedback}</Notice>}
@@ -423,6 +447,13 @@ export default function AttendanceRegisterPage() {
         </div>
       </section>
 
+      {alreadySubmitted && (
+        <Notice tone="info">
+          Attendance for this class and date is already submitted, so it can no longer be edited here. To change it,
+          raise an attendance correction request.
+        </Notice>
+      )}
+
       <form className="app-panel att-register" onSubmit={submit} aria-label="Class register">
         <header className="att-register__head">
           <div>
@@ -514,6 +545,7 @@ export default function AttendanceRegisterPage() {
               !institutionId ||
               !sectionId ||
               periodIncomplete ||
+              alreadySubmitted ||
               (!notHeld && students.some((s) => !marks[s.enrollment_id]))
             }
             busy={busy}

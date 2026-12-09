@@ -28,6 +28,7 @@ import {
   ScopeFields,
   CreateUserCheckModal,
   CreateUserModal,
+  CreateTopUserModal,
   CreatedCredentialsModal,
   BulkUploadModal,
   StudentStatusPanel,
@@ -84,6 +85,7 @@ export function UserListPage() {
   const [showCreateCheck, setShowCreateCheck] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [showBulkModal, setShowBulkModal] = useState(false);
+  const [showTopUserModal, setShowTopUserModal] = useState(false);
   const [createdUser, setCreatedUser] = useState<CreateUserResponse | TopUserResponse | null>(null);
   const autoLoadedRef = useRef(false);
 
@@ -170,6 +172,7 @@ export function UserListPage() {
                 { label: "Add students from a file", onSelect: () => navigate("/admin/students?import=1") },
                 { label: "Bulk import user accounts", onSelect: () => setShowBulkModal(true) },
                 { label: "Add staff", onSelect: () => navigate("/admin/staff?add=1") },
+                { label: "Add management or governance user", onSelect: () => setShowTopUserModal(true) },
               ]}
             />
             <Button variant="primary" onClick={() => setShowCreateModal(true)}>
@@ -293,6 +296,17 @@ export function UserListPage() {
         onCreated={(newUsr) => {
           setShowCreateModal(false);
           setCreatedUser(newUsr);
+          void load();
+        }}
+      />
+
+      <CreateTopUserModal
+        tenantId={tenantId}
+        isOpen={showTopUserModal}
+        onClose={() => setShowTopUserModal(false)}
+        onCreated={(topUser) => {
+          setShowTopUserModal(false);
+          setCreatedUser(topUser);
           void load();
         }}
       />

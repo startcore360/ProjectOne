@@ -232,7 +232,7 @@ describe("RoleWorkspace", () => {
     } } as never);
     renderWorkspace("SCHOOL_ADMIN");
     expect(await screen.findByRole("link", { name: /Staff: 8/ })).toBeInTheDocument();
-    expect(screen.getByText("Get your school ready")).toBeInTheDocument();
+    expect(await screen.findByText("Get your school ready")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Do this now" })).toHaveAttribute("href", "/admin/setup/structure");
   });
 

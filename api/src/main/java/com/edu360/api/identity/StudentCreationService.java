@@ -113,11 +113,36 @@ public class StudentCreationService {
             throw new BusinessRuleViolationException("SECTION_NOT_ACTIVE",
                     "Students can only be created in an active section.");
         }
-        LocalDate admissionDate = request.admissionDate() == null ? LocalDate.now() : request.admissionDate();
+        // Blank: today's date, kept inside the academic session (before it starts: its first day; after it ends: its last).
+        LocalDate admissionDate = request.admissionDate() != null ? request.admissionDate()
+                : LocalDate.now().isBefore(session.getStartDate()) ? session.getStartDate()
+                : LocalDate.now().isAfter(session.getEndDate()) ? session.getEndDate() : LocalDate.now();
         if (admissionDate.isBefore(session.getStartDate()) || admissionDate.isAfter(session.getEndDate())) {
             throw new BusinessRuleViolationException("ENROLLMENT_DATE_OUTSIDE_SESSION",
-                    "admissionDate must fall within the academic session.");
+                    com.edu360.api.imports.StudentImportResolver.admissionDateProblem(admissionDate, session));
         }
+        // Checked before any account is made, so a bad value never leaves a half-created student.
+        String gender = normalizeGender(request.gender());
+        String bloodGroup = null;
+        if (request.bloodGroup() != null && !request.bloodGroup().isBlank()) {
+            bloodGroup = PersonValues.bloodGroup(request.bloodGroup());
+            if (bloodGroup == null) throw new BusinessRuleViolationException("INVALID_BLOOD_GROUP",
+                    "Blood group '" + request.bloodGroup().trim() + "' is not one we can save. " + PersonValues.BLOOD_GROUP_HELP, "bloodGroup");
+        }
+        String countryCode = null;
+        if (request.countryCode() != null && !request.countryCode().isBlank()) {
+            countryCode = PersonValues.countryCode(request.countryCode());
+            if (countryCode == null) throw new BusinessRuleViolationException("INVALID_COUNTRY_CODE",
+                    "Country code '" + request.countryCode().trim() + "' must be two letters, for example IN.", "countryCode");
+        }
+        if (request.dateOfBirth() != null) {
+            String dobProblem = dateOfBirthProblem(request.dateOfBirth(), admissionDate);
+            if (dobProblem != null) throw new BusinessRuleViolationException("INVALID_DATE_OF_BIRTH", dobProblem, "dateOfBirth");
+        }
+        // Same rule as the enrolment (roll numbers are unique in a section, at most 20 characters), said here
+        // before an account exists instead of as a database error afterwards.
+        String rollProblem = enrollments.rollNumberProblem(tenantId, request.sectionId(), request.rollNumber());
+        if (rollProblem != null) throw new BusinessRuleViolationException("ROLL_NUMBER_NOT_AVAILABLE", rollProblem, "rollNumber");
 
         boolean createLogin = resolveCreateLogin(institution, section, request.createLogin(), tenantId);
         String studentCode;
@@ -152,8 +177,8 @@ public class StudentCreationService {
         profile.setFullName(request.fullName().trim());
         profile.setDateOfBirth(request.dateOfBirth());
         profile.setAdmissionDate(admissionDate);
-        profile.setGender(request.gender());
-        profile.setBloodGroup(request.bloodGroup());
+        profile.setGender(gender);
+        profile.setBloodGroup(bloodGroup);
         profile.setAllergies(request.allergies());
         profile.setMedicalNote(request.medicalNote());
         profile.setCategory(request.category());
@@ -164,7 +189,7 @@ public class StudentCreationService {
         profile.setCity(request.city());
         profile.setStateRegion(request.stateRegion());
         profile.setPostalCode(request.postalCode());
-        profile.setCountryCode(request.countryCode());
+        profile.setCountryCode(countryCode);
         profile.setEmergencyContactName(request.emergencyContactName());
         profile.setEmergencyContactMobile(request.emergencyContactMobile());
         profile.setEmergencyContactRelationship(request.emergencyContactRelationship());
@@ -247,5 +272,34 @@ public class StudentCreationService {
         }
         throw new BusinessRuleViolationException("INSTITUTION_TYPE_UNSUPPORTED",
                 "Student creation supports college and school institutions only.");
+    }
+
+    /**
+     * The database takes FEMALE, MALE, NON_BINARY or UNDISCLOSED in capitals. Files and forms say
+     * "Female" or "non binary", so the value is tidied first; anything else gets a plain message
+     * instead of a database error.
+     */
+    static String normalizeGender(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = PersonValues.gender(raw);
+        if (value != null) return value;
+        throw new BusinessRuleViolationException("INVALID_GENDER", "Gender '" + raw.trim()
+                + "' is not one we can save. " + PersonValues.GENDER_HELP, "gender");
+    }
+
+    /**
+     * A date of birth must be in the past, before the admission date, and not more than 100 years ago.
+     * Shared with the import check step so both say the same thing. Null when the date is fine.
+     */
+    public static String dateOfBirthProblem(LocalDate dateOfBirth, LocalDate admissionDate) {
+        if (dateOfBirth == null) return null;
+        if (dateOfBirth.isAfter(LocalDate.now()))
+            return "Date of birth " + dateOfBirth + " is in the future. Check the year, and write it as year-month-day, for example 2014-05-12.";
+        if (admissionDate != null && !dateOfBirth.isBefore(admissionDate))
+            return "Date of birth " + dateOfBirth + " is on or after the admission date " + admissionDate
+                    + ". One of the two dates is wrong: check them both.";
+        if (dateOfBirth.isBefore(LocalDate.now().minusYears(100)))
+            return "Date of birth " + dateOfBirth + " is more than 100 years ago. Check the year.";
+        return null;
     }
 }

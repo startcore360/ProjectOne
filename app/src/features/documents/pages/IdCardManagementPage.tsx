@@ -112,6 +112,8 @@ export default function IdCardManagementPage() {
     setSelectedIds([]);
     setPreviewSvg("");
   }, [institutionId]);
+  // Records load as soon as the institution is known (QA-016); "Load records" now only refreshes them.
+  useEffect(() => { void load(); }, [load]);
 
   async function createTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -267,7 +269,7 @@ export default function IdCardManagementPage() {
 
   const selectedCount = selectedIds.length;
 
-  if (!tenantId) return <main className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></main>;
+  if (!tenantId) return <div className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></div>;
   const tabItems = [
     ...((canIssue || canRequestReplacement || canExport) ? [{ id: "issued", label: "Issued cards" }] : []),
     ...(canIssue ? [{ id: "issue", label: "Issue one card" }, { id: "bulk", label: "Issue in bulk" }] : []),
@@ -279,7 +281,7 @@ export default function IdCardManagementPage() {
   const issueBlocker = !institutionId ? "Choose an institution first." : !templateId ? "Choose a card design." : !profileId ? "Choose who the card is for." : "";
   const batchBlocker = !institutionId ? "Choose an institution first." : !batchScopeId ? "Choose an academic group." : !templateId ? "Choose a card design." : "";
   return (
-    <main className="app-page">
+    <div className="app-page">
       {dialog}
       {confirmDialog}
       <PageHeader title="ID cards" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges." />
@@ -420,7 +422,7 @@ export default function IdCardManagementPage() {
         </div>
       </Panel>}
 
-    </main>
+    </div>
   );
 }
 

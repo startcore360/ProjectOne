@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { QuickRoomsDrawer } from "./QuickRoomsDrawer";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import {
   Button,
@@ -86,6 +87,7 @@ export function AcademicSchedulePanel({
   const [roomName, setRoomName] = useState("");
   const [roomKind, setRoomKind] = useState<RoomItem["kind"]>("CLASSROOM");
   const [roomCapacity, setRoomCapacity] = useState("");
+  const [quickRooms, setQuickRooms] = useState(false);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -405,8 +407,8 @@ export function AcademicSchedulePanel({
     setError("");
     setMessage("");
     try {
-      if (roomCapacity && (!Number.isInteger(Number(roomCapacity)) || Number(roomCapacity) < 0))
-        throw new Error("Room capacity must be a whole number of zero or greater.");
+      if (roomCapacity && (!Number.isInteger(Number(roomCapacity)) || Number(roomCapacity) < 1 || Number(roomCapacity) > 10000))
+        throw new Error("Room capacity must be a whole number from 1 to 10,000, or left empty.");
       await institutionService.createRoom(tenantId, institution.institutionId, {
         name: roomName,
         kind: roomKind,
@@ -925,7 +927,8 @@ export function AcademicSchedulePanel({
               id="c2-room-capacity"
               label="Capacity (optional)"
               type="number"
-              min="0"
+              min="1"
+              max="10000"
               value={roomCapacity}
               onChange={(e) => setRoomCapacity(e.target.value)}
               disabled={readOnly}
@@ -939,7 +942,19 @@ export function AcademicSchedulePanel({
             >
               Add room
             </Button>
+            <Button type="button" variant="secondary" disabled={readOnly || busy} onClick={() => setQuickRooms(true)}>
+              Add many rooms
+            </Button>
           </div>
+          {quickRooms && (
+            <QuickRoomsDrawer
+              tenantId={tenantId}
+              institutionId={institution.institutionId}
+              rooms={rooms}
+              onClose={() => setQuickRooms(false)}
+              onDone={async () => setRooms(await institutionService.listRooms(tenantId, institution.institutionId))}
+            />
+          )}
           {rooms.length === 0 ? (
             <EmptyState
               title="No rooms registered"

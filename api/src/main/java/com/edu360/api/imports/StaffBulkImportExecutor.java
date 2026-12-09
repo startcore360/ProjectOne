@@ -40,14 +40,18 @@ public class StaffBulkImportExecutor {
                 imported++;
             } catch (Exception ex) {
                 failed++;
+                // Rule and duplicate messages are written for people; anything else stays generic.
                 String message=ex instanceof BusinessRuleViolationException
+                        || ex instanceof com.edu360.api.exception.DuplicateResourceException
                         ? ex.getMessage()
                         : "We could not add this staff row because of a system problem. Nothing was saved for this row. Try again later. If it continues, contact EDU 360 support and provide the row number.";
                 errors.save(ImportRowError.builder()
                         .id(new ImportRowErrorId(tenantId,UUID.randomUUID())).importJobId(job.getId().getImportJobId())
-                        .rowNumber(numbered.rowNumber()).fieldName("row")
+                        .rowNumber(numbered.rowNumber())
+                        .fieldName(ex instanceof BusinessRuleViolationException named && named.getFieldName()!=null
+                                ? named.getFieldName() : "row")
                         .errorCode(ex instanceof BusinessRuleViolationException rule?rule.getErrorCode():"IMPORT_ROW_FAILED")
-                        .errorMessage(message).rowData("{}").createdAt(Instant.now()).createdBy(actor.userAccountId())
+                        .errorMessage(message).rowData(ImportRowError.nameData(numbered.row().fullName())).createdAt(Instant.now()).createdBy(actor.userAccountId())
                         .updatedAt(Instant.now()).updatedBy(actor.userAccountId()).build());
             }
         }

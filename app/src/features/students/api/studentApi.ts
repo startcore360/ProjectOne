@@ -72,6 +72,19 @@ export type StudentResults = {
   }[];
   reportCards: { report_card_id: string; session_label: string; grade_letter?: string }[];
 };
+/** A sign-in made just now. The password is shown once, so the screen must show it before closing. */
+export type NewLogin = { name: string; role: string; signInName: string; temporaryPassword: string };
+
+export type CreatedStudent = {
+  id: string;
+  studentCode: string;
+  fullName: string;
+  /** The student's own temporary password (plain student endpoint). */
+  temporaryPassword?: string | null;
+  /** Present from the with-guardian endpoint: the student and any new guardian. */
+  newLogins?: NewLogin[];
+};
+
 export const studentApi = {
   attendance: (tenantId: string, id: string) =>
     api.get<StudentAttendance>(`/tenants/${tenantId}/students/${id}/attendance`),
@@ -86,12 +99,12 @@ export const studentApi = {
     student: CreateStudentBody,
     guardian: { fullName: string; relationship: string; mobile: string; email?: string },
   ) =>
-    api.post<{ id: string; studentCode: string; fullName: string }>(
+    api.post<CreatedStudent>(
       `/tenants/${tenantId}/students/with-guardian`,
       { student, guardian },
     ),
   create: (tenantId: string, body: CreateStudentBody) =>
-    api.post<{ id: string; studentCode: string; fullName: string }>(
+    api.post<CreatedStudent>(
       `/tenants/${tenantId}/students`,
       body,
     ),

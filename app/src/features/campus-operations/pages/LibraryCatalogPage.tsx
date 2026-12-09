@@ -11,6 +11,8 @@ import {
   campusOperationsApi, type BookCopy, type CatalogBook, type Circulation, type FinePolicy,
   type LibraryFine, type LibraryReservation,
 } from "../api/campusOperationsApi";
+import { PersonPicker } from "../components/PersonPicker";
+import { personBody } from "../components/personBody";
 import "./campusOperations.css";
 
 const NO_ACTIONS: string[] = [];
@@ -28,7 +30,7 @@ function libraryStatusLabel(value: string): string {
 
 type MemberPolicy = { member_type: "STUDENT" | "STAFF"; grace_period_days: number; daily_amount: number; maximum_amount: number; max_renewals: number };
 type FineWaiver = { reason: string; status: string; requested_at: string; decided_at: string | null; title: string; borrower_role: string; amount: number; amount_paid: number; waived_amount: number; outstanding_balance: number };
-type OverdueRow = { circulation_id: string; title: string; borrower_user_id: string; borrower_role: string; due_date: string; calendar_days_overdue: number; accrued_fine: number };
+type OverdueRow = { circulation_id: string; title: string; borrower_user_id: string | null; borrower_name?: string | null; borrower_role: string; due_date: string; calendar_days_overdue: number; accrued_fine: number };
 
 export default function LibraryCatalogPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
@@ -129,7 +131,9 @@ export default function LibraryCatalogPage() {
       .catch(() => { setBorrowers([]); setError("We could not load the list of members. Borrower names may be missing until you reload the page."); });
   }, [tenant, institution, can]);
 
-  const borrowerName = (userId: string) => borrowers.find((person) => person.userAccountId === userId)?.displayName ?? "Assigned member";
+  // The server sends the borrower's name (student record or account); the users list is only a fallback for old rows.
+  const borrowerName = (row: { borrower_name?: string | null; borrower_user_id?: string | null }) =>
+    row.borrower_name || borrowers.find((person) => person.userAccountId === row.borrower_user_id)?.displayName || "Assigned member";
 
   const loadCopies = useCallback(async (bookId: string) => {
     if (!tenant || !institution || !bookId || !(can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE"))) { setCopies([]); return; }
@@ -223,7 +227,7 @@ export default function LibraryCatalogPage() {
   const activeTab = tabItems.some((item) => item.id === tab) ? tab : (tabItems[0]?.id ?? "");
   const issueBlocker = !issueBookId ? "Choose a book." : !issueCopyId ? "This book has no available copy." : !borrowerId ? "Choose a borrower." : !dueDate ? "Choose a due date." : "";
   const tableLoading = loading && !loadError;
-  return <main className="app-page">
+  return <div className="app-page">
     {confirmDialog}
     <PageHeader title="Library" description="Manage the catalogue, circulation, reservations and member-specific fines for this institution. Borrower rules distinguish students and staff." />
     {!canView && <Notice tone="warning">You do not have permission to view library operations for this institution. Ask your Admin to grant the appropriate library access.</Notice>}
@@ -237,7 +241,7 @@ export default function LibraryCatalogPage() {
       <TextField id="library-search" label="Search title or ISBN" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" />
       {can("CATALOG_MANAGE") && <div className="campus-section"><h3 className="campus-section__title">Add a book</h3><form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.addBook(tenant, {
         institutionId: institution, title, author, isbn, category, copies: Number(copyCount),
-      }), "Book and copies added to the catalogue.")}>
+      }), "Book and copies added to the catalogue.", () => { setTitle(""); setAuthor(""); setIsbn(""); setCategory(""); setCopyCount("1"); })}>
         <TextField id="library-title" label="Title" required value={title} error={fieldErrors.title} onChange={(e) => { setTitle(e.target.value); clearField("title"); }} />
         <TextField id="library-author" label="Author" value={author} error={fieldErrors.author} onChange={(e) => setAuthor(e.target.value)} />
         <TextField id="library-isbn" label="ISBN" value={isbn} error={fieldErrors.isbn} onChange={(e) => { setIsbn(e.target.value); clearField("isbn"); }} />
@@ -283,7 +287,7 @@ export default function LibraryCatalogPage() {
     {activeTab === "circulation" && <Panel title="Issue a copy"><div className="app-panel__body app-stack">
       <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.issueBook(tenant, {
         institutionId: institution, bookId: issueBookId, copyId: issueCopyId,
-        borrowerUserId: borrowerId, dueDate,
+        ...personBody(borrowerId, "borrowerUserId", "borrowerStudentId"), dueDate,
       }), "Book copy issued.")}>
         <SelectField id="library-issue-book" label="Book" required value={issueBookId} error={fieldErrors.bookId} onChange={(e) => setIssueBookId(e.target.value)}>
           <option value="">Select a book</option>{books.filter((b) => b.available_copies > 0).map((b) => <option key={b.id} value={b.id}>{b.title} ({b.available_copies} available)</option>)}
@@ -291,9 +295,9 @@ export default function LibraryCatalogPage() {
         <SelectField id="library-issue-copy" label="Available copy" required value={issueCopyId} error={fieldErrors.copyId} onChange={(e) => setIssueCopyId(e.target.value)}>
           <option value="">Select copy</option>{copies.map((copy) => <option key={copy.id} value={copy.id}>{copy.accession_number}</option>)}
         </SelectField>
-        <SelectField id="library-issue-borrower" label="Borrower" required value={borrowerId} error={fieldErrors.borrowerUserId} onChange={(e) => setBorrowerId(e.target.value)}>
-          <option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}
-        </SelectField>
+        <PersonPicker id="library-issue-borrower" label="Borrower" required tenant={tenant ?? ""} institution={institution}
+          people={borrowers.filter((person) => person.userType === "STAFF")} peopleWord={() => "Staff"}
+          value={borrowerId} error={fieldErrors.borrowerUserId || fieldErrors.borrowerStudentId} onChange={setBorrowerId} />
         <TextField id="library-issue-due" label="Due date" required type="date" value={dueDate} error={fieldErrors.dueDate} onChange={(e) => { setDueDate(e.target.value); clearField("dueDate"); }} />
         <div className="campus-form-actions">
           <Button type="submit" busy={busy} disabled={Boolean(issueBlocker)}>Issue book</Button>
@@ -308,7 +312,7 @@ export default function LibraryCatalogPage() {
       ) : (
         <DataTable ariaLabel="Circulation register" loading={tableLoading && circulations.length === 0} loadingLabel="Loading circulation" showPageSize={false}
           headers={["Book / Copy", "Borrower", "Due", "Status", "Accrued fine", "Action"]}>
-          {circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td>
+          {circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item)}</td><td>{item.due_date}</td>
             <td><StatusBadge value={item.status} label={libraryStatusLabel(item.status)} /></td><td>{Number(item.current_fine).toFixed(2)}</td>
             <td>{!item.returned_at && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void returnBook(item)}>Return</Button>}</td></tr>)}
         </DataTable>
@@ -322,7 +326,7 @@ export default function LibraryCatalogPage() {
         <DataTable ariaLabel="Overdue register" loading={tableLoading && overdue.length === 0} loadingLabel="Loading overdue books" showPageSize={false}
           headers={["Book", "Borrower", "Due date", "Days overdue", "Fine", "Renew"]}>
           {overdue.map((item) => <tr key={item.circulation_id}>
-            <td>{item.title}</td><td>{borrowerName(item.borrower_user_id)}</td><td>{item.due_date}</td>
+            <td>{item.title}</td><td>{borrowerName(item)}</td><td>{item.due_date}</td>
             <td>{item.calendar_days_overdue}</td><td>INR {Number(item.accrued_fine).toFixed(2)}</td>
             <td><div className="campus-row-actions">
               <TextField id={"renew-" + item.circulation_id} label={"New due date for " + item.title} type="date" value={renewalDueDates[item.circulation_id] ?? ""} onChange={(e) => setRenewalDueDates((current) => ({ ...current, [item.circulation_id]: e.target.value }))} />
@@ -335,14 +339,14 @@ export default function LibraryCatalogPage() {
 
     {activeTab === "reservations" && <Panel title="Reservations"><div className="app-panel__body app-stack">
       <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.reserveBook(tenant, {
-        institutionId: institution, bookId: reserveBookId, borrowerUserId: reserveBorrowerId,
+        institutionId: institution, bookId: reserveBookId, ...personBody(reserveBorrowerId, "borrowerUserId", "borrowerStudentId"),
       }), "Reservation added to the queue.")}>
         <SelectField id="library-reserve-book" label="Book" required value={reserveBookId} error={fieldErrors.bookId} onChange={(e) => setReserveBookId(e.target.value)}>
           <option value="">Select a book</option>{books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
         </SelectField>
-        <SelectField id="library-reserve-borrower" label="Borrower" required value={reserveBorrowerId} error={fieldErrors.borrowerUserId} onChange={(e) => setReserveBorrowerId(e.target.value)}>
-          <option value="">Select a student or staff member</option>{borrowers.map((person) => <option key={person.userAccountId} value={person.userAccountId}>{person.displayName} ({person.userType})</option>)}
-        </SelectField>
+        <PersonPicker id="library-reserve-borrower" label="Borrower" required tenant={tenant ?? ""} institution={institution}
+          people={borrowers.filter((person) => person.userType === "STAFF")} peopleWord={() => "Staff"}
+          value={reserveBorrowerId} error={fieldErrors.borrowerUserId || fieldErrors.borrowerStudentId} onChange={setReserveBorrowerId} />
         <div className="campus-form-actions">
           <Button type="submit" busy={busy} disabled={!reserveBookId || !reserveBorrowerId}>Reserve book</Button>
           {(!reserveBookId || !reserveBorrowerId) && <p className="eds-field__hint">Choose a book and a borrower.</p>}
@@ -351,7 +355,7 @@ export default function LibraryCatalogPage() {
       {!loading && reservations.length === 0 ? (
         <EmptyState icon="file-text" title="No reservations" description="Reservations appear here in queue order." />
       ) : (
-        <ul className="campus-list">{reservations.map((r) => <li key={r.id} className="campus-list__item">{r.title} — queue #{r.queue_position} — {borrowerName(r.borrower_user_id)}</li>)}</ul>
+        <ul className="campus-list">{reservations.map((r) => <li key={r.id} className="campus-list__item">{r.title} — queue #{r.queue_position} — {borrowerName(r)}</li>)}</ul>
       )}
     </div></Panel>}
 
@@ -396,7 +400,7 @@ export default function LibraryCatalogPage() {
       ) : (
         <DataTable ariaLabel="Outstanding fines" loading={tableLoading && fines.length === 0} loadingLabel="Loading fines" showPageSize={false}
           headers={["Book", "Borrower", "Fine", "Outstanding", "Action"]}>
-          {fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine.borrower_user_id)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
+          {fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
             <div className="campus-row-actions">
               {can("FINE_COLLECT") && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void payFine(fine)}>Collect full fine</Button>}
               {can("CONCESSION_REQUEST") && <>
@@ -418,5 +422,5 @@ export default function LibraryCatalogPage() {
         </DataTable>
       </div>}
     </div></Panel>}
-  </main>;
+  </div>;
 }

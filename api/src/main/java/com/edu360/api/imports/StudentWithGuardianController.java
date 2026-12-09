@@ -46,8 +46,15 @@ public class StudentWithGuardianController {
     public record StudentWithGuardianRequest(@NotNull @Valid StudentCreateRequest student, @Valid GuardianInput guardian) {
     }
 
+    /** One new sign-in made for this student: shown once, because the guardian's password is kept nowhere else. */
+    public record Login(String name, String role, String signInName, String temporaryPassword) {}
+
+    /** The student as before (id, studentCode, fullName, ...) plus the sign-ins that were just made. */
+    public record CreatedResponse(UUID id, String studentCode, String fullName, String temporaryPassword,
+            java.util.List<Login> newLogins) {}
+
     @PostMapping("/with-guardian")
-    public ResponseEntity<StudentProfileResponse> create(@PathVariable UUID tenantId,
+    public ResponseEntity<CreatedResponse> create(@PathVariable UUID tenantId,
             @Valid @RequestBody StudentWithGuardianRequest request, Authentication authentication) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal actor)) {
             throw new UnauthorizedException("Tenant authentication is required.");
@@ -59,7 +66,15 @@ public class StudentWithGuardianController {
                 : new UserBulkImportRowService.GuardianRow(request.guardian().fullName().trim(),
                         request.guardian().relationship(), request.guardian().mobile().trim(),
                         request.guardian().email() == null ? null : request.guardian().email().trim());
-        StudentProfileResponse response = rows.createStudentWithGuardian(actor, request.student(), guardian);
-        return ResponseEntity.status(201).body(response);
+        java.util.List<SignInSheetEntry> made = new java.util.ArrayList<>();
+        StudentProfileResponse response = rows.createStudentWithGuardians(actor, request.student(),
+                guardian == null ? java.util.List.of() : java.util.List.of(guardian), made);
+        java.util.List<Login> logins = new java.util.ArrayList<>();
+        if (response.temporaryPassword() != null && !response.temporaryPassword().isBlank()) {
+            logins.add(new Login(response.fullName(), "Student", response.studentCode(), response.temporaryPassword()));
+        }
+        made.forEach(e -> logins.add(new Login(e.displayName(), e.roleOrClass(), e.signInName(), e.temporaryPassword())));
+        return ResponseEntity.status(201).body(new CreatedResponse(response.id(), response.studentCode(),
+                response.fullName(), response.temporaryPassword(), logins));
     }
 }

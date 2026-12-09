@@ -102,6 +102,12 @@ public class StaffDirectoryService {
 
     @Transactional
     public StaffProfileResponse create(RbacPrincipal actor, StaffProfileRequest request, UUID userAccountId) {
+        return create(actor, request, userAccountId, false);
+    }
+
+    /** {@code existingStaff}: brought in by the import, so a past joining date is allowed (see validateJoiningDate). */
+    @Transactional
+    public StaffProfileResponse create(RbacPrincipal actor, StaffProfileRequest request, UUID userAccountId, boolean existingStaff) {
         var active = permissions.activeAssignment(actor)
                 .orElseThrow(() -> new com.edu360.api.exception.UnauthorizedException("An active staff role is required."));
         // A tenant-wide actor names the institution in the request (R-9); everyone else uses their own.
@@ -112,7 +118,7 @@ public class StaffDirectoryService {
 
         validateProfile(request.fullName(), request.personalEmail(), request.personalMobile(),
                 request.nationalIdLast4(), request.employmentStatus(), request.joinedOn(), request.leftOn());
-        validateJoinedOnThisYear(request.joinedOn());
+        validateJoiningDate(request.joinedOn(), existingStaff);
         String employmentStatus = request.employmentStatus() == null ? "ACTIVE" : request.employmentStatus().trim().toUpperCase();
         if ("ACTIVE".equals(employmentStatus) && tenantQuotaService != null) {
             tenantQuotaService.checkStaffCapacity(actor.tenantId());
@@ -593,6 +599,70 @@ public class StaffDirectoryService {
                 Map.of("view", "sensitive_staff_fields"), 1, "P", "SUCCESS");
     }
 
+    /** Personal details for the staff page. Needs STAFF_RECORD_MANAGE in the staff member's scope; audited as a sensitive view. */
+    @Transactional
+    public StaffPersonalDetails personalDetails(RbacPrincipal actor, UUID staffProfileId) {
+        StaffProfile profile = findScopedProfile(actor, staffProfileId, "STAFF_RECORD_MANAGE");
+        recordSensitiveView(actor, profile, null);
+        return readPersonalDetails(actor.tenantId(), staffProfileId);
+    }
+
+    /**
+     * Saves every personal detail at once (blank clears a field), guarded by If-Match. Same permission as reading.
+     * Mobile numbers are stored with their country code; country code is stored in capitals.
+     */
+    @Transactional
+    public StaffPersonalDetails updatePersonalDetails(RbacPrincipal actor, UUID staffProfileId, String ifMatch,
+            StaffPersonalDetails request) {
+        int expected = parseIfMatch(ifMatch);
+        findScopedProfile(actor, staffProfileId, "STAFF_RECORD_MANAGE");
+        if (request.emergencyContactMobile() != null && !request.emergencyContactMobile().isBlank()
+                && (request.emergencyContactName() == null || request.emergencyContactName().isBlank()))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Add the emergency contact's name next to their mobile.");
+        if (request.dateOfBirth() != null && (request.dateOfBirth().isAfter(java.time.LocalDate.now().minusYears(16))
+                || request.dateOfBirth().isBefore(java.time.LocalDate.now().minusYears(100))))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Check the date of birth: staff must be between 16 and 100 years old.");
+        int updated = jdbc.update("""
+                UPDATE app.staff_profile SET
+                  date_of_birth=?, gender=?, blood_group=?, father_or_spouse_name=?, marital_status=?, nationality=?,
+                  personal_email=?, personal_mobile=?, address_line1=?, address_line2=?, city=?, state_region=?,
+                  postal_code=?, country_code=?, national_id_last4=?, emergency_contact_name=?,
+                  emergency_contact_relationship=?, emergency_contact_mobile=?, allergies=?, medical_note=?, updated_by=?
+                WHERE tenant_id=? AND staff_profile_id=? AND row_version=?
+                """,
+                request.dateOfBirth(), trimToNull(request.gender()), trimToNull(request.bloodGroup()),
+                trimToNull(request.fatherOrSpouseName()), trimToNull(request.maritalStatus()), trimToNull(request.nationality()),
+                request.personalEmail() == null || request.personalEmail().isBlank() ? null : request.personalEmail().trim().toLowerCase(java.util.Locale.ROOT),
+                trimToNull(request.personalMobile()), trimToNull(request.addressLine1()), trimToNull(request.addressLine2()),
+                trimToNull(request.city()), trimToNull(request.stateRegion()), trimToNull(request.postalCode()),
+                trimToNull(request.countryCode()), trimToNull(request.nationalIdLast4()),
+                trimToNull(request.emergencyContactName()), trimToNull(request.emergencyContactRelationship()),
+                trimToNull(request.emergencyContactMobile()), trimToNull(request.allergies()), trimToNull(request.medicalNote()),
+                actor.userAccountId(), actor.tenantId(), staffProfileId, expected);
+        if (updated != 1) throw new BusinessRuleViolationException("VERSION_CONFLICT", "The staff record has changed. Reload it and retry.");
+        return readPersonalDetails(actor.tenantId(), staffProfileId);
+    }
+
+    private StaffPersonalDetails readPersonalDetails(UUID tenantId, UUID staffProfileId) {
+        return jdbc.queryForObject("""
+                SELECT date_of_birth, gender, blood_group, father_or_spouse_name, marital_status, nationality,
+                       personal_email, personal_mobile, address_line1, address_line2, city, state_region, postal_code,
+                       trim(country_code) AS country_code, trim(national_id_last4) AS national_id_last4,
+                       emergency_contact_name, emergency_contact_relationship, emergency_contact_mobile, allergies,
+                       medical_note, row_version
+                  FROM app.staff_profile WHERE tenant_id=? AND staff_profile_id=?
+                """, (rs, n) -> new StaffPersonalDetails(rs.getObject("date_of_birth", java.time.LocalDate.class),
+                        rs.getString("gender"), rs.getString("blood_group"), rs.getString("father_or_spouse_name"),
+                        rs.getString("marital_status"), rs.getString("nationality"), rs.getString("personal_email"),
+                        rs.getString("personal_mobile"), rs.getString("address_line1"), rs.getString("address_line2"),
+                        rs.getString("city"), rs.getString("state_region"), rs.getString("postal_code"),
+                        rs.getString("country_code"), rs.getString("national_id_last4"),
+                        rs.getString("emergency_contact_name"), rs.getString("emergency_contact_relationship"),
+                        rs.getString("emergency_contact_mobile"), rs.getString("allergies"), rs.getString("medical_note"),
+                        rs.getInt("row_version")),
+                tenantId, staffProfileId);
+    }
+
     private void recordSensitiveView(RbacPrincipal actor, StaffProfile profile, UUID institutionId) {
         audit.record(toSensitiveViewEntry(profile, institutionId));
     }
@@ -711,8 +781,23 @@ public class StaffDirectoryService {
 
     /** Joining date must fall in the current calendar year and not be in the future. */
     private static void validateJoinedOnThisYear(LocalDate joinedOn) {
+        validateJoiningDate(joinedOn, false);
+    }
+
+    /**
+     * The joining-date rule, in one place. A new hire (the Add staff form) must join this year. Existing staff brought in
+     * by the import joined years ago, so for them any date from 1950 up to today is allowed. Never a future date.
+     */
+    public static void validateJoiningDate(LocalDate joinedOn, boolean existingStaff) {
         if (joinedOn == null) return;
         LocalDate today = LocalDate.now();
+        if (existingStaff) {
+            if (joinedOn.isAfter(today))
+                throw new BusinessRuleViolationException("VALIDATION_FAILED", "The joining date cannot be in the future.", "joinedOn");
+            if (joinedOn.getYear() < 1950)
+                throw new BusinessRuleViolationException("VALIDATION_FAILED", "Check the joining date: it is before 1950.", "joinedOn");
+            return;
+        }
         if (joinedOn.getYear() != today.getYear()) {
             throw new BusinessRuleViolationException("VALIDATION_FAILED",
                     "The joining date must be in " + today.getYear() + ".", "joinedOn");

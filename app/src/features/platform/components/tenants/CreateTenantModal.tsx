@@ -19,27 +19,6 @@ export interface CreateTenantDraft {
   backupRetentionDays: number | "";
 }
 
-// The first user is the owner of the new tenant. Only the Admin owner can be created today; the combined
-// Principal + Admin owner is shown so the choice is visible, but cannot be picked yet (the server refuses it).
-function firstUserRoleOptions(tenantType: TenantType) {
-  if (tenantType === "UNIVERSITY_GROUP") {
-    return [{ value: "ADMIN", label: "University Admin" }];
-  }
-  const admin = tenantType === "STANDALONE_COLLEGE" ? "College Admin" : "School Admin";
-  return [
-    { value: "ADMIN", label: `${admin}: owner who runs it and hires a Principal later` },
-    { value: "PRINCIPAL_ADMIN", label: "Principal + Admin: owner and Principal in one account (coming soon)", disabled: true },
-  ];
-}
-
-function firstUserRoleHint(tenantType: TenantType) {
-  if (tenantType === "UNIVERSITY_GROUP") {
-    return "The University Admin runs the whole university and creates the Vice Chancellor, Registrar and other top users.";
-  }
-  const place = tenantType === "STANDALONE_COLLEGE" ? "college" : "school";
-  return `This person is the owner. They run the ${place}, create staff and hire the Principal.`;
-}
-
 /** The plan whose name matches the institution type ("Standard School Plan" for a school), if there is one. */
 export function planForType(plans: PlanItem[], tenantType: TenantType): PlanItem | undefined {
   const word = tenantType === "STANDALONE_SCHOOL" ? "school" : tenantType === "STANDALONE_COLLEGE" ? "college" : "university";
@@ -187,14 +166,6 @@ export function CreateTenantModal({
             clearFieldError={clearFieldError}
           />
         </div>
-        <SelectField
-          id="tenant-first-user-role"
-          label="First user's role"
-          value={draft.firstUserRole}
-          onChange={(e) => setDraft({ ...draft, firstUserRole: e.target.value as FirstUserRole })}
-          options={firstUserRoleOptions(draft.tenantType)}
-          hint={firstUserRoleHint(draft.tenantType)}
-        />
         <TextField
           id="tenant-admin-email"
           label="Primary administrator email"
@@ -202,7 +173,7 @@ export function CreateTenantModal({
           required
           value={draft.firstAdminEmail}
           onChange={(e) => setDraft({ ...draft, firstAdminEmail: e.target.value })}
-          placeholder="principal@lakeside.edu"
+          placeholder="admin@lakeside.edu"
           fieldName="firstAdminEmail"
           error={fieldErrors.firstAdminEmail}
           setFieldError={setFieldError}

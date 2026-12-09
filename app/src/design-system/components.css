@@ -4072,6 +4072,8 @@ html:has(.app-shell) .app-modal__body > form > div[style*="margin"],
 .app-panel__body > .eds-empty-state,
 .app-structure-panel-body > .eds-empty-state,
 .app-panel > .app-panel__body .eds-empty-state { margin-left: 0; margin-right: 0; }
+/* With no panel header above it, the empty state needs top space too, or the dashed box sits flush on the top edge. */
+.app-panel > .eds-empty-state:first-child { margin-top: var(--space-5); }
 
 /* ------------------------------------------------------------------------------------------
    One look for every single-choice dropdown in the app.
@@ -4611,8 +4613,9 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 
 /* Small menu behind one button. */
 .app-action-menu { position: relative; display: inline-block; }
-.app-action-menu__list { position: absolute; right: 0; z-index: 25; display: grid; min-width: 14rem; margin-top: var(--space-1); padding: var(--space-1); background: var(--color-bg-surface); border: 1px solid var(--color-border-divider); border-radius: var(--radius-md); box-shadow: var(--elevation-2); }
-.app-action-menu__list--start { right: auto; left: 0; }
+/* Drawn on top of the page (portal + useFloatingPlacement), so no table or modal can cut it off. */
+.app-action-menu__list { position: fixed; z-index: calc(var(--z-modal, 1000) + 5); display: grid; align-content: start; overflow-y: auto; padding: var(--space-1); background: var(--color-bg-surface); border: 1px solid var(--color-border-divider); border-radius: var(--radius-md); box-shadow: var(--elevation-2); }
+.app-action-menu__list { max-width: calc(100vw - 16px); box-sizing: border-box; }
 .app-action-menu__item { display: block; width: 100%; padding: var(--space-2) var(--space-3); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text); font: inherit; font-size: var(--fs-body-sm); text-align: left; cursor: pointer; }
 .app-action-menu__item.has-separator { margin-top: var(--space-1); border-top: 1px solid var(--color-border-divider); border-top-left-radius: 0; border-top-right-radius: 0; }
 .app-action-menu__item:hover:not(:disabled), .app-action-menu__item:focus-visible { background: var(--color-bg-subtle); outline: none; }
@@ -4624,7 +4627,11 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 
 /* Numbered steps in a popup. */
 .app-steps { display: grid; gap: var(--space-3); }
-.app-step { padding: var(--space-4); border: 1px solid var(--color-border-divider); border-radius: var(--radius-sm); }
+.app-step { min-width: 0; padding: var(--space-4); border: 1px solid var(--color-border-divider); border-radius: var(--radius-sm); }
+/* A table inside a modal step: fit the step instead of forcing the 720px page-table width. */
+.app-table.app-table--fit { min-width: 0; }
+/* A cell that holds several lines (one problem per line). */
+.app-table td.app-cell-lines { white-space: pre-line; }
 .app-step h3 { margin: 0 0 var(--space-2); font-size: var(--fs-label); font-weight: var(--fw-bold); }
 .app-step p { margin: 0 0 var(--space-3); color: var(--color-text-muted); font-size: var(--fs-body-sm); }
 .app-step input[type="file"] { width: 100%; }
@@ -4776,8 +4783,36 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 .app-fee-step .app-form-grid, .app-fee-step .app-fee-rows, .app-fee-step .app-fee-actions, .app-fee-step .app-fee-heading, .app-fee-step .app-fee-toolbar, .app-fee-step .app-more-fields { padding-inline: 0; }
 .app-fee-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5); }
 .app-fee-summary strong { margin-left: var(--space-1); }
+/* Set up fees: one table for every class, fee items as ticks, a plain instalment plan. */
+.app-fee-row--plan { grid-template-columns: 2.5rem minmax(0, 1fr) minmax(0, 1fr) auto; }
+.app-fee-row--plan > .eds-button { align-self: start; margin-top: 0; min-height: var(--control-height); }
+.app-fee-setup-box { display: grid; gap: var(--space-2); justify-items: start; padding: var(--space-4); border: 1px dashed var(--color-border); border-radius: var(--radius-md); background: var(--color-bg-subtle); }
+.app-fee-setup-box p { margin: 0; }
+.app-fee-heads { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-5); }
+.app-fee-grid-wrap { overflow-x: auto; border: 1px solid var(--color-border-divider); border-radius: var(--radius-md); }
+/* Equal-width amount columns; the class name stays fixed on the left when the table scrolls sideways. */
+.app-fee-grid { width: 100%; min-width: calc(10rem + var(--fee-cols, 4) * 7.5rem + 8rem); table-layout: fixed; border-collapse: collapse; font-size: var(--fs-body); }
+.app-fee-grid__name-col { width: 10rem; }
+.app-fee-grid__total-col { width: 8rem; }
+.app-fee-grid th, .app-fee-grid td { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--color-border-divider); text-align: left; vertical-align: middle; }
+.app-fee-grid thead th { background: var(--color-bg-subtle); color: var(--color-text-muted); font-size: var(--fs-caption); font-weight: var(--fw-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app-fee-grid thead th:last-child, .app-fee-grid__total { text-align: right; }
+.app-fee-grid tbody tr:last-child > * { border-bottom: 0; }
+.app-fee-grid tbody th { position: sticky; left: 0; z-index: 1; background: var(--color-bg-surface); font-weight: var(--fw-semibold); }
+.app-fee-grid__name { display: grid; gap: var(--space-1); justify-items: start; overflow-wrap: anywhere; }
+.app-fee-grid .app-fee-grid__field { margin: 0; }
+.app-fee-grid .app-fee-grid__field input { width: 100%; min-width: 0; min-height: var(--control-height-compact); padding: 0 var(--space-2); text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.app-fee-grid .app-fee-grid__field input::-webkit-outer-spin-button,
+.app-fee-grid .app-fee-grid__field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.app-fee-grid .eds-field__error { display: block; margin-top: var(--space-1); font-size: var(--fs-caption); }
+.app-fee-grid__total { white-space: nowrap; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.app-fee-moved { margin: 0; padding-left: var(--space-5); color: var(--color-text-muted); font-size: var(--fs-caption); }
+.app-fee-check { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.app-fee-check li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding-bottom: var(--space-2); border-bottom: 1px solid var(--color-border-divider); }
+.app-fee-check li:last-child { border-bottom: 0; padding-bottom: 0; }
+
 @media (max-width: 768px) {
-  .app-fee-row--rule, .app-fee-row--line, .app-fee-row--installment { grid-template-columns: 1fr; }
+  .app-fee-row--rule, .app-fee-row--line, .app-fee-row--installment, .app-fee-row--plan { grid-template-columns: 1fr; }
   .app-fee-row--head { display: none; }
   .app-fee-rows .app-fee-row:not(.app-fee-row--head) .eds-field > label { position: static; width: auto; height: auto; margin: 0 0 var(--space-1); overflow: visible; clip: auto; white-space: normal; }
 }
@@ -4810,7 +4845,38 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 .timetable-add-cell:hover, .timetable-add-cell:focus-visible { border-color: var(--color-action-primary); background: var(--color-bg-brand-soft); color: var(--color-text-brand); }
 .timetable-add-cell span { font-size: var(--fs-h3); line-height: 1; font-weight: var(--fw-semibold); }
 .timetable-slot-card--movable { cursor: grab; }
+/* School day in the week grid: bell-schedule rows, breaks, half days and weekly offs (timetableDayPattern.ts). */
+.timetable-day-note { display: block; margin-top: 2px; color: var(--color-text-muted); font-size: var(--fs-caption); font-weight: var(--fw-medium); }
+.timetable-period-no { color: var(--color-text-brand); font-weight: var(--fw-semibold); }
+.timetable-break-row th, .timetable-break-row td { padding-block: var(--space-1); background: var(--color-bg-subtle); color: var(--color-text-muted); font-size: var(--fs-caption); }
+.timetable-break-row td { text-align: center; letter-spacing: 0.02em; }
+.timetable-cell--closed { background: var(--color-bg-subtle); }
+.timetable-closed-cell { display: flex; min-height: var(--target-min); align-items: center; justify-content: center; border: 1px dashed var(--color-border-divider);
+  border-radius: var(--radius-md); color: var(--color-text-muted); font-size: var(--fs-caption); text-align: center; }
+.timetable-outside-hours { margin: var(--space-1) 0 0; padding: 2px var(--space-2); border: 1px solid var(--color-status-warning-border);
+  border-radius: var(--radius-sm); background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); font-size: var(--fs-caption); }
+.timetable-bell-note { margin: 0; padding: 0 var(--space-5) var(--space-3); color: var(--color-text-muted); font-size: var(--fs-body-sm); }
 .timetable-slot-card--clash { border-color: var(--color-status-danger-border); border-left: 3px solid var(--color-status-danger-fg); background: var(--color-status-danger-bg); }
+.timetable-slot-card__problem { color: var(--color-status-danger-fg); font-size: var(--fs-caption); font-weight: var(--fw-semibold); }
+.timetable-slot-card--focus { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); }
+/* Inside a period card the move list and buttons are compact, so the card keeps even padding and nothing is cut off. */
+.timetable-slot-card .eds-field { margin: var(--space-1) 0 0; min-width: 0; }
+.timetable-slot-card .eds-field label { margin-bottom: var(--space-1); font-size: var(--fs-caption); }
+.timetable-slot-card .eds-field__error-placeholder { display: none; }
+.timetable-slot-card select, .timetable-slot-card .eds-menuselect__button { width: 100%; min-width: 0; min-height: var(--target-min); padding-block: var(--space-1); font-size: var(--fs-caption); text-overflow: ellipsis; }
+.timetable-slot-card .eds-badge + .eds-badge { margin-left: var(--space-1); }
+/* "+" under the periods of a filled cell: always visible, smaller than in an empty cell. */
+.timetable-add-cell--more { min-height: calc(var(--target-min) * 0.75); margin-top: var(--space-1); }
+/* A cell that already has a period: its "add another" button shows only on hover or keyboard focus (always on touch screens). */
+.timetable-add-cell--more { opacity: 0; }
+.timetable-workspace-grid td:hover .timetable-add-cell--more, .timetable-add-cell--more:focus-visible { opacity: 1; }
+@media (hover: none) { .timetable-add-cell--more { opacity: 1; } }
+.timetable-problems { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--color-status-danger-border); border-left: 3px solid var(--color-status-danger-fg); border-radius: var(--radius-md); background: var(--color-status-danger-bg); }
+.timetable-problems__title { margin: 0; font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); color: var(--color-status-danger-fg); }
+.timetable-problems__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.timetable-problems__item { display: grid; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--color-status-danger-border); }
+.timetable-problems__item:first-child { padding-top: 0; border-top: 0; }
+.timetable-problems__message { margin: 0; color: var(--color-text); }
 .timetable-setup { display: grid; gap: var(--space-3); margin: 0 var(--space-5) var(--space-5); padding: var(--space-4); border: 1px dashed var(--color-border-control); border-radius: var(--radius-md); }
 .timetable-setup h3 { margin: 0; }
 .timetable-setup__steps { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
@@ -4821,8 +4887,28 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 @media (max-width: 640px) { .timetable-setup__steps li { grid-template-columns: 2rem minmax(0, 1fr); } .timetable-setup__steps li > .eds-button { grid-column: 2; justify-self: start; } }
 .timetable-form-actions { display: flex; justify-content: flex-end; }
 .timetable-auto { border: 1px solid var(--color-border-divider); border-radius: var(--radius-lg); background: var(--color-bg-surface); }
-.timetable-auto > summary { display: grid; gap: var(--space-1); padding: var(--space-4) var(--space-5); cursor: pointer; }
-.timetable-auto > summary span { color: var(--color-text-muted); font-size: var(--fs-body-sm); }
+/* The summary shows a button-like "Open / Close" so people can see the card opens (display:grid hides the
+   browser's own arrow). The whole summary is the control; the toggle is only its visible sign. */
+.timetable-auto > summary { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-4) var(--space-5); cursor: pointer; list-style: none; border-radius: var(--radius-lg);
+  transition: background-color 120ms ease; }
+.timetable-auto > summary::-webkit-details-marker { display: none; }
+.timetable-auto > summary:hover { background: var(--color-bg-subtle); }
+.timetable-auto > summary:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); }
+.timetable-auto[open] > summary { border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+.timetable-auto__text { display: grid; gap: var(--space-1); min-width: 0; }
+.timetable-auto__text > span { color: var(--color-text-muted); font-size: var(--fs-body-sm); }
+.timetable-auto__toggle { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--space-1);
+  padding: 6px 12px; border: 1px solid var(--color-border-control); border-radius: var(--radius-md);
+  background: var(--color-bg-surface); color: var(--color-text); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); }
+.timetable-auto > summary:hover .timetable-auto__toggle { border-color: var(--color-text-brand); color: var(--color-text-brand); }
+.timetable-auto__toggle svg { transition: transform 150ms ease; }
+.timetable-auto[open] .timetable-auto__toggle svg { transform: rotate(180deg); }
+.timetable-auto__close, .timetable-auto[open] .timetable-auto__open { display: none; }
+.timetable-auto[open] .timetable-auto__close { display: inline; }
+@media (max-width: 640px) {
+  .timetable-auto > summary { flex-direction: column; align-items: flex-start; }
+}
 .timetable-auto[open] > summary { border-bottom: 1px solid var(--color-border-divider); }
 .timetable-auto > :not(summary) { margin: var(--space-4); }
 .timetable-days { display: grid; gap: var(--space-4); padding: 0 var(--space-4) var(--space-4); }
@@ -5635,4 +5721,165 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
   .eds-dp__grid {
     gap: 0;
   }
+}
+
+/* A box with side margins must not also be 100% wide, or it runs out of its card. Block-level boxes fill the space on their own. */
+.eds-error-state,
+.eds-notice,
+.eds-empty-state {
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+}
+
+/* Temporary password: label on top, then the value and its buttons on one aligned row. */
+.app-credential { display: grid; gap: var(--space-2); min-width: 0; }
+.app-credential__label { font: var(--fw-semibold) var(--fs-body-sm) var(--font-body); color: var(--color-text); }
+.app-credential__row { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--space-2); min-width: 0; }
+.app-credential__value {
+  flex: 1 1 16rem; min-width: 0; max-width: 28rem; min-height: 44px; box-sizing: border-box;
+  padding: 0 var(--space-4); border: 1px solid var(--color-border-control); border-radius: var(--radius-md);
+  background: var(--color-bg-subtle); color: var(--color-text);
+  font-family: var(--font-mono); font-size: var(--fs-body); letter-spacing: 0.04em;
+}
+.app-credential__value:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+.app-credential__row > .eds-button, .app-credential__row .eds-button { min-height: 44px; }
+
+/* Multi-select: chips and a search box inside one field that looks like every other input; tick boxes below. */
+.eds-multiselect { position: relative; }
+.eds-multiselect__control {
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  width: 100%;
+  min-height: var(--control-height);
+  padding: var(--space-1) var(--space-8) var(--space-1) var(--space-2);
+  position: relative;
+  border: var(--border-width, 1px) solid var(--color-border-control);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-input);
+  color: var(--color-text);
+  cursor: text;
+}
+.eds-multiselect__control:focus-within {
+  outline: var(--focus-ring-width, 2px) solid var(--color-focus);
+  outline-offset: var(--focus-ring-offset, 1px);
+  border-color: var(--color-focus);
+}
+/* Over the limit: red border, like any invalid field. */
+.eds-multiselect__control[data-invalid],
+.eds-multiselect__control[data-invalid]:focus-within { border-color: var(--color-status-danger-border); }
+.eds-multiselect__control[data-invalid]:focus-within { outline-color: var(--color-status-danger-border); }
+.eds-multiselect__control[data-disabled] { background: var(--color-bg-disabled, var(--color-bg-subtle)); cursor: not-allowed; }
+/* The arrow's click area: opens or closes the list. */
+.eds-multiselect__toggle { position: absolute; top: 0; right: 0; bottom: 0; width: var(--space-8); cursor: pointer; }
+.eds-multiselect__chevron {
+  position: absolute;
+  right: var(--space-3);
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.eds-multiselect__control[data-open] .eds-multiselect__chevron { transform: translateY(-50%) rotate(180deg); }
+.eds-multiselect__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: 2px var(--space-1) 2px var(--space-2);
+  border-radius: var(--radius-pill, 999px);
+  background: var(--color-bg-brand-soft);
+  color: var(--color-text);
+  font-size: var(--fs-body-sm);
+  font-weight: 600;
+  line-height: 1.4;
+}
+.eds-multiselect__chip button {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.eds-multiselect__chip button:hover { background: var(--color-bg-subtle); }
+.eds-multiselect__chip button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
+/* The search box sits inside the field. The tenant input rule (a long :not() chain) outranks any plain selector,
+   so these few properties must be !important or the box draws a second border inside the field. */
+.eds-field .eds-multiselect__input {
+  flex: 1 1 6rem !important;
+  width: auto !important;
+  min-width: 6rem !important;
+  min-height: 32px !important;
+  padding: 0 var(--space-1) !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+/* Drawn on top of the page (portal + useFloatingPlacement), so no modal or table can cut it off. */
+.eds-multiselect__panel {
+  position: fixed;
+  z-index: calc(var(--z-modal, 1000) + 5);
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-surface);
+  box-shadow: var(--shadow-lg, 0 12px 32px rgba(0, 0, 0, 0.18));
+}
+.eds-multiselect__actions { display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-2); font-size: var(--fs-body-sm); }
+.eds-multiselect__actions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-action-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.eds-multiselect__actions button:disabled { color: var(--color-text-disabled); cursor: not-allowed; }
+.eds-multiselect__actions span { margin-left: auto; color: var(--color-text-muted); }
+.eds-multiselect__list { min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.eds-multiselect__list [role="option"] {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.eds-multiselect__list [role="option"]:hover { background: var(--color-bg-subtle); }
+.eds-multiselect__empty { padding: var(--space-3); color: var(--color-text-muted); font-size: var(--fs-body-sm); }
+/* Fix buttons inside a timetable message ("Swap these two lessons", "Go to Make timetable"). */
+.timetable-fix-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* Timetable builder: 3 steps, class tabs, a step footer and the Change button on a period card. */
+.tt-stepper ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.tt-stepper__step { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--target-min); padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border-divider); border-radius: var(--radius-md); background: var(--color-bg-surface); color: var(--color-text); text-align: left; cursor: pointer; transition: border-color var(--motion-fast) var(--ease-standard), background var(--motion-fast) var(--ease-standard); }
+.tt-stepper__step:hover { border-color: var(--color-action-primary); }
+.tt-stepper__step:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); }
+.tt-stepper__step--active { border-color: var(--color-action-primary); background: var(--color-bg-brand-soft); }
+.tt-stepper__number { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 2rem; height: 2rem; border-radius: var(--radius-pill); background: var(--color-bg-subtle-strong); color: var(--color-text); font-weight: var(--fw-semibold); }
+.tt-stepper__step--active .tt-stepper__number { background: var(--color-action-primary); color: var(--color-text-on-brand); }
+.tt-stepper__text { display: grid; gap: 2px; min-width: 0; }
+.tt-stepper__text span { color: var(--color-text-muted); font-size: var(--fs-caption); }
+.tt-step-footer { display: flex; justify-content: flex-end; gap: var(--space-2); margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--color-border-divider); }
+.tt-class-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.tt-class-tab { min-height: var(--target-min); padding: 0 var(--space-4); border: 1px solid var(--color-border-divider); border-radius: var(--radius-pill); background: var(--color-bg-surface); color: var(--color-text); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); cursor: pointer; }
+.tt-class-tab:hover { border-color: var(--color-action-primary); }
+.tt-class-tab:focus-visible { outline: var(--focus-ring-width) solid var(--color-focus); outline-offset: var(--focus-ring-offset); }
+.tt-class-tab--active { border-color: var(--color-action-primary); background: var(--color-action-primary); color: var(--color-text-on-brand); }
+.timetable-slot-card__change { justify-self: start; margin-top: var(--space-1); }
+@media (max-width: 720px) {
+  .tt-stepper ol { grid-template-columns: 1fr; gap: var(--space-2); }
+  .tt-stepper__text span { display: none; }
 }

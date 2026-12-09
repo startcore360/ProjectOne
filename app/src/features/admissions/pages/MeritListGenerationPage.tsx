@@ -114,6 +114,11 @@ export default function MeritListGenerationPage() {
     }
   }, [tenantId, cycleId]);
 
+  // Lists and seats show as soon as a cycle is chosen; the button only refreshes them (UX-12).
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   const loadItems = async (id: string) => {
     const requestId = ++loadRef.current;
     setSelectedList(id);
@@ -257,7 +262,7 @@ export default function MeritListGenerationPage() {
             busy={loading}
             disabled={!cycleId || loading}
           >
-            Load lists and seats
+            Refresh lists and seats
           </Button>
           {!cycleId && <span className="app-hint">Choose an admission cycle first.</span>}
         </div>
@@ -314,7 +319,11 @@ export default function MeritListGenerationPage() {
           headers={["Rank", "Applicant", "Score", "Category", "Seat"]}
           pagination={false}
           empty={!selectedList || items.length === 0}
-          emptyMessage="No ranking selected. Choose View ranking on a merit list to see ordered applicants, scores and seat categories."
+          emptyMessage={
+            selectedList
+              ? "This merit list has no ranked applicants."
+              : "No ranking selected. Choose View ranking on a merit list to see ordered applicants, scores and seat categories."
+          }
         >
           {items.map((item) => (
             <tr key={item.id}>

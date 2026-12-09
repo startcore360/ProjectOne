@@ -26,6 +26,13 @@ public class WeeklyOffRuleService {
 
     private final WeeklyOffRuleRepository weeklyOffRuleRepository;
     private final PermissionEvaluatorService permissionEvaluatorService;
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** Optional so unit tests that build the service by hand keep working; without it periodsAffected is 0. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJdbcTemplate(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
     @Transactional
     public WeeklyOffRuleResponse setRule(RbacPrincipal principal, WeeklyOffRuleRequest request) {
@@ -121,8 +128,13 @@ public class WeeklyOffRuleService {
 
     @Transactional(readOnly = true)
     public List<WeeklyOffRuleResponse> listRules(RbacPrincipal principal, UUID institutionId) {
-        permissionEvaluatorService.authorize(principal, "WEEKLY_OFF_SET",
-                RbacScope.institution(institutionId), RbacTarget.NONE);
+        RbacScope scope = RbacScope.institution(institutionId);
+        // Read-only list: anyone who may view the timetable (for example the Principal) may also see the weekly offs.
+        try {
+            permissionEvaluatorService.authorize(principal, "WEEKLY_OFF_SET", scope, RbacTarget.NONE);
+        } catch (com.edu360.api.exception.UnauthorizedException denied) {
+            if (!permissionEvaluatorService.can(principal, "TIMETABLE_VIEW", scope, RbacTarget.NONE).allowed()) throw denied;
+        }
 
         return weeklyOffRuleRepository
                 .findByTenantIdAndInstitutionIdOrderByDayOfWeekAsc(principal.tenantId(), institutionId)
@@ -140,6 +152,26 @@ public class WeeklyOffRuleService {
                 rule.getDayType(),
                 rule.getHalfDayPeriods(),
                 rule.getEffectiveFrom(),
-                rule.getEffectiveTo());
+                rule.getEffectiveTo(),
+                periodsAffected(rule));
+    }
+
+    /**
+     * Timetable periods this rule rules out, using the same test as TimetableService#ensureSchoolDay: an every-week
+     * off day rules out all its periods, a half day those after its last period. Alternate-week offs rule out none.
+     */
+    int periodsAffected(WeeklyOffRule rule) {
+        if (jdbc == null || !"ALL".equals(rule.getOccurrence()) || rule.getDayOfWeek() == null) return 0;
+        if (rule.getEffectiveTo() != null && rule.getEffectiveTo().isBefore(java.time.LocalDate.now())) return 0;
+        String dayType = rule.getDayType() == null ? "OFF" : rule.getDayType();
+        int fromPeriod;
+        if ("OFF".equals(dayType)) fromPeriod = 1;
+        else if ("HALF_DAY".equals(dayType) && rule.getHalfDayPeriods() != null) fromPeriod = rule.getHalfDayPeriods() + 1;
+        else return 0;
+        Integer count = jdbc.queryForObject(
+                "SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND day_of_week=? "
+                        + "AND period_no>=? AND status IN ('DRAFT','PUBLISHED') AND (valid_to IS NULL OR valid_to>=current_date)",
+                Integer.class, rule.getTenantId(), rule.getInstitutionId(), rule.getDayOfWeek(), fromPeriod);
+        return count == null ? 0 : count;
     }
 }

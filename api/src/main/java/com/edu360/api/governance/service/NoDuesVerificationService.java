@@ -51,8 +51,6 @@ public class NoDuesVerificationService {
         }, tenantId, studentId);
         if (student == null) throw new ResourceNotFoundException("Student not found.");
         UUID institutionId = (UUID) student.get("institutionId");
-        String userIdText = (String) student.get("userAccountId");
-        UUID userId = userIdText.isBlank() ? null : UUID.fromString(userIdText);
         List<DuesItem> items = new ArrayList<>();
 
         if (exists("app.v_fee_invoice")) {
@@ -72,28 +70,27 @@ public class NoDuesVerificationService {
                     0, BigDecimal.ZERO, true));
         }
 
-        if (userId == null) {
-            items.add(new DuesItem("LIBRARY", "LIBRARY_ACCOUNT_UNLINKED",
-                    "The student has no linked library borrower account; clearance cannot be confirmed.",
-                    0, BigDecimal.ZERO, true));
-        } else if (!exists("app.v_student_library_dues_flag")) {
+        // Library dues are read by the student record (148). Before, a student without a sign-in account always
+        // failed clearance with "no linked library borrower account", even with no books out.
+        if (!exists("app.v_student_library_dues_flag")) {
             items.add(new DuesItem("LIBRARY", "INTEGRATION_UNAVAILABLE",
                     "The T10 library dues read model is unavailable; clearance cannot be confirmed.",
                     0, BigDecimal.ZERO, true));
         } else {
+            // One row per borrower key; a student who borrowed before and after getting an account has two.
             List<Map<String,Object>> libraryDues = jdbc.queryForList("""
-                    SELECT tenant_id,institution_id,student_id,has_library_dues,outstanding_fine_balance
+                    SELECT has_library_dues,outstanding_fine_balance
                       FROM app.v_student_library_dues_flag
-                     WHERE tenant_id=? AND institution_id=? AND student_id=?
-                    """, tenantId, institutionId, userId);
-            if (!libraryDues.isEmpty()) {
-                Map<String,Object> row=libraryDues.getFirst();
-                if (Boolean.TRUE.equals(row.get("has_library_dues"))) {
-                    BigDecimal amount=(BigDecimal)row.get("outstanding_fine_balance");
-                    items.add(new DuesItem("LIBRARY", "LIBRARY_DUES",
-                            "Unreturned library circulation or outstanding fines",
-                            1, amount == null ? BigDecimal.ZERO : amount, true));
-                }
+                     WHERE tenant_id=? AND institution_id=? AND student_profile_id=?
+                    """, tenantId, institutionId, studentId);
+            boolean hasDues = false; BigDecimal amount = BigDecimal.ZERO;
+            for (Map<String,Object> row : libraryDues) {
+                hasDues |= Boolean.TRUE.equals(row.get("has_library_dues"));
+                if (row.get("outstanding_fine_balance") instanceof BigDecimal value) amount = amount.add(value);
+            }
+            if (hasDues) {
+                items.add(new DuesItem("LIBRARY", "LIBRARY_DUES",
+                        "Unreturned library circulation or outstanding fines", 1, amount, true));
             }
         }
 

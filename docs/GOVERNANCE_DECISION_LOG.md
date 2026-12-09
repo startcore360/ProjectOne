@@ -428,3 +428,20 @@ instructions being carried out. No code was written or modified as part of this 
 - **Still excluded (PO-T05 unchanged):** the accused person, and the accused's immediate Head of Department, see nothing. Custom roles never get these actions. Colleges, universities and university-group schools are unchanged (the grants are per-tenant rows; the database rule checks the tenant type).
 - **Where:** `sql/143_v41_standalone_grievance_fallback.sql` (grants + `fn_complaint_guard`), `PermissionEvaluatorService` (PO-T05 role boundary and top-post cover), `GrievanceService.assign` (investigator rule), `EventNotificationJob` (they are told when a grievance arrives).
 - **Deviation noted:** D3/PO-T05 says only the ICC and the institution Principal. This is a deliberate, narrower-than-university exception for schools that have no ICC. Raise it again if a school group is later treated as a standalone school.
+
+### TPA-18 — Principal screens that said "no permission" (2026-12-06)
+- **Finding:** the Principal's 102 actions are all decisions and oversight (matches TPA-16). The 403s came from read-only screens that called School-Admin-only APIs, and from "all students" searches that ran at tenant scope for an institution-scoped Principal.
+- **Change (no new permission granted):** the lists of academic years, weekly offs and local calendar events can be read by anyone who may view the timetable (or manage the structure for academic years). Writing is unchanged. A student search with no institution now uses the caller's own institution when the active role is institution-scoped.
+- **Not changed:** `APPLICATION_VERIFY` already belongs to the School Admin (migration 132); admission document checks stay daily work, not a Principal decision.
+- **Where:** `MasterCalendarService.listAcademicSessions`, `WeeklyOffRuleService.listRules`, `CalendarEventService.listLocalEvents`, `StudentDirectoryService.list`.
+
+### TPA-19 — Timetable: limits, publishing and changes after publishing (2026-12-08)
+Applies to every tenant type; no permission is added or removed (all actions stay `TIMETABLE_BUILD` / `TIMETABLE_VIEW`).
+- **Teacher weekly limit stays 30 periods.** A teacher above it is shown in the result as "X has N periods a week but only C free periods. Give K of them to another teacher, or lower the periods a week", with a button to the teacher allocation screen.
+- **One subject with several teachers in one section is allowed** (for example split groups). It is shown as a "Check:" warning only and never blocks.
+- **A made timetable is published only as a whole.** Publishing one of its periods on its own is refused (`TIMETABLE_PUBLISH_WHOLE_DRAFT`), so the completeness, clash and teacher-limit checks always run. Hand-made single periods can still be published one by one.
+- **Changes after publishing use an edit copy with a start day.** The published timetable is copied as a draft; when it is published from day D, the old periods end on D-1 (history and attendance already taken stay correct), old periods not yet started are replaced, and the copy goes live from D. D cannot be in the past or after the school year.
+- **"Make it again" replaces the previous unpublished draft** for the same scope, so only one draft exists.
+- **A class has one lesson at a time.** Adding or moving a period refuses a busy class, teacher or room in plain words (who is there, and what to do next); the grid offers "Swap these two lessons" or "Choose another time".
+- **The grid shows the timetable that applies today** unless a date is picked; later published changes are counted in the hint.
+- **Every failure says how to fix it**, with a button to the right screen where one exists, or "Try again" for network and server errors.

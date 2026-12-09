@@ -121,7 +121,7 @@ describe("StudentDirectoryPage", () => {
       expect(studentApi.update).toHaveBeenCalledWith(
         "tenant-1",
         "student-1",
-        expect.objectContaining({ full_name: "Asha R." }),
+        expect.objectContaining({ fullName: "Asha R." }),
       ),
     );
   });

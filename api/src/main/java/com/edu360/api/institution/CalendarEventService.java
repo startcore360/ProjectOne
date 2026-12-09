@@ -155,8 +155,13 @@ public class CalendarEventService {
 
     @Transactional(readOnly = true)
     public List<CalendarEventResponse> listLocalEvents(RbacPrincipal principal, UUID institutionId) {
-        permissionEvaluatorService.authorize(principal, "CALENDAR_LOCAL_SET",
-                RbacScope.institution(institutionId), RbacTarget.NONE);
+        RbacScope scope = RbacScope.institution(institutionId);
+        // Read-only list: anyone who may view the timetable (for example the Principal) may also see the events.
+        try {
+            permissionEvaluatorService.authorize(principal, "CALENDAR_LOCAL_SET", scope, RbacTarget.NONE);
+        } catch (com.edu360.api.exception.UnauthorizedException denied) {
+            if (!permissionEvaluatorService.can(principal, "TIMETABLE_VIEW", scope, RbacTarget.NONE).allowed()) throw denied;
+        }
 
         return academicCalendarEventRepository
                 .findByTenantIdAndInstitutionIdOrderByStartDateAsc(principal.tenantId(), institutionId)

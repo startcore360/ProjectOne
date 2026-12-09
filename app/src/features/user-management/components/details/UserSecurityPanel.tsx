@@ -17,10 +17,12 @@ export interface UserSecurityPanelProps {
   currentUserId?: string;
   initialInstitutionId?: string;
   onDeactivated: () => void;
+  /** Called after a reset, so the Sign-in account card can load the new password. */
+  onPasswordReset?: () => void;
 }
 
 /** Password reset, unlock, two-step reset and deactivate for one user. Logic unchanged; split out of the page. */
-export function UserSecurityPanel({ tenantId, userId, user, currentUserId, initialInstitutionId = "", onDeactivated }: UserSecurityPanelProps) {
+export function UserSecurityPanel({ tenantId, userId, user, currentUserId, initialInstitutionId = "", onDeactivated, onPasswordReset }: UserSecurityPanelProps) {
   const notify = useFeedback();
   const { institutions, loading: institutionsLoading, error: institutionsError, reload } = useInstitutions(tenantId);
   const [chosenInstitutionId, setChosenInstitutionId] = useState(initialInstitutionId);
@@ -67,6 +69,7 @@ export function UserSecurityPanel({ tenantId, userId, user, currentUserId, initi
     const { data } = await userManagementService.resetPassword(tenantId, userId, actionInstitutionId);
     setTemporaryPassword(data.temporaryPassword);
     setConfirming(null);
+    onPasswordReset?.();
   });
 
   const runUnlock = () => run(async () => {
@@ -91,7 +94,7 @@ export function UserSecurityPanel({ tenantId, userId, user, currentUserId, initi
 
   const closePassword = () => {
     setTemporaryPassword(null);
-    notify.info("Password reset. The temporary password was shown once and is no longer available.");
+    notify.info("Password reset. The new temporary password stays under Sign-in account on this page until the person signs in.");
   };
 
   const needInstitution = !actionInstitutionId;

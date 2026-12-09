@@ -2,6 +2,7 @@ import { createPortal } from "react-dom";
 import { Children, isValidElement, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactElement } from "react";
 import type { ReactNode, SelectHTMLAttributes } from "react";
 import { Icon } from "../../components/ui/Icon";
+import { useFloatingPlacement } from "./useFloatingPlacement";
 
 export type SelectOption = {
   value: string | number;
@@ -58,7 +59,8 @@ function MenuSelect({ id, choices, value, disabled, onChange, describedBy, inval
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
-  const [place, setPlace] = useState<{ left: number; width: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
+  // The list is drawn on top of the page, placed from the button's position; it flips up when there is no room below.
+  const place = useFloatingPlacement(box, open);
   const selected = choices.find((c) => c.value === value);
   useEffect(() => {
     if (!open) return;
@@ -66,27 +68,8 @@ function MenuSelect({ id, choices, value, disabled, onChange, describedBy, inval
       const t = e.target as Node;
       if (!box.current?.contains(t) && !listRef.current?.contains(t)) setOpen(false);
     };
-    // The list is drawn on top of the page, so it is placed from the button's position and flips up when there is no room below.
-    const measure = () => {
-      const r = box.current?.getBoundingClientRect();
-      if (!r) return;
-      const bottomBar = 96; // keep clear of the phone's bottom navigation
-      const below = window.innerHeight - r.bottom - bottomBar;
-      const above = r.top - 16;
-      const up = below < 180 && above > below;
-      setPlace(up
-        ? { left: r.left, width: r.width, bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(288, above) }
-        : { left: r.left, width: r.width, top: r.bottom + 6, maxHeight: Math.min(288, Math.max(120, below)) });
-    };
-    measure();
     document.addEventListener("pointerdown", away);
-    window.addEventListener("resize", measure);
-    window.addEventListener("scroll", measure, true);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      window.removeEventListener("resize", measure);
-      window.removeEventListener("scroll", measure, true);
-    };
+    return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   useEffect(() => {
     if (open && place) listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest" });

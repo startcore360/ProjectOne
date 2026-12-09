@@ -38,6 +38,35 @@ describe("searchNav", () => {
     expect(hit).toMatchObject({ label: "Subjects", to: "/admin/setup/structure?tab=subjects", where: "Classes & structure" });
   });
 
+  it("finds the bell schedule and the subject teachers tab by the words people use", () => {
+    const pages = [
+      { label: "Classes & structure", to: "/admin/setup/structure", group: "Classes & teaching" },
+      { label: "Academic governance", to: "/admin/setup/academic-governance", group: "Exams & results" },
+    ];
+    expect(searchNav("bell", pages, TENANT_FEATURES)[0]).toMatchObject({
+      label: "Bell schedule",
+      to: "/admin/setup/structure?tab=bell",
+      where: "Classes & structure",
+    });
+    expect(searchNav("period timings", pages, TENANT_FEATURES)[0]?.label).toBe("Bell schedule");
+    expect(searchNav("assign teacher", pages, TENANT_FEATURES).map((hit) => hit.label)).toContain("Teacher for each subject");
+  });
+
+  it("keeps every tab of the tabbed setup pages searchable", () => {
+    // A tab is only found when it is listed in TENANT_FEATURES. Add a line here when a tab is added to these pages.
+    const tabs = [
+      "/admin/setup/structure?tab=classes", "/admin/setup/structure?tab=subjects", "/admin/setup/structure?tab=bell",
+      "/admin/setup/structure?tab=departments", "/admin/setup/structure?tab=programmes",
+      "/admin/setup/structure?tab=curriculum", "/admin/setup/structure?tab=semesters",
+      "/admin/setup/academic-governance?tab=rules", "/admin/setup/academic-governance?tab=grading",
+      "/admin/setup/academic-governance?tab=allocation", "/admin/setup/academic-governance?tab=promotion",
+      "/calendar?tab=events", "/calendar?tab=weekly-off", "/calendar?tab=years",
+      "/approvals?tab=delegations", "/governance?tab=grievances", "/governance?tab=raise", "/governance?tab=disciplinary",
+    ];
+    const listed = new Set(TENANT_FEATURES.map((feature) => feature.to));
+    expect(tabs.filter((to) => !listed.has(to))).toEqual([]);
+  });
+
   it("returns nothing for an empty or unmatched search", () => {
     expect(searchNav("   ", PAGES, TENANT_FEATURES)).toEqual([]);
     expect(searchNav("zzzz", PAGES, TENANT_FEATURES)).toEqual([]);

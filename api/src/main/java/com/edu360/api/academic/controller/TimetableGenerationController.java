@@ -37,6 +37,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class TimetableGenerationController {
     private final TimetableGenerationService service;
+    private final com.edu360.api.academic.service.TimetableTeacherChangeService teacherChange;
 
     @GetMapping("/requirements")
     public List<Map<String, Object>> requirements(@PathVariable UUID tenantId,
@@ -51,6 +52,35 @@ public class TimetableGenerationController {
                 new TimetableGenerationService.RequirementInput(body.institutionId(), body.academicSessionId(),
                         body.subjectAllocationId(), body.periodsPerWeek(), body.maxPerDay(),
                         body.needsDoublePeriod(), body.preferredPartOfDay(), body.requiredRoomKind()));
+    }
+
+    /** Every active subject + teacher allocation with its weekly periods, for the sections × subjects grid. */
+    @GetMapping("/requirements/grid")
+    public List<Map<String, Object>> requirementGrid(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, @RequestParam UUID academicSessionId, Authentication auth) {
+        return service.requirementGrid(tenantId, principal(auth, tenantId), institutionId, academicSessionId);
+    }
+
+    /** Save many teachers' weekly periods in one call and one transaction (0 = leave the teacher out). */
+    @PutMapping("/requirements/bulk")
+    public List<Map<String, Object>> saveRequirements(@PathVariable UUID tenantId,
+            @Valid @RequestBody BulkRequirementRequest body, Authentication auth) {
+        return service.saveRequirements(tenantId, principal(auth, tenantId), body.institutionId(),
+                body.academicSessionId(), body.items());
+    }
+
+    public record BulkRequirementRequest(@NotNull UUID institutionId, @NotNull UUID academicSessionId,
+            @NotNull List<TimetableGenerationService.BulkRequirementItem> items) {}
+
+    public record GiveToTeacherRequest(@NotNull UUID institutionId, @NotNull UUID academicSessionId,
+            @NotNull UUID subjectAllocationId, @NotNull UUID staffAssignmentId) {}
+
+    /** Gives one class's subject to another teacher (keeps its periods a week). Needs SUBJECT_ALLOCATE and TIMETABLE_BUILD. */
+    @PostMapping("/allocations/give-to-teacher")
+    public Map<String, Object> giveToTeacher(@PathVariable UUID tenantId,
+            @Valid @RequestBody GiveToTeacherRequest body, Authentication auth) {
+        return teacherChange.giveToTeacher(tenantId, principal(auth, tenantId), body.institutionId(),
+                body.academicSessionId(), body.subjectAllocationId(), body.staffAssignmentId());
     }
 
     @GetMapping("/sessions")
@@ -126,6 +156,14 @@ public class TimetableGenerationController {
                         body.validFrom(), body.validTo(), body.seed(), body.scopeType(), body.scopeId())));
     }
 
+    /** 204 when there is no open draft. Declared before /runs/{runId} for readability; Spring prefers the literal path. */
+    @GetMapping("/runs/current")
+    public ResponseEntity<Map<String, Object>> currentDraft(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, @RequestParam UUID academicSessionId, Authentication auth) {
+        Map<String, Object> run = service.currentDraft(tenantId, principal(auth, tenantId), institutionId, academicSessionId);
+        return run == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(run);
+    }
+
     @GetMapping("/runs/{runId}")
     public Map<String, Object> run(@PathVariable UUID tenantId, @PathVariable UUID runId,
             @RequestParam UUID institutionId, Authentication auth) {
@@ -141,8 +179,18 @@ public class TimetableGenerationController {
 
     @PostMapping("/runs/{runId}/publish")
     public Map<String, Object> publish(@PathVariable UUID tenantId, @PathVariable UUID runId,
-            @RequestParam UUID institutionId, Authentication auth) {
-        return service.publish(tenantId, principal(auth, tenantId), institutionId, runId);
+            @RequestParam UUID institutionId,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(
+                    iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE) java.time.LocalDate effectiveFrom,
+            Authentication auth) {
+        return service.publish(tenantId, principal(auth, tenantId), institutionId, runId, effectiveFrom);
+    }
+
+    /** Makes (or returns) the one editable copy of the published timetable. */
+    @PostMapping("/runs/edit-copy")
+    public Map<String, Object> editCopy(@PathVariable UUID tenantId, @RequestParam UUID institutionId,
+            @RequestParam UUID academicSessionId, Authentication auth) {
+        return service.editCopy(tenantId, principal(auth, tenantId), institutionId, academicSessionId);
     }
 
     @PostMapping("/substitute-suggestions")
@@ -153,7 +201,7 @@ public class TimetableGenerationController {
     }
 
     public record RequirementRequest(@NotNull UUID institutionId, @NotNull UUID academicSessionId,
-            @NotNull UUID subjectAllocationId, @Min(1) @Max(40) int periodsPerWeek,
+            @NotNull UUID subjectAllocationId, @Min(0) @Max(40) int periodsPerWeek,
             @Min(1) @Max(20) Integer maxPerDay, boolean needsDoublePeriod,
             @Pattern(regexp="ANY|MORNING|AFTERNOON") String preferredPartOfDay,
             @Pattern(regexp="CLASSROOM|LAB|GROUND|HALL|OTHER") String requiredRoomKind) {}

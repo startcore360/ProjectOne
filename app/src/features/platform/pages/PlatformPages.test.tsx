@@ -296,28 +296,15 @@ describe("Sprint 1 platform screens", () => {
     });
   });
 
-  it("asks who the first user is, offering the Admin owner now and Principal + Admin as coming soon", async () => {
+  it("does not ask for the first user's role: the first user is always the Admin", async () => {
     mockedApi.get.mockImplementation((url: string) => Promise.resolve({ data: url === "/platform/plans" ? [{ planId: "plan-1", planName: "Standard trial", pricingType: "PER_STUDENT_YEAR", priceAmount: 499, currencyCode: "INR", status: "ACTIVE" }] : [] }));
 
     renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
     await screen.findByRole("option", { name: /Standard trial/ });
 
-    const roleSelect = screen.getByLabelText(/First user's role/i) as HTMLSelectElement;
-    // School (the default type): Admin owner is chosen; the combined owner shows but cannot be picked.
-    expect(roleSelect.value).toBe("ADMIN");
-    expect(screen.getByRole("option", { name: /School Admin: owner who runs it/i })).toBeEnabled();
-    expect(screen.getByRole("option", { name: /Principal \+ Admin.*coming soon/i })).toBeDisabled();
-
-    // College: same choice, named for the college.
-    fireEvent.change(screen.getByLabelText(/Institution type/i), { target: { value: "STANDALONE_COLLEGE" } });
-    expect(screen.getByRole("option", { name: /College Admin: owner who runs it/i })).toBeEnabled();
-    expect(screen.getByRole("option", { name: /Principal \+ Admin.*coming soon/i })).toBeDisabled();
-
-    // University: the University Admin is the only first user.
-    fireEvent.change(screen.getByLabelText(/Institution type/i), { target: { value: "UNIVERSITY_GROUP" } });
-    expect(screen.getByRole("option", { name: "University Admin" })).toBeEnabled();
-    expect(screen.queryByRole("option", { name: /Principal \+ Admin/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/First user's role/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Principal \+ Admin/i)).not.toBeInTheDocument();
   });
 
   it("shows the first admin's temporary password once after creating a tenant, until dismissed", async () => {

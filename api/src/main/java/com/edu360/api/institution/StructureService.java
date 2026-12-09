@@ -420,6 +420,33 @@ public class StructureService {
                 "Section " + sectionId + " archived.");
     }
 
+    /**
+     * WHAT: takes a subject out of a class for one year (deletes the course offering).
+     * HOW: same permission as adding it (STRUCTURE_MANAGE) and an If-Match version check. The table has no status column,
+     * so this is a real delete; the database refuses it (ON DELETE RESTRICT) once exams, marks, teacher allocations,
+     * homework or study material use the offering, and that refusal becomes a plain 409 OFFERING_IN_USE.
+     * WHY: a subject added to the wrong class by mistake must be correctable, but never once real work depends on it.
+     */
+    @Transactional
+    public void removeCourseOffering(RbacPrincipal principal, UUID institutionId, UUID courseOfferingId, String ifMatch) {
+        permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
+        CourseOffering current = courseOfferingRepository.findByTenantIdAndCourseOfferingId(principal.tenantId(), courseOfferingId)
+                .filter(co -> institutionId.equals(co.getInstitutionId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Course offering " + courseOfferingId + " was not found"));
+        int version = parseIfMatchVersion(ifMatch);
+        checkVersion(version, current.getRowVersion());
+        int removed;
+        try {
+            removed = courseOfferingRepository.deleteVersioned(principal.tenantId(), institutionId, courseOfferingId, version);
+        } catch (org.springframework.dao.DataIntegrityViolationException ex) {
+            throw new BusinessRuleViolationException("OFFERING_IN_USE",
+                    "This subject is already used in this class (exams, marks, teachers, homework or study material), so it can't be removed.");
+        }
+        if (removed != 1) throw versionConflict();
+        auditLogService.record(AuditEventType.COURSE_OFFERING_REMOVED, null, courseOfferingId.toString(), "0.0.0.0",
+                "Course offering " + courseOfferingId + " removed (subject " + current.getSubjectId() + ", class " + current.getClassId() + ").");
+    }
+
     private int parseIfMatchVersion(String ifMatch) {
         if (ifMatch == null || ifMatch.isBlank()) throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "If-Match header is required.");
         String value = ifMatch.trim();
@@ -697,6 +724,13 @@ public class StructureService {
             throw new BusinessRuleViolationException("DUPLICATE_SUBJECT_CODE", "Subject code '" + code + "' already exists in this institution.");
         }
 
+        // The code can differ (the form suggests MATH2 for a second Mathematics), so the NAME is checked as well.
+        if (subjectRepository != null && subjectRepository.existsByTenantIdAndInstitutionIdAndSubjectNameIgnoreCaseAndStatus(
+                principal.tenantId(), institutionId, request.subjectName().trim(), "ACTIVE")) {
+            throw new BusinessRuleViolationException("DUPLICATE_SUBJECT_NAME",
+                    "A subject named '" + request.subjectName().trim() + "' already exists in this institution.");
+        }
+
         UUID subjId = UUID.randomUUID();
         Subject subj = Subject.builder()
                 .subjectId(subjId)
@@ -779,7 +813,7 @@ public class StructureService {
                 "0.0.0.0",
                 "CourseOffering (" + offId + ") created in institution " + institutionId);
 
-        return new CourseOfferingResponse(co.getCourseOfferingId(), co.getInstitutionId(), co.getSubjectId(), co.getAcademicSessionId(), co.getSemesterId(), co.getClassId());
+        return new CourseOfferingResponse(co.getCourseOfferingId(), co.getInstitutionId(), co.getSubjectId(), co.getAcademicSessionId(), co.getSemesterId(), co.getClassId(), co.getRowVersion() == null ? 1 : co.getRowVersion());
     }
 
     @Transactional(readOnly = true)
@@ -792,7 +826,7 @@ public class StructureService {
                 : courseOfferingRepository.findByTenantIdAndInstitutionId(principal.tenantId(), institutionId);
 
         return list.stream()
-                .map(co -> new CourseOfferingResponse(co.getCourseOfferingId(), co.getInstitutionId(), co.getSubjectId(), co.getAcademicSessionId(), co.getSemesterId(), co.getClassId()))
+                .map(co -> new CourseOfferingResponse(co.getCourseOfferingId(), co.getInstitutionId(), co.getSubjectId(), co.getAcademicSessionId(), co.getSemesterId(), co.getClassId(), co.getRowVersion() == null ? 1 : co.getRowVersion()))
                 .toList();
     }
 

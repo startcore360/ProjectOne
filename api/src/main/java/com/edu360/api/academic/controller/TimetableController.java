@@ -13,6 +13,8 @@ public class TimetableController{
   @RequestParam(required=false) @Min(1) @Max(7) Integer dayOfWeek,Authentication auth){
   return service.listFiltered(tenantId,principal(auth,tenantId),institutionId,sectionId,subjectGroupId,academicSessionId,teacherId,roomId,date,dayOfWeek);
  }
+ @GetMapping("/problems") public List<Map<String,Object>> problems(@PathVariable UUID tenantId,@RequestParam UUID institutionId,@RequestParam(required=false) UUID academicSessionId,Authentication auth){return service.problems(tenantId,principal(auth,tenantId),institutionId,academicSessionId);}
+ @PostMapping("/slots/{slotId}/return-to-draft") public Map<String,Object> returnToDraft(@PathVariable UUID tenantId,@PathVariable UUID slotId,@RequestParam UUID institutionId,Authentication auth){return service.returnToDraft(tenantId,principal(auth,tenantId),institutionId,slotId);}
  @DeleteMapping("/slots/{slotId}") @ResponseStatus(HttpStatus.NO_CONTENT)
  public void deleteSlot(@PathVariable UUID tenantId,@PathVariable UUID slotId,@RequestParam UUID institutionId,Authentication auth){
   service.deleteSlot(tenantId,principal(auth,tenantId),institutionId,slotId);

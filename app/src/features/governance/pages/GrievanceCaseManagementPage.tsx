@@ -266,9 +266,9 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
 
   if (!tenantId) {
     return (
-      <main className="app-page">
+      <div className="app-page">
         <SkeletonText lines={3} />
-      </main>
+      </div>
     );
   }
 
@@ -281,7 +281,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
           ? "Describe your concern first."
           : "";
     return (
-      <main className="app-page">
+      <div className="app-page">
         {dialog}
         <PageHeader
           title="Raise a grievance"
@@ -321,12 +321,12 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
             </p>
           </Panel>
         )}
-      </main>
+      </div>
     );
   }
 
   return (
-    <main className="app-page">
+    <div className="app-page">
       {dialog}
       {confirmDialog}
       <PageHeader
@@ -505,7 +505,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
         </Panel>
       )}
       <HearingMinutesModal isOpen={minutesOpen} onClose={() => setMinutesOpen(false)} onSave={(n) => void minutes(n)} busy={busy} />
-    </main>
+    </div>
   );
 }
 

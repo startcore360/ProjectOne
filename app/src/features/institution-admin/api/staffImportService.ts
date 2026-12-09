@@ -10,6 +10,20 @@ export const staffImportService = {
     api.get<ImportTemplateResponse>(`/tenants/${tenantId}/staff-import-template`, {
       params: { institutionId },
     }),
+  /** The Excel template: text columns, dropdowns and an instructions sheet. */
+  templateXlsx: (tenantId: string, institutionId: string) =>
+    api.get<Blob>(`/tenants/${tenantId}/staff-import-template.xlsx`, {
+      params: { institutionId },
+      responseType: "blob",
+    }),
+  /** Upload an .xlsx (or .csv) file as it is; the server reads and checks it. */
+  checkFile: (tenantId: string, institutionId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api.post<ImportJobResponse>(`/tenants/${tenantId}/staff-imports/check-file`, form, {
+      params: { institutionId },
+    });
+  },
   check: (tenantId: string, institutionId: string, csvContent: string) =>
     api.post<ImportJobResponse>(
       `/tenants/${tenantId}/staff-imports/check`,

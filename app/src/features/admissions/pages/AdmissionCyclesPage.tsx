@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { formatDay } from "../../institution-admin/lib/formatDate";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
@@ -351,8 +352,8 @@ export default function AdmissionCyclesPage() {
               <tr key={row.id}>
                 <td>{row.cycle_name}</td>
                 <td>{row.class_name ?? row.program_name ?? "-"}</td>
-                <td>{new Date(`${row.start_date}T00:00:00`).toLocaleDateString()}</td>
-                <td>{new Date(`${row.end_date}T00:00:00`).toLocaleDateString()}</td>
+                <td>{formatDay(String(row.start_date ?? ""))}</td>
+                <td>{formatDay(String(row.end_date ?? ""))}</td>
                 <td>{row.total_seats}</td>
                 <td>
                   <StatusBadge status={row.status} />

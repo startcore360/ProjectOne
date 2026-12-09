@@ -266,7 +266,7 @@ public class EngagementDailyJob {
                      count(*) FILTER(WHERE due.effective_due_date IS NOT NULL
                        AND c.returned_at<=((due.effective_due_date+1)::timestamp AT TIME ZONE ?))::integer AS on_time_count
                 FROM app.book_circulation c
-                JOIN app.student_profile p ON p.tenant_id=c.tenant_id AND p.user_account_id=c.borrower_user_id
+                JOIN app.student_profile p ON p.tenant_id=c.tenant_id AND p.student_profile_id=c.borrower_student_profile_id
                 LEFT JOIN LATERAL (
                   SELECT candidate_day::date AS effective_due_date
                     FROM generate_series(c.due_date::timestamp,(c.due_date+30)::timestamp,interval '1 day') AS days(candidate_day)

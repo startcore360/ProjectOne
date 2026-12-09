@@ -152,7 +152,7 @@ export default function FeePaymentPortalPage() {
   const allSettled = invoices.length > 0 && invoices.every((invoice) => Number(invoice.outstandingAmount) <= 0);
 
   return (
-    <main className="app-page">
+    <div className="app-page">
       <PageHeader
         title="Fee payment portal"
         description="Choose the instalments you want to pay and pay the exact amount due through a secure payment gateway. You can also get the receipt for a payment you have made."
@@ -249,6 +249,6 @@ export default function FeePaymentPortalPage() {
       </Panel>
       {receipt && <PrintableFeeReceipt receipt={receipt} />}
       {session && <RazorpayCheckoutModal session={session} onClose={() => setSession(null)} onSubmitted={paymentSubmitted} />}
-    </main>
+    </div>
   );
 }

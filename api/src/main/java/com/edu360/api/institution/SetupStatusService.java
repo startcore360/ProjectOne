@@ -44,6 +44,7 @@ public class SetupStatusService {
             int teacherSlotsNeeded,
             int teacherSlotsFilled,
             int classTeachersSet,
+            int weeklyOffRules,
             int bellSchedules,
             int timetableSlots) {}
 
@@ -62,8 +63,11 @@ public class SetupStatusService {
                 tenant, institutionId);
         int subjects = count("SELECT count(*) FROM app.subject WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'",
                 tenant, institutionId);
+        // Weekly off and half-day rules are not tied to an academic year: count those in force today or later.
+        int weeklyOff = count("SELECT count(*) FROM app.weekly_off_rule WHERE tenant_id=? AND institution_id=? "
+                + "AND (effective_to IS NULL OR effective_to >= current_date)", tenant, institutionId);
         if (sessionRows.isEmpty()) {
-            return new SetupStatus(null, null, sessions, classes, 0, subjects, 0, 0, 0, 0, 0, 0, 0);
+            return new SetupStatus(null, null, sessions, classes, 0, subjects, 0, 0, 0, 0, 0, weeklyOff, 0, 0);
         }
         UUID session = (UUID) sessionRows.get(0).get("academic_session_id");
         String label = (String) sessionRows.get(0).get("session_label");
@@ -93,7 +97,7 @@ public class SetupStatusService {
                 tenant, institutionId, session);
 
         return new SetupStatus(session, label, sessions, classes, sections, subjects, classSubjects, classesWithSubjects,
-                needed, filled, classTeachers, bell, slots);
+                needed, filled, classTeachers, weeklyOff, bell, slots);
     }
 
     private int count(String sql, Object... args) {

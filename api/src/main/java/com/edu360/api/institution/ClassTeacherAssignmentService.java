@@ -50,6 +50,38 @@ public class ClassTeacherAssignmentService {
     @Autowired(required = false)
     public void setTenantClock(TenantClock clock) { this.tenantClock = clock; }
 
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired(required = false)
+    public void setJdbc(org.springframework.jdbc.core.JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    /** Who is class teacher of a section today, for the Class teachers list. */
+    public record CurrentClassTeacher(UUID sectionId, UUID staffAssignmentId, String teacherName, LocalDate since) {}
+
+    /**
+     * The class teacher of each section in the institution today: one row per section (the latest effective
+     * assignment). Read-only; same permission as assigning (CLASS_TEACHER_ASSIGN), so only those who manage class
+     * teachers see the list. Reads app.class_teacher_assignment, the table assigning writes to.
+     */
+    public java.util.List<CurrentClassTeacher> currentClassTeachers(RbacPrincipal principal, UUID institutionId) {
+        permissionEvaluatorService.authorize(principal, "CLASS_TEACHER_ASSIGN",
+                RbacScope.institution(institutionId), RbacTarget.NONE);
+        if (jdbc == null) return java.util.List.of();
+        LocalDate today = today(principal.tenantId());
+        return jdbc.query("""
+                select distinct on (cta.section_id) cta.section_id, cta.staff_assignment_id, sp.full_name, cta.effective_from
+                from app.class_teacher_assignment cta
+                join app.staff_assignment sa on sa.tenant_id=cta.tenant_id and sa.staff_assignment_id=cta.staff_assignment_id
+                join app.staff_profile sp on sp.tenant_id=sa.tenant_id and sp.staff_profile_id=sa.staff_profile_id
+                where cta.tenant_id=? and cta.institution_id=?
+                  and cta.effective_from<=? and (cta.effective_to is null or cta.effective_to>=?)
+                order by cta.section_id, cta.effective_from desc, cta.created_at desc
+                """,
+                (rs, n) -> new CurrentClassTeacher(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
+                        rs.getString(3), rs.getObject(4, LocalDate.class)),
+                principal.tenantId(), institutionId, today, today);
+    }
+
     private LocalDate today(UUID tenantId) { return tenantClock != null ? tenantClock.today(tenantId) : LocalDate.now(TenantClock.DEFAULT_ZONE); }
 
     private void requireEffective(StaffAssignment target, LocalDate date) {
@@ -120,6 +152,20 @@ public class ClassTeacherAssignmentService {
         created.setCreatedBy(principal.userAccountId());
         created.setUpdatedBy(principal.userAccountId());
         classTeacherAssignmentRepository.save(created);
+        classTeacherAssignmentRepository.flush();
+
+        // Keep app.section.class_teacher_user_id in step with the assignment. The attendance guard (migration 66/120),
+        // the section list and the teacher's own section access all read that column, so without this a class
+        // teacher chosen in Setup shows as "none" and cannot mark their own class.
+        if (jdbc != null) {
+            jdbc.update("""
+                    UPDATE app.section SET class_teacher_user_id =
+                      (SELECT sp.user_account_id FROM app.staff_assignment sa
+                         JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                        WHERE sa.tenant_id=? AND sa.staff_assignment_id=?)
+                     WHERE tenant_id=? AND section_id=?
+                    """, principal.tenantId(), target.getStaffAssignmentId(), principal.tenantId(), sectionId);
+        }
 
         return new ClassTeacherAssignResponse(sectionId, created.getClassTeacherAssignmentId(), target.getStaffAssignmentId(), expectedVersion + 1);
     }

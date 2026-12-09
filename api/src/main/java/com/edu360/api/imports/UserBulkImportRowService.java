@@ -83,6 +83,17 @@ public class UserBulkImportRowService {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public StudentProfileResponse createStudentWithGuardians(TenantPrincipal actor, StudentCreateRequest request,
             List<GuardianRow> guardians) {
+        return createStudentWithGuardians(actor, request, guardians, null);
+    }
+
+    /**
+     * Same, and each guardian account made for this row is added to {@code signInSheet} (name, sign-in email,
+     * temporary password), so the import can print one sheet. Guardians who already existed are not added: they
+     * already have their own password.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public StudentProfileResponse createStudentWithGuardians(TenantPrincipal actor, StudentCreateRequest request,
+            List<GuardianRow> guardians, List<SignInSheetEntry> signInSheet) {
         StudentProfileResponse student = students.create(actor, request);
         if (guardians == null || guardians.isEmpty()) return student;
         UUID tenantId = actor.tenantId();
@@ -101,9 +112,13 @@ public class UserBulkImportRowService {
                         .findByIdTenantIdAndIdInstitutionId(tenantId, request.institutionId())
                         .map(i -> i.getInstitutionType()).orElse("SCHOOL");
                 String parentRole = "COLLEGE".equalsIgnoreCase(institutionType) ? "PARENT_COLLEGE" : "PARENT_SCHOOL";
-                userAccounts.createUserForBulkImport(new RbacPrincipal(tenantId, actor.userAccountId()), new CreateUserRequest(
+                var made = userAccounts.createUserForBulkImport(new RbacPrincipal(tenantId, actor.userAccountId()), new CreateUserRequest(
                         UserType.GUARDIAN, guardian.fullName(), guardian.email(), guardian.mobile(), null,
                         parentRole, ScopeType.INSTITUTION, request.institutionId(), null));
+                if (signInSheet != null && made != null && made.temporaryPassword() != null && !made.temporaryPassword().isBlank()) {
+                    signInSheet.add(new SignInSheetEntry(made.displayName(), "Guardian of " + student.fullName(),
+                            made.email(), made.temporaryPassword()));
+                }
             }
             guardianLinks.linkGuardianForBulkImport(tenantId, student.id(), actor, new LinkGuardianRequest(
                     guardian.fullName(), guardian.mobile(), guardian.email(),
@@ -114,14 +129,6 @@ public class UserBulkImportRowService {
     }
 
     private String normalizeRelationship(String relationship) {
-        if (relationship == null || relationship.isBlank()) return "OTHER";
-        String normalized = relationship.trim().toUpperCase(java.util.Locale.ROOT).replaceAll("[^A-Z]+", "_");
-        return switch (normalized) {
-            case "FATHER" -> "FATHER";
-            case "MOTHER" -> "MOTHER";
-            case "LEGAL_GUARDIAN" -> "LEGAL_GUARDIAN";
-            case "LOCAL_SPONSOR" -> "LOCAL_SPONSOR";
-            default -> "OTHER";
-        };
+        return com.edu360.api.identity.PersonValues.relationship(relationship);
     }
 }

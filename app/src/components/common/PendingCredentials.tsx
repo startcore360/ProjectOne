@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Notice, ShareMenu, TextField } from "../../design-system/components";
+import { Button, Notice, ShareMenu } from "../../design-system/components";
 
 /**
  * Shows the temporary password of someone who has not signed in yet, with Copy and Share,
@@ -25,13 +25,16 @@ export function PendingCredentials({ load, name, email, reloadKey }: { load: () 
   return (
     <div className="app-form">
       <Notice tone="info" inline><strong>Not activated yet.</strong> {name} has not set their own password. This stays here until they sign in and choose one.</Notice>
-      <div className="app-inline-actions">
-        <TextField id="pending-temp-password" label="Temporary password" readOnly value={password} onFocus={(event) => event.target.select()} />
-        <Button variant="secondary" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
+      <div className="app-credential">
+        <label htmlFor="pending-temp-password" className="app-credential__label">Temporary password</label>
+        <div className="app-credential__row">
+          <input id="pending-temp-password" className="app-credential__value" readOnly value={password} spellCheck={false} onFocus={(event) => event.target.select()} />
+          <Button variant="secondary" onClick={copy}>{copied ? "Copied" : "Copy"}</Button>
         <ShareMenu
           text={`Your EDU360 login credentials:\nAccount: ${name}${email ? ` (${email})` : ""}\nTemporary Password: ${password}\n\nPlease sign in and choose a new password.`}
           title="EDU360 Credentials" emailSubject="Your EDU360 Temporary Credentials" emailTo={email}
           label="Share temporary credentials" asButton buttonText="Share" buttonVariant="secondary" />
+        </div>
       </div>
     </div>
   );

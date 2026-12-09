@@ -16,6 +16,9 @@ public interface AcademicSessionRepository extends JpaRepository<AcademicSession
 
     List<AcademicSession> findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(UUID tenantId, UUID institutionId);
 
+    /** Years shared by every institution of the tenant (institution_id is null), e.g. a standalone school's year. */
+    List<AcademicSession> findByTenantIdAndInstitutionIdIsNullOrderByAcademicYearDesc(UUID tenantId);
+
     Optional<AcademicSession> findByTenantIdAndAcademicSessionId(UUID tenantId, UUID academicSessionId);
 
     List<AcademicSession> findByTenantIdAndInstitutionIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(

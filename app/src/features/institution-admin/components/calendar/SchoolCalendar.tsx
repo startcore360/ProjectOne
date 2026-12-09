@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAppSelector } from "../../../../store/hooks";
 import { useConfirm, useInstitutions } from "../../../../hooks";
 import {
@@ -23,7 +24,6 @@ import { InstitutionPicker } from "../InstitutionPicker";
 import { CopyHolidaysDrawer } from "./CopyHolidaysDrawer";
 import { EventDrawer, type EventDraft } from "./EventDrawer";
 import { HolidaysDrawer } from "./HolidaysDrawer";
-import { WeeklyPatternPanel } from "./WeeklyPatternPanel";
 import {
   MONTH_NAMES,
   dayKind,
@@ -65,8 +65,10 @@ function sessionFor(sessions: AcademicSessionItem[], dayIso: string): AcademicSe
  * Exams and assignments are read from their own screens, so nothing is entered twice; only holidays and events
  * can be added, changed or deleted here.
  */
-export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?: boolean; advanced?: ReactNode }) {
-  const [showAdvanced, setShowAdvanced] = useState(false);
+export default function SchoolCalendar() {
+  // Weekly pattern and academic years are their own tabs at the top of the page.
+  const [, setSearchParams] = useSearchParams();
+  const openTab = (id: string) => setSearchParams({ tab: id }, { replace: true });
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const roleInstitutionId = useActiveInstitutionId();
   const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
@@ -81,6 +83,9 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
   const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
   const [items, setItems] = useState<CalendarFeedItem[]>([]);
   const [rules, setRules] = useState<WeeklyOffRuleItem[]>([]);
+  // Everyone may look; the server says who may change things.
+  const [access, setAccess] = useState({ events: false, week: false });
+  const canEdit = access.events;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -98,13 +103,13 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
     setError("");
     try {
       const range = monthRange(view.year, view.month);
-      const [feed, weekly, years] = await Promise.all([
+      const [feed, years] = await Promise.all([
         institutionService.getCalendarFeed(tenantId, institutionId, range.from, range.to),
-        institutionService.listWeeklyOff(tenantId, institutionId),
-        institutionService.listAcademicSessions(tenantId),
+        institutionService.listAcademicSessions(tenantId).catch(() => []),
       ]);
-      setItems(feed);
-      setRules(weekly);
+      setItems(feed.items);
+      setRules(feed.weeklyOff);
+      setAccess({ events: feed.canEditEvents, week: feed.canEditWeek });
       setSessions(years.filter((s) => !s.institutionId || s.institutionId === institutionId));
     } catch (cause: unknown) {
       setError(getApiErrorMessage(cause) || "Could not load the calendar.");
@@ -209,8 +214,8 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
     try {
       const last = await institutionService.getCalendarFeed(tenantId, institutionId, `${view.year - 1}-01-01`, `${view.year - 1}-12-31`);
       const thisYear = await institutionService.getCalendarFeed(tenantId, institutionId, `${view.year}-01-01`, `${view.year}-12-31`);
-      const holidays = last.filter((item) => item.kind === "HOLIDAY" && item.editable);
-      setCopy({ plan: planCopyLastYear(holidays, thisYear) });
+      const holidays = last.items.filter((item) => item.kind === "HOLIDAY" && item.editable);
+      setCopy({ plan: planCopyLastYear(holidays, thisYear.items) });
     } catch (cause: unknown) {
       toast.error("Could not read last year's holidays", getApiErrorMessage(cause));
     } finally {
@@ -227,7 +232,6 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
       endDate: item.endDate === item.startDate ? "" : item.endDate,
     });
 
-  const effectiveFrom = (sessionFor(sessions, today)?.startDate ?? `${today.slice(0, 4)}-01-01`);
   const noSchool = !institutionsLoading && schools.length === 0 && !institutionId;
 
   return (
@@ -251,7 +255,7 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
           {needsYear && (
             <Panel title="Create your academic year first" description="Holidays and events belong to an academic year, for example 2026-27.">
               <div className="cal-note">
-                <Button type="button" size="sm" onClick={() => setShowAdvanced(true)} disabled={!advanced}>
+                <Button type="button" size="sm" onClick={() => openTab("years")} disabled={!canEdit}>
                   Create the academic year
                 </Button>
               </div>
@@ -337,6 +341,30 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
             </ul>
           </Panel>
 
+          {/* Phones show only coloured bars in the grid, so every item of the month is listed here by name. */}
+          <section className="cal-monthlist" aria-label="This month">
+            <h3>This month</h3>
+            {items.length === 0 ? (
+              <p>Nothing is planned this month.</p>
+            ) : (
+              <ul>
+                {items.map((item) => {
+                  const monthStart = `${view.year}-${String(view.month).padStart(2, "0")}-01`;
+                  const day = item.startDate < monthStart ? monthStart : item.startDate;
+                  return (
+                    <li key={`${item.kind}-${item.sourceId}`}>
+                      <button type="button" onClick={() => setSelected(day)}>
+                        <span className="cal-chip" data-kind={item.kind}>{KIND_LABEL[item.kind]}</span>
+                        <strong>{item.title}</strong>
+                        <small>{item.startDate === item.endDate ? item.startDate : `${item.startDate} to ${item.endDate}`}</small>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+
           <Panel
             title={long(selected)}
             description={
@@ -381,27 +409,6 @@ export default function SchoolCalendar({ canEdit = true, advanced }: { canEdit?:
             )}
           </Panel>
 
-          <WeeklyPatternPanel
-            tenantId={tenantId}
-            institutionId={institutionId}
-            rules={rules}
-            effectiveFrom={effectiveFrom}
-            canEdit={canEdit}
-            onSaved={load}
-          />
-          {advanced && (
-            <Panel
-              title="Academic years and advanced settings"
-              description="Create or change academic years, and see every calendar entry in the full list."
-            >
-              <div className="cal-note">
-                <Button type="button" size="sm" variant="secondary" aria-expanded={showAdvanced} onClick={() => setShowAdvanced((open) => !open)}>
-                  {showAdvanced ? "Hide" : "Show"}
-                </Button>
-              </div>
-            </Panel>
-          )}
-          {showAdvanced && advanced}
         </>
       )}
 

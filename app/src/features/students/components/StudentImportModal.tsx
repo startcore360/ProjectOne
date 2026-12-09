@@ -10,6 +10,8 @@ import {
   TextAreaField,
 } from "../../../design-system/components";
 import { FileDrop } from "../../../components/common/FileDrop";
+import { ImportColumnGuide } from "../../../components/common/ImportColumnGuide";
+import { RowProblems } from "../../../components/common/RowProblems";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import {
   institutionService,
@@ -17,11 +19,78 @@ import {
 } from "../../institution-admin/api/institutionService";
 import {
   userManagementService,
+  type ImportColumnGuide as ColumnGuide,
   type ImportJobResponse,
   type ImportRowErrorResponse,
 } from "../../user-management/api/userManagementService";
 
 const KIND = "STUDENT_FAMILIES";
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+function saveFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.setAttribute("download", name);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+/** The student's name from a row error's saved data ({"fullName": ...}), or "" when it is not there. */
+function studentIn(rowData: string | null | undefined): string {
+  if (!rowData) return "";
+  try {
+    const name = (JSON.parse(rowData) as { fullName?: unknown }).fullName;
+    return typeof name === "string" ? name.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  fullName: "Name",
+  studentName: "Name",
+  admissionDate: "Admission date",
+  rollNumber: "Roll number",
+  bloodGroup: "Blood group",
+  countryCode: "Country code",
+  guardian1Name: "Guardian 1 name",
+  guardian1Mobile: "Guardian 1 mobile",
+  guardian1Email: "Guardian 1 email",
+  guardian1Relation: "Guardian 1 relation",
+  guardian2Name: "Guardian 2 name",
+  guardian2Mobile: "Guardian 2 mobile",
+  guardian2Email: "Guardian 2 email",
+  guardian2Relation: "Guardian 2 relation",
+  sectionName: "Class and section",
+  className: "Class",
+  academicYear: "Academic year",
+  dateOfBirth: "Date of birth",
+  gender: "Gender",
+  email: "Email",
+  mobile: "Mobile",
+  admissionNumber: "Admission number",
+  nationalIdLast4: "National ID",
+  guardianName: "Guardian name",
+  guardianMobile: "Guardian mobile",
+  guardianEmail: "Guardian email",
+  guardianRelation: "Guardian relation",
+};
+
+/**
+ * The column a problem is about, in plain words ("Class and section", not "sectionName"). A year problem reported
+ * on the section column says "Academic year", so the label matches the message. "row" (whole row) shows nothing.
+ */
+function fieldLabel(fieldName: string | null | undefined, message: string): string {
+  if (!fieldName || fieldName === "row") return "";
+  if (/academic year/i.test(message) && fieldName === "sectionName") return "Academic year";
+  return fieldName
+    .split(/,\s*/)
+    .map((f) => FIELD_LABELS[f] ?? f.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase()))
+    .join(", ");
+}
 
 export interface StudentImportModalProps {
   tenantId: string;
@@ -47,6 +116,11 @@ export function StudentImportModal({
   onImportComplete,
 }: StudentImportModalProps) {
   const [csvContent, setCsvContent] = useState("");
+  // An Excel file goes to the server as it is (it reads it); a CSV is read here as text.
+  const [upload, setUpload] = useState<File | null>(null);
+  const [guide, setGuide] = useState<ColumnGuide[] | undefined>(undefined);
+  const [guideLoading, setGuideLoading] = useState(false);
+  const [guideError, setGuideError] = useState("");
   const [institutionId, setInstitutionId] = useState("");
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
   const [institutionsError, setInstitutionsError] = useState("");
@@ -81,6 +155,31 @@ export function StudentImportModal({
     };
   }, [tenantId, isOpen]);
 
+  // The column guide comes from the server's template for this school, so it matches the rows check.
+  useEffect(() => {
+    if (!isOpen || !institutionId) return;
+    let cancelled = false;
+    setGuideLoading(true);
+    setGuideError("");
+    userManagementService
+      .getStudentFamilyTemplate(tenantId, institutionId)
+      .then(({ data }) => {
+        if (!cancelled) setGuide(data.columns);
+      })
+      .catch(() => {
+        if (!cancelled)
+          setGuideError(
+            "We could not load the column guide. The Instructions sheet in the template explains each column.",
+          );
+      })
+      .finally(() => {
+        if (!cancelled) setGuideLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, institutionId, isOpen]);
+
   const reset = () => {
     setJob(null);
     setRowErrors([]);
@@ -88,20 +187,21 @@ export function StudentImportModal({
     setFinished(null);
   };
 
-  const downloadTemplate = async () => {
+  const downloadTemplate = async (format: "xlsx" | "csv") => {
+    if (!institutionId) {
+      setError("Choose the school or college these students will join first, so the template shows its classes and year.");
+      return;
+    }
     setBusy("template");
     setError(null);
     try {
-      const { data } = await userManagementService.getImportTemplate(tenantId, KIND);
-      const blob = new Blob([data.csvTemplate], { type: "text/csv;charset=utf-8;" });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.setAttribute("download", "students_and_guardians_template.csv");
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      if (format === "xlsx") {
+        const { data } = await userManagementService.getStudentFamilyTemplateXlsx(tenantId, institutionId);
+        saveFile(data, "students_and_guardians_template.xlsx");
+      } else {
+        const { data } = await userManagementService.getStudentFamilyTemplate(tenantId, institutionId);
+        saveFile(new Blob([data.csvTemplate], { type: "text/csv;charset=utf-8;" }), "students_and_guardians_template.csv");
+      }
     } catch (cause) {
       setError(
         `We could not prepare the template. ${getApiErrorMessage(cause)} Try again. If it keeps happening, contact EDU 360 support from the Support page.`,
@@ -114,11 +214,17 @@ export function StudentImportModal({
   const onFile = (file: File | null) => {
     if (!file) return;
     reset();
+    if (/\.xlsx$/i.test(file.name)) {
+      setUpload(file);
+      setCsvContent("");
+      return;
+    }
+    setUpload(null);
     const reader = new FileReader();
     reader.onload = (e) => setCsvContent((e.target?.result as string) || "");
     reader.onerror = () =>
       setError(
-        "We could not read this file. Save it again as CSV from Excel (File > Save As > CSV) and choose it again.",
+        "We could not read this file. Use the Excel template, or save it again as CSV from Excel (File > Save As > CSV) and choose it again.",
       );
     reader.readAsText(file);
   };
@@ -128,19 +234,16 @@ export function StudentImportModal({
       setError("Choose the school or college these students will join, then check the file again.");
       return;
     }
-    if (!csvContent.trim()) {
+    if (!upload && !csvContent.trim()) {
       setError("Choose your file first, or paste the rows into the box.");
       return;
     }
     setBusy("check");
     reset();
     try {
-      const { data } = await userManagementService.createUserImport(
-        tenantId,
-        csvContent,
-        institutionId,
-        KIND,
-      );
+      const { data } = upload
+        ? await userManagementService.checkStudentFamilyFile(tenantId, institutionId, upload)
+        : await userManagementService.createUserImport(tenantId, csvContent, institutionId, KIND);
       setJob(data);
       if (data.errorRows > 0) {
         const errorsRes = await userManagementService.listImportErrors(tenantId, data.importJobId);
@@ -168,6 +271,20 @@ export function StudentImportModal({
     }
   };
 
+  const downloadSheet = async () => {
+    if (!finished) return;
+    setBusy("template");
+    setError(null);
+    try {
+      const { data } = await userManagementService.downloadSignInSheet(tenantId, finished.importJobId);
+      saveFile(data, "edu360-student-guardian-sign-in-sheet.pdf");
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  };
+
   const clean = job != null && job.errorRows === 0;
   const added = finished?.validRows ?? 0;
   const failedAfterCheck = finished
@@ -185,24 +302,6 @@ export function StudentImportModal({
       size="lg"
     >
       <div className="app-steps">
-        <section className="app-step" aria-labelledby="si-step-1">
-          <h3 id="si-step-1">
-            <Badge tone="info">Step 1</Badge> Get the template
-          </h3>
-          <p>
-            Open it in Excel. Put one student on each row, with the guardian's details on the same
-            row. Write class and section exactly as in Classes &amp; structure. Save as CSV.
-          </p>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={downloadTemplate}
-            busy={busy === "template"}
-          >
-            Download template
-          </Button>
-        </section>
-
         <section
           className="app-step"
           aria-labelledby="si-step-2"
@@ -230,11 +329,49 @@ export function StudentImportModal({
           {institutionsError && <Notice tone="danger">{institutionsError}</Notice>}
         </section>
 
+        <section className="app-step" aria-labelledby="si-step-1">
+          <h3 id="si-step-1">
+            <Badge tone="info">Step 1</Badge> Get the template
+          </h3>
+          <p>
+            An Excel file made for your school: its classes and academic year, a note on every
+            column, and dropdowns for gender, blood group and guardian relation. Dates and mobile
+            numbers stay exactly as you type them. One student per row, with the guardians on the
+            same row.
+          </p>
+          <ImportColumnGuide columns={guide} loading={guideLoading} error={guideError} />
+          <div className="app-inline-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void downloadTemplate("xlsx")}
+              busy={busy === "template"}
+              disabled={!institutionId}
+            >
+              Download template
+            </Button>
+            <Button
+              type="button"
+              variant="tertiary"
+              onClick={() => void downloadTemplate("csv")}
+              disabled={!institutionId || busy === "template"}
+            >
+              CSV instead
+            </Button>
+          </div>
+        </section>
+
         <section className="app-step" aria-labelledby="si-step-3">
           <h3 id="si-step-3">
             <Badge tone="info">Step 2</Badge> Upload the filled file
           </h3>
-          <FileDrop label="CSV file" accept=".csv,text/csv" onFile={onFile} />
+          <FileDrop
+            label="Excel or CSV file"
+            accept=".xlsx,.csv"
+            maxBytes={MAX_FILE_BYTES}
+            onFile={onFile}
+          />
+          {upload && <p className="app-hint">Ready to check: {upload.name}</p>}
           <details className="app-more-fields">
             <summary>No file? Paste the rows instead</summary>
             <TextAreaField
@@ -244,6 +381,7 @@ export function StudentImportModal({
               value={csvContent}
               onChange={(e) => {
                 setCsvContent(e.target.value);
+                setUpload(null);
                 reset();
               }}
               className="font-mono text-xs"
@@ -271,7 +409,7 @@ export function StudentImportModal({
               type="button"
               onClick={check}
               busy={busy === "check"}
-              disabled={!csvContent.trim() || !institutionId}
+              disabled={(!upload && !csvContent.trim()) || !institutionId}
             >
               Check my file
             </Button>
@@ -305,9 +443,12 @@ export function StudentImportModal({
                     <tr key={err.id}>
                       <td>
                         <strong>Row {err.rowNumber}</strong>
-                        <div className="app-hint">{err.fieldName || "row"}</div>
+                        {studentIn(err.rowData) && <div>{studentIn(err.rowData)}</div>}
+                        {fieldLabel(err.fieldName, err.errorMessage) && (
+                          <div className="app-hint">{fieldLabel(err.fieldName, err.errorMessage)}</div>
+                        )}
                       </td>
-                      <td>{err.errorMessage}</td>
+                      <td><RowProblems rowData={err.rowData} fallback={err.errorMessage} labels={FIELD_LABELS} /></td>
                     </tr>
                   ))}
                 </DataTable>
@@ -325,6 +466,7 @@ export function StudentImportModal({
                 onClick={() => {
                   reset();
                   setCsvContent("");
+                  setUpload(null);
                 }}
                 disabled={busy === "import"}
               >
@@ -336,7 +478,9 @@ export function StudentImportModal({
                 disabled={job.validRows === 0}
                 onClick={() => start(clean ? "CLEAN_ONLY" : "GOOD_ROWS_ONLY")}
               >
-                {clean
+                {busy === "import"
+                  ? `Adding ${job.validRows} ${job.validRows === 1 ? "student" : "students"}…`
+                  : clean
                   ? `Add ${job.validRows} ${job.validRows === 1 ? "student" : "students"}`
                   : `Add the ${job.validRows} ready ${job.validRows === 1 ? "student" : "students"} now`}
               </Button>
@@ -351,6 +495,13 @@ export function StudentImportModal({
               {failedAfterCheck > 0 &&
                 ` ${failedAfterCheck} could not be added at the last moment. Nothing half-finished was saved for them. Open the Students list, then upload those rows again.`}
             </Notice>
+            {finished.signInSheetAvailable && (
+              <Notice tone="warning" inline>
+                The sign-in sheet lists each new student's and guardian's sign-in name and temporary
+                password. It can be downloaded <strong>once</strong>, so download it now and hand each
+                person only their own line. If you lose it, reset the password from Users.
+              </Notice>
+            )}
             <p className="app-hint">
               Admission numbers were kept from your file or created for you. Next: set up fees so
               invoices can be raised for these students.
@@ -359,6 +510,11 @@ export function StudentImportModal({
               <Link to="/finance/structures" onClick={onClose}>
                 Set up fees
               </Link>
+              {finished.signInSheetAvailable && (
+                <Button type="button" variant="secondary" onClick={() => void downloadSheet()} busy={busy === "template"}>
+                  Download sign-in sheet
+                </Button>
+              )}
               <Button type="button" onClick={onClose}>
                 Done
               </Button>

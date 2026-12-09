@@ -57,7 +57,7 @@ class StaffBulkImportRowServiceTest {
                 "ACTIVE",LocalDate.parse("2026-06-01"),null,null,null,null,null,null,actorId,null,actorId,1);
         var login=new CreateUserResponse(userId,tenant,UserType.STAFF,"Asha Rao","asha@example.edu",
                 "+919876543210",null,"temporary-password",null,Instant.now(),null);
-        when(onboarding.onboard(eq(actor),any())).thenReturn(new StaffOnboardingResponse(profile,login,false));
+        when(onboarding.onboard(eq(actor),any(),eq(true))).thenReturn(new StaffOnboardingResponse(profile,login,false));
         StaffBulkImportRowService service=new StaffBulkImportRowService(onboarding,checklist,roleAssignments,jdbc);
         var row=new StaffBulkImportRowService.Row("Asha Rao","asha@example.edu","+919876543210",
                 "HEAD_OF_DEPARTMENT",null,null,"Science",LocalDate.parse("2026-06-01"),
@@ -65,11 +65,11 @@ class StaffBulkImportRowServiceTest {
         service.create(actor,institution,row);
         org.mockito.ArgumentCaptor<com.edu360.api.institution.StaffProfileRequest> request=
                 org.mockito.ArgumentCaptor.forClass(com.edu360.api.institution.StaffProfileRequest.class);
-        verify(onboarding).onboard(eq(actor),request.capture());
+        verify(onboarding).onboard(eq(actor),request.capture(),eq(true));
         assertThat(request.getValue().initialRoleCode()).isNull();
         verify(roleAssignments).assignRole(eq(actor),eq(userId),argThat(r->r.scopeType()==ScopeType.DEPARTMENT
                 && institution.equals(r.institutionId()) && department.equals(r.departmentId())));
-        verify(jdbc).update(contains("employment_type"),eq("PERMANENT"),eq("MSc Mathematics"),eq(new BigDecimal("8.5")),eq(actorId),eq(tenant),eq(staffId));
+        verify(jdbc).update(contains("employment_type"),eq("PERMANENT"),eq("MSc Mathematics"),eq(new BigDecimal("8.5")),eq("TEACHING"),eq(actorId),eq(tenant),eq(staffId));
         verify(checklist).checklist(actor,institution,staffId);
     }
 

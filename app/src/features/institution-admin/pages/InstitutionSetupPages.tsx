@@ -21,6 +21,7 @@ import {
   Panel,
   Modal,
   EmptyState,
+  MultiSelectField,
   Notice,
   SkeletonPage,
   SkeletonTable,
@@ -47,6 +48,8 @@ import {
   SetGradingSchemeModal,
   AllocateSubjectModal,
   PromotionRunModal,
+  SubjectCoveragePanel,
+  SubjectTeachersModal,
 } from "../components";
 import {
   institutionService,
@@ -56,6 +59,7 @@ import {
   type MasterCalendarEventItem,
   type InstitutionItem,
   type SchoolClassItem,
+  type CurrentClassTeacherItem,
   type SubjectItem,
   type CourseOfferingItem,
   type SectionItem,
@@ -67,6 +71,18 @@ import {
 import { sectionDisplayLabel } from "../lib/sectionLabel";
 import { formatDateTime, formatDay } from "../lib/formatDate";
 import "../institutionAdmin.css";
+import { ClassEditModal } from "../components/structure/ClassEditModal";
+import { ClassSubjectsModal } from "../components/structure/ClassSubjectsModal";
+import {
+  autoSectionNames,
+  existingOfferingKeys,
+  MAX_BULK_SECTIONS,
+  offeringKey,
+  nextClassOrder,
+  sortClasses,
+  swapOrders,
+  type SectionStyle,
+} from "../components/structure/quickSetup";
 import { termLockService, type TermLockItem } from "../api/termLockService";
 import { useActiveInstitutionId } from "../hooks/useActiveInstitutionId";
 import { AcademicSchedulePanel } from "../components/academic/AcademicSchedulePanel";
@@ -81,7 +97,7 @@ import {
   academicService,
   type ProgramRuleSetItem,
   type GradingSchemeItem,
-  type SubjectAllocationItem,
+  type CoverageRow,
   type PromotionRunItem,
 } from "../api/academicService";
 
@@ -136,19 +152,15 @@ function NoTenantNotice() {
   );
 }
 
+/** The result of an action is a toast (never an inline box), so it cannot overflow its card or repeat. */
 function ResultBanner({ status, message }: { status: Status; message: string }) {
-  if (status === "idle" || status === "busy" || !message) return null;
-  if (status === "success") {
-    return (
-      <div className="app-inline-notice" role="status">
-        {message}
-      </div>
-    );
-  }
-  if (status === "denied") {
-    return <ErrorState title="Permission denied" message={message} />;
-  }
-  return <ErrorState title="Could not complete this action" message={message} />;
+  useEffect(() => {
+    if (status === "idle" || status === "busy" || !message) return;
+    if (status === "success") toast.success(message);
+    else if (status === "denied") toast.error("Permission denied", message);
+    else toast.error("Could not complete this action", message);
+  }, [status, message]);
+  return null;
 }
 
 /** Centralises the submit → request → status/message plumbing shared by all six actions. */
@@ -869,11 +881,56 @@ export function ClassTeacherAssignmentPage() {
   const [sectionId, setSectionId] = useState("");
   const [staffAssignmentId, setStaffAssignmentId] = useState("");
   const [pickerError, setPickerError] = useState("");
+  const [current, setCurrent] = useState<CurrentClassTeacherItem[] | null>(null);
+  const [currentError, setCurrentError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const { status, message, run } = useAction<{
     sectionId: string;
     classTeacherAssignmentId: string;
     staffAssignmentId: string;
   }>();
+
+  // Who holds each section today; reloaded after every successful assignment.
+  const loadCurrent = useCallback(() => {
+    if (!tenantId || !institutionId) return;
+    institutionService
+      .listClassTeachers(tenantId, institutionId)
+      .then((rows) => {
+        setCurrent(rows);
+        setCurrentError("");
+      })
+      .catch(() =>
+        setCurrentError("Could not load the current class teachers. Reload the page to try again."),
+      );
+  }, [tenantId, institutionId]);
+  useEffect(() => {
+    loadCurrent();
+  }, [loadCurrent]);
+  useEffect(() => {
+    if (status === "success") loadCurrent();
+  }, [status, loadCurrent]);
+  const teacherOf = (id: string) => current?.find((row) => row.sectionId === id);
+  const change = (id: string) => {
+    setSectionId(id);
+    setStaffAssignmentId("");
+    formRef.current?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+  };
+  const holderNow = sectionId ? teacherOf(sectionId) : undefined;
+  // Same view as "Teacher for each subject": open on the sections still missing a class teacher.
+  const [listFilter, setListFilter] = useState<"missing" | "assigned" | "all" | null>(null);
+  const missingSections = sections.filter((section) => !teacherOf(section.sectionId));
+  const activeListFilter = listFilter ?? (missingSections.length > 0 ? "missing" : "all");
+  const shownSections =
+    activeListFilter === "missing"
+      ? missingSections
+      : activeListFilter === "assigned"
+        ? sections.filter((section) => teacherOf(section.sectionId))
+        : [...missingSections, ...sections.filter((section) => teacherOf(section.sectionId))];
+  const listFilters: ["missing" | "assigned" | "all", string, number][] = [
+    ["missing", "Not assigned", missingSections.length],
+    ["assigned", "Assigned", sections.length - missingSections.length],
+    ["all", "All", sections.length],
+  ];
 
   useEffect(() => {
     if (!tenantId || !institutionId) return undefined; // the page shows NoTenantNotice instead
@@ -955,7 +1012,7 @@ export function ClassTeacherAssignmentPage() {
           title="Section Class Teacher"
           description="Sections and staff are limited to the active school."
         >
-          <form onSubmit={submit} noValidate>
+          <form ref={formRef} onSubmit={submit} noValidate>
             <SectionPicker
               value={sectionId}
               options={sections.map((s) => ({
@@ -964,6 +1021,13 @@ export function ClassTeacherAssignmentPage() {
               }))}
               onChange={setSectionId}
             />
+            {sectionId && current && (
+              <p className="app-hint">
+                {holderNow
+                  ? `Now: ${holderNow.teacherName}, since ${formatDay(holderNow.since)}. Choosing a new teacher replaces them.`
+                  : "This section has no class teacher yet."}
+              </p>
+            )}
             <PersonPicker
               label="New Class Teacher"
               value={staffAssignmentId}
@@ -985,6 +1049,82 @@ export function ClassTeacherAssignmentPage() {
               Assign Class Teacher
             </Button>
           </form>
+        </Panel>
+      )}
+      {tenantId && institutionId && (
+        <Panel
+          title="Class teacher for each section"
+          description={
+            current === null
+              ? "Loading…"
+              : `${sections.length - missingSections.length} of ${sections.length} sections have a class teacher.` +
+                (missingSections.length > 0 ? ` ${missingSections.length} still need one.` : "")
+          }
+          action={
+            <div className="app-filter-tabs" role="group" aria-label="Filter the class teacher list">
+              {listFilters.map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`app-filter-tab${activeListFilter === id ? " app-filter-tab--active" : ""}`}
+                  aria-pressed={activeListFilter === id}
+                  disabled={current === null}
+                  onClick={() => setListFilter(id)}
+                >
+                  {label} ({current === null ? "…" : count})
+                </button>
+              ))}
+            </div>
+          }
+        >
+          {currentError ? (
+            <Notice tone="danger">{currentError}</Notice>
+          ) : (
+            <DataTable
+              key={activeListFilter}
+              headers={["Class · Section", "Class teacher", "Since", "Status", ""]}
+              ariaLabel="Current class teachers"
+              loading={current === null}
+              empty={current !== null && shownSections.length === 0}
+              emptyMessage={
+                sections.length === 0
+                  ? "No sections yet. Add them in Setup > Classes and sections."
+                  : activeListFilter === "missing"
+                    ? "Every section has a class teacher."
+                    : "No section has a class teacher yet."
+              }
+            >
+              {shownSections.map((section) => {
+                const holder = teacherOf(section.sectionId);
+                const label = sectionDisplayLabel(section, schoolClasses);
+                return (
+                  <tr key={section.sectionId}>
+                    <td>
+                      <strong>{label}</strong>
+                    </td>
+                    <td>
+                      {holder ? holder.teacherName : "—"}
+                    </td>
+                    <td>{holder ? formatDay(holder.since) : "—"}</td>
+                    <td>
+                      {holder ? <Badge tone="success">Assigned</Badge> : <Badge tone="warning">Not assigned</Badge>}
+                    </td>
+                    <td>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        aria-label={`${holder ? "Change" : "Assign"} class teacher for ${label}`}
+                        onClick={() => change(section.sectionId)}
+                      >
+                        {holder ? "Change" : "Assign"}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </DataTable>
+          )}
         </Panel>
       )}
     </div>
@@ -1165,11 +1305,13 @@ type CalendarEvent = {
   endDate: string;
 };
 
-export function CalendarEventsPage() {
+/** `yearsOnly` shows just the Academic years list (the school calendar's own tab). */
+export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean } = {}) {
   const navigate = useNavigate();
   const authTenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { isSupportSession, tenantId: supportTenantId, session } = useSupportSession();
   const tenantId = authTenantId || supportTenantId || "";
+  const { can } = useTenantAccess();
   const [institutionId, setInstitutionId] = useState("");
   const { institutions, error: institutionsError } = useInstitutions(tenantId);
   const institutionOptionsError = institutionsError ? getApiErrorMessage(institutionsError) : "";
@@ -1254,6 +1396,20 @@ export function CalendarEventsPage() {
     }
   }, [tenantId, institutionId]);
 
+  // A school with one institution needs no choosing: pick it and load its events.
+  const onlyInstitutionId = institutions.length === 1 ? institutions[0].institutionId : "";
+  useEffect(() => {
+    if (onlyInstitutionId && !institutionId) setInstitutionId(onlyInstitutionId);
+  }, [onlyInstitutionId, institutionId]);
+  const autoLoaded = useRef("");
+  const canManageEvents = can("CALENDAR_LOCAL_SET");
+  useEffect(() => {
+    if (!yearsOnly && canManageEvents && institutionId && isValidUuid(institutionId) && autoLoaded.current !== institutionId) {
+      autoLoaded.current = institutionId;
+      void loadEvents();
+    }
+  }, [yearsOnly, canManageEvents, institutionId, loadEvents]);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     const invalid =
@@ -1297,14 +1453,14 @@ export function CalendarEventsPage() {
   // Show the events as soon as an institution is chosen (a single institution is chosen for
   // you), so the page is never an empty box that waits for a "Load" click.
   useEffect(() => {
-    if (tenantId && isValidUuid(institutionId)) void loadEvents();
-  }, [tenantId, institutionId, loadEvents]);
+    if (!yearsOnly && tenantId && isValidUuid(institutionId)) void loadEvents();
+  }, [yearsOnly, tenantId, institutionId, loadEvents]);
 
   return (
     <div className="app-page">
       <PageHeader
-        title="Calendar & events"
-        description="Add and manage the academic sessions, holidays and events that apply to your institution."
+        title={yearsOnly ? "Academic years" : "Calendar & events"}
+        description={yearsOnly ? "Each school year, with its start and end dates. Holidays, events and the timetable belong to a year." : "Add and manage the academic sessions, holidays and events that apply to your institution."}
       />
       {!tenantId ? (
         <NoTenantNotice />
@@ -1397,6 +1553,7 @@ export function CalendarEventsPage() {
             )}
           </Panel>
 
+          {!yearsOnly && (<>
           {/* Master Calendar Events */}
           <Panel
             title="Calendar events"
@@ -1608,6 +1765,7 @@ export function CalendarEventsPage() {
               </form>
             </Panel>
           )}
+          </>)}
         </>
       )}
 
@@ -2003,6 +2161,7 @@ function EditStructureRecordModal({
   error,
   onClose,
   onSave,
+  onArchiveSection,
 }: {
   record: EditableStructureRecord | null;
   departments: DepartmentItem[];
@@ -2012,6 +2171,8 @@ function EditStructureRecordModal({
   error: string;
   onClose: () => void;
   onSave: (record: EditableStructureRecord, draft: StructureEditDraft) => void;
+  /** Shown only for a section, which has no row of its own in the merged classes table. */
+  onArchiveSection?: (section: SectionItem) => void;
 }) {
   const [draft, setDraft] = useState<StructureEditDraft>(() => {
     const empty: StructureEditDraft = {
@@ -2179,18 +2340,6 @@ function EditStructureRecordModal({
                 setDraft((current) => ({ ...current, name: event.target.value }))
               }
             />
-            <TextField
-              id="edit-class-order"
-              label="Display order"
-              type="number"
-              min={0}
-              step={1}
-              required
-              value={draft.displayOrder}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, displayOrder: event.target.value }))
-              }
-            />
           </>
         )}
         {record.kind === "section" && (
@@ -2248,6 +2397,16 @@ function EditStructureRecordModal({
           </>
         )}
         <div className="app-inline-actions">
+          {record.kind === "section" && onArchiveSection && (
+            <Button
+              type="button"
+              variant="danger"
+              disabled={submitting || !record.item.rowVersion}
+              onClick={() => onArchiveSection(record.item)}
+            >
+              Archive section
+            </Button>
+          )}
           <Button type="button" variant="secondary" disabled={submitting} onClick={onClose}>
             Cancel
           </Button>
@@ -2261,6 +2420,8 @@ function EditStructureRecordModal({
 }
 
 export function AcademicStructurePage() {
+  const { confirm: confirmAction, dialog: confirmActionDialog } = useConfirm();
+  const [editingSubjectsFor, setEditingSubjectsFor] = useState<string | null>(null);
   const navigate = useNavigate();
   const authTenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
@@ -2296,16 +2457,15 @@ export function AcademicStructurePage() {
   const [schoolSections, setSchoolSections] = useState<SectionItem[]>([]);
   const [schoolSessions, setSchoolSessions] = useState<AcademicSessionItem[]>([]);
   const [classNameDraft, setClassNameDraft] = useState("");
-  const [classOrderDraft, setClassOrderDraft] = useState("0");
+  const [sectionCountDraft, setSectionCountDraft] = useState("1");
+  const [sectionStyleDraft, setSectionStyleDraft] = useState<SectionStyle>("letters");
+  const [sectionSizeDraft, setSectionSizeDraft] = useState("40");
+  const [movingClassId, setMovingClassId] = useState<string | null>(null);
+  const [addingSectionFor, setAddingSectionFor] = useState<string | null>(null);
   const [classSaving, setClassSaving] = useState(false);
-  const [sectionDraft, setSectionDraft] = useState({
-    classId: "",
-    academicSessionId: "",
-    sectionName: "",
-    capacity: "60",
-  });
-  const [sectionSaving, setSectionSaving] = useState(false);
   const [loading, setLoading] = useState(false);
+  // "No classes yet" is shown only after this institution's structure has actually been read (UX-01).
+  const [structureLoadedFor, setStructureLoadedFor] = useState("");
   const [loadError, setError] = useState<string | null>(null);
   const error = loadError ?? (institutionsError ? getApiErrorMessage(institutionsError) : null);
 
@@ -2336,15 +2496,15 @@ export function AcademicStructurePage() {
   // The page used to show every panel at once (up to nine forms). Now one section is shown at a time.
   // The setup guide opens this page with ?tab=classes or ?tab=subjects so each guide step lands on its own part.
   const [searchParams] = useSearchParams();
-  const [structureTabChoice, setStructureTab] = useState(searchParams.get("tab") ?? "");
+  const [structureTabChoice, setStructureTab] = useState(() => { const t = searchParams.get("tab") ?? ""; return t === "sections" ? "classes" : t; });
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [subjectCodeDraft, setSubjectCodeDraft] = useState("");
   const [subjectCodeTouched, setSubjectCodeTouched] = useState(false);
   const [subjectNameDraft, setSubjectNameDraft] = useState("");
   const [subjectSaving, setSubjectSaving] = useState(false);
   const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
-  const [offerSubjectId, setOfferSubjectId] = useState("");
-  const [offerClassId, setOfferClassId] = useState("");
+  const [offerSubjectIds, setOfferSubjectIds] = useState<string[]>([]);
+  const [offerClassIds, setOfferClassIds] = useState<string[]>([]);
   const [offerSessionId, setOfferSessionId] = useState("");
   const [offerSaving, setOfferSaving] = useState(false);
   const [offerNotice, setOfferNotice] = useState("");
@@ -2386,8 +2546,8 @@ export function AcademicStructurePage() {
       setCurriculumVersions([]);
       setSubjects([]);
       setOfferings([]);
-      setOfferSubjectId("");
-      setOfferClassId("");
+      setOfferSubjectIds([]);
+      setOfferClassIds([]);
       setDepartments([]);
       setPrograms([]);
       setSchoolClasses([]);
@@ -2422,19 +2582,6 @@ export function AcademicStructurePage() {
         setSchoolSessions(sessions);
         setDepartments([]);
         setPrograms([]);
-        setSectionDraft((current) => ({
-          ...current,
-          classId: classes.some((item) => item.classId === current.classId)
-            ? current.classId
-            : (classes[0]?.classId ?? ""),
-          academicSessionId: sessions.some(
-            (item) => item.academicSessionId === current.academicSessionId,
-          )
-            ? current.academicSessionId
-            : (sessions.find((item) => item.status === "ACTIVE")?.academicSessionId ??
-              sessions[0]?.academicSessionId ??
-              ""),
-        }));
       } else {
         const [deptRes, progRes] = await Promise.all([
           institutionService.listDepartments(tenantId, id),
@@ -2456,7 +2603,10 @@ export function AcademicStructurePage() {
       setSchoolSessions([]);
       setError(getApiErrorMessage(err));
     } finally {
-      if (requestId === structureRequestRef.current) setLoading(false);
+      if (requestId === structureRequestRef.current) {
+        setLoading(false);
+        setStructureLoadedFor(id);
+      }
     }
   };
 
@@ -2464,31 +2614,120 @@ export function AcademicStructurePage() {
     await loadStructureFor(institutionId);
   };
 
+  const currentSessionId =
+    schoolSessions.find((item) => item.status === "ACTIVE")?.academicSessionId ??
+    schoolSessions[0]?.academicSessionId ??
+    "";
+  const sectionsOf = (classId: string) =>
+    schoolSections.filter(
+      (item) => item.classId === classId && item.academicSessionId === currentSessionId && item.status === "ACTIVE",
+    );
+
   const createSchoolClass = async (event: FormEvent) => {
     event.preventDefault();
     if (!isValidUuid(institutionId) || !classNameDraft.trim()) {
       setError("Enter a class name before creating the class.");
       return;
     }
-    const displayOrder = Number(classOrderDraft);
-    if (!Number.isInteger(displayOrder) || displayOrder < 0) {
-      setError("Display order must be a whole number of zero or greater.");
+    const count = sectionCountDraft.trim() === "" ? 0 : Number(sectionCountDraft);
+    if (!Number.isInteger(count) || count < 0 || count > MAX_BULK_SECTIONS) {
+      setError(`Number of sections must be a whole number from 0 to ${MAX_BULK_SECTIONS}.`);
+      return;
+    }
+    const capacity = Number(sectionSizeDraft);
+    if (count > 0 && (!Number.isInteger(capacity) || capacity < 1 || capacity > 10000)) {
+      setError("Students per section must be a whole number between 1 and 10,000.");
+      return;
+    }
+    if (count > 0 && !currentSessionId) {
+      setError("Create the academic year first, then add sections. Or set sections to 0 to add the class only.");
       return;
     }
     setClassSaving(true);
     setError(null);
     try {
-      await institutionService.createSchoolClass(tenantId, institutionId, {
+      const created = await institutionService.createSchoolClass(tenantId, institutionId, {
         className: classNameDraft.trim(),
-        displayOrder,
+        displayOrder: nextClassOrder(schoolClasses),
       });
+      const failed: string[] = [];
+      for (const sectionName of autoSectionNames(count, sectionStyleDraft)) {
+        try {
+          await institutionService.createSection(tenantId, institutionId, {
+            academicSessionId: currentSessionId,
+            classId: created.classId,
+            sectionName,
+            capacity,
+          });
+        } catch (cause) {
+          failed.push(`Section ${sectionName}: ${getApiErrorMessage(cause)}`);
+        }
+      }
       setClassNameDraft("");
-      setClassOrderDraft(String(schoolClasses.length));
       await loadStructureFor(institutionId);
+      if (failed.length) setError(`The class was added, but some sections were not. ${failed.join(" ")}`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
       setClassSaving(false);
+    }
+  };
+
+  /** Adds the next section to a class: D after A, B, C; or 4 after 1, 2, 3. Capacity copies the last section. */
+  const addNextSection = async (schoolClass: SchoolClassItem) => {
+    if (!currentSessionId) {
+      setError("Create the academic year first, then add sections.");
+      return;
+    }
+    const existing = sectionsOf(schoolClass.classId);
+    const usesNumbers = existing.length > 0 && existing.every((item) => /^\d+$/.test(item.sectionName));
+    const taken = new Set(existing.map((item) => item.sectionName.toUpperCase()));
+    const name = autoSectionNames(MAX_BULK_SECTIONS, usesNumbers ? "numbers" : "letters").find((n) => !taken.has(n));
+    if (!name) {
+      setError(`A class can have at most ${MAX_BULK_SECTIONS} sections here.`);
+      return;
+    }
+    setAddingSectionFor(schoolClass.classId);
+    setError(null);
+    try {
+      await institutionService.createSection(tenantId, institutionId, {
+        academicSessionId: currentSessionId,
+        classId: schoolClass.classId,
+        sectionName: name,
+        capacity: existing[existing.length - 1]?.capacity ?? 40,
+      });
+      await loadStructureFor(institutionId);
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      setAddingSectionFor(null);
+    }
+  };
+
+  /** Swaps a class with its neighbour. Two saves, each with its own version check. */
+  const moveClass = async (index: number, direction: -1 | 1) => {
+    const ordered = sortClasses(schoolClasses);
+    const a = ordered[index];
+    const b = ordered[index + direction];
+    if (!a || !b) return;
+    const [upper, lower] = direction === -1 ? [b, a] : [a, b];
+    const next = swapOrders(upper, lower);
+    setMovingClassId(a.classId);
+    setError(null);
+    try {
+      await institutionService.updateSchoolClass(tenantId, institutionId, upper.classId, upper.rowVersion ?? 0, {
+        className: upper.className,
+        displayOrder: next.upper,
+      });
+      await institutionService.updateSchoolClass(tenantId, institutionId, lower.classId, lower.rowVersion ?? 0, {
+        className: lower.className,
+        displayOrder: next.lower,
+      });
+    } catch (err) {
+      setError(getApiErrorMessage(err));
+    } finally {
+      await loadStructureFor(institutionId);
+      setMovingClassId(null);
     }
   };
 
@@ -2502,6 +2741,10 @@ export function AcademicStructurePage() {
     }
     if (!/^[A-Z0-9_.-]{2,20}$/.test(code)) {
       setError("Subject code must be 2 to 20 letters or numbers, for example MATH.");
+      return;
+    }
+    if (subjects.some((s) => s.status === "ACTIVE" && s.subjectName.trim().toLowerCase() === name.toLowerCase())) {
+      setError(`A subject named "${name}" already exists. Use a different name, for example "${name} (Advanced)".`);
       return;
     }
     setSubjectSaving(true);
@@ -2524,66 +2767,53 @@ export function AcademicStructurePage() {
     }
   };
 
+  /** Every ticked subject in every ticked class. Pairs already taught that year are skipped, never sent twice. */
+  const offeringPlan = (() => {
+    const taken = existingOfferingKeys(offerings, offerSessionId);
+    const pairs = offerSubjectIds.flatMap((subjectId) => offerClassIds.map((classId) => ({ subjectId, classId })));
+    const fresh = pairs.filter((pair) => !taken.has(offeringKey(pair.classId, pair.subjectId)));
+    return { fresh, skipped: pairs.length - fresh.length };
+  })();
+
   const createOffering = async (event: FormEvent) => {
     event.preventDefault();
-    if (!isValidUuid(institutionId) || !offerSubjectId || !offerClassId || !offerSessionId) {
-      setError("Choose a subject, a class and an academic session.");
+    if (!isValidUuid(institutionId) || offerSubjectIds.length === 0 || offerClassIds.length === 0 || !offerSessionId) {
+      setError("Choose at least one subject, at least one class and an academic session.");
       return;
     }
     setOfferSaving(true);
     setError(null);
     setOfferNotice("");
+    const subjectName = (id: string) => subjects.find((item) => item.subjectId === id)?.subjectName ?? "Subject";
+    const className = (id: string) => schoolClasses.find((item) => item.classId === id)?.className ?? "Class";
+    const failed: string[] = [];
+    let added = 0;
     try {
-      await institutionService.createCourseOffering(tenantId, institutionId, {
-        subjectId: offerSubjectId,
-        classId: offerClassId,
-        academicSessionId: offerSessionId,
-      });
-      setOfferSubjectId("");
-      setOfferNotice(
-        "The subject is now taught in that class. You can use it for exams and the timetable.",
-      );
+      for (const pair of offeringPlan.fresh) {
+        try {
+          await institutionService.createCourseOffering(tenantId, institutionId, {
+            subjectId: pair.subjectId,
+            classId: pair.classId,
+            academicSessionId: offerSessionId,
+          });
+          added += 1;
+        } catch (err) {
+          failed.push(`${subjectName(pair.subjectId)} in ${className(pair.classId)}: ${getApiErrorMessage(err)}`);
+        }
+      }
+      setOfferSubjectIds([]);
+      setOfferClassIds([]);
+      const skippedText = offeringPlan.skipped ? ` ${offeringPlan.skipped} were already added, so they were skipped.` : "";
+      setOfferNotice(`Added ${added} subject${added === 1 ? "" : "s"} to classes.${skippedText}`);
+      if (failed.length) setError(`${failed.length} could not be added. ${failed.join(" ")}`);
       await loadStructureFor(institutionId);
-    } catch (err) {
-      setError(getApiErrorMessage(err));
     } finally {
       setOfferSaving(false);
     }
   };
 
-  const createSchoolSection = async (event: FormEvent) => {
-    event.preventDefault();
-    if (
-      !isValidUuid(institutionId) ||
-      !sectionDraft.classId ||
-      !sectionDraft.academicSessionId ||
-      !sectionDraft.sectionName.trim()
-    ) {
-      setError("Choose a class and academic session, then enter a section name.");
-      return;
-    }
-    const capacity = Number(sectionDraft.capacity);
-    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 10000) {
-      setError("Section capacity must be a whole number between 1 and 10,000.");
-      return;
-    }
-    setSectionSaving(true);
-    setError(null);
-    try {
-      await institutionService.createSection(tenantId, institutionId, {
-        academicSessionId: sectionDraft.academicSessionId,
-        classId: sectionDraft.classId,
-        sectionName: sectionDraft.sectionName.trim(),
-        capacity,
-      });
-      setSectionDraft((current) => ({ ...current, sectionName: "" }));
-      await loadStructureFor(institutionId);
-    } catch (err) {
-      setError(getApiErrorMessage(err));
-    } finally {
-      setSectionSaving(false);
-    }
-  };
+  const subjectNameOf = (id: string) => subjects.find((item) => item.subjectId === id)?.subjectName ?? "Subject";
+  const classNameOf = (id: string | null) => schoolClasses.find((item) => item.classId === id)?.className ?? "Class";
 
   const loadCurriculumVersions = async () => {
     if (!isValidUuid(institutionId) || !selectedProgramId) {
@@ -2841,7 +3071,7 @@ export function AcademicStructurePage() {
       } else if (record.kind === "class") {
         const displayOrder = Number(draft.displayOrder);
         if (!draft.name.trim() || !Number.isInteger(displayOrder) || displayOrder < 0)
-          throw new Error("Enter a class name and non-negative whole-number display order.");
+          throw new Error("Enter a class name.");
         await institutionService.updateSchoolClass(
           tenantId,
           institutionId,
@@ -3082,8 +3312,7 @@ export function AcademicStructurePage() {
           items={
             isSchool
               ? [
-                  { id: "classes", label: "Classes", count: schoolClasses.length },
-                  { id: "sections", label: "Sections", count: schoolSections.length },
+                  { id: "classes", label: "Classes and sections", count: schoolClasses.length },
                   { id: "subjects", label: "Subjects", count: subjects.length },
                   { id: "bell", label: "Bell schedule" },
                 ]
@@ -3109,8 +3338,8 @@ export function AcademicStructurePage() {
             className="app-stack"
           >
             <Panel
-              title="School classes"
-              description="Create the year groups or grades used by this school. Display order controls how classes are presented."
+              title="Classes and sections"
+              description="Add a class with its sections in one step. Use the arrows to change the order classes appear in. Click a section to rename it or change its size."
               className="app-structure-data-panel"
             >
               {!isSupportSession && (
@@ -3124,53 +3353,160 @@ export function AcademicStructurePage() {
                         maxLength={30}
                         value={classNameDraft}
                         onChange={(event) => setClassNameDraft(event.target.value)}
-                        placeholder="For example, Grade 8"
+                        placeholder="For example, Grade 1"
                       />
                       <TextField
-                        id="school-class-order"
-                        label="Display order"
+                        id="school-class-section-count"
+                        label="Number of sections"
                         type="number"
                         min={0}
+                        max={MAX_BULK_SECTIONS}
                         step={1}
-                        required
-                        value={classOrderDraft}
-                        onChange={(event) => setClassOrderDraft(event.target.value)}
+                        value={sectionCountDraft}
+                        onChange={(event) => setSectionCountDraft(event.target.value)}
+                        hint="Use 0 to add the class only."
+                      />
+                      <SelectField
+                        id="school-class-section-style"
+                        label="Name sections as"
+                        value={sectionStyleDraft}
+                        onChange={(event) => setSectionStyleDraft(event.target.value as SectionStyle)}
+                      >
+                        <option value="letters">Letters (A, B, C)</option>
+                        <option value="numbers">Numbers (1, 2, 3)</option>
+                      </SelectField>
+                      <TextField
+                        id="school-class-section-size"
+                        label="Students per section"
+                        type="number"
+                        min={1}
+                        max={10000}
+                        step={1}
+                        value={sectionSizeDraft}
+                        onChange={(event) => setSectionSizeDraft(event.target.value)}
+                        hint="You can change each section later."
                       />
                     </div>
+                    {!currentSessionId && (
+                      <Notice tone="warning">
+                        Sections belong to an academic year, and none exists yet. You can add classes now and their
+                        sections later.{" "}
+                        <Button type="button" size="sm" variant="secondary" onClick={() => navigate("/calendar?tab=years")}>
+                          Create academic year
+                        </Button>
+                      </Notice>
+                    )}
+                    {classNameDraft.trim() && Number(sectionCountDraft) > 0 && (
+                      <p className="app-muted">
+                        Will add {classNameDraft.trim()} with sections{" "}
+                        {autoSectionNames(Number(sectionCountDraft), sectionStyleDraft).join(", ")}
+                        {currentSessionId
+                          ? ` for ${schoolSessions.find((item) => item.academicSessionId === currentSessionId)?.sessionLabel ?? "the current year"}.`
+                          : ". Create the academic year first to add sections."}
+                      </p>
+                    )}
                     <div className="app-inline-actions">
                       <Button type="submit" busy={classSaving}>
-                        Create class
+                        Add class
                       </Button>
                     </div>
                   </form>
                 </div>
               )}
-              {loading && schoolClasses.length === 0 ? (
+              {(loading || structureLoadedFor !== institutionId) && schoolClasses.length === 0 && !error ? (
                 <SkeletonTable rows={4} columns={4} />
               ) : null}
-              {!loading && !error && schoolClasses.length === 0 ? (
+              {!loading && !error && structureLoadedFor === institutionId && schoolClasses.length === 0 ? (
                 <EmptyState
-                  title="No classes configured"
-                  description="Create the first class or grade for this school."
+                  title="No classes yet"
+                  description="Add the first class or grade, with its sections, using the form above."
                 />
               ) : schoolClasses.length > 0 ? (
                 <DataTable
                   headers={[
+                    ...(!isSupportSession ? ["Order"] : []),
                     "Class or grade",
-                    "Display order",
-                    "Student access",
+                    "Sections",
                     "Status",
                     ...(!isSupportSession ? ["Actions"] : []),
                   ]}
-                  ariaLabel="Classes"
+                  ariaLabel="Classes and sections"
                 >
-                  {schoolClasses.map((schoolClass) => (
+                  {sortClasses(schoolClasses).map((schoolClass, index, ordered) => (
                     <tr key={schoolClass.classId}>
+                      {!isSupportSession && (
+                        <td>
+                          <div className="app-inline-actions">
+                            <Button
+                              size="sm"
+                              variant="tertiary"
+                              aria-label={`Move ${schoolClass.className} up`}
+                              title="Move up"
+                              disabled={index === 0 || movingClassId !== null}
+                              onClick={() => void moveClass(index, -1)}
+                            >
+                              ↑
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="tertiary"
+                              aria-label={`Move ${schoolClass.className} down`}
+                              title="Move down"
+                              disabled={index === ordered.length - 1 || movingClassId !== null}
+                              onClick={() => void moveClass(index, 1)}
+                            >
+                              ↓
+                            </Button>
+                          </div>
+                        </td>
+                      )}
                       <td>
                         <strong>{schoolClass.className}</strong>
                       </td>
-                      <td>{schoolClass.displayOrder}</td>
-                      <td>{schoolClass.studentLoginEnabled ? "Enabled" : "Disabled"}</td>
+                      <td>
+                        <div className="app-inline-actions">
+                          {sectionsOf(schoolClass.classId).length === 0 && (
+                            <span className="app-muted">No sections</span>
+                          )}
+                          {sectionsOf(schoolClass.classId).map((section) =>
+                            isSupportSession ? (
+                              <Link
+                                key={section.sectionId}
+                                to={`/admin/setup/structure/${institutionId}/sections/${section.sectionId}`}
+                              >
+                                {section.sectionName}
+                              </Link>
+                            ) : (
+                              <Button
+                                key={section.sectionId}
+                                size="sm"
+                                variant="secondary"
+                                aria-label={`Edit section ${section.sectionName} of ${schoolClass.className}`}
+                                title={`Section ${section.sectionName}, ${section.capacity ?? "no limit"} students. Click to edit.`}
+                                onClick={() => {
+                                  setEditError("");
+                                  setEditingRecord({ kind: "section", item: section });
+                                }}
+                              >
+                                {section.sectionName}
+                                {section.capacity ? ` · ${section.capacity}` : ""}
+                              </Button>
+                            ),
+                          )}
+                          {!isSupportSession && schoolClass.status === "ACTIVE" && (
+                            <Button
+                              size="sm"
+                              variant="tertiary"
+                              busy={addingSectionFor === schoolClass.classId}
+                              disabled={addingSectionFor !== null}
+                              aria-label={`Add a section to ${schoolClass.className}`}
+                              onClick={() => void addNextSection(schoolClass)}
+                            >
+                              + Section
+                            </Button>
+                          )}
+                        </div>
+                      </td>
                       <td>
                         <Badge tone={schoolClass.status === "ACTIVE" ? "success" : "neutral"}>
                           {schoolClass.status === "ACTIVE" ? "Active" : schoolClass.status}
@@ -3182,6 +3518,7 @@ export function AcademicStructurePage() {
                             <Button
                               size="sm"
                               variant="secondary"
+                              aria-label={`Edit ${schoolClass.className}`}
                               onClick={() => {
                                 setEditError("");
                                 setEditingRecord({ kind: "class", item: schoolClass });
@@ -3192,7 +3529,7 @@ export function AcademicStructurePage() {
                             <Button
                               size="sm"
                               variant="danger"
-                              disabled={!schoolClass.rowVersion}
+                              disabled={!schoolClass.rowVersion || schoolClass.status !== "ACTIVE"}
                               onClick={() => {
                                 setArchiveError("");
                                 setArchiveTarget({
@@ -3215,208 +3552,6 @@ export function AcademicStructurePage() {
             </Panel>
             {!isSupportSession && (
               <div className="app-inline-actions">
-                <Button type="button" onClick={() => setStructureTab("sections")}>
-                  Next: add sections
-                </Button>
-              </div>
-            )}
-          </div>
-
-          <div
-            role="tabpanel"
-            id="structure-panel-sections"
-            aria-labelledby="tab-sections"
-            hidden={structureTab !== "sections"}
-            className="app-stack"
-          >
-            <Panel
-              title="School sections"
-              description="Create sections within a class and academic session. Section IDs can then be used by teacher assignment workflows."
-              className="app-structure-data-panel"
-            >
-              {schoolSessions.length === 0 ? (
-                <EmptyState
-                  title="Create the academic year first"
-                  description="Sections belong to an academic year. Create the current year, then come back here."
-                  action={
-                    !isSupportSession ? (
-                      <Button
-                        type="button"
-                        onClick={() => navigate("/admin/setup/calendar-events")}
-                      >
-                        Create academic year
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ) : schoolClasses.length === 0 ? (
-                <EmptyState
-                  title="Create a class first"
-                  description="Sections belong to a school class. Create at least one class before adding sections."
-                  action={
-                    !isSupportSession ? (
-                      <Button type="button" onClick={() => setStructureTab("classes")}>
-                        Go to Classes
-                      </Button>
-                    ) : undefined
-                  }
-                />
-              ) : !isSupportSession ? (
-                <form onSubmit={createSchoolSection} className="app-form">
-                  <div className="app-form-grid">
-                    <SelectField
-                      id="school-section-class"
-                      label="Class or grade"
-                      value={sectionDraft.classId}
-                      onChange={(event) =>
-                        setSectionDraft({ ...sectionDraft, classId: event.target.value })
-                      }
-                    >
-                      {schoolClasses.map((schoolClass) => (
-                        <option key={schoolClass.classId} value={schoolClass.classId}>
-                          {schoolClass.className}
-                        </option>
-                      ))}
-                    </SelectField>
-                    <SelectField
-                      id="school-section-session"
-                      label="Academic session"
-                      value={sectionDraft.academicSessionId}
-                      onChange={(event) =>
-                        setSectionDraft({ ...sectionDraft, academicSessionId: event.target.value })
-                      }
-                    >
-                      {schoolSessions.map((session) => (
-                        <option key={session.academicSessionId} value={session.academicSessionId}>
-                          {session.sessionLabel} ({session.startDate} – {session.endDate})
-                        </option>
-                      ))}
-                    </SelectField>
-                    <TextField
-                      id="school-section-capacity"
-                      label="Section capacity"
-                      type="number"
-                      min={1}
-                      max={10000}
-                      step={1}
-                      required
-                      value={sectionDraft.capacity}
-                      onChange={(event) =>
-                        setSectionDraft({ ...sectionDraft, capacity: event.target.value })
-                      }
-                    />
-                    <TextField
-                      id="school-section-name"
-                      label="Section name"
-                      required
-                      maxLength={20}
-                      value={sectionDraft.sectionName}
-                      onChange={(event) =>
-                        setSectionDraft({ ...sectionDraft, sectionName: event.target.value })
-                      }
-                      placeholder="For example, A"
-                    />
-                  </div>
-                  <div className="app-inline-actions">
-                    <Button type="submit" busy={sectionSaving}>
-                      Create section
-                    </Button>
-                  </div>
-                </form>
-              ) : null}
-              {!loading &&
-              !error &&
-              schoolSections.length === 0 &&
-              schoolClasses.length > 0 &&
-              schoolSessions.length > 0 ? (
-                <EmptyState
-                  title="No sections configured"
-                  description="Create the first section for a class and academic session."
-                />
-              ) : schoolSections.length > 0 ? (
-                <DataTable
-                  headers={[
-                    "Section",
-                    "Class or grade",
-                    "Academic session",
-                    "Capacity",
-                    "Status",
-                    ...(!isSupportSession ? ["Actions"] : []),
-                  ]}
-                  ariaLabel="Sections"
-                >
-                  {schoolSections.map((section) => (
-                    <tr key={section.sectionId}>
-                      <td>
-                        <strong>
-                          <Link
-                            to={`/admin/setup/structure/${institutionId}/sections/${section.sectionId}`}
-                          >
-                            Section {section.sectionName}
-                          </Link>
-                        </strong>
-                      </td>
-                      <td>
-                        {schoolClasses.find((item) => item.classId === section.classId)
-                          ?.className ?? "Class unavailable"}
-                      </td>
-                      <td>
-                        {schoolSessions.find(
-                          (item) => item.academicSessionId === section.academicSessionId,
-                        )?.sessionLabel ?? section.academicSessionId}
-                      </td>
-                      <td>{section.capacity ?? "Not set"}</td>
-                      <td>
-                        <Badge tone={section.status === "ACTIVE" ? "success" : "neutral"}>
-                          {section.status === "ACTIVE" ? "Active" : section.status}
-                        </Badge>
-                      </td>
-                      {!isSupportSession && (
-                        <td>
-                          <div className="app-inline-actions">
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              onClick={() => {
-                                setEditError("");
-                                setEditingRecord({ kind: "section", item: section });
-                              }}
-                            >
-                              Edit
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              disabled={!section.rowVersion}
-                              onClick={() => {
-                                setArchiveError("");
-                                setArchiveTarget({
-                                  kind: "section",
-                                  id: section.sectionId,
-                                  name: `Section ${section.sectionName}`,
-                                  rowVersion: section.rowVersion,
-                                });
-                              }}
-                            >
-                              Archive
-                            </Button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </DataTable>
-              ) : null}
-            </Panel>
-            {!isSupportSession && (
-              <div className="app-inline-actions">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setStructureTab("classes")}
-                >
-                  Back: classes
-                </Button>
                 <Button type="button" onClick={() => setStructureTab("subjects")}>
                   Next: add subjects
                 </Button>
@@ -3511,36 +3646,30 @@ export function AcademicStructurePage() {
                 {!isSupportSession && (
                   <form onSubmit={createOffering} className="app-form">
                     <div className="app-form-grid">
-                      <SelectField
+                      <MultiSelectField
                         id="offer-subject"
-                        label="Subject"
+                        label="Subjects"
                         required
-                        value={offerSubjectId}
-                        onChange={(event) => setOfferSubjectId(event.target.value)}
-                        hint={subjects.length === 0 ? "Create a subject first." : undefined}
-                      >
-                        <option value="">Choose a subject</option>
-                        {subjects.map((subject) => (
-                          <option key={subject.subjectId} value={subject.subjectId}>
-                            {subject.subjectName}
-                          </option>
-                        ))}
-                      </SelectField>
-                      <SelectField
+                        placeholder="Type to search subjects"
+                        options={subjects.map((item) => ({ value: item.subjectId, label: item.subjectName }))}
+                        selected={offerSubjectIds}
+                        onChange={setOfferSubjectIds}
+                        emptyText="Create a subject first."
+                        disabled={offerSaving}
+                      />
+                      <MultiSelectField
                         id="offer-class"
-                        label="Class"
+                        label="Classes"
                         required
-                        value={offerClassId}
-                        onChange={(event) => setOfferClassId(event.target.value)}
-                        hint={schoolClasses.length === 0 ? "Create a class first." : undefined}
-                      >
-                        <option value="">Choose a class</option>
-                        {schoolClasses.map((item) => (
-                          <option key={item.classId} value={item.classId}>
-                            {item.className}
-                          </option>
-                        ))}
-                      </SelectField>
+                        placeholder="Type to search classes"
+                        options={sortClasses(schoolClasses)
+                          .filter((item) => item.status === "ACTIVE")
+                          .map((item) => ({ value: item.classId, label: item.className }))}
+                        selected={offerClassIds}
+                        onChange={setOfferClassIds}
+                        emptyText="Create a class first."
+                        disabled={offerSaving}
+                      />
                       <SelectField
                         id="offer-session"
                         label="Academic session"
@@ -3560,46 +3689,66 @@ export function AcademicStructurePage() {
                       <Button
                         type="submit"
                         busy={offerSaving}
-                        disabled={!offerSubjectId || !offerClassId || !offerSessionId}
+                        disabled={offeringPlan.fresh.length === 0 || !offerSessionId}
                       >
-                        Add to class
+                        {offeringPlan.fresh.length > 1
+                          ? `Add ${offeringPlan.fresh.length} subject-class pairs`
+                          : "Add to class"}
                       </Button>
                     </div>
                   </form>
                 )}
-                {offerings.length === 0 ? (
+                {offerings.filter((item) => item.academicSessionId === offerSessionId).length === 0 ? (
                   <EmptyState
                     title="No subject is taught in a class yet"
-                    description="Add one above, for example Mathematics in Class 1."
+                    description="Choose subjects and classes above, for example Mathematics in Class 1."
                   />
                 ) : (
-                  <DataTable headers={["Subject", "Class", "Session"]} ariaLabel="Course offerings">
-                    {offerings.map((offering) => (
-                      <tr key={offering.courseOfferingId}>
-                        <td>
-                          <strong>
-                            {subjects.find((item) => item.subjectId === offering.subjectId)
-                              ?.subjectName ?? "Subject"}
-                          </strong>
-                        </td>
-                        <td>
-                          {schoolClasses.find((item) => item.classId === offering.classId)
-                            ?.className ?? "Class"}
-                        </td>
-                        <td>
-                          {schoolSessions.find(
-                            (item) => item.academicSessionId === offering.academicSessionId,
-                          )?.sessionLabel ?? "Session"}
-                        </td>
-                      </tr>
-                    ))}
+                  <DataTable
+                    headers={[
+                      "Class",
+                      `Subjects taught in ${schoolSessions.find((item) => item.academicSessionId === offerSessionId)?.sessionLabel ?? "this year"}`,
+                      ...(!isSupportSession ? ["Actions"] : []),
+                    ]}
+                    ariaLabel="Subjects taught in each class"
+                  >
+                    {sortClasses(schoolClasses)
+                      .map((schoolClass) => ({
+                        schoolClass,
+                        items: offerings
+                          .filter((item) => item.classId === schoolClass.classId && item.academicSessionId === offerSessionId)
+                          .sort((x, y) => subjectNameOf(x.subjectId).localeCompare(subjectNameOf(y.subjectId))),
+                      }))
+                      .filter((row) => row.items.length > 0)
+                      .map(({ schoolClass, items }) => (
+                        <tr key={schoolClass.classId}>
+                          <td>
+                            <strong>{schoolClass.className}</strong>
+                          </td>
+                          <td>
+                            {items.map((offering) => subjectNameOf(offering.subjectId)).join(", ")}
+                          </td>
+                          {!isSupportSession && (
+                            <td>
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                aria-label={`Edit subjects for ${schoolClass.className}`}
+                                onClick={() => setEditingSubjectsFor(schoolClass.classId)}
+                              >
+                                Edit
+                              </Button>
+                            </td>
+                          )}
+                        </tr>
+                      ))}
                   </DataTable>
                 )}
               </Panel>
             )}
             <div className="app-inline-actions">
-              <Button type="button" variant="secondary" onClick={() => setStructureTab("sections")}>
-                Back: sections
+              <Button type="button" variant="secondary" onClick={() => setStructureTab("classes")}>
+                Back: classes and sections
               </Button>
               <Button type="button" onClick={() => setStructureTab("bell")}>
                 Next: bell schedule
@@ -4180,13 +4329,42 @@ export function AcademicStructurePage() {
         </>
       )}
 
+      {confirmActionDialog}
+      {editingSubjectsFor && (
+        <ClassSubjectsModal
+          tenantId={tenantId}
+          institutionId={institutionId}
+          classId={editingSubjectsFor}
+          className={classNameOf(editingSubjectsFor)}
+          academicSessionId={offerSessionId}
+          yearLabel={schoolSessions.find((item) => item.academicSessionId === offerSessionId)?.sessionLabel ?? "this year"}
+          subjects={subjects}
+          current={offerings.filter(
+            (item) => item.classId === editingSubjectsFor && item.academicSessionId === offerSessionId,
+          )}
+          onClose={() => setEditingSubjectsFor(null)}
+          onChanged={() => loadStructureFor(institutionId)}
+        />
+      )}
+      {editingRecord?.kind === "class" && (
+        <ClassEditModal
+          key={editingRecord.item.classId}
+          tenantId={tenantId}
+          institutionId={institutionId}
+          schoolClass={schoolClasses.find((item) => item.classId === editingRecord.item.classId) ?? editingRecord.item}
+          sections={sectionsOf(editingRecord.item.classId)}
+          academicSessionId={currentSessionId}
+          onClose={() => setEditingRecord(null)}
+          onChanged={() => loadStructureFor(institutionId)}
+        />
+      )}
       <EditStructureRecordModal
         key={
           editingRecord
             ? `${editingRecord.kind}-${editingRecord.kind === "department" ? editingRecord.item.departmentId : editingRecord.kind === "program" ? editingRecord.item.programId : editingRecord.kind === "class" ? editingRecord.item.classId : editingRecord.item.sectionId}`
             : "none"
         }
-        record={editingRecord}
+        record={editingRecord?.kind === "class" ? null : editingRecord}
         departments={departments}
         classes={schoolClasses}
         sessions={schoolSessions}
@@ -4198,7 +4376,28 @@ export function AcademicStructurePage() {
             setEditError("");
           }
         }}
-        onSave={(record, draft) => void saveStructureRecord(record, draft)}
+        onSave={(record, draft) =>
+          void (async () => {
+            const ok = await confirmAction({
+              title: "Save these changes?",
+              message: `The ${record.kind} will be updated everywhere it is used.`,
+              confirmLabel: "Save changes",
+              confirmTone: "primary",
+            });
+            if (ok) await saveStructureRecord(record, draft);
+          })()
+        }
+        onArchiveSection={(section) => {
+          const className = schoolClasses.find((item) => item.classId === section.classId)?.className;
+          setEditingRecord(null);
+          setArchiveError("");
+          setArchiveTarget({
+            kind: "section",
+            id: section.sectionId,
+            name: `Section ${section.sectionName}${className ? ` of ${className}` : ""}`,
+            rowVersion: section.rowVersion,
+          });
+        }}
       />
       {archiveTarget && (
         <Modal
@@ -4209,9 +4408,9 @@ export function AcademicStructurePage() {
               setArchiveError("");
             }
           }}
-          title={`Archive ${archiveTarget.kind}`}
+          title={`Archive ${archiveTarget.kind}?`}
           titleId="archive-structure-record-title"
-          description={`Archive “${archiveTarget.name}”? The record is retained for audit and cannot be used for new assignments.`}
+          description={`Are you sure you want to archive “${archiveTarget.name}”? It will no longer be used for new students, timetables or teachers. It is kept in the records and is not deleted.`}
           size="sm"
         >
           {archiveError && <Notice tone="danger">{archiveError}</Notice>}
@@ -4439,13 +4638,8 @@ export function TermLockPage() {
       {sessionsLoadError && <Notice tone="danger" inline>{sessionsLoadError}</Notice>}
       {lockFormError && <Notice tone="danger">{lockFormError}</Notice>}
       {feedback && (
-        <Notice tone={feedback.tone} className="mb-4">
-          <div className="ia-row">
-            <span>{feedback.message}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>
-              Dismiss
-            </Button>
-          </div>
+        <Notice tone={feedback.tone} className="mb-4" onDismiss={() => setFeedback(null)}>
+          {feedback.message}
         </Notice>
       )}
 
@@ -4893,13 +5087,8 @@ export function DelegationsApprovalsPage() {
       />
 
       {feedback && (
-        <Notice tone={feedback.tone} className="mb-4">
-          <div className="app-feedback-row">
-            <span>{feedback.message}</span>
-            <Button variant="tertiary" size="sm" onClick={() => setFeedback(null)}>
-              Dismiss
-            </Button>
-          </div>
+        <Notice tone={feedback.tone} className="mb-4" onDismiss={() => setFeedback(null)}>
+          {feedback.message}
         </Notice>
       )}
 
@@ -4941,7 +5130,7 @@ export function DelegationsApprovalsPage() {
               !eligibleDelegatesError &&
               eligibleDelegates.length === 0 && (
                 <Notice tone="warning">
-                  No active colleagues are eligible for delegation within your current scope.
+                  No colleagues can be chosen yet. Someone appears here only after they have activated their sign-in and work within your scope.
                 </Notice>
               )}
 
@@ -5242,8 +5431,38 @@ export function AcademicGovernancePage() {
   const [schemeModalOpen, setSchemeModalOpen] = useState(false);
 
   // Subject allocation state (Story #36: SUBJECT_ALLOCATE)
-  const [allocations, setAllocations] = useState<SubjectAllocationItem[]>([]);
   const [allocationModalOpen, setAllocationModalOpen] = useState(false);
+  const [allocationPreset, setAllocationPreset] = useState<{
+    institutionId: string;
+    courseOfferingId: string;
+    sectionId: string;
+  } | null>(null);
+  const [allocationReload, setAllocationReload] = useState(0);
+  // The coverage list is for one institution: the role's own, the only one, or the one picked here.
+  const activeInstitutionId = useActiveInstitutionId();
+  const { institutions: allocationInstitutions, loading: allocationInstitutionsLoading } = useInstitutions(tenantId, {
+    enabled: activeTab === "allocation" && !activeInstitutionId,
+  });
+  const [pickedAllocationInstitutionId, setPickedAllocationInstitutionId] = useState("");
+  const allocationInstitutionId =
+    activeInstitutionId ||
+    pickedAllocationInstitutionId ||
+    allocationInstitutions[0]?.institutionId ||
+    "";
+  // The subject whose teachers are being edited (SubjectTeachersModal), or null.
+  const [editingTeachersRow, setEditingTeachersRow] = useState<CoverageRow | null>(null);
+  const openAllocation = (row?: CoverageRow) => {
+    setAllocationPreset(
+      row && allocationInstitutionId
+        ? {
+            institutionId: allocationInstitutionId,
+            courseOfferingId: row.courseOfferingId,
+            sectionId: row.sectionId,
+          }
+        : null,
+    );
+    setAllocationModalOpen(true);
+  };
 
   // Promotion run state (Stories #39 & #40: PROMOTION_RUN / PROMOTION_APPROVE)
   const [promotionRuns, setPromotionRuns] = useState<PromotionRunItem[]>([]);
@@ -5266,12 +5485,6 @@ export function AcademicGovernancePage() {
       academicService
         .listGradingSchemes(tenantId)
         .then(setSchemes)
-        .catch((err) => setLoadError(getApiErrorMessage(err)))
-        .finally(() => setLoading(false));
-    } else if (activeTab === "allocation") {
-      academicService
-        .listSubjectAllocations(tenantId)
-        .then(setAllocations)
         .catch((err) => setLoadError(getApiErrorMessage(err)))
         .finally(() => setLoading(false));
     } else if (activeTab === "promotion") {
@@ -5335,7 +5548,7 @@ export function AcademicGovernancePage() {
           ) : activeTab === "grading" ? (
             <Button onClick={() => setSchemeModalOpen(true)}>+ Set Grading Scheme</Button>
           ) : activeTab === "allocation" ? (
-            <Button onClick={() => setAllocationModalOpen(true)}>+ Allocate Subject</Button>
+            <Button onClick={() => openAllocation()}>+ Allocate Subject</Button>
           ) : (
             <Button onClick={() => setPromotionModalOpen(true)}>+ New Promotion Run</Button>
           )
@@ -5468,38 +5681,35 @@ export function AcademicGovernancePage() {
         tabIndex={0}
         hidden={activeTab !== "allocation"}
       >
-        {!loading && !loadError && activeTab === "allocation" && (
-          <Panel
-            title="Subject allocations"
-            description="Allocate courses to teachers for specific class sections or elective subject groups."
-          >
-            <DataTable
-              headers={["Course offering", "Section / Group", "Teacher", "Status"]}
-              ariaLabel="Subject allocations"
-              empty={allocations.length === 0}
-              emptyMessage="No subjects allocated yet."
-            >
-              {allocations.map((a) => (
-                <tr key={a.subjectAllocationId}>
-                  <td>Course offering selected</td>
-                  <td>
-                    {a.sectionId
-                      ? "Section selected"
-                      : a.subjectGroupId
-                        ? "Subject group selected"
-                        : "—"}
-                  </td>
-                  <td>Teacher assigned</td>
-                  <td>
-                    <Badge tone={a.status === "ACTIVE" ? "success" : "neutral"}>
-                      {formatStatusLabel(a.status)}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </DataTable>
-          </Panel>
-        )}
+        {activeTab === "allocation" &&
+          (allocationInstitutionId ? (
+            <div className="app-stack">
+              {!activeInstitutionId && allocationInstitutions.length > 1 && (
+                <InstitutionPicker
+                  id="allocation-institution"
+                  institutions={allocationInstitutions}
+                  value={allocationInstitutionId}
+                  onChange={setPickedAllocationInstitutionId}
+                />
+              )}
+              <SubjectCoveragePanel
+                tenantId={tenantId}
+                institutionId={allocationInstitutionId}
+                reloadKey={allocationReload}
+                canAllocate={canTenantAction("SUBJECT_ALLOCATE")}
+                onAssign={openAllocation}
+                onChangeTeacher={setEditingTeachersRow}
+              />
+            </div>
+          ) : allocationInstitutionsLoading ? (
+            <SkeletonTable rows={6} columns={4} />
+          ) : (
+            <EmptyState
+              title="No institution found"
+              description="Subject allocations belong to a school or college. Add one in Classes & structure first."
+              icon="book"
+            />
+          ))}
       </div>
 
       <div
@@ -5606,18 +5816,33 @@ export function AcademicGovernancePage() {
         saving={saving}
       />
 
+      {editingTeachersRow && allocationInstitutionId && (
+        <SubjectTeachersModal
+          tenantId={tenantId}
+          institutionId={allocationInstitutionId}
+          row={editingTeachersRow}
+          onClose={() => setEditingTeachersRow(null)}
+          onChanged={() => setAllocationReload((n) => n + 1)}
+        />
+      )}
+
       {/* Subject Allocation Modal */}
       <AllocateSubjectModal
         tenantId={tenantId}
         isOpen={allocationModalOpen}
-        onClose={() => setAllocationModalOpen(false)}
+        preset={allocationPreset}
+        onClose={() => {
+          setAllocationModalOpen(false);
+          setAllocationPreset(null);
+        }}
         onSubmit={async (data) => {
           setSaving(true);
           try {
             await academicService.allocateSubject(tenantId, data);
             setFeedback({ tone: "success", message: "Subject allocated to teacher." });
             setAllocationModalOpen(false);
-            fetchCurrentTab();
+            setAllocationPreset(null);
+            setAllocationReload((n) => n + 1);
           } catch (err: unknown) {
             setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
             throw err;

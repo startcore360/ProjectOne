@@ -148,9 +148,9 @@ export function CreateCustomRoleModal({
           value={customScope}
           onChange={(e) => setCustomScope(e.target.value)}
         >
-          <option value="TENANT">Everywhere</option>
-          <option value="INSTITUTION">Institution</option>
-          <option value="DEPARTMENT">Department</option>
+          {/* The server accepts only these two values; "Everywhere" and "Department" were refused (HTTP 400). */}
+          <option value="INSTITUTION">{schoolOnly ? "This school" : "Institution"}</option>
+          {!schoolOnly && <option value="UNIVERSITY_OFFICE">University office</option>}
         </SelectField>
       </div>
 

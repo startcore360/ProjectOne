@@ -112,7 +112,7 @@ export function StudentFamilyImportModal({ tenantId, isOpen, onClose, onImportCo
         <Button type="submit" form={formId} busy={validating} disabled={!institutionId || !csvContent.trim()}>Check the rows</Button>
       ) : (
         <Button onClick={() => void startImport()} busy={starting} disabled={job.validRows === 0 || starting}>
-          Import {job.validRows} valid {job.validRows === 1 ? "row" : "rows"}
+          {starting ? `Importing ${job.validRows} ${job.validRows === 1 ? "row" : "rows"}…` : `Import ${job.validRows} valid ${job.validRows === 1 ? "row" : "rows"}`}
         </Button>
       )}
     </>

@@ -20,6 +20,7 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import com.edu360.api.platformops.support.SupportSessionAuthenticationFilter;
+import com.edu360.api.security.ApiRateLimitFilter;
 
 import lombok.RequiredArgsConstructor;
 
@@ -49,6 +50,7 @@ public class SecurityConfig {
     private final TrialReadOnlyFilter trialReadOnlyFilter;
     private final SupportSessionAuthenticationFilter supportSessionAuthenticationFilter;
     private final TokenHostMatchingFilter tokenHostMatchingFilter;
+    private final ApiRateLimitFilter apiRateLimitFilter;
     private final Environment environment;
 
     @Value("${app.cors.allowed-origin:http://localhost:5273}")
@@ -118,7 +120,10 @@ public class SecurityConfig {
                 .addFilterBefore(supportSessionAuthenticationFilter, BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(tokenHostMatchingFilter, BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(mustChangePasswordFilter, TokenHostMatchingFilter.class)
-                .addFilterAfter(trialReadOnlyFilter, MustChangePasswordFilter.class);
+                .addFilterAfter(trialReadOnlyFilter, MustChangePasswordFilter.class)
+                // SEC-V4-12: general request limit, after the token check so a signed-in caller is
+                // counted per user account and an anonymous one per network address.
+                .addFilterAfter(apiRateLimitFilter, TrialReadOnlyFilter.class);
         return http.build();
     }
 

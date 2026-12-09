@@ -107,3 +107,42 @@
   font-size: var(--fs-label);
   font-weight: var(--fw-semibold);
 }
+
+/* Subject allocations: a slot may have more than one teacher; stack them. */
+.subject-coverage__teachers { display: grid; gap: var(--space-1); }
+.subject-coverage__none { color: var(--color-text-muted); }
+.subject-coverage__cell { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+/* A name never breaks across lines: "Aditya Rao" on one line, one teacher per line. */
+.subject-coverage__teachers > span { white-space: nowrap; }
+/* A filled cell is a visible, clickable box: names on the left, a pencil in its own column at the bottom right,
+   so the pencil can never sit on top of a name. */
+.subject-coverage__cell-button {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  column-gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.subject-coverage__cell-button:hover { border-color: var(--color-primary); background: var(--color-bg-subtle); }
+.subject-coverage__cell-button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.subject-coverage__edit {
+  width: 14px;
+  height: 14px;
+  margin-bottom: 2px;
+  fill: none;
+  stroke: var(--color-primary);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.7;
+}
+.subject-coverage__cell-button:hover .subject-coverage__edit,
+.subject-coverage__cell-button:focus-visible .subject-coverage__edit { opacity: 1; }

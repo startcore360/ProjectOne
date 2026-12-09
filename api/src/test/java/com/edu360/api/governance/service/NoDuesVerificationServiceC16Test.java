@@ -62,6 +62,39 @@ class NoDuesVerificationServiceC16Test {
     }
 
     @Test
+    void studentWithoutSignInAccountIsCheckedByStudentRecordNotBlocked() {
+        // 148: before, every student without a sign-in account failed with LIBRARY_ACCOUNT_UNLINKED.
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID();
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        doAnswer(invocation -> Map.of("studentId",student,"institutionId",institution,"userAccountId",""))
+                .when(jdbc).query(anyString(),any(ResultSetExtractor.class),eq(tenant),eq(student));
+        when(jdbc.queryForObject(anyString(),eq(Boolean.class),anyString())).thenReturn(true);
+        java.util.List<Object[]> libraryArgs=new java.util.ArrayList<>();
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenAnswer(invocation -> {
+            String sql=invocation.getArgument(0);
+            if(sql.contains("app.v_fee_invoice")) return List.of(Map.of("item_count",0L,"amount",BigDecimal.ZERO));
+            if(sql.contains("app.v_student_library_dues_flag")) {
+                libraryArgs.add(java.util.Arrays.copyOfRange(invocation.getArguments(),1,invocation.getArguments().length));
+                return List.of(Map.of("has_library_dues",true,"outstanding_fine_balance",new BigDecimal("10.00")),
+                               Map.of("has_library_dues",false,"outstanding_fine_balance",new BigDecimal("5.00")));
+            }
+            if(sql.contains("app.v_student_transport_dues_flag")) return List.of(Map.of("outstanding_items",0L,"outstanding_amount",BigDecimal.ZERO));
+            if(sql.contains("app.v_student_transport_unlinked_dues")) return List.of(Map.of("unlinked_allocations",0L,"unlinked_fee_amount",BigDecimal.ZERO));
+            return List.of();
+        });
+        when(jdbc.queryForMap(anyString(),any(Object[].class))).thenReturn(Map.of(
+                "pending_departments",0L,"outstanding_items",0L));
+        TenantContext.set(tenant,IsolationMode.SHARED,null,"ALL",Set.of(),null,null);
+
+        NoDuesVerificationService.ClearanceResult result=new NoDuesVerificationService(jdbc).verifyClearance(student);
+
+        assertThat(result.items()).extracting(NoDuesVerificationService.DuesItem::code).doesNotContain("LIBRARY_ACCOUNT_UNLINKED");
+        assertThat(result.items()).filteredOn(item -> item.source().equals("LIBRARY")).singleElement()
+                .satisfies(item -> assertThat(item.outstandingAmount()).isEqualByComparingTo("15.00"));
+        assertThat(libraryArgs).singleElement().satisfies(args -> assertThat(args).containsExactly(tenant,institution,student));
+    }
+
+    @Test
     void missingTransportReadModelsFailClosed() {
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),student=UUID.randomUUID(),user=UUID.randomUUID();
         JdbcTemplate jdbc=mock(JdbcTemplate.class);

@@ -10,7 +10,11 @@ function fakeNotification(permission: string) {
     static requestPermission = vi.fn();
     onclick?: () => void;
     close = vi.fn();
-    constructor(public title: string, public options: Record<string, unknown>) {
+    title: string;
+    options: Record<string, unknown>;
+    constructor(title: string, options: Record<string, unknown>) {
+      this.title = title;
+      this.options = options;
       created.push(this as unknown as FakeAlert);
     }
   }

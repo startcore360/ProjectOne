@@ -75,4 +75,21 @@ class StaffCsvImportServiceTest {
         assertThat(template.filename()).contains("college");
         assertThat(template.csvTemplate()).contains("HOD").contains("BSc Computer Science/Semester 1/A").contains("academicYear").contains("2026");
     }
+
+    @Test void aFileWithoutTheOptionalDepartmentColumnPassesTheHeaderCheckButOtherMissingColumnsDoNot() {
+        var scanner=mock(FileScanner.class);
+        when(scanner.scan(any())).thenReturn(FileScanner.ScanResult.CLEAN);
+        StaffCsvImportService service=new StaffCsvImportService(mock(ImportJobRepository.class),
+                mock(ImportRowErrorRepository.class),mock(FileObjectRepository.class),mock(LocalFileStorage.class),
+                mock(PermissionEvaluatorService.class),mock(StaffCsvRowValidator.class),mock(StaffBulkImportExecutor.class),
+                mock(JdbcTemplate.class),scanner);
+        var principal=new RbacPrincipal(UUID.randomUUID(),UUID.randomUUID());
+        String noDepartment="fullName,email,mobile,role,subjects,classes,joiningDate,employmentType,qualification,experienceYears\nA B,a@b.in,9999999999,TEACHER,,,2026-06-01,PERMANENT,,";
+        try { service.check(principal,UUID.randomUUID(),noDepartment); }
+        catch (BusinessRuleViolationException ex) { assertThat(ex.getMessage()).doesNotContain("is missing the"); }
+        catch (RuntimeException ignoredBecauseTheMocksStopHere) { /* the header check was passed */ }
+        var missingRole=org.junit.jupiter.api.Assertions.assertThrows(BusinessRuleViolationException.class,
+                () -> service.check(principal,UUID.randomUUID(),"fullName,email,mobile,subjects,classes\nA,b,c,d,e"));
+        assertThat(missingRole.getMessage()).contains("'role'");
+    }
 }

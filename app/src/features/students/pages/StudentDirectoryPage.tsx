@@ -153,7 +153,10 @@ export function StudentDirectoryPage() {
   const [showAdd, setShowAdd] = useState(
     () => new URLSearchParams(window.location.search).get("add") === "1",
   );
-  const { institutions } = useInstitutions(tenantId);
+  const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
+  // A school with one institution hides the picker, so the search must still be made for that institution:
+  // people limited to one institution are refused a whole-tenant search.
+  const onlyInstitutionId = institutions.length === 1 ? institutions[0].institutionId : "";
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [programs, setPrograms] = useState<ProgramItem[]>([]);
   const [sections, setSections] = useState<SectionItem[]>([]);
@@ -165,7 +168,7 @@ export function StudentDirectoryPage() {
     setError("");
     try {
       const params: Record<string, string> = {};
-      for (const [key, value] of Object.entries({ ...filters, cursor: reset ? "" : cursor }))
+      for (const [key, value] of Object.entries({ ...filters, institutionId: filters.institutionId || onlyInstitutionId, cursor: reset ? "" : cursor }))
         if (value) params[key] = value;
       const { data } = await studentApi.list(tenantId, params);
       setRows((old) => (reset ? data.items : [...old, ...data.items]));
@@ -178,9 +181,10 @@ export function StudentDirectoryPage() {
     }
   };
   useEffect(() => {
+    if (institutionsLoading) return;
     void load(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId]);
+  }, [tenantId, institutionsLoading, onlyInstitutionId]);
 
   // Filters are chosen by NAME from lists, never typed as IDs.
   useEffect(() => {
@@ -464,6 +468,17 @@ const EDITABLE_FIELDS: [string, string][] = PROFILE_SECTIONS.flatMap(
 ).filter(([key]) => !["student_code", "status_reason"].includes(key));
 // Kept in the save body even though they are not shown, so saving never clears them.
 const HIDDEN_FIELDS = ["department_id", "program_id", "batch_id"];
+const GENDER_CHOICES = ["Female", "Male", "Non binary", "Undisclosed"];
+
+/** snake_case form keys to the camelCase names the API reads. Empty boxes are left out so they stay unchanged. */
+function toProfileBody(draft: Record<string, string>): Record<string, string> {
+  const body: Record<string, string> = {};
+  for (const [key, value] of Object.entries(draft)) {
+    if (!value.trim()) continue;
+    body[key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())] = value.trim();
+  }
+  return body;
+}
 
 export function StudentDetailPage() {
   const { studentId } = useParams();
@@ -939,12 +954,25 @@ export function StudentDetailPage() {
       >
         <form
           className="app-form"
-          onSubmit={(e) => run(e, () => studentApi.update(tenantId!, studentId!, { ...draft }))}
+          onSubmit={(e) => run(e, () => studentApi.update(tenantId!, studentId!, toProfileBody(draft)))}
         >
           {formError && <Notice tone="danger">{formError}</Notice>}
           <div className="app-form-grid">
             {EDITABLE_FIELDS.map(([key, label]) =>
-              DATE_FIELDS.includes(key) ? (
+              key === "gender" ? (
+                <SelectField
+                  key={key}
+                  id={`student-edit-${key}`}
+                  label={label}
+                  value={GENDER_CHOICES.find((g) => g.toUpperCase().replace(" ", "_") === (draft[key] ?? "").toUpperCase()) ?? ""}
+                  onChange={(e) => setDraft((v) => ({ ...v, [key]: e.target.value }))}
+                >
+                  <option value="">Not set</option>
+                  {GENDER_CHOICES.map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </SelectField>
+              ) : DATE_FIELDS.includes(key) ? (
                 <DateField
                   key={key}
                   id={`student-edit-${key}`}

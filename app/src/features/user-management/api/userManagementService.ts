@@ -140,12 +140,22 @@ export type ImportRowErrorResponse = {
   rowData: string;
 };
 
+/** One column of an import template: what to write in it, and the accepted words (empty = free text). */
+export type ImportColumnGuide = {
+  header: string;
+  required: boolean;
+  note: string;
+  choices: string[];
+};
+
 export type ImportTemplateResponse = {
   importKind: string;
   filename: string;
   headers: string[];
   sampleRows: string[][];
   csvTemplate: string;
+  /** Present for the guided imports (students and guardians, staff). */
+  columns?: ImportColumnGuide[];
 };
 
 // Story #23: TENANT_TOP_USERS_CREATE (Action #268)
@@ -262,6 +272,22 @@ export const userManagementService = {
   // GET institution-specific student-family CSV template (School or College).
   getStudentFamilyTemplate: (tenantId: string, institutionId: string) =>
     api.get<ImportTemplateResponse>(`/tenants/${tenantId}/institutions/${institutionId}/student-import-template`),
+
+  /** The students-and-guardians template as Excel: text cells (dates stay as typed), dropdowns, instructions. */
+  getStudentFamilyTemplateXlsx: (tenantId: string, institutionId: string) =>
+    api.get<Blob>(`/tenants/${tenantId}/institutions/${institutionId}/student-import-template.xlsx`, {
+      responseType: "blob",
+    }),
+
+  /** Upload a filled .xlsx (or .csv) students file as it is; the server reads and checks it. */
+  checkStudentFamilyFile: (tenantId: string, institutionId: string, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api.post<ImportJobResponse>(
+      `/tenants/${tenantId}/institutions/${institutionId}/student-imports/check-file`,
+      form,
+    );
+  },
 
   // POST /api/tenants/{tenantId}/user-imports (USER_BULK_UPLOAD / Rule MD-27 pre-validation)
   createUserImport: (

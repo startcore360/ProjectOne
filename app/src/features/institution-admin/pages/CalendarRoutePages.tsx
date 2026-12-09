@@ -18,7 +18,8 @@ function useIsSchoolOnly(): { ready: boolean; school: boolean; institutionId: st
   const allSchools = institutions.length > 0 && institutions.every((item) => item.institutionType === "SCHOOL");
   return {
     ready: !loading || institutions.length > 0,
-    school: allSchools || roleCode === "SCHOOL_ADMIN",
+    // A school role is enough: people who cannot list institutions (a principal) must still get the school calendar.
+    school: allSchools || /SCHOOL/.test(roleCode ?? ""),
     institutionId: roleInstitutionId || (institutions.length === 1 ? institutions[0].institutionId : ""),
   };
 }
@@ -26,7 +27,7 @@ function useIsSchoolOnly(): { ready: boolean; school: boolean; institutionId: st
 export function CalendarTab() {
   const { ready, school } = useIsSchoolOnly();
   if (!ready) return <SkeletonCard />;
-  return school ? <SchoolCalendar advanced={<CalendarEventsPage />} /> : <CalendarEventsPage />;
+  return school ? <SchoolCalendar /> : <CalendarEventsPage />;
 }
 
 function SchoolWeeklyOff({ institutionId }: { institutionId: string }) {
@@ -58,4 +59,9 @@ export function WeeklyOffTab() {
   if (!school) return <WeeklyOffRulesPage />;
   if (!institutionId) return <EmptyState title="Choose a school on the calendar page" description="Open the Calendar tab and pick your school first." />;
   return <SchoolWeeklyOff institutionId={institutionId} />;
+}
+
+/** Academic years on their own tab, so the calendar page stays short. */
+export function AcademicYearsTab() {
+  return <CalendarEventsPage yearsOnly />;
 }

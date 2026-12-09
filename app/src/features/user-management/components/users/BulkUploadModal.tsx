@@ -220,7 +220,7 @@ export function BulkUploadModal({
             Import clean only
           </Button>
           <Button type="button" disabled={job.validRows === 0 || starting} busy={starting} onClick={() => handleStartImport("GOOD_ROWS_ONLY")}>
-            Import {job.validRows} good {job.validRows === 1 ? "row" : "rows"}
+            {starting ? `Importing ${job.validRows} ${job.validRows === 1 ? "row" : "rows"}…` : `Import ${job.validRows} good ${job.validRows === 1 ? "row" : "rows"}`}
           </Button>
         </>
       )}

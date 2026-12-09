@@ -40,6 +40,7 @@ public class StudentImportResolver {
     private final ProgramRepository programs;
     private final ProgramYearRepository programYears;
     private final SemesterRepository semesters;
+    private final com.edu360.api.identity.StudentEnrollmentService enrolments;
 
     public record Placement(UUID sectionId, UUID academicSessionId) {}
 
@@ -167,9 +168,15 @@ public class StudentImportResolver {
     }
 
     private AcademicSession pickSession(UUID tenantId, UUID institutionId, String academicYear) {
-        List<AcademicSession> active = sessions
+        // The institution's own years first; if it has none active, a year shared by the whole tenant
+        // (institution_id null) counts too, as everywhere else (timetable, sections). A standalone school keeps its
+        // year shared, so looking only at institution years said "no active year" while one was active.
+        List<AcademicSession> own = sessions
                 .findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(tenantId, institutionId).stream()
                 .filter(s -> "ACTIVE".equals(s.getStatus())).toList();
+        final List<AcademicSession> active = !own.isEmpty() ? own
+                : sessions.findByTenantIdAndInstitutionIdIsNullOrderByAcademicYearDesc(tenantId).stream()
+                        .filter(s -> "ACTIVE".equals(s.getStatus())).toList();
         if (active.isEmpty()) {
             throw new PlacementException("There is no active academic year yet, so students cannot be placed. Open Setup > Academic structure, create this year and make it active, then try again. Contact your Institution Admin if you cannot change the academic year.");
         }
@@ -179,13 +186,98 @@ public class StudentImportResolver {
                             || (s.getAcademicYear() != null && String.valueOf(s.getAcademicYear()).equals(academicYear.trim())))
                     .findFirst()
                     .orElseThrow(() -> new PlacementException("Academic year '" + academicYear.trim()
-                            + "' is not an active year here. Use the year exactly as it is named in Academic structure (for example 2026-27) or leave the cell empty to use the current year. Contact your Institution Admin if the correct year is not listed."));
+                            + "' is not an active year here. Years you can use: "
+                            + String.join(", ", active.stream().map(AcademicSession::getSessionLabel).toList())
+                            + ". Change the cell to one of these, or leave it empty to use the current year. Contact your Institution Admin if the correct year is not listed."));
         }
         return active.stream().filter(AcademicSession::isCurrent).findFirst()
                 .orElseGet(() -> {
                     if (active.size() == 1) return active.get(0);
                     throw new PlacementException("More than one academic year is active, so we cannot guess. Fill the academicYear column (for example 2026-27), or ask your Institution Admin which year to use.");
                 });
+    }
+
+    /**
+     * What the template should show for this school: the current year and its dates, and a class and section that
+     * really exist in it (so the example row passes the check). Generic values when nothing is set up yet.
+     */
+    @Transactional(readOnly = true, noRollbackFor = PlacementException.class)
+    public StudentImportTemplate.Example example(UUID tenantId, UUID institutionId) {
+        if (institutionId == null) return StudentImportTemplate.Example.GENERIC;
+        AcademicSession year = currentYear(tenantId, institutionId);
+        if (year == null) return StudentImportTemplate.Example.GENERIC;
+        List<SchoolClass> classList = classes.findByTenantIdAndInstitutionIdOrderByDisplayOrderAsc(tenantId, institutionId)
+                .stream().filter(c -> "ACTIVE".equals(c.getStatus())).toList();
+        List<Section> yearSections = sections
+                .findByTenantIdAndInstitutionIdAndAcademicSessionId(tenantId, institutionId, year.getAcademicSessionId())
+                .stream().filter(s -> "ACTIVE".equals(s.getStatus()) && s.getClassId() != null).toList();
+        String className = null;
+        String sectionName = null;
+        for (SchoolClass schoolClass : classList) {
+            Section first = yearSections.stream().filter(s -> schoolClass.getClassId().equals(s.getClassId()))
+                    .sorted(java.util.Comparator.comparing(Section::getSectionName)).findFirst().orElse(null);
+            if (first != null) {
+                className = schoolClass.getClassName();
+                sectionName = first.getSectionName();
+                break;
+            }
+        }
+        List<String> names = classList.stream().map(SchoolClass::getClassName).limit(20).toList();
+        return new StudentImportTemplate.Example(year.getSessionLabel(), year.getStartDate(), year.getEndDate(),
+                className, sectionName, names);
+    }
+
+    /** Why this roll number cannot be used in the section, or null (same rule as the save step). */
+    public String rollNumberProblem(UUID tenantId, UUID sectionId, String rollNumber) {
+        return enrolments.rollNumberProblem(tenantId, sectionId, rollNumber);
+    }
+
+    /** The year an empty academicYear cell would use, or null when none (or more than one) is active. */
+    @Transactional(readOnly = true, noRollbackFor = PlacementException.class)
+    public AcademicSession currentYear(UUID tenantId, UUID institutionId) {
+        try {
+            return pickSession(tenantId, institutionId, null);
+        } catch (PlacementException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * The admission date must fall inside the academic year the student joins (the same rule
+     * StudentCreationService enforces). Checked while the file is validated, so the owner sees it
+     * before the import starts instead of after it fails. An empty or badly written date is left to
+     * the other checks.
+     */
+    @Transactional(readOnly = true, noRollbackFor = PlacementException.class)
+    public void checkAdmissionDate(UUID tenantId, UUID academicSessionId, String admissionDate) {
+        if (!notBlank(admissionDate) || academicSessionId == null) return;
+        java.time.LocalDate date;
+        try {
+            date = java.time.LocalDate.parse(admissionDate.trim());
+        } catch (java.time.format.DateTimeParseException ex) {
+            return;
+        }
+        sessions.findByTenantIdAndAcademicSessionId(tenantId, academicSessionId).ifPresent(session -> {
+            String problem = admissionDateProblem(date, session);
+            if (problem != null) throw new PlacementException(problem);
+        });
+    }
+
+    /** A plain message when the date is outside the year, or null when it fits. */
+    public static String admissionDateProblem(java.time.LocalDate date, AcademicSession session) {
+        if (date == null || session.getStartDate() == null || session.getEndDate() == null) return null;
+        if (!date.isBefore(session.getStartDate()) && !date.isAfter(session.getEndDate())) return null;
+        java.time.format.DateTimeFormatter shown = java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
+        return "Admission date " + date + " is outside the academic year " + session.getSessionLabel()
+                + ", which runs from " + session.getStartDate().format(shown) + " to " + session.getEndDate().format(shown)
+                + ". Change the date to one inside this year"
+                + (admissionDateProblemToday(session) ? "" : ", or leave it empty to use today's date")
+                + ". Contact your Institution Admin if the year dates are wrong.";
+    }
+
+    private static boolean admissionDateProblemToday(AcademicSession session) {
+        java.time.LocalDate today = java.time.LocalDate.now();
+        return today.isBefore(session.getStartDate()) || today.isAfter(session.getEndDate());
     }
 
     private static boolean notBlank(String v) {

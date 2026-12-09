@@ -19,6 +19,8 @@ export type { DateFieldProps } from "./DateField";
 export { default as DateTimeField } from "./DateTimeField";
 export type { DateTimeFieldProps } from "./DateTimeField";
 export { default as CheckboxField } from "./CheckboxField";
+export { default as MultiSelectField } from "./MultiSelectField";
+export type { MultiSelectOption } from "./MultiSelectField";
 export type { CheckboxFieldProps } from "./CheckboxField";
 export { default as LinkButton } from "./LinkButton";
 export { default as Kicker } from "./Kicker";

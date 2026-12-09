@@ -167,7 +167,10 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     expect(within(nav).getByRole("link", { name: /Students/i })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Users & roles/i })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Timetable/i })).not.toBeInTheDocument();
-    expect(within(nav).queryByRole("button", { name: "Setup" })).not.toBeInTheDocument();
+    // The calendar is for everyone, so Setup stays but holds only the Calendar.
+    fireEvent.click(within(nav).getByRole("button", { name: "Setup" }));
+    expect(within(nav).getByRole("link", { name: /Calendar/i })).toBeInTheDocument();
+    expect(within(nav).queryByRole("link", { name: /Term lock/i })).not.toBeInTheDocument();
     // Overview needs no permission, so a role with almost nothing still has a way home.
     expect(within(nav).getByRole("link", { name: /Overview/i })).toBeInTheDocument();
   });

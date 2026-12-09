@@ -142,6 +142,7 @@ public final class ExportManifest {
         excluded.put("idempotency_key", "Request replay keys and transient request metadata.");
         excluded.put("outbox_event", "Event-delivery queue and retry state; not tenant business records.");
         excluded.put("email_outbox", "Transient email delivery queue and retry state; not tenant business records.");
+        excluded.put("temp_credential", "Encrypted temporary passwords held until first sign-in; credentials are never exported.");
         excluded.put("import_sign_in_sheet", "One-time sign-in sheet availability and consumption state; the PDF is never stored.");
         return Collections.unmodifiableMap(excluded);
     }

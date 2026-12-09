@@ -133,11 +133,45 @@ public class ExaminationService {
     public void assignInvigilator(UUID tenantId, TenantPrincipal actor, UUID scheduleId, UUID staffUserId) {
         UUID institutionId = institutionForSchedule(tenantId, scheduleId);
         authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        UUID invigilatorAccount = resolveInvigilatorAccount(tenantId, institutionId, staffUserId);
+        Integer already = jdbc.queryForObject(
+                "SELECT count(*) FROM app.exam_invigilator WHERE tenant_id=? AND exam_schedule_id=? AND staff_user_id=?",
+                Integer.class, tenantId, scheduleId, invigilatorAccount);
+        if (already != null && already > 0) {
+            throw new BusinessRuleViolationException("INVIGILATOR_ALREADY_ASSIGNED",
+                    "This teacher is already an invigilator for this paper.");
+        }
         jdbc.update("""
                 INSERT INTO app.exam_invigilator
                 (tenant_id, exam_invigilator_id, exam_schedule_id, staff_user_id, assigned_by)
                 VALUES (?, ?, ?, ?, ?)
-                """, tenantId, UUID.randomUUID(), scheduleId, staffUserId, actor.userAccountId());
+                """, tenantId, UUID.randomUUID(), scheduleId, invigilatorAccount, actor.userAccountId());
+    }
+
+    /**
+     * The teacher list returns staff PROFILE ids, but exam_invigilator.staff_user_id points at the sign-in account.
+     * Accept either id and resolve the account here, so a profile id no longer fails the foreign key (shown to the
+     * user as "We couldn't find that record"). The teacher must work at the exam's institution and have an account.
+     */
+    private UUID resolveInvigilatorAccount(UUID tenantId, UUID institutionId, UUID staffId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT sp.user_account_id, sp.full_name
+                  FROM app.staff_profile sp
+                 WHERE sp.tenant_id = ? AND (sp.staff_profile_id = ? OR sp.user_account_id = ?)
+                   AND EXISTS (SELECT 1 FROM app.staff_assignment sa
+                                WHERE sa.tenant_id = sp.tenant_id AND sa.staff_profile_id = sp.staff_profile_id
+                                  AND sa.institution_id = ? AND sa.status = 'ACTIVE')
+                """, tenantId, staffId, staffId, institutionId);
+        if (rows.isEmpty()) {
+            throw new BusinessRuleViolationException("INVIGILATOR_NOT_IN_INSTITUTION",
+                    "Choose a teacher who works at this school.");
+        }
+        Object account = rows.get(0).get("user_account_id");
+        if (account == null) {
+            throw new BusinessRuleViolationException("INVIGILATOR_HAS_NO_ACCOUNT",
+                    rows.get(0).get("full_name") + " has no sign-in account yet. Create their account first, then assign them.");
+        }
+        return (UUID) account;
     }
 
     @Transactional(readOnly = true)
