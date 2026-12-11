@@ -108,20 +108,16 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     private static final String ASSIGNMENT_SUBMISSION = """
             SELECT EXISTS (
               SELECT 1
-              FROM app.assignment_submission_file sf
-              JOIN app.assignment_submission sub
-                ON sub.tenant_id = sf.tenant_id AND sub.submission_id = sf.submission_id
+              FROM app.assignment_submission sub
               JOIN app.assignment a
                 ON a.tenant_id = sub.tenant_id AND a.assignment_id = sub.assignment_id
-              JOIN app.student_enrollment en
-                ON en.tenant_id = sub.tenant_id AND en.enrollment_id = sub.enrollment_id
               JOIN app.student_profile student
-                ON student.tenant_id = en.tenant_id AND student.student_profile_id = en.student_profile_id
-              WHERE sf.tenant_id = ? AND sf.file_id = ?
-                AND sub.status IN ('SUBMITTED', 'EVALUATED')
+                ON student.tenant_id = sub.tenant_id AND student.student_profile_id = sub.student_profile_id
+              WHERE sub.tenant_id = ? AND sub.file_id = ?
+                AND sub.status IN ('SUBMITTED', 'GRADED', 'RETURNED')
                 AND (
                   student.user_account_id = ?
-                  OR a.created_by_user_id = ?
+                  OR a.teacher_user_id = ?
                   OR EXISTS (
                     SELECT 1
                     FROM app.student_guardian_link gl

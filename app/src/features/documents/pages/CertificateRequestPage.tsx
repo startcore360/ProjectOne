@@ -13,6 +13,7 @@ import { InstitutionPicker } from "../../institution-admin/components/Institutio
 import { StudentPicker } from "../../students/components/StudentPicker";
 import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification, type RequestableStudent } from "../api/documentsApi";
 import "./documents.css";
+import { formatDateTime } from "../../../utils/dateUtils";
 
 // Starting text for a new certificate. This is a printed document that gets stored and printed as
 // written, so it keeps fixed colours on purpose (paper does not follow the dark theme). Not a screen style.
@@ -229,7 +230,7 @@ export default function CertificateRequestPage() {
         action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
     )}
     {error && <Notice tone="danger">{error}</Notice>}
-    {notice && <Notice tone="success">{notice}</Notice>}
+    {notice && <Notice tone={/not approved|on hold|not applied|still open/i.test(notice) ? "warning" : "success"}>{notice}</Notice>}
     <Panel title="Institution">
       <div className="app-panel__body docs-toolbar">
         <div className="docs-toolbar__grow"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} /></div>
@@ -273,13 +274,13 @@ export default function CertificateRequestPage() {
         <div className="app-panel__body"><iframe title="Certificate template preview" sandbox="" srcDoc={previewHtml} className="docs-frame" /></div>
       </Panel>
     </div>}
-    {tab === "clearance" && canDepartmentClearance && <Panel title="Department equipment clearance" description="Each active college department must record zero outstanding equipment before automated No-Dues can clear.">
+    {tab === "clearance" && canDepartmentClearance && <Panel title={isCollege ? "Department equipment clearance" : "Items to return"} description={isCollege ? "Each active college department must record zero outstanding equipment before automated No-Dues can clear." : "Each active department must record zero items still to be returned by the student (for example lab kit or sports gear) before the No-Dues check can clear."}>
       <form className="app-form-grid" onSubmit={recordDepartmentClearance} noValidate>
         <SelectField id="clearance-department" label="Department" required value={departmentId} error={fieldErrors.departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
           <option value="">Choose a department</option>{departments.map((item) => <option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}
         </SelectField>
         <StudentPicker id="clearance-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={clearanceStudentId} onChange={(id) => setClearanceStudentId(id)} />
-        <TextField id="clearance-items" label="Outstanding equipment items" type="number" min="0" max="10000" value={outstandingItems} error={fieldErrors.outstandingItems} onChange={(e) => setOutstandingItems(e.target.value)} />
+        <TextField id="clearance-items" label={isCollege ? "Outstanding equipment items" : "Items still to return"} type="number" min="0" max="10000" value={outstandingItems} error={fieldErrors.outstandingItems} onChange={(e) => setOutstandingItems(e.target.value)} />
         <div className="docs-span-all"><TextAreaField id="clearance-notes" label="Notes" maxLength={2000} value={clearanceNotes} error={fieldErrors.notes} onChange={(e) => setClearanceNotes(e.target.value)} /></div>
         <div className="docs-form-actions">
           <Button type="submit" busy={busy} disabled={!institutionId || !departmentId || !clearanceStudentId}>Save department clearance</Button>
@@ -329,7 +330,7 @@ export default function CertificateRequestPage() {
             <div className="docs-item__main">
               <p className="docs-item__title">{template?.name ?? "Certificate request"}</p>
               <p className="docs-item__meta">{r.reason}</p>
-              <div><StatusBadge value={r.status} /></div>
+              <div><StatusBadge value={r.status} label={r.status === "NO_DUES_PENDING" ? "Dues still open" : undefined} /></div>
               {r.rejectionReason && <p className="docs-item__problem">Rejection reason: {r.rejectionReason}</p>}
               {blockers.length > 0 && <ul className="docs-blockers">{blockers.map((x, i) => <li key={`${x.source}-${x.code}-${i}`}>{x.source}: {x.description}</li>)}</ul>}
             </div>
@@ -354,7 +355,7 @@ export default function CertificateRequestPage() {
         ) : <ul className="docs-list">{issuances.map((i) => <li key={i.issuanceId} className="docs-item">
           <div className="docs-item__main">
             <p className="docs-item__title">{i.certificateNumber}</p>
-            <p className="docs-item__meta">Issued {i.issuedAt}</p>
+            <p className="docs-item__meta">Issued {formatDateTime(i.issuedAt)}</p>
             <div><StatusBadge value={i.revokedAt ? "REVOKED" : "ACTIVE"} label={i.revokedAt ? "Revoked" : "Valid"} /></div>
           </div>
           <div className="docs-item__actions">
@@ -387,7 +388,7 @@ export default function CertificateRequestPage() {
         <div><dt>Student</dt><dd>{verification.studentName}</dd></div>
         <div><dt>Programme</dt><dd>{verification.programName}</dd></div>
         <div><dt>Institution</dt><dd>{verification.institutionName}</dd></div>
-        <div><dt>Issued</dt><dd>{verification.issuedAt}</dd></div>
+        <div><dt>Issued</dt><dd>{formatDateTime(verification.issuedAt)}</dd></div>
       </dl></div>}
     </Panel>}
   </div>;

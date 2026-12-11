@@ -221,7 +221,7 @@ public class TenantHandoverService {
     private void requireOwner(RbacPrincipal caller) {
         if (!permissions.isOwnerPost(caller)) {
             throw new UnauthorizedException(
-                    "Only the owner of the institution can hand over work or step in. Ask your School Admin.");
+                    "Only the owner of the institution can hand over work or step in. Sign in as the owner to do this.");
         }
     }
 }

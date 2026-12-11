@@ -1,4 +1,5 @@
 import type { PeriodStructureItem, WeeklyOffRuleItem } from "../../institution-admin/api/institutionService";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 /**
  * WHAT: the school day the timetable grid should show: which days, which rows (the bell schedule's periods and
@@ -23,7 +24,7 @@ export type DayPattern = {
 
 const inForce = (rule: WeeklyOffRuleItem, today: string) => !rule.effectiveTo || rule.effectiveTo >= today;
 
-export function dayPattern(rules: readonly WeeklyOffRuleItem[], today = new Date().toISOString().slice(0, 10)): DayPattern {
+export function dayPattern(rules: readonly WeeklyOffRuleItem[], today = getLocalDateString()): DayPattern {
   const offDays = new Set<number>();
   const halfDayLimit = new Map<number, number>();
   const alternateNote = new Map<number, string>();

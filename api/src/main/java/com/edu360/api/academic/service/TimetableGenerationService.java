@@ -1252,7 +1252,7 @@ public class TimetableGenerationService {
                AND (rm.room_id IS NULL OR rm.status<>'ACTIVE' OR rm.name IS NULL OR rm.kind IS NULL)
             """, Integer.class, tenantId, institutionId, runId);
         if (inactiveRooms != null && inactiveRooms > 0) {
-            throw rule("TIMETABLE_ROOM_CHANGED", "A room in this draft is no longer active or fully classified. Ask your institution Admin to review the room and generate a new draft.");
+            throw rule("TIMETABLE_ROOM_CHANGED", "A room in this draft is no longer active or fully classified. Check the room under Rooms, then generate a new draft.");
         }
     }
 

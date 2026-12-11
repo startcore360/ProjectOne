@@ -179,6 +179,9 @@ public class InstitutionIdFormatService {
                 rs -> null, actor.tenantId(), institutionId, "STUDENT");
     }
 
+    /** Codes may have been typed by hand ahead of the counter, so skip past a long run of used numbers before giving up. */
+    private static final int MAX_CODE_ATTEMPTS = 2000;
+
     /** True when this institution has a Student ID format, so a code can be generated for new students. */
     @Transactional(readOnly = true)
     public boolean hasStudentFormat(UUID tenantId, UUID institutionId) {
@@ -196,7 +199,7 @@ public class InstitutionIdFormatService {
                     "Set the Student ID format in Institution settings before creating students.");
         }
         InstitutionCodeFormat format = InstitutionCodeFormat.parse(pattern);
-        for (int attempt = 0; attempt < 25; attempt++) {
+        for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
             Long sequence = jdbc.queryForObject(
                     "SELECT app.next_institution_code_value(?,?,?)",
                     Long.class, tenantId, institutionId, "STUDENT");
@@ -204,7 +207,7 @@ public class InstitutionIdFormatService {
             if (!students.existsByTenantIdAndStudentCode(tenantId, code)) return code;
             // A collision consumes this value; the next attempt advances the PostgreSQL sequence.
         }
-        throw new DuplicateResourceException("Could not allocate a unique student code after 25 sequence values.");
+        throw new DuplicateResourceException("The next student ID is already in use. Open Institution settings and raise the starting number of the Student ID format, then try again.");
     }
 
     /** HR-supplied codes win; otherwise use the optional institution staff format or fail closed. */
@@ -225,13 +228,13 @@ public class InstitutionIdFormatService {
         Institution institution = institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
         InstitutionCodeFormat format = InstitutionCodeFormat.parse(pattern);
-        for (int attempt = 0; attempt < 25; attempt++) {
+        for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
             Long sequence = jdbc.queryForObject("SELECT app.next_institution_code_value(?,?,?)",
                     Long.class, tenantId, institutionId, "STAFF");
             String code = format.render(institution.getInstitutionCode(), joiningYear, sequence);
             if (code.length() <= 30 && !staff.existsByIdTenantIdAndStaffCode(tenantId, code)) return code;
         }
-        throw new DuplicateResourceException("Could not allocate a unique staff code after 25 sequence values.");
+        throw new DuplicateResourceException("The next staff ID is already in use. Enter a staff ID by hand, or raise the starting number of the Staff ID format in Institution settings, then try again.");
     }
 
     /** The Staff ID style used when an institution has not chosen one, for example ABC-ST-26-0001. */

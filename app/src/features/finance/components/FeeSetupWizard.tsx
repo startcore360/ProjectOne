@@ -6,6 +6,7 @@ import { API_ERROR_TEXT, getApiErrorMessage } from "../../../lib/apiErrors";
 import { addMonths, equalPlan, isoDay, planProblem, scheduleFor, toPaise, type OffDays, type PlanRow } from "../lib/feeSchedule";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { money, plainStatus } from "../lib/feeText";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 /**
  * One guided form that sets the fees for many classes (or programme years / semesters) at once.
@@ -86,7 +87,7 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
   const calendarKey = `${institutionId}|${yearStart}`;
   useEffect(() => {
     let active = true;
-    const from = yearStart || new Date().toISOString().slice(0, 10);
+    const from = yearStart || getLocalDateString();
     // The server answers at most 400 days at a time (HTTP 400 beyond that), so two years are read as two 12-month calls.
     const middle = addMonths(from, 12);
     Promise.all([

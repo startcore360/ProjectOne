@@ -43,14 +43,14 @@ export const API_ERROR_TEXT = {
   timeout: "The server took too long to answer. Wait a moment and try again.",
   cancelled: "The request was cancelled. Try again if you still need it.",
   session: "Your session has expired. Please sign in again.",
-  forbidden: "You do not have permission to perform this action. Ask your administrator to review your access.",
-  roleForbidden: "Your current role does not have permission to perform this action. Ask your administrator to review your access.",
+  forbidden: "You do not have permission to perform this action. Switch to a role that can, or ask the person who manages roles to give you access.",
+  roleForbidden: "Your current role cannot do this. Switch to a role that can, or ask the person who manages roles to give you access.",
   notFound: "We couldn't find that record. It may have been removed. Refresh the page and try again.",
   changed: "This record was changed by someone else. Refresh it and try again.",
   duplicate: "This value is already in use. Use a different one and try again.",
   tooLarge: "The file is too large. Choose a smaller file and try again.",
   tooMany: "Too many attempts in a short time. Wait a minute and try again.",
-  rule: "This change is not allowed for this record. Check the details and try again.",
+  rule: "This could not be saved because it breaks a rule for this record. Check the details you entered, such as dates, status and amounts, and try again.",
   badRequest: "Something in this request was not valid. Refresh the page and try again.",
   validation: "Please check the information you entered and try again.",
   server: "The server encountered an error. Please try again later. If it keeps happening, contact support.",
@@ -64,7 +64,7 @@ function forbiddenMessage(data: ApiErrorResponse | undefined): string {
   if (data?.actionDescription) {
     return data.heldBy && data.heldBy.length > 0
       ? `You don't have permission to ${data.actionDescription}. Ask a ${data.heldBy.join(" or ")} to do this, or switch to a role that can.`
-      : `You don't have permission to ${data.actionDescription}. Ask your administrator to review your access.`;
+      : `You don't have permission to ${data.actionDescription}. Ask the person who manages roles to give you access.`;
   }
   return API_ERROR_TEXT.forbidden;
 }

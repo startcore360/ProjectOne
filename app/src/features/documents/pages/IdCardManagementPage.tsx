@@ -18,6 +18,7 @@ import {
   type IdCardTemplate,
 } from "../api/documentsApi";
 import "./documents.css";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 function idCardStatusLabel(value:string):string {
   const labels:Record<string,string>={ACTIVE:"Active",REVOKED:"Revoked",REPLACEMENT_REQUESTED:"Replacement requested",
@@ -277,7 +278,7 @@ export default function IdCardManagementPage() {
     ...(canProcessReplacement ? [{ id: "replacements", label: "Replacement requests" }] : []),
   ];
   const activeTab = tabItems.some((item) => item.id === tab) ? tab : (tabItems[0]?.id ?? "");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalDateString();
   const issueBlocker = !institutionId ? "Choose an institution first." : !templateId ? "Choose a card design." : !profileId ? "Choose who the card is for." : "";
   const batchBlocker = !institutionId ? "Choose an institution first." : !batchScopeId ? "Choose an academic group." : !templateId ? "Choose a card design." : "";
   return (

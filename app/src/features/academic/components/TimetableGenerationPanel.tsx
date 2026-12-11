@@ -1625,7 +1625,7 @@ export function TimetableGenerationPanel(props: {
                     {isEditCopy ? "Publish changes" : "Publish timetable"}
                   </Button>
                   {!canPublish && (
-                    <span className="app-hint">Publish opens once every period is placed.</span>
+                    <span className="app-hint">{run && run.unplaced_period_count === 0 ? "Publish opens once the problems listed above are fixed and you press Make it again." : "Publish opens once every period is placed."}</span>
                   )}
                 </div>
               )}

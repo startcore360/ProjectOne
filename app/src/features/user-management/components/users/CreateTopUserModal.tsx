@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { institutionService } from "../../../institution-admin/api/institutionService";
 import {
   FormModal,
   PhoneField,
@@ -28,7 +29,23 @@ export function CreateTopUserModal({
   onClose,
   onCreated,
 }: CreateTopUserModalProps) {
+  // A school has a Principal (the School Principal role under Users & roles), not a Vice Chancellor.
+  const [isSchoolTenant, setIsSchoolTenant] = useState(false);
   const [roleCode, setRoleCode] = useState<TopUserRoleCode>("VICE_CHANCELLOR");
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => institutionService.getHierarchy(tenantId))
+      .then((h) => {
+        if (!active || h?.tenantType !== "STANDALONE_SCHOOL") return;
+        setIsSchoolTenant(true);
+        setRoleCode((current) => (current === "VICE_CHANCELLOR" ? "MANAGEMENT" : current));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [tenantId]);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
@@ -90,7 +107,7 @@ export function CreateTopUserModal({
         value={roleCode}
         onChange={(e) => setRoleCode(e.target.value as TopUserRoleCode)}
         options={[
-          { value: "VICE_CHANCELLOR", label: "Vice Chancellor (academic and executive head)" },
+          ...(isSchoolTenant ? [] : [{ value: "VICE_CHANCELLOR", label: "Vice Chancellor (academic and executive head)" }]),
           { value: "GOVERNING_BODY_APPROVER", label: "Governing Body Approver" },
           { value: "MANAGEMENT", label: "Management or trustee" },
           { value: "DATA_PROTECTION_CONTACT", label: "Data Protection Officer" },
@@ -143,7 +160,7 @@ export function CreateTopUserModal({
         <ul>
           <li>The person must set up two-step login the first time they sign in.</li>
           <li>You cannot create an account for yourself.</li>
-          <li>Management and Governing Body Approver are governance roles. Vice Chancellor and Data Protection Officer are staff roles.</li>
+          <li>Management and Governing Body Approver are governance roles. {isSchoolTenant ? "The Data Protection Officer is a staff role. The School Principal is given under Users & roles." : "Vice Chancellor and Data Protection Officer are staff roles."}</li>
         </ul>
       </div>
     </FormModal>

@@ -46,6 +46,8 @@ export interface LeaveRequestItem {
   endDate: string;
   reason: string;
   daysCounted: number;
+  /** Days that will not be paid because the balance ran out. Absent on older replies. */
+  lossOfPayDays?: number;
   processCode: string;
   status: string;
   createdAt: string;

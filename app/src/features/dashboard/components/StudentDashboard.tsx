@@ -35,8 +35,8 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
         <RolePortalFeed title="Homework due" endpoint={base + "/homework"} emptyTitle="No homework due today" emptyMessage={`You have no published homework due today. Contact your ${teacherLabel} if an assignment is missing.`} description={isCollege ? "Published assignments for your program and semester" : "Published assignments for your class and section"} />
         <Panel title={isCollege ? "Program notices" : "Class notices"} description={`Published to your ${classLabel.toLowerCase()}`}>
           <div className="app-dashboard__data-status" role="status">
-            <strong>Class notices are not available yet</strong>
-            <p>The current action catalogue has no student/parent notice-read permission. Notices remain hidden until the authorised read action is added. Contact your {teacherLabel} or institution Admin for urgent information.</p>
+            <strong>See notices under Self-service</strong>
+            <p>Notices for your class are shown under Self-service, Notices. Contact your {teacherLabel} or institution Admin for urgent information.</p>
           </div>
         </Panel>
       </div>

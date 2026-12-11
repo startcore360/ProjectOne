@@ -372,6 +372,34 @@ export type CreateMasterCalendarEventPayload = {
   endDate: string;
 };
 
+export type TeachingLookup = {
+  sections: SectionItem[];
+  classes: SchoolClassItem[];
+  subjects: SubjectItem[];
+  courseOfferings: CourseOfferingItem[];
+};
+
+/**
+ * Teachers may not call the admin structure lists (403). For them the same lists come from the read-only
+ * "my teaching" endpoint, limited to their own classes (QA-055/058/060). Any other error is passed on.
+ */
+async function listOrTeachingFallback<T>(
+  tenantId: string,
+  institutionId: string,
+  adminCall: () => Promise<T[]>,
+  pick: (lookup: TeachingLookup) => T[],
+): Promise<T[]> {
+  try {
+    return await adminCall();
+  } catch (error) {
+    if ((error as { response?: { status?: number } })?.response?.status !== 403) throw error;
+    const res = await api.get<TeachingLookup>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/my-teaching`,
+    );
+    return pick(res.data);
+  }
+}
+
 export const institutionService = {
   async listInstitutions(tenantId: string): Promise<InstitutionPageResponse> {
     const res = await api.get<InstitutionPageResponse>(`/api/tenants/${tenantId}/institutions`);
@@ -693,10 +721,17 @@ export const institutionService = {
   },
 
   async listSchoolClasses(tenantId: string, institutionId: string): Promise<SchoolClassItem[]> {
-    const res = await api.get<SchoolClassItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/classes`,
+    return listOrTeachingFallback(
+      tenantId,
+      institutionId,
+      async () =>
+        (
+          await api.get<SchoolClassItem[]>(
+            `/api/tenants/${tenantId}/institutions/${institutionId}/classes`,
+          )
+        ).data,
+      (lookup) => lookup.classes,
     );
-    return res.data;
   },
 
   async createSchoolClass(
@@ -739,10 +774,17 @@ export const institutionService = {
   },
 
   async listSubjects(tenantId: string, institutionId: string): Promise<SubjectItem[]> {
-    const res = await api.get<SubjectItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects`,
+    return listOrTeachingFallback(
+      tenantId,
+      institutionId,
+      async () =>
+        (
+          await api.get<SubjectItem[]>(
+            `/api/tenants/${tenantId}/institutions/${institutionId}/subjects`,
+          )
+        ).data,
+      (lookup) => lookup.subjects,
     );
-    return res.data;
   },
 
   async createSubject(
@@ -786,18 +828,47 @@ export const institutionService = {
     institutionId: string,
     academicSessionId?: string,
   ): Promise<CourseOfferingItem[]> {
-    const res = await api.get<CourseOfferingItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,
-      { params: academicSessionId ? { academicSessionId } : {} },
+    return listOrTeachingFallback(
+      tenantId,
+      institutionId,
+      async () =>
+        (
+          await api.get<CourseOfferingItem[]>(
+            `/api/tenants/${tenantId}/institutions/${institutionId}/course-offerings`,
+            { params: academicSessionId ? { academicSessionId } : {} },
+          )
+        ).data,
+      (lookup) => lookup.courseOfferings,
     );
-    return res.data;
+  },
+
+  /**
+   * Names only, for labelling every period on the Timetable (QA-055). Returns null when the caller may not see
+   * the timetable or the call fails, so the page keeps its normal lists.
+   */
+  async timetableLabels(tenantId: string, institutionId: string): Promise<TeachingLookup | null> {
+    try {
+      const res = await api.get<TeachingLookup>(
+        `/api/tenants/${tenantId}/institutions/${institutionId}/timetable-labels`,
+      );
+      return res.data;
+    } catch {
+      return null;
+    }
   },
 
   async listSections(tenantId: string, institutionId: string): Promise<SectionItem[]> {
-    const res = await api.get<SectionItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/sections`,
+    return listOrTeachingFallback(
+      tenantId,
+      institutionId,
+      async () =>
+        (
+          await api.get<SectionItem[]>(
+            `/api/tenants/${tenantId}/institutions/${institutionId}/sections`,
+          )
+        ).data,
+      (lookup) => lookup.sections,
     );
-    return res.data;
   },
 
   async createSection(

@@ -51,6 +51,7 @@ import { TimetableGenerationPanel } from "../components/TimetableGenerationPanel
 import { WeeklyPeriodsGrid } from "../components/WeeklyPeriodsGrid";
 import { appliesOn, localToday, startInside } from "../components/timetableDates";
 import { TimetableProblems, type TimetableProblem } from "../components/TimetableProblems";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 type Slot = {
   timetable_slot_id: string;
@@ -142,7 +143,7 @@ export default function TimetableGridView() {
   const [isOnline, setIsOnline] = useState(false);
   const [meetingUrl, setMeetingUrl] = useState("");
   const [meetingProvider, setMeetingProvider] = useState("ZOOM");
-  const [occurrenceDate, setOccurrenceDate] = useState(new Date().toISOString().slice(0, 10));
+  const [occurrenceDate, setOccurrenceDate] = useState(getLocalDateString());
   const [tokenExpiry, setTokenExpiry] = useState(() =>
     new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
   );
@@ -233,7 +234,9 @@ export default function TimetableGridView() {
           : Promise.resolve([] as AcademicSessionItem[]),
       canManageStructure
         ? institutionService.listSections(tenantId, institutionId)
-        : Promise.resolve([] as SectionItem[]),
+        : institutionService
+            .timetableLabels(tenantId, institutionId)
+            .then((l) => l?.sections ?? ([] as SectionItem[])),
       api
         .get<typeof rooms>("/api/tenants/" + tenantId + "/timetable/rooms", {
           params: { institutionId },
@@ -633,11 +636,13 @@ export default function TimetableGridView() {
       return;
     }
     let active = true;
+    // Names for every period on the grid come from the read-only labels list; the normal lists are the fallback.
+    const labels = institutionService.timetableLabels(tenantId, institutionId);
     void Promise.allSettled([
-      institutionService.listSubjects(tenantId, institutionId),
-      institutionService.listCourseOfferings(tenantId, institutionId),
+      labels.then((l) => l?.subjects ?? institutionService.listSubjects(tenantId, institutionId)),
+      labels.then((l) => l?.courseOfferings ?? institutionService.listCourseOfferings(tenantId, institutionId)),
       staffService.teacherLookup(tenantId, institutionId, "SUBJECT_ALLOCATE"),
-      institutionService.listSchoolClasses(tenantId, institutionId),
+      labels.then((l) => l?.classes ?? institutionService.listSchoolClasses(tenantId, institutionId)),
     ]).then(([subjectsResult, offeringsResult, teachersResult, classesResult]) => {
       if (!active) return;
       const subjectNames = new Map<string, string>();
@@ -1273,7 +1278,7 @@ export default function TimetableGridView() {
       )}
       {!canBuild && (
         <Notice tone="info">
-          You can view the published timetable for your own classes. Adding, moving and publishing
+          You see only the published periods that apply to you. Adding, moving and publishing
           periods is for the College Admin, School Admin, Head of Department and Department
           Coordinator.
         </Notice>

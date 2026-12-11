@@ -112,6 +112,7 @@ const sampleUser = {
 describe("UserListPage", () => {
   beforeEach(() => {
     clearInstitutionsCache();
+    vi.mocked(institutionService.listInstitutions).mockResolvedValue({ items: [] } as never);
     vi.spyOn(feedback, "success").mockReturnValue("t");
     vi.spyOn(feedback, "info").mockReturnValue("t");
   });

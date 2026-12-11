@@ -19,10 +19,14 @@ type Enrollment = {
   institution_id: string;
   academic_year: string;
   section_name: string;
+  student_name?: string | null;
+  class_name?: string | null;
 };
 
 export default function StudentMedicalExemptionPage() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
+  // A parent submits for their child, so the wording must not say "you were absent" (QA-083).
+  const isParent = useAppSelector((s) => s.auth.user?.userType === "GUARDIAN");
   const toast = useFeedback();
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [selected, setSelected] = useState("");
@@ -62,7 +66,11 @@ export default function StudentMedicalExemptionPage() {
     <div className="app-page">
       <PageHeader
         title="Medical attendance exemption"
-        description="Submit a doctor’s certificate for a period when you were absent. Once approved, the exemption is counted in your adjusted attendance percentage."
+        description={
+          isParent
+            ? "Submit a doctor’s certificate for a period when your child was absent. Once approved, the exemption is counted in your child’s adjusted attendance percentage."
+            : "Submit a doctor’s certificate for a period when you were absent. Once approved, the exemption is counted in your adjusted attendance percentage."
+        }
       />
       {!tenantId || busy ? (
         <SkeletonCard />
@@ -80,7 +88,11 @@ export default function StudentMedicalExemptionPage() {
         <EmptyState
           icon="calendar"
           title="No active enrolments"
-          description="Your account has no active enrolment to request an exemption for. Contact your institution if this looks wrong."
+          description={
+            isParent
+              ? "No active enrolment was found for your child. Contact the school if this looks wrong."
+              : "Your account has no active enrolment to request an exemption for. Contact your institution if this looks wrong."
+          }
         />
       ) : (
         <Panel
@@ -96,7 +108,7 @@ export default function StudentMedicalExemptionPage() {
             >
               {enrollments.map((item) => (
                 <option key={item.enrollment_id} value={item.enrollment_id}>
-                  {item.academic_year} · {item.section_name}
+                  {[item.student_name, item.class_name ? `${item.class_name} - ${item.section_name}` : item.section_name, item.academic_year].filter(Boolean).join(" · ")}
                 </option>
               ))}
             </SelectField>

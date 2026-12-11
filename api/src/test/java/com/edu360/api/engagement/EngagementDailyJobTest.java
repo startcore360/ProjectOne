@@ -63,10 +63,10 @@ class EngagementDailyJobTest {
         assertTrue(attendance.contains("ON_APPROVED_LEAVE"));
         assertTrue(attendance.contains("attendance_medical_exemption"));
         assertTrue(attendance.contains("subject_group_member"));
-        assertTrue(homework.contains("assignment_kind='HOMEWORK'"));
+        assertTrue(homework.contains("a.status IN ('PUBLISHED','CLOSED')")); // the live assignment table has no assignment_kind column
         assertTrue(homework.contains("ON_APPROVED_LEAVE"));
         assertTrue(homework.contains("attendance_medical_exemption"));
-        assertTrue(homework.contains("subject_group_member"));
+        // homework belongs to a section only (sql/67), so there is no subject-group branch any more
         assertTrue(library.contains("ON_APPROVED_LEAVE"));
         assertTrue(library.contains("attendance_medical_exemption"));
         assertTrue(teacher.contains("staff_daily_attendance"));

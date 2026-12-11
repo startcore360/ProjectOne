@@ -12,6 +12,7 @@ import {
   type StudentCreatePayload,
   type StudentProfileResponse,
 } from "../../api/userManagementService";
+import { formatDay } from "../../../../utils/dateUtils";
 
 function isActive(value: string): boolean {
   return value.toUpperCase() === "ACTIVE";
@@ -222,7 +223,7 @@ export function CreateStudentModal({ tenantId, isOpen, onClose, onCreated }: Cre
           <option value="">{optionsLoading ? "Loading sessions…" : "Choose an active session"}</option>
           {activeSessions.map((session) => (
             <option key={session.academicSessionId} value={session.academicSessionId}>
-              {session.sessionLabel} ({session.startDate} – {session.endDate})
+              {session.sessionLabel} ({formatDay(session.startDate)} – {formatDay(session.endDate)})
             </option>
           ))}
         </SelectField>

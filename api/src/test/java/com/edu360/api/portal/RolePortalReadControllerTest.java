@@ -189,7 +189,7 @@ class RolePortalReadControllerTest {
         controller.teacherMarksDue(tenant,teacherAuth);
         controller.teacherAttendanceToMark(tenant,teacherAuth);
 
-        verify(jdbc).queryForList(contains("a.created_by_user_id=?"),eq(tenant),eq(user),eq(user));
+        verify(jdbc).queryForList(contains("a.teacher_user_id=?"),eq(tenant),eq(user),eq(user));
         verify(jdbc).queryForList(contains("ms.section_id=al.section_id"),eq(tenant),eq(user));
         verify(jdbc).queryForList(contains("NOT EXISTS (SELECT 1 FROM app.substitute_assignment active_sub"),eq(tenant),eq(user),eq(tenant));
     }

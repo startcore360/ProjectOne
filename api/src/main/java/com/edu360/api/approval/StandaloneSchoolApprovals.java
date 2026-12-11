@@ -69,7 +69,7 @@ public class StandaloneSchoolApprovals {
         List<String> roles = StandaloneSchoolApprovalChain.steps(kind, requesterRole, holders);
         if (roles.isEmpty()) {
             throw new BusinessRuleViolationException("NO_APPROVER_AVAILABLE",
-                    "Nobody is set up to approve this. Ask your School Admin to add a Principal or Management post, then try again.");
+                    "Nobody is set up to approve this yet. Add a Principal or Management person under Staff, then try again.");
         }
         return roles;
     }

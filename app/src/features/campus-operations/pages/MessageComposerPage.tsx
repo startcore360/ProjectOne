@@ -154,7 +154,7 @@ export default function MessageComposerPage() {
           options={[{ value: "INDIVIDUAL", label: "One person" }, { value: "GROUP", label: "Parent or staff group" }]} />
         {mode === "INDIVIDUAL" && <>
           {/* Students are listed from their student record (148); a student without a sign-in account gets SMS or email. */}
-          <PersonPicker id="msg-recipient" label="Recipient" required tenant={tenant} institution={institution}
+          <PersonPicker id="msg-recipient" label="Recipient" required requireContact tenant={tenant} institution={institution}
             people={users.filter((u) => u.userType !== "STUDENT" && u.userType !== "SYSTEM")}
             peopleWord={(u) => u.userType === "GUARDIAN" ? "Parent" : u.userType === "GOVERNANCE" ? "Management" : "Staff"}
             value={recipient} onChange={setRecipient} />

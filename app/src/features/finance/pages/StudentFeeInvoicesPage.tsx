@@ -3,6 +3,7 @@ import api from "../../../services/axios";
 import { Button, DataTable, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import StaffInvoiceList from "../components/StaffInvoiceList";
+import { formatDay } from "../../../utils/dateUtils";
 
 type FeeAccountOption = { accountId: string; studentName: string; institutionName: string };
 
@@ -109,6 +110,12 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
       </form>
       {accountsLoading && <div role="status" aria-label="Loading your fee accounts"><SkeletonCard><SkeletonText height="1rem" width="50%" /></SkeletonCard></div>}
       {accountsError && <Notice tone="danger">{accountsError}</Notice>}
+      {!accountsLoading && !accountsError && accounts.length === 0 && (
+        <Notice tone="info">
+          No fee account is linked to you yet. The school creates it when a fee structure is given to your child, and only the
+          primary parent sees it here. Please ask the school office. If you already have a reference from a receipt, you can enter it below.
+        </Notice>
+      )}
       {error && <Notice tone="danger">{error}</Notice>}
       <Panel title="Installment schedule">
         <DataTable
@@ -121,7 +128,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
         >
           {invoices.map((invoice) => <tr key={invoice.invoiceId}>
             <td>#{invoice.installmentNumber}</td>
-            <td>{invoice.dueDate}</td>
+            <td>{formatDay(invoice.dueDate)}</td>
             <td>{money(invoice.baseAmount)}</td>
             <td>{money(Number(invoice.concessionAmount) + Number(invoice.scholarshipAmount))}</td>
             <td>{money(invoice.lateFeeAmount)}</td>

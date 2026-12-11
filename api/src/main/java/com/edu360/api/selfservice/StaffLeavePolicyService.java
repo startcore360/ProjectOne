@@ -280,7 +280,7 @@ public class StaffLeavePolicyService {
                 """, Integer.class, institutionId, tenantId, Date.valueOf(periodEnd), Date.valueOf(periodStart));
         if (uncategorized != null && uncategorized > 0) {
             throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
-                    "Set the staff category first for every active staff member before running accrual. Ask your institution Admin to update the staff profiles.");
+                    "Set the staff category first for every active staff member before running accrual. Open Staff, edit each profile and set the staff category.");
         }
         String query = """
                 SELECT sp.staff_profile_id,sp.joined_on,p.staff_category,p.days_per_year,p.days_per_month,
@@ -362,12 +362,12 @@ public class StaffLeavePolicyService {
     static String requireStaffCategory(String staffCategory) {
         if (staffCategory == null || staffCategory.isBlank()) {
             throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
-                    "Set the staff category first on the staff profile before using this leave policy. Ask your institution Admin to update it.");
+                    "Set the staff category first on the staff profile before using this leave policy. Open the staff profile and set it.");
         }
         String normalized = staffCategory.trim().toUpperCase();
         if (!List.of("TEACHING", "NON_TEACHING", "CONTRACT").contains(normalized)) {
             throw new BusinessRuleViolationException("INVALID_STAFF_CATEGORY",
-                    "Set the staff category to Teaching, Non-teaching or Contract on the staff profile. Ask your institution Admin to update it.");
+                    "Set the staff category to Teaching, Non-teaching or Contract on the staff profile. Open the staff profile and set it.");
         }
         return normalized;
     }
@@ -443,7 +443,7 @@ public class StaffLeavePolicyService {
                 """, Integer.class, tenantId, institutionId, leaveYear);
         if (uncategorized != null && uncategorized > 0) {
             throw new BusinessRuleViolationException("STAFF_CATEGORY_REQUIRED",
-                    "Set the staff category first for staff with balances in this leave year before previewing carry-forward. Ask your institution Admin to update the staff profiles.");
+                    "Set the staff category first for staff with balances in this leave year before previewing carry-forward. Open Staff, edit each profile and set the staff category.");
         }
         if (Boolean.TRUE.equals(reviewRequired)) {
             throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",

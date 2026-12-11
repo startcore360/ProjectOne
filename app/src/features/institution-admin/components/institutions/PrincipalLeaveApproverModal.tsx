@@ -133,8 +133,9 @@ export function PrincipalLeaveApproverModal({
       )}
       {noCandidates && (
         <p className="app-empty-inline">
-          No eligible accounts found for this role. Create or assign the appropriate account in
-          Users &amp; Roles first.
+          No eligible accounts found for this role. The person must be a governance user who holds
+          this role for the whole school (not for one place only) and whose account is not
+          deactivated. Check this in Users &amp; Roles.
         </p>
       )}
       {!approverUserId && !noCandidates && !loadingCandidates && (

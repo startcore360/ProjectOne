@@ -7,6 +7,7 @@ import { feedback, useConfirm } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
+import { formatDay } from "../../institution-admin/lib/formatDate";
 import {
   campusOperationsApi, type BookCopy, type CatalogBook, type Circulation, type FinePolicy,
   type LibraryFine, type LibraryReservation,
@@ -25,7 +26,7 @@ function libraryStatusLabel(value: string): string {
     PENDING: "Awaiting approval", APPROVED: "Approved", REJECTED: "Not approved", WAIVED: "Waived",
     OUTSTANDING: "Outstanding", PAID: "Paid", WAITING: "Waiting",
   };
-  return labels[value] ?? "Status update";
+  return labels[value] ?? (value ? value.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : "Not set");
 }
 
 type MemberPolicy = { member_type: "STUDENT" | "STAFF"; grace_period_days: number; daily_amount: number; maximum_amount: number; max_renewals: number };
@@ -169,6 +170,8 @@ export default function LibraryCatalogPage() {
       setNotice(serverMessage || success);
       after?.();
       await load();
+      // load() empties the copy lists; bring back the ones on screen so they never show a stale "No copies".
+      await Promise.all([loadManagedCopies(), loadCopies(issueBookId)]);
     } catch (err) {
       setFieldErrors(feedback.fieldErrors(err));
       setError(feedback.formError(err, failure));
@@ -182,7 +185,7 @@ export default function LibraryCatalogPage() {
   async function withdrawCopy(copy: BookCopy) {
     const go = await confirm({ title: "Withdraw this copy?", message: `Copy ${copy.accession_number} is taken out of circulation and cannot be issued any more.`, confirmLabel: "Withdraw copy" });
     if (!go) return;
-    await run(async () => { const r = await campusOperationsApi.withdrawCopy(tenant, institution, copy.id); await loadManagedCopies(); return r; },
+    await run(async () => { return campusOperationsApi.withdrawCopy(tenant, institution, copy.id); },
       "The copy was withdrawn from circulation.", "The copy was not withdrawn. It may already be issued. Refresh the copy list and try again.");
   }
   async function returnBook(item: Circulation) {
@@ -268,7 +271,6 @@ export default function LibraryCatalogPage() {
         </SelectField>
         <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, async () => {
           await campusOperationsApi.addCopy(tenant, manageBookId, { institutionId: institution, accessionNumber });
-          await loadManagedCopies();
         }, "Book copy added.", () => setAccessionNumber(""))}>
           <TextField id="library-accession" label="Accession number" required maxLength={80} value={accessionNumber} error={fieldErrors.accessionNumber} onChange={(e) => { setAccessionNumber(e.target.value); clearField("accessionNumber"); }} />
           <div className="campus-form-actions">
@@ -312,7 +314,7 @@ export default function LibraryCatalogPage() {
       ) : (
         <DataTable ariaLabel="Circulation register" loading={tableLoading && circulations.length === 0} loadingLabel="Loading circulation" showPageSize={false}
           headers={["Book / Copy", "Borrower", "Due", "Status", "Accrued fine", "Action"]}>
-          {circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item)}</td><td>{item.due_date}</td>
+          {circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item)}</td><td>{formatDay(item.due_date)}</td>
             <td><StatusBadge value={item.status} label={libraryStatusLabel(item.status)} /></td><td>{Number(item.current_fine).toFixed(2)}</td>
             <td>{!item.returned_at && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void returnBook(item)}>Return</Button>}</td></tr>)}
         </DataTable>
@@ -326,7 +328,7 @@ export default function LibraryCatalogPage() {
         <DataTable ariaLabel="Overdue register" loading={tableLoading && overdue.length === 0} loadingLabel="Loading overdue books" showPageSize={false}
           headers={["Book", "Borrower", "Due date", "Days overdue", "Fine", "Renew"]}>
           {overdue.map((item) => <tr key={item.circulation_id}>
-            <td>{item.title}</td><td>{borrowerName(item)}</td><td>{item.due_date}</td>
+            <td>{item.title}</td><td>{borrowerName(item)}</td><td>{formatDay(item.due_date)}</td>
             <td>{item.calendar_days_overdue}</td><td>INR {Number(item.accrued_fine).toFixed(2)}</td>
             <td><div className="campus-row-actions">
               <TextField id={"renew-" + item.circulation_id} label={"New due date for " + item.title} type="date" value={renewalDueDates[item.circulation_id] ?? ""} onChange={(e) => setRenewalDueDates((current) => ({ ...current, [item.circulation_id]: e.target.value }))} />

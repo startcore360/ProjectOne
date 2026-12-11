@@ -13,6 +13,7 @@ import {
   TextField,
 } from "../../../design-system/components";
 import { useConfirm, useFeedback } from "../../../hooks";
+import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
 import {
   approvalDelegationService,
@@ -31,6 +32,15 @@ const readable = (value: string) =>
     .replace(/_/g, " ")
     .toLowerCase()
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
+
+/** QA-073: only a pending request is "waiting"; a decided one says how it ended. */
+function mineProgress(status: string | undefined, role: string | undefined, step: number): string {
+  const state = (status ?? "PENDING").toUpperCase();
+  if (state === "APPROVED") return "Approved";
+  if (state === "REJECTED") return "Rejected";
+  if (state === "CANCELLED" || state === "CANCELED") return "Cancelled";
+  return `Waiting for ${readable(role ?? "")} (step ${step})`;
+}
 
 export default function ApprovalInboxPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -163,8 +173,12 @@ export default function ApprovalInboxPage() {
       setRemark("");
       setDetailVersion((value) => value + 1);
       await loadInbox();
-    } catch {
+    } catch (cause) {
+      // Show the server's own reason when it gave one, so the approver knows what to fix.
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      const reason = status === 422 || status === 403 ? getApiErrorMessage(cause) : "";
       setDecisionError(
+        reason ||
         "The decision could not be recorded because the request may have changed or your approval scope may no longer be valid. Refresh and retry; contact your institution administrator if it continues.",
       );
     } finally {
@@ -308,7 +322,7 @@ export default function ApprovalInboxPage() {
                   </span>
                   <span className="app-approval-item__meta">
                     {view === "mine"
-                      ? `Waiting for ${readable(item.approverRoleCode)} (step ${item.stepNo})`
+                      ? mineProgress(item.requestStatus, item.approverRoleCode, item.stepNo)
                       : `Step ${item.stepNo}`}
                   </span>
                   <span className="app-approval-item__meta">

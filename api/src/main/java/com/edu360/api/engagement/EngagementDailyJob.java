@@ -201,17 +201,12 @@ public class EngagementDailyJob {
                                       AND sub.submitted_at<=a.due_at)::integer AS on_time_count
                 FROM app.assignment a
                 JOIN app.student_enrollment e ON e.tenant_id=a.tenant_id AND e.institution_id=a.institution_id
-                 AND ((a.section_id IS NOT NULL AND e.section_id=a.section_id)
-                   OR (a.subject_group_id IS NOT NULL AND EXISTS (
-                     SELECT 1 FROM app.subject_group_member gm
-                      WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id
-                        AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=a.subject_group_id)))
+                 AND e.section_id=a.section_id
                  AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                  AND e.started_on<=? 
                 LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id
                  AND sub.assignment_id=a.assignment_id AND sub.student_profile_id=e.student_profile_id
                WHERE a.tenant_id=? AND a.institution_id=? AND a.status IN ('PUBLISHED','CLOSED')
-                 AND a.assignment_kind='HOMEWORK'
                  AND (a.due_at AT TIME ZONE ? )::date=?
                  AND NOT EXISTS (SELECT 1 FROM app.academic_calendar_event h
                     WHERE h.tenant_id=a.tenant_id
@@ -421,7 +416,7 @@ public class EngagementDailyJob {
                    true,count(*),count(*),0,0
               FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND sub.status='GRADED'
+             WHERE sub.tenant_id=? AND a.institution_id=? AND sub.status='GRADED'
                AND (sub.graded_at AT TIME ZONE ?)::date=?
              GROUP BY sub.graded_by_user_id
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
@@ -448,14 +443,14 @@ public class EngagementDailyJob {
     private void awardTeacherWeeklyHomeworkBadge(UUID tenant,UUID institution,LocalDate day,String timezone,UUID actor) {
         jdbc.update("""
             WITH checked AS (
-              SELECT a.created_by_user_id,count(sub.submission_id)::integer AS submitted,
+              SELECT a.teacher_user_id AS teacher_user_id,count(sub.submission_id)::integer AS submitted,
                      count(sub.submission_id) FILTER(WHERE sub.status='GRADED')::integer AS graded
                 FROM app.assignment a
                 JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
-               WHERE a.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.status IN ('PUBLISHED','CLOSED')
+               WHERE a.tenant_id=? AND a.institution_id=? AND a.status IN ('PUBLISHED','CLOSED')
                  AND (sub.submitted_at AT TIME ZONE ?)::date>=date_trunc('week',?::date)::date
                  AND (sub.submitted_at AT TIME ZONE ?)::date<=?
-               GROUP BY a.created_by_user_id
+               GROUP BY a.teacher_user_id
               HAVING count(sub.submission_id)>0
                  AND count(sub.submission_id)=count(sub.submission_id) FILTER(WHERE sub.status='GRADED')
             )

@@ -440,9 +440,9 @@ public class FeeSetupService {
                AND e.academic_session_id=:sessionId AND e.outcome='IN_PROGRESS'
                AND (e.ended_on IS NULL OR e.ended_on>=:effectiveFrom)
                AND s.status='ACTIVE'
-               AND ((:classId IS NOT NULL AND s.class_id=:classId)
-                 OR (:programYearId IS NOT NULL AND sem.program_year_id=:programYearId)
-                 OR (:semesterId IS NOT NULL AND sem.semester_id=:semesterId))
+               AND ((CAST(:classId AS uuid) IS NOT NULL AND s.class_id=:classId)
+                 OR (CAST(:programYearId AS uuid) IS NOT NULL AND sem.program_year_id=:programYearId)
+                 OR (CAST(:semesterId AS uuid) IS NOT NULL AND sem.semester_id=:semesterId))
                AND NOT EXISTS (
                     SELECT 1 FROM app.fee_assignment existing
                      WHERE existing.tenant_id=e.tenant_id

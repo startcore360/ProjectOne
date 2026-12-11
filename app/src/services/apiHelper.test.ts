@@ -48,7 +48,7 @@ describe("ApiHelper validation messaging", () => {
 describe("ApiHelper 403 messaging", () => {
   it("falls back to a generic sentence when the backend sent no action detail", () => {
     expect(getApiErrorMessage(axios403({ code: "FORBIDDEN", message: "Access denied" }))).toBe(
-      "You do not have permission to perform this action. Ask your administrator to review your access.",
+      "You do not have permission to perform this action. Switch to a role that can, or ask the person who manages roles to give you access.",
     );
   });
 
@@ -76,7 +76,7 @@ describe("ApiHelper 403 messaging", () => {
       }),
     );
     expect(message).toBe(
-      "You don't have permission to view an individual staff salary. Ask your administrator to review your access.",
+      "You don't have permission to view an individual staff salary. Ask the person who manages roles to give you access.",
     );
     expect(message).not.toMatch(/ask a .+ or /i);
   });
@@ -106,7 +106,7 @@ describe("ApiHelper 403 messaging", () => {
 
   it("ApiHelper.normalizeError exposes the same behaviour as the getApiErrorMessage alias", () => {
     expect(ApiHelper.normalizeError(axios403({ code: "FORBIDDEN" }))).toBe(
-      "You do not have permission to perform this action. Ask your administrator to review your access.",
+      "You do not have permission to perform this action. Switch to a role that can, or ask the person who manages roles to give you access.",
     );
   });
 });

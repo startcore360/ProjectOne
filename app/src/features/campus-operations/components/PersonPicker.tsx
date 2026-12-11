@@ -21,9 +21,11 @@ export type PersonPickerProps = {
   onChange: (value: string) => void;
   error?: string;
   required?: boolean;
+  /** Messages only: students with no sign-in, email or mobile cannot be reached, so they are shown but cannot be chosen. */
+  requireContact?: boolean;
 };
 
-export function PersonPicker({ id, label, tenant, institution, people, peopleWord, value, onChange, error, required }: PersonPickerProps) {
+export function PersonPicker({ id, label, tenant, institution, people, peopleWord, value, onChange, error, required, requireContact }: PersonPickerProps) {
   const [query, setQuery] = useState("");
   const [students, setStudents] = useState<StudentChoice[]>([]);
   const [loadError, setLoadError] = useState("");
@@ -48,7 +50,8 @@ export function PersonPicker({ id, label, tenant, institution, people, peopleWor
     { value: "", label: "Select a person" },
     ...studentList.map((s) => ({
       value: `student:${s.studentProfileId}`,
-      label: `${s.fullName} · Student${s.classLabel ? ` · ${s.classLabel}` : ""} · ${s.studentCode}`,
+      label: `${s.fullName} · Student${s.classLabel ? ` · ${s.classLabel}` : ""} · ${s.studentCode}${requireContact && !s.reachable ? " · no contact on record" : ""}`,
+      disabled: Boolean(requireContact && !s.reachable),
     })),
     ...shownPeople.map((person) => ({ value: `user:${person.userAccountId}`, label: `${person.displayName} · ${peopleWord(person)}` })),
   ];

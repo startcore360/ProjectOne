@@ -196,18 +196,16 @@ public class GuardianLinkController {
                  ORDER BY ts.period_no
                 """,sectionId,tenantId,institutionId,sectionId,enrollmentId);
             case "homework" -> jdbc.queryForList("""
-                SELECT a.assignment_id AS item_key,a.title,a.assignment_kind,a.due_at,su.subject_name
+                SELECT a.assignment_id AS item_key,a.title,'HOMEWORK' AS assignment_kind,a.due_at,su.subject_name
                   FROM app.assignment a
                   JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
                   JOIN app.subject su ON su.tenant_id=co.tenant_id AND su.subject_id=co.subject_id
-                 WHERE a.tenant_id=? AND a.institution_id=? AND a.status='PUBLISHED' AND a.assignment_kind='HOMEWORK' AND a.due_at::date=current_date
-                   AND (a.section_id=? OR (a.subject_group_id IS NOT NULL AND EXISTS (
-                     SELECT 1 FROM app.subject_group_member m WHERE m.tenant_id=a.tenant_id
-                       AND m.subject_group_id=a.subject_group_id AND m.enrollment_id=?)))
+                 WHERE a.tenant_id=? AND a.institution_id=? AND a.status='PUBLISHED' AND a.due_at::date=current_date
+                   AND a.section_id=?
                    AND NOT EXISTS (SELECT 1 FROM app.assignment_submission x WHERE x.tenant_id=a.tenant_id
-                     AND x.assignment_id=a.assignment_id AND x.enrollment_id=?)
+                     AND x.assignment_id=a.assignment_id AND x.student_profile_id=?)
                  ORDER BY a.due_at
-                """,tenantId,institutionId,sectionId,enrollmentId,enrollmentId);
+                """,tenantId,institutionId,sectionId,student.getStudentProfileId());
             case "attendance" -> jdbc.queryForList("""
                 SELECT 'Attendance summary' AS title,
                        count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS held_sessions,
@@ -432,8 +430,7 @@ public class GuardianLinkController {
                    count(aps.submission_id) AS submissions_to_check
               FROM app.assignment a
               JOIN app.subject_allocation sa ON sa.tenant_id=a.tenant_id AND sa.course_offering_id=a.course_offering_id AND sa.status='ACTIVE'
-               AND ((a.section_id IS NOT NULL AND sa.section_id=a.section_id)
-                 OR (a.subject_group_id IS NOT NULL AND sa.subject_group_id=a.subject_group_id))
+               AND sa.section_id=a.section_id
               JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id AND st.staff_assignment_id=sa.staff_assignment_id AND st.status='ACTIVE'
                AND st.effective_from<=current_date AND (st.effective_to IS NULL OR st.effective_to>=current_date)
               JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
@@ -441,7 +438,7 @@ public class GuardianLinkController {
                 AND aps.status='SUBMITTED'
               LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.section_id=a.section_id
              WHERE a.tenant_id=? AND a.institution_id=ANY(?) AND sp.user_account_id=?
-               AND a.status='PUBLISHED' AND a.assignment_kind='HOMEWORK'
+               AND a.status='PUBLISHED'
              GROUP BY a.assignment_id,a.title,a.due_at,sec.section_name
             HAVING count(aps.submission_id)>0 ORDER BY a.due_at
             """,tenantId,scope,actor.userAccountId()));

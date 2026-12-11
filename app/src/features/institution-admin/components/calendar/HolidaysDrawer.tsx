@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { Button, CheckboxField, Drawer, TextAreaField } from "../../../../design-system/components";
 import type { CalendarFeedItem } from "../../api/institutionService";
 import { STANDARD_HOLIDAYS, planHolidays, type HolidayPlanItem } from "./calendarLogic";
+import { formatDay } from "../../../../utils/dateUtils";
 
 type Props = {
   year: number;
@@ -75,7 +76,7 @@ export function HolidaysDrawer({ year, existing, busy, onClose, onCreate }: Prop
               {plan.items.map((item) => (
                 <li key={`${item.name}-${item.startDate}`} data-exists={item.exists || undefined}>
                   <strong>{item.name}</strong>
-                  <span>{item.startDate === item.endDate ? item.startDate : `${item.startDate} to ${item.endDate}`}</span>
+                  <span>{item.startDate === item.endDate ? formatDay(item.startDate) : `${formatDay(item.startDate)} to ${formatDay(item.endDate)}`}</span>
                   {item.exists && <em>already added</em>}
                 </li>
               ))}

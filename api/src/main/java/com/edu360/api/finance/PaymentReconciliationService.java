@@ -384,8 +384,8 @@ public class PaymentReconciliationService {
             SELECT gateway_order_id, payment_id, institution_id, order_amount
               FROM app.gateway_order
              WHERE tenant_id=:tenantId AND provider=:provider
-               AND ((:providerOrderId IS NOT NULL AND provider_order_id=:providerOrderId)
-                 OR (:paymentId IS NOT NULL AND payment_id=:paymentId))
+               AND ((CAST(:providerOrderId AS text) IS NOT NULL AND provider_order_id=:providerOrderId)
+                 OR (CAST(:paymentId AS uuid) IS NOT NULL AND payment_id=:paymentId))
              ORDER BY created_at DESC LIMIT 1
             """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("provider", provider)
                     .addValue("providerOrderId", providerOrderId).addValue("paymentId", paymentId), rs -> {

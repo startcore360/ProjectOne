@@ -53,10 +53,35 @@ public class AssignmentService {
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, 'DRAFT', ?, ?)
                 """, tenantId, id, request.institutionId(), request.sectionId(), request.courseOfferingId(),
                 actor.userAccountId(), request.title().trim(), request.description(), request.maxMarks(),
-                request.dueAt(), request.allowLateSubmission(),
+                java.time.OffsetDateTime.ofInstant(request.dueAt(), java.time.ZoneOffset.UTC), request.allowLateSubmission(),
                 request.latePenaltyPercentPerDay() == null ? BigDecimal.ZERO : request.latePenaltyPercentPerDay(),
                 rubric, actor.userAccountId(), actor.userAccountId());
         return get(tenantId, actor, id);
+    }
+
+    /** DRAFT to PUBLISHED, or PUBLISHED to CLOSED. Only the teacher who wrote it (QA-084). */
+    @Transactional
+    public Map<String, Object> changeStatus(UUID tenantId, TenantPrincipal actor, UUID assignmentId, String from, String to) {
+        Map<String, Object> row;
+        try {
+            row = jdbc.queryForMap("SELECT institution_id, teacher_user_id, status FROM app.assignment WHERE tenant_id = ? AND assignment_id = ?",
+                    tenantId, assignmentId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Assignment not found.");
+        }
+        authorize(tenantId, actor, "ASSIGNMENT_CREATE", (UUID) row.get("institution_id"));
+        if (!actor.userAccountId().equals(row.get("teacher_user_id"))) {
+            throw new BusinessRuleViolationException("ASSIGNMENT_OWNER_REQUIRED", "Only the teacher who created this assignment can change it.");
+        }
+        String current = String.valueOf(row.get("status"));
+        if (current.equals(to)) return get(tenantId, actor, assignmentId);
+        if (!current.equals(from)) {
+            throw new BusinessRuleViolationException("ASSIGNMENT_STATUS_INVALID",
+                    "DRAFT".equals(from) ? "Only a draft assignment can be published." : "Only a published assignment can be closed.");
+        }
+        jdbc.update("UPDATE app.assignment SET status = ?, updated_by = ?, updated_at = now() WHERE tenant_id = ? AND assignment_id = ?",
+                to, actor.userAccountId(), tenantId, assignmentId);
+        return get(tenantId, actor, assignmentId);
     }
 
     @Transactional(readOnly = true)

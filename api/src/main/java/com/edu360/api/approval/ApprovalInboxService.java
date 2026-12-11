@@ -495,6 +495,10 @@ public class ApprovalInboxService {
         if ("EXAM_TIMETABLE".equalsIgnoreCase(processCode)) {
             return "EXAM_SCHEDULE_APPROVE";
         }
+        if ("FEE_STRUCTURE".equalsIgnoreCase(processCode) || "FEE_STRUCTURE".equalsIgnoreCase(subjectType)) {
+            // QA-072: without this the fee-structure step had no action, so it never reached anyone's inbox.
+            return "FEE_STRUCTURE_APPROVE";
+        }
         if ("ATTENDANCE_BULK_UPLOAD".equalsIgnoreCase(subjectType)
                 || (processCode != null && processCode.toUpperCase(java.util.Locale.ROOT).startsWith("ATTENDANCE_BULK_UPLOAD_"))) {
             return "ATTENDANCE_BULK_UPLOAD_APPROVE";

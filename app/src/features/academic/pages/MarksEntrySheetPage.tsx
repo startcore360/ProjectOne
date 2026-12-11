@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { formatDay } from "../../../utils/dateUtils";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import {
   Button,
@@ -26,7 +27,13 @@ type Mark = {
   status: string;
 };
 type CycleRow = { exam_cycle_id: string; cycle_name: string };
-type ScheduleRow = { exam_schedule_id: string; exam_date: string; course_offering_id: string };
+type ScheduleRow = {
+  exam_schedule_id: string;
+  exam_date: string;
+  course_offering_id: string;
+  subject_name?: string | null;
+  class_name?: string | null;
+};
 
 export default function MarksEntrySheetPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -55,7 +62,7 @@ export default function MarksEntrySheetPage() {
   const scopeRef = useRef(0);
   const { offeringOptions, teachers } = useAcademicLookups(tenantId, institutionId, [
     "offerings",
-    "teachers",
+    "examiners",
   ]);
 
   // Exam cycles of the chosen institution. A late answer for a previous choice is dropped.
@@ -256,7 +263,7 @@ export default function MarksEntrySheetPage() {
               <option value="">Choose a paper</option>
               {schedules.map((item) => (
                 <option key={item.exam_schedule_id} value={item.exam_schedule_id}>
-                  {offeringLabel.get(item.course_offering_id) ?? "Subject"} · {item.exam_date}
+                  {[item.subject_name ?? offeringLabel.get(item.course_offering_id) ?? "Subject", item.class_name, formatDay(item.exam_date)].filter(Boolean).join(" · ")}
                 </option>
               ))}
             </SelectField>
@@ -295,7 +302,7 @@ export default function MarksEntrySheetPage() {
             >
               <option value="">Choose an examiner</option>
               {teachers.map((teacher) => (
-                <option key={teacher.staffProfileId} value={teacher.staffProfileId}>
+                <option key={teacher.staffProfileId} value={teacher.userAccountId ?? ""}>
                   {teacher.fullName}
                   {teacher.designation ? ` · ${teacher.designation}` : ""}
                 </option>

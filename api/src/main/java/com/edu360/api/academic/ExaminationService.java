@@ -176,7 +176,7 @@ public class ExaminationService {
 
     @Transactional(readOnly = true)
     public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
-        authorizeAny(tenantId,actor,institutionId,"EXAM_SCHEDULE_INTERNAL","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE");
+        authorizeAny(tenantId,actor,institutionId,"EXAM_SCHEDULE_INTERNAL","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE","EXAM_VIEW","MARKS_ENTER");
         List<Map<String,Object>> rows = jdbc.queryForList("""
                 SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status,academic_session_id,semester_id
                   FROM app.exam_cycle
@@ -197,11 +197,14 @@ public class ExaminationService {
                 SELECT institution_id FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, cycleId);
         if (institutionId == null) throw new ResourceNotFoundException("Exam cycle not found.");
-        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        authorizeAny(tenantId, actor, institutionId, "EXAM_SCHEDULE_INTERNAL", "EXAM_VIEW", "MARKS_ENTER");
         return jdbc.queryForList("""
-                SELECT es.*, ec.cycle_name, ec.cycle_type
+                SELECT es.*, ec.cycle_name, ec.cycle_type, sub.subject_name AS subject_name, sc.class_name AS class_name
                   FROM app.exam_schedule es JOIN app.exam_cycle ec
                     ON ec.tenant_id = es.tenant_id AND ec.exam_cycle_id = es.exam_cycle_id
+                  LEFT JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
+                  LEFT JOIN app.subject sub ON sub.tenant_id = co.tenant_id AND sub.subject_id = co.subject_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id = co.tenant_id AND sc.class_id = co.class_id
                  WHERE es.tenant_id = ? AND es.exam_cycle_id = ?
                  ORDER BY es.exam_date, es.start_time
                 """, tenantId, cycleId);

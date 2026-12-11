@@ -271,7 +271,7 @@ public class EngagementService {
         int homeworkChecked=jdbc.queryForObject("""
             SELECT count(*)::integer FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK'
+             WHERE sub.tenant_id=? AND a.institution_id=?
                AND sub.graded_by_user_id=? AND sub.status='GRADED'
                AND (sub.graded_at AT TIME ZONE ?) >= ?::timestamp
                AND (sub.graded_at AT TIME ZONE ?) < (?::date+interval '7 days')::timestamp
@@ -279,14 +279,14 @@ public class EngagementService {
         long submitted=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.teacher_user_id=?
                AND (sub.submitted_at AT TIME ZONE ?) >= ?::timestamp
                AND (sub.submitted_at AT TIME ZONE ?) < (?::date+interval '7 days')::timestamp
             """,Long.class,tenantId,institutionId,actor.userAccountId(),zone.getId(),weekStart,zone.getId(),weekStart);
         long graded=jdbc.queryForObject("""
             SELECT count(*) FROM app.assignment_submission sub
               JOIN app.assignment a ON a.tenant_id=sub.tenant_id AND a.assignment_id=sub.assignment_id
-             WHERE sub.tenant_id=? AND a.institution_id=? AND a.assignment_kind='HOMEWORK' AND a.created_by_user_id=?
+             WHERE sub.tenant_id=? AND a.institution_id=? AND a.teacher_user_id=?
                AND sub.status='GRADED' AND (sub.submitted_at AT TIME ZONE ?) >= ?::timestamp
                AND (sub.submitted_at AT TIME ZONE ?) < (?::date+interval '7 days')::timestamp
             """,Long.class,tenantId,institutionId,actor.userAccountId(),zone.getId(),weekStart,zone.getId(),weekStart);

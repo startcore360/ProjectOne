@@ -4,6 +4,7 @@ import { Button, Notice, PageHeader, Panel, StatusBadge, TextField } from "../..
 import { feedback } from "../../../hooks";
 import { documentsApi, type CertificateVerification } from "../api/documentsApi";
 import "./documents.css";
+import { formatDateTime } from "../../../utils/dateUtils";
 
 const NOT_VERIFIED = "We could not verify this certificate. Check the code, or contact the issuing institution.";
 
@@ -47,7 +48,7 @@ export default function PublicCertificateVerificationPage() {
           <div><dt>Student</dt><dd>{result.studentName}</dd></div>
           <div><dt>Academic group</dt><dd>{result.programName}</dd></div>
           <div><dt>Institution</dt><dd>{result.institutionName}</dd></div>
-          <div><dt>Issued at</dt><dd>{result.issuedAt}</dd></div>
+          <div><dt>Issued at</dt><dd>{formatDateTime(result.issuedAt)}</dd></div>
         </dl>
         <p className="eds-field__hint">This result shows only public certificate details. It does not reveal student records or the request behind the certificate.</p>
       </div>

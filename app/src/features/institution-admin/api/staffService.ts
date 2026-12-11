@@ -126,6 +126,7 @@ export type TeacherLookupItem = {
   designation: string;
   departmentId: string | null;
   departmentName: string | null;
+  userAccountId?: string | null;
 };
 
 export type StaffListResponse = {
@@ -172,7 +173,7 @@ export const staffService = {
   async teacherLookup(
     tenantId: string,
     institutionId: string,
-    purpose: "SUBJECT_ALLOCATE" | "HOD_ASSIGN" | "MENTOR_ASSIGN" | "CLASS_TEACHER_ASSIGN",
+    purpose: "SUBJECT_ALLOCATE" | "HOD_ASSIGN" | "MENTOR_ASSIGN" | "CLASS_TEACHER_ASSIGN" | "EXAMINER",
     departmentId?: string,
   ) {
     const response = await api.get<{ items: TeacherLookupItem[]; page: StaffListResponse["page"] }>(

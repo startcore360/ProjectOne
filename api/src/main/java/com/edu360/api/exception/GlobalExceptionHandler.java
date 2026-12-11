@@ -285,6 +285,8 @@ public class GlobalExceptionHandler {
         if (msg.contains("attendance_step_in_required")) return buildResponse(HttpStatus.FORBIDDEN,"STEP_IN_REQUIRED","Your step-in has ended. Step in again with a reason to continue.",request);
         if (msg.contains("attendance_school_half_scope_invalid") || msg.contains("attendance_marker_not_assigned"))
             return buildResponse(HttpStatus.FORBIDDEN,"ATTENDANCE_MARKER_NOT_ALLOWED","Only this class's teacher can mark this attendance. If you are the School Admin, press Step in and write a reason.",request);
+        if (msg.contains("assignment_academic_scope_mismatch"))
+            return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"ASSIGNMENT_SCOPE_MISMATCH","This subject does not belong to the class of the chosen section. Choose a subject taught in that section.",request);
         if (msg.contains("exam_semester_required")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_SEMESTER_REQUIRED","Choose the semester for this college exam.",request);
         if (msg.contains("exam_semester_not_allowed")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_SEMESTER_NOT_ALLOWED","A school has no semesters. Leave the semester empty.",request);
         if (msg.contains("exam_course_scope_mismatch")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"EXAM_COURSE_SCOPE_MISMATCH","This subject does not belong to this exam cycle's class or semester.",request);
@@ -306,7 +308,7 @@ public class GlobalExceptionHandler {
             return buildResponse(HttpStatus.NOT_FOUND,"REFERENCE_NOT_FOUND","Referenced entity was not found in the current scope.",request);
         if (ex instanceof DataAccessException && !(ex instanceof org.springframework.dao.DataIntegrityViolationException)) {
             log.error("DataAccessException occurred: {}", ex.getMessage(), ex);
-            return buildResponse(HttpStatus.SERVICE_UNAVAILABLE,"DATABASE_UNAVAILABLE","The database could not complete the operation.",request);
+            return buildResponse(HttpStatus.SERVICE_UNAVAILABLE,"DATABASE_UNAVAILABLE","We could not save this right now. Wait a moment and try again. If it keeps happening, contact EDU 360 support from the Support page.",request);
         }
         return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"BUSINESS_RULE_VIOLATION","The requested operation violates a business rule constraint.",request);
     }

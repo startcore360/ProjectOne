@@ -12,6 +12,8 @@ export interface RoleChecklistProps {
   value: string[];
   onChange: (roleCodes: string[]) => void;
   hint?: string;
+  /** Optional filters only: when the role list cannot be loaded (a teacher may not list roles), show nothing instead of a warning. */
+  hideWhenUnavailable?: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function RoleChecklist({
   value,
   onChange,
   hint,
+  hideWhenUnavailable,
 }: RoleChecklistProps) {
   const [roles, setRoles] = useState<RoleDefinitionItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,6 +65,8 @@ export function RoleChecklist({
 
   const toggle = (code: string, checked: boolean) =>
     onChange(checked ? [...value, code] : value.filter((item) => item !== code));
+
+  if (failed && hideWhenUnavailable) return null;
 
   return (
     <fieldset className="app-checklist">

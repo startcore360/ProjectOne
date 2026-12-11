@@ -170,7 +170,7 @@ public class CertificateService {
                 INSERT INTO app.certificate_request
                   (tenant_id,certificate_request_id,institution_id,student_id,template_id,reason,status,
                    dues_json,created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?)
+                VALUES (?,?,?,?,?,?,?,?::jsonb,?,?)
                 """, principal.tenantId(), id, institutionId, studentId, templateId, reason.trim(),
                 status, dues, principal.userAccountId(), principal.userAccountId());
         audit.record(new AuditEntry(AuditEventType.CREATE, "CERTIFICATE_REQUEST",
@@ -304,7 +304,7 @@ public class CertificateService {
                 """, principal.userAccountId(), principal.tenantId(), requestId);
         audit.record(new AuditEntry(AuditEventType.CREATE, "CERTIFICATE_PREPARE",
                 "CERTIFICATE_ISSUANCE", issuanceId, row.institutionId(), null,
-                Map.of("certificateNumber", number, "requestId", requestId.toString()), 1, "P", "SUCCESS"));
+                Map.of("certificateCode", number, "requestId", requestId.toString()), 1, "P", "SUCCESS"));
         return new Issuance(issuanceId, number, code,
                 "/verify/certificate?code=" + code, OffsetDateTime.now());
     }

@@ -83,9 +83,9 @@ public class FeeAssignmentService {
                    AND (e.ended_on IS NULL OR e.ended_on >= :effectiveFrom)
                    AND s.status='ACTIVE'
                    AND (
-                       (:programYearId IS NOT NULL AND sem.program_year_id=:programYearId)
-                       OR (:semesterId IS NOT NULL AND sem.semester_id=:semesterId)
-                       OR (:classId IS NOT NULL AND s.class_id=:classId)
+                       (CAST(:programYearId AS uuid) IS NOT NULL AND sem.program_year_id=:programYearId)
+                       OR (CAST(:semesterId AS uuid) IS NOT NULL AND sem.semester_id=:semesterId)
+                       OR (CAST(:classId AS uuid) IS NOT NULL AND s.class_id=:classId)
                    )
                 """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                         .addValue("enrollmentId", enrollmentId).addValue("institutionId", institutionId)

@@ -6,6 +6,7 @@ import { institutionService } from "../../api/institutionService";
 vi.mock("../../api/institutionService", () => ({
   institutionService: {
     getHierarchy: vi.fn(),
+    listInstitutions: vi.fn().mockResolvedValue({ items: [] }),
     createDraftInstitution: vi.fn(),
   },
 }));

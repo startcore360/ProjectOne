@@ -84,7 +84,16 @@ const EDITABLE: [keyof StaffPersonalDetails, string][] = [
  * Only shown to roles that manage staff records (the server checks STAFF_RECORD_MANAGE and audits each view).
  * Edit asks "Save these changes?" with the list of changes before saving.
  */
-export function StaffPersonalDetailsPanel({ tenantId, staffId }: { tenantId: string; staffId: string }) {
+export function StaffPersonalDetailsPanel({
+  tenantId,
+  staffId,
+  refreshKey,
+}: {
+  tenantId: string;
+  staffId: string;
+  /** Change this (for example the profile version) to reload after the profile was saved elsewhere. */
+  refreshKey?: string | number;
+}) {
   const url = `/tenants/${tenantId}/staff/${staffId}/personal-details`;
   const notify = useFeedback();
   const { confirm, dialog } = useConfirm();
@@ -109,7 +118,7 @@ export function StaffPersonalDetailsPanel({ tenantId, staffId }: { tenantId: str
     return () => {
       active = false;
     };
-  }, [load, attempt]);
+  }, [load, attempt, refreshKey]);
 
   const openEdit = async () => {
     setSaveError(null);

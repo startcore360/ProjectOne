@@ -27,4 +27,12 @@ class AuditValueGuardTest {
         assertThrows(IllegalArgumentException.class, () -> AuditLogService.validateSafeValues(Map.of("student_code", "9876543210")));
         assertThrows(IllegalArgumentException.class, () -> AuditLogService.validateSafeValues(Map.of("mobile", "2026-000123")));
     }
+
+    @Test
+    void certificateCodeAndFileChecksumAreAllowed() {
+        // QA-086: issuing a certificate audits its number; QA-084 area: every upload audits a SHA-256 checksum.
+        assertDoesNotThrow(() -> AuditLogService.validateSafeValues(Map.of("certificateCode", "CERT-2026-12-11-AB12CD34")));
+        assertDoesNotThrow(() -> AuditLogService.validateSafeValues(Map.of("sha256",
+                "1234567890123456789012345678901234567890123456789012345678901234")));
+    }
 }

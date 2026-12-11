@@ -25,7 +25,7 @@ describe("StudentDashboard", () => {
     renderStudent();
     expect(await screen.findByText("No published periods today")).toBeInTheDocument();
     expect(await screen.findByText("No homework due today")).toBeInTheDocument();
-    expect(screen.getByText("Class notices are not available yet")).toBeInTheDocument();
+    expect(screen.getByText("See notices under Self-service")).toBeInTheDocument();
     expect(await screen.findByText("Attendance not recorded yet")).toBeInTheDocument();
     expect(await screen.findByText("No published results yet")).toBeInTheDocument();
     expect(api.get).toHaveBeenCalledWith("/api/tenants/tenant-1/portal/student/timetable");

@@ -42,9 +42,11 @@ public class MedicalExemptionService {
               WHERE gp.tenant_id=? AND gp.user_account_id=? AND gl.status='ACTIVE' AND gl.is_primary
             )
             SELECT e.enrollment_id,e.institution_id,e.academic_session_id,e.section_id,
-                   s.section_name,a.academic_year
+                   s.section_name,a.academic_year,sp.full_name AS student_name,sc.class_name
               FROM eligible_students es JOIN app.student_enrollment e ON e.tenant_id=? AND e.student_profile_id=es.student_profile_id
+              JOIN app.student_profile sp ON sp.tenant_id=e.tenant_id AND sp.student_profile_id=e.student_profile_id
               JOIN app.section s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id AND s.section_id=e.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=s.tenant_id AND sc.class_id=s.class_id
               JOIN app.academic_session a ON a.tenant_id=e.tenant_id AND a.academic_session_id=e.academic_session_id
              WHERE e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
              ORDER BY a.start_date DESC,s.section_name

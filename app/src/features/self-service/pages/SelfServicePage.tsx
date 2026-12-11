@@ -27,6 +27,7 @@ import {
   type LeaveRequestItem,
   type NoticeItem,
 } from "../api/selfServiceApi";
+import { formatDay } from "../../../utils/dateUtils";
 
 export default function SelfServicePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
@@ -246,8 +247,11 @@ export default function SelfServicePage() {
               >
                 {requests.map((r) => (
                   <tr key={r.leaveRequestId}>
-                    <td className="ss-nowrap">{r.startDate} to {r.endDate}</td>
-                    <td>{r.daysCounted} ({r.unit})</td>
+                    <td className="ss-nowrap">{formatDay(r.startDate)} to {formatDay(r.endDate)}</td>
+                    <td>
+                      {r.unit === "HALF_DAY" ? "Half day" : `${r.daysCounted} ${r.daysCounted === 1 ? "day" : "days"}`}
+                      {r.lossOfPayDays && r.lossOfPayDays > 0 ? ` (${r.lossOfPayDays} unpaid, no balance left)` : ""}
+                    </td>
                     <td>{r.reason}</td>
                     <td><StatusBadge status={r.status} /></td>
                   </tr>

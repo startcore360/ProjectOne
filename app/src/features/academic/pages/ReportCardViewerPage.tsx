@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Button,
   EmptyState,
   Notice,
   PageHeader,
   Panel,
+  SelectField,
   SkeletonCard,
   StatusBadge,
   TextField,
 } from "../../../design-system/components";
-import { useConfirm } from "../../../hooks";
+import { useConfirm, useInstitutions } from "../../../hooks";
+import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import PublishGateBlockModal from "../components/PublishGateBlockModal";
@@ -29,8 +31,20 @@ type Card = {
   verification_hash: string;
 };
 
+type CardRow = {
+  report_card_id: string;
+  full_name: string;
+  student_code: string;
+  academic_session_label: string;
+  semester_label?: string | null;
+  status: string;
+};
+
 export default function ReportCardViewerPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+  const { institutions } = useInstitutions(tenantId);
+  const [institutionId, setInstitutionId] = useState("");
+  const [rows, setRows] = useState<CardRow[]>([]);
   const [reportCardId, setReportCardId] = useState("");
   const [card, setCard] = useState<Card | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -41,8 +55,21 @@ export default function ReportCardViewerPage() {
   const [busy, setBusy] = useState(false);
   const { confirm, dialog } = useConfirm();
 
-  async function load() {
-    if (!tenantId || !reportCardId.trim()) {
+  useEffect(() => {
+    if (!tenantId || !institutionId) return;
+    let active = true;
+    api
+      .get<CardRow[]>(`/api/tenants/${tenantId}/academic/report-cards`, { params: { institutionId } })
+      .then((response) => active && setRows(response.data))
+      .catch(() => active && setRows([]));
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId]);
+
+  async function load(idOverride?: string) {
+    const wanted = (idOverride ?? reportCardId).trim();
+    if (!tenantId || !wanted) {
       setError("Enter the report card reference before loading.");
       return;
     }
@@ -52,7 +79,7 @@ export default function ReportCardViewerPage() {
     setCard(null);
     try {
       const response = await api.get<Card>(
-        `/api/tenants/${tenantId}/academic/report-cards/${reportCardId.trim()}`,
+        `/api/tenants/${tenantId}/academic/report-cards/${wanted}`,
       );
       setCard(response.data);
       setFeedback("Report card loaded. Review the details before printing or publishing.");
@@ -124,9 +151,35 @@ export default function ReportCardViewerPage() {
       {feedback && <Notice tone="success">{feedback}</Notice>}
       <Panel
         title="Find report card"
-        description="Enter the report card reference supplied by the examination office."
+        description="Choose a report card from the list. If you were given a reference, you can enter it instead."
       >
         <div className="app-panel__body">
+          <InstitutionPicker
+            id="report-card-institution"
+            institutions={institutions}
+            value={institutionId}
+            onChange={(value) => {
+              setInstitutionId(value);
+              setRows([]);
+            }}
+          />
+          <SelectField
+            id="report-card-list"
+            label="Report card"
+            value={rows.some((row) => row.report_card_id === reportCardId) ? reportCardId : ""}
+            onChange={(event) => {
+              setReportCardId(event.target.value);
+              if (event.target.value) void load(event.target.value);
+            }}
+          >
+            <option value="">{rows.length ? "Choose a student" : "No report cards yet"}</option>
+            {rows.map((row) => (
+              <option key={row.report_card_id} value={row.report_card_id}>
+                {row.full_name} ({row.student_code}) · {row.academic_session_label}
+                {row.semester_label ? ` · ${row.semester_label}` : ""} · {row.status}
+              </option>
+            ))}
+          </SelectField>
           <form
             className="app-form"
             onSubmit={(event) => {
@@ -136,7 +189,7 @@ export default function ReportCardViewerPage() {
           >
             <TextField
               id="report-card-reference"
-              label="Report card reference"
+              label="Or enter a report card reference"
               value={reportCardId}
               onChange={(event) => setReportCardId(event.target.value)}
             />
@@ -150,7 +203,7 @@ export default function ReportCardViewerPage() {
       {!loading && !card && !error && (
         <EmptyState
           title="No report card loaded"
-          description="Enter a report card reference to view the official academic record."
+          description="Choose a report card from the list to view the official academic record."
         />
       )}
       {card && (

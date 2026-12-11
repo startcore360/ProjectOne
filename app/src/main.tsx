@@ -18,6 +18,7 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { initTheme } from "./lib/theme";
 import { installTrimOnBlur } from "./lib/trimInputs";
+import { installSelectNumberOnFocus } from "./lib/selectNumberOnFocus";
 import { bootstrapAuth } from "./services/bootstrapAuth";
 import { setupAxiosInterceptors } from "./services/axiosInterceptor";
 import { getAccessToken } from "./services/tokenStorage";
@@ -31,6 +32,8 @@ import "./main.css";
 initTheme();
 // Remove spaces at the start and end of anything typed or pasted into a text box (see lib/trimInputs.ts).
 installTrimOnBlur();
+// Typing in a number box replaces its prefilled value instead of adding to it (see lib/selectNumberOnFocus.ts).
+installSelectNumberOnFocus();
 
 // Prevent Vite dev server from auto-reloading when mobile browsers background the tab
 // (which drops the HMR WebSocket connection while the user switches to an Authenticator app)

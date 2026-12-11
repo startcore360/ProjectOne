@@ -585,7 +585,7 @@ public class IdCardService {
                     rs.getObject(3, UUID.class), null, rs.getString(4), rs.getString(5)) : null,
                     tenantId, institutionId, profileId);
             if (profile == null) throw new ResourceNotFoundException("Student profile not found.");
-            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "This student does not have a sign-in account yet, so an identity card cannot be issued. Ask your Admin to give this student a sign-in account, then issue the card again.");
+            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "This student does not have a sign-in account yet, so an identity card cannot be issued. Create a sign-in account from this student's profile, then issue the card again.");
             return profile;
         }
         if ("STAFF".equals(subjectType)) {

@@ -74,9 +74,9 @@ public class RolePortalReadController {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
         authorizeOwn(tenantId,p,"ASSIGNMENT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
         return ResponseEntity.ok(jdbc.queryForList("""
-            SELECT a.assignment_id AS item_key,a.title,a.assignment_kind,a.due_at,a.status
+            SELECT a.assignment_id AS item_key,a.title,'HOMEWORK' AS assignment_kind,a.due_at,a.status
               FROM app.student_enrollment e
-              JOIN app.assignment a ON a.tenant_id=e.tenant_id AND (a.section_id=e.section_id OR (a.subject_group_id IS NOT NULL AND EXISTS (SELECT 1 FROM app.subject_group_member gm WHERE gm.tenant_id=e.tenant_id AND gm.institution_id=e.institution_id AND gm.enrollment_id=e.enrollment_id AND gm.subject_group_id=a.subject_group_id)))
+              JOIN app.assignment a ON a.tenant_id=e.tenant_id AND a.section_id=e.section_id
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND a.institution_id=e.institution_id
                AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND a.status='PUBLISHED' AND a.due_at::date=CURRENT_DATE
@@ -214,22 +214,20 @@ public class RolePortalReadController {
         TenantPrincipal p=principal(auth,tenantId); List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId,p,"ASSIGNMENT_EVALUATE");
         return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
             SELECT a.assignment_id AS item_key,a.institution_id,a.section_id,a.title,a.due_at,
-                   COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,
+                   sc.class_name AS class_or_program,sec.section_name AS section_name,
                    COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED') AS awaiting_check
               FROM app.staff_profile sp
               JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
               JOIN app.subject_allocation al ON al.tenant_id=sa.tenant_id AND al.institution_id=sa.institution_id AND al.staff_assignment_id=sa.staff_assignment_id
               JOIN app.assignment a ON a.tenant_id=al.tenant_id AND a.institution_id=al.institution_id AND a.course_offering_id=al.course_offering_id
-                   AND ((a.section_id IS NOT NULL AND a.section_id=al.section_id) OR (a.subject_group_id IS NOT NULL AND a.subject_group_id=al.subject_group_id))
+                   AND a.section_id=al.section_id
               LEFT JOIN app.section sec ON sec.tenant_id=a.tenant_id AND sec.institution_id=a.institution_id AND sec.section_id=a.section_id AND sec.institution_id=a.institution_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
-              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id AND sem.institution_id=sec.institution_id
-              LEFT JOIN app.subject_group sg ON sg.tenant_id=a.tenant_id AND sg.institution_id=a.institution_id AND sg.subject_group_id=a.subject_group_id
-              LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.institution_id=a.institution_id AND sub.assignment_id=a.assignment_id
+              LEFT JOIN app.assignment_submission sub ON sub.tenant_id=a.tenant_id AND sub.assignment_id=a.assignment_id
              WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
                AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
-               AND al.status='ACTIVE' AND a.status='PUBLISHED' AND a.created_by_user_id=?
-             GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sem.label,sg.group_name,sec.section_name
+               AND al.status='ACTIVE' AND a.status='PUBLISHED' AND a.teacher_user_id=?
+             GROUP BY a.assignment_id,a.institution_id,a.section_id,a.title,a.due_at,sc.class_name,sec.section_name
             HAVING COUNT(sub.submission_id) FILTER (WHERE sub.status='SUBMITTED')>0
              ORDER BY a.due_at
             """,tenantId,p.userAccountId(),p.userAccountId()),authorizedInstitutions));

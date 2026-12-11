@@ -15,6 +15,7 @@ import {
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import type { TenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { UserLimitBanner } from "../components/users/UserLimitBanner";
 import { getApiErrorMessage, type ApiError } from "../../../services/apiHelper";
 import {
@@ -71,6 +72,9 @@ function defaultScopeFrom(permissions: TenantPermissions | null): ActingScope {
 }
 
 export function UserListPage() {
+  const { canAny } = useTenantAccess();
+  // Only the tenant admin may create top users; the server enforces it, this just hides the menu item.
+  const canAddTopUser = canAny(["TENANT_TOP_USERS_CREATE"]);
   const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -172,7 +176,9 @@ export function UserListPage() {
                 { label: "Add students from a file", onSelect: () => navigate("/admin/students?import=1") },
                 { label: "Bulk import user accounts", onSelect: () => setShowBulkModal(true) },
                 { label: "Add staff", onSelect: () => navigate("/admin/staff?add=1") },
-                { label: "Add management or governance user", onSelect: () => setShowTopUserModal(true) },
+                ...(canAddTopUser
+                  ? [{ label: "Add management or governance user", onSelect: () => setShowTopUserModal(true) }]
+                  : []),
               ]}
             />
             <Button variant="primary" onClick={() => setShowCreateModal(true)}>

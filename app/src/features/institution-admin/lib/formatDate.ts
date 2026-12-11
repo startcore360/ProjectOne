@@ -5,24 +5,7 @@
  * A plain date ("2026-12-02") is read as a local calendar day, so it never shifts by a day
  * because of the time zone. Empty or unreadable values show "—".
  */
-const DAY_OPTIONS: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-
-export function formatDay(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(`${value.slice(0, 10)}T00:00:00`);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-GB", DAY_OPTIONS);
-}
-
-export function formatDateTime(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("en-GB", {
-    ...DAY_OPTIONS,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
+export { formatDay, formatDateTime } from "../../../utils/dateUtils";
 
 /** "December 2026" for calendar headings. */
 export function formatMonthYear(year: number, month: number): string {

@@ -27,7 +27,7 @@ vi.mock("../hooks/useAcademicLookups", () => ({
     sectionOptions: [],
     sectionNameById: new Map(),
     offeringOptions: [{ id: "offering-1", label: "Maths - Grade 1" }],
-    teachers: [{ staffProfileId: "examiner-1", fullName: "Asha Rao", designation: "Teacher" }],
+    teachers: [{ staffProfileId: "staff-1", userAccountId: "examiner-1", fullName: "Asha Rao", designation: "Teacher" }],
     departments: [],
   }),
 }));

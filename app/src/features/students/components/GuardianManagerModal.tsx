@@ -52,7 +52,7 @@ export function GuardianManagerModal({
       const { data } = await studentApi.linkGuardian(tenantId, studentId, {
         fullName,
         mobile,
-        email,
+        email: email.trim() || undefined,
         relationship,
         isPrimary: primary,
       });

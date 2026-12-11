@@ -21,6 +21,7 @@ import { governanceApi, type DisciplinaryIncident, type Evidence, type Governanc
 import api from "../../../services/axios";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { StudentPicker } from "../../students/components/StudentPicker";
+import { formatDay } from "../../../utils/dateUtils";
 
 const SEVERITY_OPTIONS = [
   { value: "LOW", label: "Low" },
@@ -311,7 +312,7 @@ export default function DisciplinaryIncidentManagementPage() {
                       {severityLabel(row.severity)} · {incidentStatusLabel(row.status)}
                     </span>
                     <p className="text-sm text-[var(--color-text-muted)]">
-                      {row.incidentDate} · {row.description}
+                      {formatDay(row.incidentDate)} · {row.description}
                     </p>
                   </button>
                 </li>
@@ -324,7 +325,7 @@ export default function DisciplinaryIncidentManagementPage() {
       {selected && (
         <Panel title={`Incident · ${selected.studentName}`}>
           <p className="text-sm text-[var(--color-text-muted)]">
-            {selected.incidentDate} · {severityLabel(selected.severity)}
+            {formatDay(selected.incidentDate)} · {severityLabel(selected.severity)}
           </p>
           <p className="mt-2 whitespace-pre-wrap text-sm">{selected.description}</p>
           <section className="mt-4 border-t border-[var(--color-border)] pt-3">

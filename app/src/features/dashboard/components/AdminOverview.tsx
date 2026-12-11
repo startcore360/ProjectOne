@@ -8,6 +8,7 @@ import { renderGreeting } from "../../../utils/greeting";
 import type { DashboardMetricResult, DashboardSummary } from "../api/dashboardService";
 import { ButtonLink } from "./ButtonLink";
 import { SetupGuideCard } from "./SetupGuideCard";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 type Props = {
   name: string;
@@ -42,7 +43,7 @@ function useUpcoming(tenantId: string, institutionId: string, refreshKey: number
   const [data, setData] = useState<Upcoming>({ events: [], notices: [] });
   useEffect(() => {
     let active = true;
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getLocalDateString();
     const events = (async () => (await institutionService.listMasterCalendarEvents(tenantId))
       .filter((event) => event.endDate >= today && (!event.institutionId || event.institutionId === institutionId))
       .sort((a, b) => a.startDate.localeCompare(b.startDate))

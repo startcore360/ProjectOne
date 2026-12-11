@@ -274,4 +274,24 @@ class TenantProvisioningRetryTest {
                 "P06_IDENTITY_REALM", "P10_REALM_POLICY", "P07_FIRST_ADMIN", "P04_ROLES_SEED");
         assertThat(new BigDecimal(request.getRetentionMonths())).isPositive();
     }
+
+    @Test
+    void resetFirstAdminPassword_skipsTheSystemAccount_andResetsTheRealAdmin() {
+        UUID tenantId = UUID.randomUUID();
+        Tenant tenant = Tenant.builder().tenantId(tenantId).tenantName("Suite").tenantType("STANDALONE_SCHOOL")
+                .planId(planId).state(TenantState.TRIAL).subdomain("suite").keycloakRealm("suite-realm")
+                .isolationMode(IsolationMode.SHARED).timeZone("Asia/Kolkata").build();
+        when(tenantRepository.findById(tenantId)).thenReturn(Optional.of(tenant));
+        UserAccount system = UserAccount.builder().id(new UserAccountId(tenantId, UUID.randomUUID()))
+                .userType(UserType.SYSTEM).status(UserAccountStatus.ACTIVE).createdAt(Instant.now()).build();
+        UserAccount admin = UserAccount.builder().id(new UserAccountId(tenantId, UUID.randomUUID()))
+                .email("admin@suite.test").status(UserAccountStatus.ACTIVE).createdAt(Instant.now().minusSeconds(5)).build();
+        when(accounts.findByIdTenantIdAndStatus(tenantId, UserAccountStatus.ACTIVE)).thenReturn(List.of(system, admin));
+        when(keycloak.findUserIdByEmail("suite-realm", "admin@suite.test")).thenReturn(Optional.of("kc-1"));
+
+        var response = service.resetFirstAdminPassword(tenantId, owner);
+
+        assertThat(response.temporaryPassword()).isNotBlank();
+        verify(keycloak).resetPassword(eq("suite-realm"), eq("kc-1"), anyString(), eq(true));
+    }
 }

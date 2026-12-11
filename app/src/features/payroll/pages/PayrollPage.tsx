@@ -10,6 +10,7 @@ import { staffService, type StaffProfile } from "../../institution-admin/api/sta
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
 import "./PayrollPage.css";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 type TabId = "salary" | "run" | "payslips" | "bank";
 type Feedback = { tone: "success" | "danger" | "warning" | "info"; message: string };
@@ -73,12 +74,12 @@ export default function PayrollPage() {
     staffCategory: "TEACHING", templateName: "", basicAmount: "", componentIds: [] as string[],
   });
   const [assignmentDraft, setAssignmentDraft] = useState({
-    templateId: "", effectiveFrom: new Date().toISOString().slice(0, 10), reason: "",
+    templateId: "", effectiveFrom: getLocalDateString(), reason: "",
   });
   const [adjustmentDraft, setAdjustmentDraft] = useState({
     lineId: "", kind: "BONUS" as "BONUS" | "ADVANCE_RECOVERY" | "ARREARS", amount: "", reason: "",
   });
-  const [paymentDraft, setPaymentDraft] = useState({ paymentReference: "", paymentDate: new Date().toISOString().slice(0, 10) });
+  const [paymentDraft, setPaymentDraft] = useState({ paymentReference: "", paymentDate: getLocalDateString() });
   const [unlockReason, setUnlockReason] = useState("");
 
   const activeTab: TabId = tabItems.some((item) => item.id === tab)
@@ -259,7 +260,7 @@ export default function PayrollPage() {
         components: selectedTemplate.components, reason: assignmentDraft.reason.trim(),
       });
       await loadSalaryHistory(selectedStaffId);
-      setAssignmentDraft({ templateId: "", effectiveFrom: new Date().toISOString().slice(0, 10), reason: "" });
+      setAssignmentDraft({ templateId: "", effectiveFrom: getLocalDateString(), reason: "" });
       setDialog("");
       setFeedback({ tone: "success", message: "Salary change submitted. It remains pending and will take effect only after an independent approval." });
     } catch (err) {
@@ -390,7 +391,7 @@ export default function PayrollPage() {
   };
 
   if (permissionsLoading || loading && institutions.length === 0) return <SkeletonPage title="Loading salary and payroll" showKpis tableRows={4} />;
-  if (!allowed) return <div className="app-page"><PageHeader title="Salary & payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ reasonCode: null, actionCode: null, actionDescription: null, heldBy: [], message: "Your active role does not have salary or payroll access. Ask your institution Admin to review your role." }} variant="page" /></div>;
+  if (!allowed) return <div className="app-page"><PageHeader title="Salary & payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ reasonCode: null, actionCode: null, actionDescription: null, heldBy: [], message: "This page is for the people who prepare salaries and run payroll (the School Accountant or School Admin). If you approve salaries, open Approvals in the menu: each salary or payroll request waits there for your decision." }} variant="page" /></div>;
   if (!tenantId) return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with an institution account to access salary and payroll. Contact your institution Admin if the problem continues." /></div>;
 
   return (

@@ -9,8 +9,8 @@ import {
 } from "../../institution-admin/api/institutionService";
 import { staffService, type TeacherLookupItem } from "../../institution-admin/api/staffService";
 
-export type LookupWant = "sections" | "offerings" | "teachers" | "departments";
-export type LookupOption = { id: string; label: string };
+export type LookupWant = "sections" | "offerings" | "teachers" | "examiners" | "departments";
+export type LookupOption = { id: string; label: string; classId?: string | null };
 
 /**
  * Name lists for the pickers that used to be typed IDs (section, subject offering, teacher, department).
@@ -64,6 +64,9 @@ export function useAcademicLookups(
       wanted.includes("teachers")
         ? staffService.teacherLookup(tenantId, institutionId, "SUBJECT_ALLOCATE")
         : Promise.resolve([] as TeacherLookupItem[]),
+      wanted.includes("examiners")
+        ? staffService.teacherLookup(tenantId, institutionId, "EXAMINER")
+        : Promise.resolve([] as TeacherLookupItem[]),
       wanted.includes("departments")
         ? institutionService.listDepartments(tenantId, institutionId)
         : Promise.resolve([] as DepartmentItem[]),
@@ -73,8 +76,8 @@ export function useAcademicLookups(
       setClasses(pick(results[1], []));
       setOfferings(pick(results[2], []));
       setSubjects(pick(results[3], []));
-      setTeachers(pick(results[4], []));
-      setDepartments(pick(results[5], []));
+      setTeachers([...pick(results[4], []), ...pick(results[5], [])]);
+      setDepartments(pick(results[6], []));
       setLoading(false);
     });
     return () => {
@@ -89,6 +92,7 @@ export function useAcademicLookups(
       return {
         id: item.sectionId,
         label: className ? `${className} - ${item.sectionName}` : item.sectionName,
+        classId: item.classId ?? null,
       };
     });
   }, [sections, classes]);
@@ -102,6 +106,7 @@ export function useAcademicLookups(
       return {
         id: item.courseOfferingId,
         label: className ? `${subject} - ${className}` : subject,
+        classId: item.classId ?? null,
       };
     });
   }, [offerings, classes, subjects]);

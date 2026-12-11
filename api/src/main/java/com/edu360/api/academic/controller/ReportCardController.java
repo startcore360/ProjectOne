@@ -6,6 +6,7 @@ import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.UnauthorizedException;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.http.HttpHeaders;
@@ -20,6 +21,11 @@ public class ReportCardController {
     private final ReportCardService service;
     private final AcademicPdfService pdfService;
     public ReportCardController(ReportCardService service, AcademicPdfService pdfService) { this.service = service; this.pdfService = pdfService; }
+
+    @GetMapping
+    public List<Map<String, Object>> list(@PathVariable UUID tenantId, @RequestParam UUID institutionId, Authentication auth) {
+        return service.list(tenantId, principal(auth, tenantId), institutionId);
+    }
 
     @GetMapping("/{reportCardId}")
     public Map<String, Object> get(@PathVariable UUID tenantId, @PathVariable UUID reportCardId, Authentication auth) {

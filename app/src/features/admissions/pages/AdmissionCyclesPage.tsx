@@ -97,6 +97,17 @@ export default function AdmissionCyclesPage() {
                     ? `${isSchool ? "Reserved" : "Quota"} seats add up to ${quotaTotal}, which is more than the ${seats} total seats.`
                     : "";
 
+  async function changeCycleStatus(row: Cycle, status: "OPEN" | "CLOSED") {
+    if (!tenantId) return;
+    try {
+      await api.put(`/tenants/${tenantId}/admissions/cycles/${row.id}`, { status });
+      toast.success(status === "OPEN" ? "Applications are now open for this cycle." : "Applications are closed for this cycle.");
+      await load();
+    } catch (error) {
+      toast.error(error, { title: status === "OPEN" ? "Could not open the cycle" : "Could not close the cycle" });
+    }
+  }
+
   const load = useCallback(async () => {
     if (!tenantId) return;
     const requestId = ++loadRef.current;
@@ -342,7 +353,7 @@ export default function AdmissionCyclesPage() {
       <Panel title="Configured cycles">
         {
           <DataTable
-            headers={["Cycle", targetHeader, "Opens", "Closes", "Seats", "Status"]}
+            headers={["Cycle", targetHeader, "Opens", "Closes", "Seats", "Status", "Action"]}
             loading={loading}
             loadingLabel="Loading admission cycles"
             empty={rows.length === 0}
@@ -357,6 +368,14 @@ export default function AdmissionCyclesPage() {
                 <td>{row.total_seats}</td>
                 <td>
                   <StatusBadge status={row.status} />
+                </td>
+                <td>
+                  {row.status === "DRAFT" && (
+                    <Button size="sm" onClick={() => void changeCycleStatus(row, "OPEN")}>Open applications</Button>
+                  )}
+                  {row.status === "OPEN" && (
+                    <Button size="sm" variant="secondary" onClick={() => void changeCycleStatus(row, "CLOSED")}>Close applications</Button>
+                  )}
                 </td>
               </tr>
             ))}

@@ -37,6 +37,16 @@ public class AssignmentController {
         return service.list(tenantId, principal(auth, tenantId), institutionId, sectionId);
     }
 
+    @PostMapping("/{assignmentId}/publication")
+    public Map<String, Object> publish(@PathVariable UUID tenantId, @PathVariable UUID assignmentId, Authentication auth) {
+        return service.changeStatus(tenantId, principal(auth, tenantId), assignmentId, "DRAFT", "PUBLISHED");
+    }
+
+    @PostMapping("/{assignmentId}/closure")
+    public Map<String, Object> close(@PathVariable UUID tenantId, @PathVariable UUID assignmentId, Authentication auth) {
+        return service.changeStatus(tenantId, principal(auth, tenantId), assignmentId, "PUBLISHED", "CLOSED");
+    }
+
     @GetMapping("/{assignmentId}")
     public Map<String,Object> get(@PathVariable UUID tenantId,@PathVariable UUID assignmentId,Authentication auth) {
         return service.get(tenantId,principal(auth,tenantId),assignmentId);

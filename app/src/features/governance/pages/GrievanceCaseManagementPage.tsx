@@ -28,6 +28,9 @@ import { userManagementService, type UserSummary } from "../../user-management/a
 
 type Props = { mode: "submit" | "review" };
 
+/** Words shown next to a name so staff, students and guardians with the same name can be told apart. */
+const PERSON_KIND: Record<string, string> = { STAFF: "Staff", STUDENT: "Student", GUARDIAN: "Guardian", GOVERNANCE: "Management", APPLICANT: "Applicant", SYSTEM: "System" };
+
 const CATEGORY_OPTIONS = [
   { value: "GENERAL", label: "General concern" },
   { value: "HARASSMENT", label: "Harassment" },
@@ -298,7 +301,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
               label="Accused person (optional)"
               value={accused}
               onChange={(e) => setAccused(e.target.value)}
-              options={[{ value: "", label: "Not recorded" }, ...institutionUsers.map((person) => ({ value: person.userAccountId, label: person.displayName }))]}
+              options={[{ value: "", label: "Not recorded" }, ...institutionUsers.map((person) => ({ value: person.userAccountId, label: `${person.displayName} (${PERSON_KIND[person.userType] ?? "Other"})` }))]}
             />
             <CheckboxField id="grievance-anonymous" label="Submit anonymously" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
             <TextAreaField id="grievance-details" label="Details" required maxLength={10000} value={details} onChange={(e) => setDetails(e.target.value)} />

@@ -129,6 +129,16 @@ public class TopUserService {
             );
         }
 
+        // A school has a Principal (the School Principal role), not a Vice Chancellor. A Vice Chancellor is a
+        // university-level role: it shows the university menu and has none of the school's approval rights.
+        if ("VICE_CHANCELLOR".equals(roleCode) && tenantRepository.findById(tenantId)
+                .map(t -> "STANDALONE_SCHOOL".equals(t.getTenantType())).orElse(false)) {
+            throw new BusinessRuleViolationException(
+                    "VICE_CHANCELLOR_NOT_FOR_SCHOOL",
+                    "A school does not have a Vice Chancellor. Give this person the School Principal role under Users & roles instead."
+            );
+        }
+
         // 3. Addendum Rule 11 / Separation of Duty: Cannot assign to self
         String normalizedEmail = request.email().toLowerCase().trim();
         UserAccount callerAccount = userAccountRepository.findById(new UserAccountId(tenantId, principal.userAccountId()))

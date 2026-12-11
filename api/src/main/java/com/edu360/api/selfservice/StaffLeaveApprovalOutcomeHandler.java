@@ -57,13 +57,15 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
         BigDecimal days = (BigDecimal) leave.get("days_counted");
         BigDecimal existingLop = (BigDecimal) leave.get("loss_of_pay_days");
         boolean confirmed = leave.get("loss_of_pay_confirmed_at") != null;
+        boolean needsConfirmation = false;
         Map<String, Object> type = jdbc.queryForMap("""
                 SELECT tracks_balance,is_loss_of_pay FROM app.leave_type
                  WHERE tenant_id=? AND leave_type_id=?
                 """, tenantId, leave.get("leave_type_id"));
         if (Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
-            if (!confirmed) throw new BusinessRuleViolationException("LOSS_OF_PAY_CONFIRMATION_REQUIRED",
-                    "HR must confirm the loss-of-pay leave before final approval.");
+            // QA-085: no screen exists for a separate HR confirmation, so the final approver's decision confirms
+            // the unpaid days. It is recorded below with the approver's id.
+            needsConfirmation = !confirmed;
         } else if (Boolean.TRUE.equals(type.get("tracks_balance"))) {
             LocalDate startDate = ((java.sql.Date) leave.get("start_date")).toLocalDate();
             String staffCategory = jdbc.queryForObject("""
@@ -125,10 +127,7 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                     : ((BigDecimal) balance.get("credited_days")).subtract((BigDecimal) balance.get("used_days"));
             BigDecimal debit = canGoNegative ? days : days.min(available.max(BigDecimal.ZERO));
             BigDecimal shortage = canGoNegative ? BigDecimal.ZERO : days.subtract(debit).max(BigDecimal.ZERO);
-            if (shortage.signum() > 0 && !confirmed) {
-                throw new BusinessRuleViolationException("INSUFFICIENT_LEAVE_BALANCE",
-                        "Insufficient leave balance. HR must confirm the loss-of-pay portion before approval.");
-            }
+            if (shortage.signum() > 0 && !confirmed) needsConfirmation = true;
             if (debit.signum() > 0 && balance != null) {
                 jdbc.update("""
                         UPDATE app.leave_balance SET used_days=used_days+?,updated_by=?
@@ -141,6 +140,12 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                 UPDATE app.leave_request SET status='APPROVED',loss_of_pay_days=?,updated_by=?
                  WHERE tenant_id=? AND leave_request_id=?
                 """, existingLop, actorId, tenantId, approval.getSubjectId());
+        if (needsConfirmation) {
+            jdbc.update("""
+                    UPDATE app.leave_request SET loss_of_pay_confirmed_by=?,loss_of_pay_confirmed_at=now()
+                     WHERE tenant_id=? AND leave_request_id=? AND loss_of_pay_confirmed_at IS NULL
+                    """, actorId, tenantId, approval.getSubjectId());
+        }
 
         Object delegate = leave.get("designated_delegate_staff_profile_id");
         if (delegate != null) {

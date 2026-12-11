@@ -29,6 +29,7 @@ public class AuditLogService {
  private static final Logger log=LoggerFactory.getLogger(AuditLogService.class);
  private static final Set<String> SENSITIVITY=Set.of("N","P","F","H","K");
  private static final Set<String> OUTCOMES=Set.of("SUCCESS","DENIED","FAILED");
+ private static final java.util.regex.Pattern HEX_DIGEST_PATTERN=java.util.regex.Pattern.compile("(?i)^[0-9a-f]{32,128}$");
  private static final java.util.regex.Pattern UUID_PATTERN=java.util.regex.Pattern.compile("(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
  private static final java.util.regex.Pattern SUPPORT_TICKET_PATTERN=java.util.regex.Pattern.compile("(?i)^SUP-\\d{4}-[A-Z0-9]{4,10}$");
  private static final java.util.regex.Pattern CODE_SEQUENCE_PATTERN=java.util.regex.Pattern.compile("(?i)^[A-Z][A-Z0-9_]*(-[A-Z][A-Z0-9_]*)*-((\\d{4}-\\d{3,5})|(\\d{2}-\\d{3,7}))$");
@@ -198,6 +199,8 @@ public class AuditLogService {
    if(SUPPORT_TICKET_PATTERN.matcher(text).matches())return;
    if(CODE_SEQUENCE_PATTERN.matcher(text).matches())return;
    if(ISO_DATE_PATTERN.matcher(text).matches())return;
+   // A file checksum is hex; a run of digits inside it is not a phone number.
+   if(HEX_DIGEST_PATTERN.matcher(text).matches())return;
    if(parentKey!=null&&parentKey.endsWith("code")&&BUSINESS_CODE_PATTERN.matcher(text).matches())return;
    String lower=text.toLowerCase(java.util.Locale.ROOT);
    if(lower.contains("http://")||lower.contains("https://")||lower.matches(".*[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}.*")||lower.matches(".*[0-9][0-9 ()+.-]{7,}[0-9].*"))

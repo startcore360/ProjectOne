@@ -245,7 +245,7 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                     .userAccountId(guardianAccountId)
                     .fullName(request.fullName())
                     .mobile(request.mobile())
-                    .email(request.email())
+                    .email(request.email() == null || request.email().isBlank() ? null : request.email().trim())
                     .createdBy(principal.userAccountId())
                     .updatedBy(principal.userAccountId())
                     .createdAt(Instant.now())

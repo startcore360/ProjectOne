@@ -244,19 +244,19 @@ export function SecurityPolicyView() {
       <div className="kpi-grid">
         <MetricCard
           label="MFA Enforcement"
-          value={policy ? (policy.mfaRequiredForPrivileged ? "Active" : "Optional") : "�"}
+          value={policy ? (policy.mfaRequiredForPrivileged ? "Active" : "Optional") : "—"}
           note="Privileged staff accounts"
           mark="shield"
         />
         <MetricCard
           label="Lockout Threshold"
-          value={policy ? `${policy.maxFailedLogins} attempts` : "�"}
+          value={policy ? `${policy.maxFailedLogins} attempts` : "—"}
           note={policy ? `Lockout for ${policy.lockoutMinutes} mins` : "Pending policy load"}
           mark="lock"
         />
         <MetricCard
           label="Session Timeout"
-          value={policy ? `${policy.idleSessionTimeoutMinutes} mins` : "�"}
+          value={policy ? `${policy.idleSessionTimeoutMinutes} mins` : "—"}
           note="Idle automatic sign-out"
           mark="clock"
         />
@@ -290,7 +290,7 @@ export function SecurityPolicyView() {
           </div>
           {realmPreview && (
             <div style={{ marginBottom: "var(--space-4)" }}>
-              <p><strong>Read-only preview</strong> � {realmPreview.realms.length} realm(s) targeted</p>
+              <p><strong>Read-only preview</strong> · {realmPreview.realms.length} realm(s) targeted</p>
               <p>
                 Password length: {realmPreview.settings.minPasswordLength}; digits: {realmPreview.settings.requireDigit ? "required" : "not required"}; special character: {realmPreview.settings.requireSpecialChar ? "required" : "not required"}; lockout: {realmPreview.settings.maxFailedLogins} failures / {realmPreview.settings.lockoutMinutes} min; idle timeout: {realmPreview.settings.idleSessionTimeoutMinutes} min.
               </p>
@@ -303,13 +303,13 @@ export function SecurityPolicyView() {
           )}
           {realmSyncRun && (
             <div>
-              <p><strong>Execution results</strong> � {realmSyncRun.results.length - failedRealmCount} applied � {failedRealmCount} failed</p>
+              <p><strong>Execution results</strong> · {realmSyncRun.results.length - failedRealmCount} applied · {failedRealmCount} failed</p>
               <DataTable headers={["Realm", "Result", "Safe error code"]}>
                 {realmSyncRun.results.map((result) => (
                   <tr key={result.realm} style={!result.applied ? { background: "var(--color-status-danger-bg)" } : undefined}>
                     <td>{result.realm}</td>
                     <td><StatusBadge value={result.applied ? "APPLIED" : "FAILED"} /></td>
-                    <td>{result.error ?? "�"}</td>
+                    <td>{result.error ?? "—"}</td>
                   </tr>
                 ))}
               </DataTable>

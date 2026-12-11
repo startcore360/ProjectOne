@@ -1277,6 +1277,11 @@ export function StudentLoginSwitchPage() {
               onChange={(event) => setEnabled(event.target.checked)}
               label="Enable view-only student login for this class"
             />
+            <p className="app-hint">
+              This switch only allows students of this class to sign in and look. It does not create sign-in
+              accounts. To create one, open the student's profile, then Sign-in &amp; roles. Student ID cards
+              need that account.
+            </p>
             <ResultBanner status={status} message={message} />
             <Button
               type="submit"
@@ -1438,7 +1443,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
         setTitle("");
         setStartDate("");
         setEndDate("");
-        return `"${data.title}" was added (${data.startDate} to ${data.endDate}).`;
+        return `"${data.title}" was added (${formatDay(data.startDate)} to ${formatDay(data.endDate)}).`;
       },
     );
   };
@@ -1719,7 +1724,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                     .filter((session) => session.institutionId === institutionId)
                     .map((session) => (
                       <option key={session.academicSessionId} value={session.academicSessionId}>
-                        {session.sessionLabel} ({session.startDate} – {session.endDate})
+                        {session.sessionLabel} ({formatDay(session.startDate)} – {formatDay(session.endDate)})
                       </option>
                     ))}
                 </SelectField>

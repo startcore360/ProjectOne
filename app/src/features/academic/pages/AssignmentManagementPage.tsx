@@ -55,20 +55,34 @@ export default function AssignmentManagementPage() {
     sectionNameById,
   } = useAcademicLookups(tenantId, institutionId, ["sections", "offerings"]);
 
+  // Only subjects of the chosen section's class can be set (QA-070); the database refuses any other pair.
+  const sectionClassId = sectionOptions.find((item) => item.id === sectionId)?.classId;
+  const visibleOfferings = sectionId
+    ? offeringOptions.filter((item) => item.classId === sectionClassId)
+    : offeringOptions;
+
   const load = useCallback(async () => {
     if (!tenantId) return;
+    // The server checks the permission at the institution, so wait until one is chosen (QA-060).
+    if (!institutionId) {
+      setRows([]);
+      setLoading(false);
+      return;
+    }
     const requestId = ++loadRef.current;
     setLoading(true);
     setLoadError("");
     try {
-      const response = await api.get<Assignment[]>(`/api/tenants/${tenantId}/academic/assignments`);
+      const response = await api.get<Assignment[]>(`/api/tenants/${tenantId}/academic/assignments`, {
+        params: { institutionId },
+      });
       if (requestId === loadRef.current) setRows(response.data);
     } catch (error) {
       if (requestId === loadRef.current) setLoadError(getApiErrorMessage(error));
     } finally {
       if (requestId === loadRef.current) setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, institutionId]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -180,7 +194,10 @@ export default function AssignmentManagementPage() {
               required
               value={sectionId}
               disabled={!institutionId || lookupsLoading}
-              onChange={(e) => setSectionId(e.target.value)}
+              onChange={(e) => {
+                setSectionId(e.target.value);
+                setCourseOfferingId("");
+              }}
               hint={
                 institutionId && !lookupsLoading && sectionOptions.length === 0
                   ? "No sections yet. Create one under Academic structure."
@@ -202,13 +219,13 @@ export default function AssignmentManagementPage() {
               disabled={!institutionId || lookupsLoading}
               onChange={(e) => setCourseOfferingId(e.target.value)}
               hint={
-                institutionId && !lookupsLoading && offeringOptions.length === 0
+                institutionId && !lookupsLoading && visibleOfferings.length === 0
                   ? "No subjects are taught yet. Add one under Academic structure."
                   : undefined
               }
             >
               <option value="">{lookupsLoading ? "Loading subjects…" : "Choose a subject"}</option>
-              {offeringOptions.map((item) => (
+              {visibleOfferings.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
                 </option>

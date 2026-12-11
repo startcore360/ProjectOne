@@ -64,11 +64,18 @@ export function AddStudentModal({
   // Sign-ins made by this save. Shown once, because the password is kept nowhere the admin can read it later.
   const [logins, setLogins] = useState<NewLogin[] | null>(null);
 
+  // Every way of closing also forgets the one-time sign-in details, so the next "Add a student" starts empty.
+  const closeAndForget = () => {
+    setLogins(null);
+    onClose();
+  };
+
   useEffect(() => {
     if (!isOpen) return;
     let active = true;
     setForm(emptyForm);
     setError("");
+    setLogins(null);
     institutionService
       .listInstitutions(tenantId)
       .then((res) => {
@@ -196,13 +203,13 @@ export function AddStudentModal({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={closeAndForget}
       title={logins ? "Student added" : "Add a student"}
       description={logins ? "Hand over the sign-in details below." : "Add one student and, if you like, their guardian. Use this for a student a file missed."}
       size="lg"
     >
       {logins ? (
-        <NewLogins logins={logins} onDone={onClose} />
+        <NewLogins logins={logins} onDone={closeAndForget} />
       ) : (
       <form className="app-form" onSubmit={submit}>
         {error && <Notice tone="danger">{error}</Notice>}
@@ -333,7 +340,7 @@ export function AddStudentModal({
           </>
         )}
         <footer className="app-modal__footer">
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+          <Button type="button" variant="secondary" onClick={closeAndForget} disabled={saving}>
             Cancel
           </Button>
           <Button type="submit" busy={saving} disabled={!institutionId || choices.length === 0}>

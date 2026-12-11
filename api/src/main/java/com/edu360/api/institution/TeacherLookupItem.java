@@ -9,5 +9,6 @@ public record TeacherLookupItem(
         String fullName,
         String designation,
         UUID departmentId,
-        String departmentName
+        String departmentName,
+        UUID userAccountId
 ) {}

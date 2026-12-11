@@ -37,6 +37,8 @@ export default function NoticeBulletinPage() {
   // NOTICE_SUBMIT without a publish action (e.g. a standalone school's School Admin, decision TPA-16):
   // they write notices, and every one waits for the Principal's approval. The server enforces this.
   const submitOnly = !canPublish && actions.includes("NOTICE_SUBMIT");
+  // A class/department publisher (a teacher) may publish to a class or department directly; a whole-institution notice waits for the Principal.
+  const classOnlyPublisher = !submitOnly && actions.includes("NOTICE_PUBLISH_CLASS_DEPT") && !actions.some((a) => a === "NOTICE_PUBLISH_INSTITUTION" || a === "NOTICE_PUBLISH_UNIVERSITY" || a === "NOTICE_PUBLISH");
   const canWrite = canPublish || submitOnly;
   const canPublishUrgent = actions.includes("NOTICE_EMERGENCY");
   const canView = actions.includes("SELF_SERVICE_VIEW") || canWrite || canPublishUrgent;
@@ -152,7 +154,7 @@ export default function NoticeBulletinPage() {
   const visible = items
     .filter((notice) => filter === "all" || notice.status === ({ published: "PUBLISHED", draft: "DRAFT", pending: "PENDING_APPROVAL" } as Record<string, string>)[filter])
     .filter((notice) => !query.trim() || `${notice.title} ${notice.body}`.toLowerCase().includes(query.trim().toLowerCase()));
-  const waitingForMe = canPublish ? items.filter((notice) => notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId) : [];
+  const waitingForMe = canPublish ? items.filter((notice) => notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && notice.can_approve !== false) : [];
   const statusTone = (status: string) => status === "PUBLISHED" ? "success" : status === "PENDING_APPROVAL" ? "warning" : "neutral";
   const statusText = (status: string) => status === "PENDING_APPROVAL" ? "Waiting for approval" : status === "DRAFT" ? "Draft" : status === "PUBLISHED" ? "Published" : status.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
   const toggle = (id: string) => setExpanded((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
@@ -232,7 +234,7 @@ export default function NoticeBulletinPage() {
                       {notice.status === "PUBLISHED" && <span className="notice-card__meta">Read by {notice.read_receipt_count}</span>}
                       <span className="notice-card__actions">
                         {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>{submitOnly ? "Send for approval" : "Publish draft"}</Button>}
-                        {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && <Button size="sm" onClick={() => { setApproveReason(""); setApproving(notice); }} busy={busy}>Approve and publish</Button>}
+                        {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && notice.can_approve !== false && <Button size="sm" onClick={() => { setApproveReason(""); setApproving(notice); }} busy={busy}>Approve and publish</Button>}
                         {notice.status === "PENDING_APPROVAL" && notice.created_by === currentUserId && <span className="notice-card__meta">Waiting for approval. Another person who can publish notices here (for example the Principal or another admin) must approve it. You cannot approve your own notice.</span>}
                         {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
                           <Button size="sm" variant="secondary" onClick={async () => {
@@ -266,7 +268,7 @@ export default function NoticeBulletinPage() {
                 options={audienceOptions.map((option) => ({ value: option.value, label: option.label }))} />}
             <TextField id="notice-expires-at" label="Expiry (optional)" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
           </div>
-          {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter" tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
+          {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter" hideWhenUnavailable tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}
           <div className="notice-options">
             {submitOnly
               ? <p className="eds-field__hint">Your notices always go to the Principal (or another person who can publish notices here) for approval before anyone sees them.</p>
@@ -278,7 +280,7 @@ export default function NoticeBulletinPage() {
           <footer className="app-modal__footer">
             <Button type="button" variant="tertiary" onClick={() => setComposeOpen(false)} disabled={busy}>Cancel</Button>
             <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
-            <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{submitOnly ? "Send to Principal for approval" : approvalRequired ? "Submit for approval" : "Publish notice"}</Button>
+            <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{submitOnly ? "Send to Principal for approval" : approvalRequired || (classOnlyPublisher && !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) ? "Send for approval" : "Publish notice"}</Button>
           </footer>
         </form>
       </Modal>

@@ -450,6 +450,28 @@ public class TenantManagementService {
     }
 
     /**
+     * Picks the tenant's first administrator deterministically. A tenant also holds a SYSTEM
+     * account (no email, no sign-in), so SYSTEM and email-less accounts are skipped; the oldest
+     * remaining account wins, ACTIVE before PENDING_ACTIVATION.
+     */
+    private java.util.Optional<UserAccount> pickFirstAdminAccount(UUID tenantId) {
+        if (userAccountRepository == null) {
+            return java.util.Optional.empty();
+        }
+        for (UserAccountStatus status : List.of(UserAccountStatus.ACTIVE, UserAccountStatus.PENDING_ACTIVATION)) {
+            java.util.Optional<UserAccount> found = userAccountRepository.findByIdTenantIdAndStatus(tenantId, status).stream()
+                    .filter(a -> a.getUserType() != UserType.SYSTEM)
+                    .filter(a -> a.getEmail() != null && !a.getEmail().isBlank())
+                    .min(java.util.Comparator.comparing(UserAccount::getCreatedAt,
+                            java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())));
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return java.util.Optional.empty();
+    }
+
+    /**
      * Resets / re-issues a temporary password for the tenant's first administrator.
      * Can be invoked by Platform Admins anytime from the Platform Console.
      */
@@ -468,10 +490,7 @@ public class TenantManagementService {
         UserAccount adminAccount;
         TenantContext.set(tenantId, IsolationMode.SHARED, null, "ALL", Set.of(), null, null);
         try {
-            adminAccount = (userAccountRepository != null
-                    ? userAccountRepository.findByIdTenantIdAndStatus(tenantId, UserAccountStatus.ACTIVE).stream().findFirst()
-                            .or(() -> userAccountRepository.findByIdTenantIdAndStatus(tenantId, UserAccountStatus.PENDING_ACTIVATION).stream().findFirst())
-                    : java.util.Optional.<UserAccount>empty())
+            adminAccount = pickFirstAdminAccount(tenantId)
                     .orElseThrow(() -> new ResourceNotFoundException("No administrator account found for tenant " + tenantId));
         } finally {
             TenantContext.clear();

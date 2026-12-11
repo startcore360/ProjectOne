@@ -150,6 +150,12 @@ public class StaffDirectoryService {
         audit.record(new AuditEntry(AuditEventType.STAFF_PROFILE_CREATED, "STAFF_RECORD_MANAGE",
                 "STAFF_PROFILE", id, institutionId, null, Map.of("employment_status", saved.getEmploymentStatus()),
                 1, "P", "SUCCESS"));
+        // QA-089: a person added to a school belongs to that school from the first day, so salary, leave and
+        // timetable can find them. The role (what they may do) is still given separately.
+        if (userAccountId != null && institutionId != null) {
+            ensureStaffAssignment(actor.tenantId(), userAccountId, institutionId, null, actor.userAccountId(), "Staff",
+                    request.joinedOn() == null || request.joinedOn().isAfter(LocalDate.now()) ? LocalDate.now() : request.joinedOn(), null);
+        }
         return StaffProfileResponse.from(saved);
     }
 
@@ -340,7 +346,11 @@ public class StaffDirectoryService {
             throw new BusinessRuleViolationException("VALIDATION_FAILED", "institutionId is required for teacher lookup.");
         }
         String action = purpose == null || purpose.isBlank() ? "SUBJECT_ALLOCATE" : purpose.trim().toUpperCase();
-        if (!java.util.Set.of("SUBJECT_ALLOCATE", "HOD_ASSIGN", "MENTOR_ASSIGN", "CLASS_TEACHER_ASSIGN").contains(action)) {
+        // EXAMINER (QA-062): a teacher who enters marks picks the external examiner; the permission is MARKS_ENTER.
+        boolean examinerPick = "EXAMINER".equals(action);
+        if (examinerPick) action = "MARKS_ENTER";
+        if (!java.util.Set.of("SUBJECT_ALLOCATE", "HOD_ASSIGN", "MENTOR_ASSIGN", "CLASS_TEACHER_ASSIGN", "MARKS_ENTER").contains(action)
+                || (!examinerPick && "MARKS_ENTER".equals(action))) {
             throw new BusinessRuleViolationException("VALIDATION_FAILED", "Unsupported teacher lookup purpose.");
         }
         permissions.authorize(actor, action, teacherLookupScope(actor, action, institutionId, departmentId),
@@ -373,7 +383,7 @@ public class StaffDirectoryService {
         }
         List<TeacherLookupItem> items = jdbc.query("""
                 SELECT p.staff_profile_id, sa.staff_assignment_id, p.staff_code, p.full_name,
-                       sa.designation, sa.department_id, d.department_name
+                       sa.designation, sa.department_id, d.department_name, p.user_account_id
                   FROM app.staff_profile p
                   JOIN app.staff_assignment sa
                     ON sa.tenant_id = p.tenant_id AND sa.staff_profile_id = p.staff_profile_id
@@ -408,9 +418,13 @@ public class StaffDirectoryService {
                         rs.getObject("staff_assignment_id", UUID.class),
                         rs.getString("staff_code"), rs.getString("full_name"),
                         rs.getString("designation"), rs.getObject("department_id", UUID.class),
-                        rs.getString("department_name")),
+                        rs.getString("department_name"), rs.getObject("user_account_id", UUID.class)),
                 actor.tenantId(), institutionId, departmentId, query == null ? "" : normalizeQuery(query),
                 normalizeQuery(query), normalizeQuery(query), limit);
+        if (examinerPick) {
+            // The external examiner must be someone other than the teacher entering the marks.
+            items = items.stream().filter(i -> !actor.userAccountId().equals(i.userAccountId())).toList();
+        }
         return new TeacherLookupResponse(items, new StaffListResponse.PageInfo(limit, null, false, null));
     }
 

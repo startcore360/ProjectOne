@@ -1,5 +1,6 @@
 import { Button, Drawer, EmptyState } from "../../../../design-system/components";
 import type { HolidayPlanItem } from "./calendarLogic";
+import { formatDay } from "../../../../utils/dateUtils";
 
 type Props = {
   fromYear: number;
@@ -39,7 +40,7 @@ export function CopyHolidaysDrawer({ fromYear, toYear, plan, busy, onClose, onCr
             {plan.map((item) => (
               <li key={`${item.name}-${item.startDate}`} data-exists={item.exists || undefined}>
                 <strong>{item.name}</strong>
-                <span>{item.startDate === item.endDate ? item.startDate : `${item.startDate} to ${item.endDate}`}</span>
+                <span>{item.startDate === item.endDate ? formatDay(item.startDate) : `${formatDay(item.startDate)} to ${formatDay(item.endDate)}`}</span>
                 {item.exists && <em>already added</em>}
               </li>
             ))}

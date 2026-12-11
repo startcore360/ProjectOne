@@ -59,7 +59,7 @@ describe("PayrollPage",()=>{
 
   it("denies a role without payroll or staff-record access",async()=>{
     renderPayroll([]);
-    expect(await screen.findByText(/does not have salary or payroll access/i)).toBeInTheDocument();
+    expect(await screen.findByText(/open Approvals in the menu/i)).toBeInTheDocument();
     expect(institutionService.listInstitutions).not.toHaveBeenCalled();
     expect(payrollService.createDraft).not.toHaveBeenCalled();
   });

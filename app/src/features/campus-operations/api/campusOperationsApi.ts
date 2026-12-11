@@ -5,6 +5,8 @@ export type Notice = {
   requires_acknowledgment: boolean; published_at: string | null; expires_at: string | null;
   status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "ARCHIVED";
   audience_kind: string; created_by: string; read_receipt_count: number; acknowledged: boolean;
+  /** Only on notices waiting for approval: false when this person may not approve it (for example Management on a teacher's notice). */
+  can_approve?: boolean;
 };
 /** A student for the Library, Transport and Messages pickers, by student record (148). */
 export type StudentChoice = {

@@ -7,7 +7,9 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,10 +20,40 @@ import org.springframework.transaction.annotation.Transactional;
 public class ReportCardService {
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.edu360.api.student.TeacherSectionAccess teacherAccess;
 
     public ReportCardService(JdbcTemplate jdbc, PermissionEvaluatorService permissions) {
         this.jdbc = jdbc;
         this.permissions = permissions;
+    }
+
+    /** Report cards of one institution, newest session first, so staff pick one instead of typing a reference. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> list(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
+        permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "RESULT_VIEW",
+                RbacScope.institution(institutionId), RbacTarget.NONE);
+        StringBuilder where = new StringBuilder();
+        java.util.ArrayList<Object> args = new java.util.ArrayList<>();
+        args.add(tenantId);
+        args.add(institutionId);
+        if (teacherAccess != null && teacherAccess.isRestricted()) {
+            Set<UUID> sections = teacherAccess.listableSections(tenantId, actor.userAccountId());
+            if (sections.isEmpty()) return List.of();
+            where.append(" AND EXISTS (SELECT 1 FROM app.student_enrollment e WHERE e.tenant_id=rc.tenant_id"
+                    + " AND e.student_profile_id=rc.student_profile_id AND e.academic_session_id=rc.academic_session_id"
+                    + " AND e.section_id = ANY (?))");
+            args.add(sections.toArray(new UUID[0]));
+        }
+        return jdbc.queryForList("""
+                SELECT rc.report_card_id, sp.full_name, sp.student_code, asess.session_label AS academic_session_label,
+                       sm.label AS semester_label, rc.grade_letter, rc.status
+                  FROM app.report_card rc
+                  JOIN app.student_profile sp ON sp.tenant_id=rc.tenant_id AND sp.student_profile_id=rc.student_profile_id
+                  JOIN app.academic_session asess ON asess.tenant_id=rc.tenant_id AND asess.academic_session_id=rc.academic_session_id
+                  LEFT JOIN app.semester sm ON sm.tenant_id=rc.tenant_id AND sm.semester_id=rc.semester_id
+                 WHERE rc.tenant_id=? AND rc.institution_id=?
+                """ + where + " ORDER BY asess.session_label DESC, sp.full_name LIMIT 500", args.toArray());
     }
 
     @Transactional(readOnly = true)

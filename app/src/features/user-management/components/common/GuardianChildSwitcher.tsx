@@ -135,7 +135,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
             <RolePortalFeed title="Published results" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyTitle="No published results yet" emptyMessage={`Results appear only after the institution publishes them. Contact the ${staffLabel} for an update.`} description="PUBLISHED RESULTS ONLY" />
             <Panel title={selectedIsCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO THIS CHILD'S ${classLabel.toUpperCase()}`}>
               <Notice tone="info">
-                The current action catalogue has no student/parent notice-read permission. Notices remain hidden until the authorised read action is added. Contact the {staffLabel} or institution Admin for urgent information.
+                Notices for this child's class are shown under Self-service, Notices. Contact the {staffLabel} or institution Admin for urgent information.
               </Notice>
             </Panel>
             {selected.primaryGuardian && !permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <>

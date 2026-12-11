@@ -5,6 +5,7 @@ import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { formatDay } from "../../../utils/dateUtils";
 
 type StaffInvoice = {
   invoiceId: string;
@@ -87,7 +88,7 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
               <tr key={row.invoiceId}>
                 <td>{row.studentName} · {row.studentCode}</td>
                 <td>#{row.installmentNumber}</td>
-                <td>{row.dueDate}</td>
+                <td>{formatDay(row.dueDate)}</td>
                 <td>{money(row.netDue)}</td>
                 <td>{money(row.paidAmount)}</td>
                 <td><strong>{money(row.outstandingAmount)}</strong></td>

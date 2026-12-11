@@ -7,7 +7,7 @@ import { RoleSelect } from "../../features/institution-admin/components/RoleSele
 import { InstitutionPicker } from "../../features/institution-admin/components/InstitutionPicker";
 import { getApiErrorMessage } from "../../services/apiHelper";
 
-/** The roles one person holds: see them, give another, end one. Same card on staff and student records. */
+/** The roles one person holds: see them, give a role, change the role at a place, end one. Same card on staff and student records. */
 export function PersonRolesCard({ userAccountId }: { userAccountId: string | null | undefined }) {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const [items, setItems] = useState<UserRoleAssignmentItem[]>([]);
@@ -29,6 +29,10 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
 
   if (!userAccountId) return null;
   const active = items.filter((item) => item.status === "ACTIVE");
+  // One role per place: giving a role where this person already has one replaces it. Roles at other places stay (Addendum rule 10).
+  const replacing = roleCode
+    ? active.find((item) => item.scopeType === "INSTITUTION" && !item.departmentId && item.institutionId === institutionId && item.roleCode !== roleCode)
+    : undefined;
   const nameOf = (id?: string) => institutions.find((item) => item.institutionId === id)?.institutionName ?? "Whole institution";
 
   const add = async () => {
@@ -65,10 +69,15 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
           </DataTable>
         )}
       <div className="app-filter-bar">
-        <RoleSelect id="person-role" label="Give another role" tenantId={tenantId} value={roleCode} onChange={setRoleCode} emptyLabel="Choose a role" />
+        <RoleSelect id="person-role" label={active.length > 0 ? "Give or change a role" : "Give a role"} tenantId={tenantId} value={roleCode} onChange={setRoleCode} emptyLabel="Choose a role" />
         <InstitutionPicker id="person-role-institution" label="Where" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
-        <Button onClick={() => void add()} busy={busy} disabled={!roleCode || !institutionId}>Give role</Button>
+        <Button onClick={() => void add()} busy={busy} disabled={!roleCode || !institutionId}>{replacing ? "Change role" : "Give role"}</Button>
       </div>
+      {replacing && (
+        <Notice tone="warning" inline title="This replaces the current role here">
+          {replacing.roleName ?? replacing.roleCode} ends at {nameOf(replacing.institutionId)} and the new role starts. Roles at other places stay as they are.
+        </Notice>
+      )}
       <ConfirmDialog isOpen={Boolean(ending)} onClose={() => setEnding(null)} onConfirm={() => void end()} busy={busy}
         title="End this role?" message={`${ending?.roleName ?? "This role"} stops working for this person straight away.`} confirmLabel="End role" />
     </Panel>

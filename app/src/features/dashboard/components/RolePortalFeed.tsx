@@ -5,6 +5,25 @@ import { sharedGet } from "../api/sharedGet";
 
 type FeedRow = Record<string, unknown>;
 
+const FRIENDLY_KEYS: Record<string, string> = {
+  installment_no: "Instalment", installmentNo: "Instalment", billed_amount: "Amount", billedAmount: "Amount",
+  net_amount: "Amount", netAmount: "Amount", due_date: "Due", dueDate: "Due", outstanding_amount: "Still to pay",
+  outstandingAmount: "Still to pay", paid_amount: "Paid", paidAmount: "Paid",
+};
+/** Plain label for a data field, never the raw column name. */
+function friendlyKey(key: string): string {
+  if (FRIENDLY_KEYS[key]) return FRIENDLY_KEYS[key];
+  const words = key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim().toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+/** Money fields show with the rupee sign and two decimals. */
+function friendlyValue(key: string, value: unknown): string {
+  if (/amount/i.test(key) && value != null && value !== "" && !Number.isNaN(Number(value))) {
+    return "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  return displayValue(value);
+}
+
 function displayValue(value: unknown): string {
   if (value == null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -60,9 +79,9 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
       {!loading && !error && rows.length>0 && (
         <ul className="app-dashboard__feed-list">
           {rows.map((row,index)=>{
-            const titleText=displayValue(row.title ?? row.examName ?? row.exam_name ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? row.receipt_label ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : row.remainingDays != null ? "Leave balance" : "Portal item"));
+            const titleText=displayValue(row.title ?? row.examName ?? row.exam_name ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? row.receipt_label ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : row.remainingDays != null ? "Leave balance" : "Update"));
             const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","subjectName","sectionName","receiptLabel","receipt_label"].includes(key)).slice(0,3);
-            return <li key={String(row.item_key ?? row.slot_key ?? `${titleText}-${index}`)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>key.replace(/([A-Z])/g," $1").replace(/_/g," ")+": "+displayValue(value)).join(" · ")}</span>}{actionHref && (!actionHrefField || row[actionHrefField] != null) && <ButtonLink to={actionHrefField ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</ButtonLink>}</li>;
+            return <li key={String(row.item_key ?? row.slot_key ?? `${titleText}-${index}`)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>friendlyKey(key)+": "+friendlyValue(key,value)).join(" · ")}</span>}{actionHref && (!actionHrefField || row[actionHrefField] != null) && <ButtonLink to={actionHrefField ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</ButtonLink>}</li>;
           })}
         </ul>
       )}

@@ -10,6 +10,7 @@ import {
   SkeletonTable,
 } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
+import { getLocalDateString } from "../../../utils/dateUtils";
 
 type Invoice = {
   invoiceId: string;
@@ -96,7 +97,7 @@ export function StudentFeesTab({
       </Panel>
     );
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getLocalDateString();
   const overdue = rows.filter(
     (row) => row.dueDate.slice(0, 10) < today && Number(row.outstandingAmount) > 0,
   );

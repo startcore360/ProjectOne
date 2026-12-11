@@ -200,6 +200,7 @@ public class EventNotificationJob {
                 to.addAll(studentsOfInstitution(t, inst));
             }
             to.remove(author);
+            to.remove(null); // a student without a sign-in account has no one to notify
             String title = (String) r.get("title");
             boolean urgent = Boolean.TRUE.equals(r.get("is_urgent"));
             for (UUID user : cap(to)) {

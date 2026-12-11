@@ -388,7 +388,11 @@ export default function AppLayout() {
 
   const baseFeatureNavigation = baseNavigation;
   const hasPersonalNav = !isPlatformConsole && !isSupportSession;
-  const navigation: NavItem[] = hasPersonalNav ? [...baseFeatureNavigation, ...personalNavigation] : baseFeatureNavigation;
+  // Payslips exist only for staff; a parent or student has none (QA-079).
+  const personalItems = personalNavigation.filter(
+    (item) => item.to !== "/self-service/payslips" || user?.userType === "STAFF",
+  );
+  const navigation: NavItem[] = hasPersonalNav ? [...baseFeatureNavigation, ...personalItems] : baseFeatureNavigation;
   // Name of the current page for the top breadcrumb: the most specific visible menu item for this path.
   let currentPageLabel: string | undefined;
   let currentPageRoute = "";

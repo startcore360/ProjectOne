@@ -436,7 +436,7 @@ export default function StaffRecordsPage() {
         temporaryPassword: created.login.temporaryPassword,
         message: created.login.initialRole
           ? `Initial role: ${humanize(created.login.initialRole)}.`
-          : "No role was assigned — assign a staff role before granting application access.",
+          : "The person is added to this institution. No role was assigned yet, so they cannot use the application until you give them a role.",
       });
     } catch (error) {
       handleCreateApiError(error);
@@ -477,6 +477,8 @@ export default function StaffRecordsPage() {
       setEtag(result.etag || `"${result.data.version}"`);
       setDialog("");
       setFeedback({ tone: "success", message: "Staff profile updated." });
+      // Re-read the saved record so every field, the edit form and the version tag match the server, not the shorter reply.
+      await loadProfile(selected.id);
       await loadDirectory(query);
     } catch (error) {
       handleEditApiError(error);
@@ -1073,7 +1075,7 @@ export default function StaffRecordsPage() {
                 />
               )}
               {tab === "profile" && canManage && (
-                <StaffPersonalDetailsPanel tenantId={tenantId!} staffId={selected.id} />
+                <StaffPersonalDetailsPanel tenantId={tenantId!} staffId={selected.id} refreshKey={etag} />
               )}
               {tab === "profile" && (
                 <EmergencyContactPanel

@@ -37,6 +37,7 @@ import {
   type HolidayPlanItem,
 } from "./calendarLogic";
 import "./SchoolCalendar.css";
+import { formatDay } from "../../../../utils/dateUtils";
 
 const KIND_LABEL: Record<CalendarFeedItem["kind"], string> = {
   HOLIDAY: "Holiday",
@@ -356,7 +357,7 @@ export default function SchoolCalendar() {
                       <button type="button" onClick={() => setSelected(day)}>
                         <span className="cal-chip" data-kind={item.kind}>{KIND_LABEL[item.kind]}</span>
                         <strong>{item.title}</strong>
-                        <small>{item.startDate === item.endDate ? item.startDate : `${item.startDate} to ${item.endDate}`}</small>
+                        <small>{item.startDate === item.endDate ? formatDay(item.startDate) : `${formatDay(item.startDate)} to ${formatDay(item.endDate)}`}</small>
                       </button>
                     </li>
                   );
@@ -394,7 +395,7 @@ export default function SchoolCalendar() {
                     <div>
                       <strong>{item.title}</strong>
                       <small>
-                        {item.startDate === item.endDate ? item.startDate : `${item.startDate} to ${item.endDate}`}
+                        {item.startDate === item.endDate ? formatDay(item.startDate) : `${formatDay(item.startDate)} to ${formatDay(item.endDate)}`}
                         {item.detail ? ` · ${item.detail}` : ""}
                       </small>
                     </div>

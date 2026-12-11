@@ -29,6 +29,8 @@ public class CampusOperationsService {
     private final List<DispatchProvider> dispatchProviders;
     @Autowired(required=false)
     private FeeAccountExtraChargePort feeAccountExtraChargePort;
+    @Autowired(required=false)
+    private com.edu360.api.student.TeacherSectionAccess teacherAccess;
     @Autowired
     public CampusOperationsService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,PermissionEvaluatorService permissions,
             AuditLogService audit,List<DispatchProvider> dispatchProviders) {
@@ -133,8 +135,15 @@ public class CampusOperationsService {
         String publishAction=noticePublishAction();
         var decision=permissions.can(new RbacPrincipal(tenant,p.userAccountId()),publishAction,scope,RbacTarget.NONE);
         boolean manage=!guardian && decision!=null && decision.allowed() && !"NOTICE_PUBLISH_CLASS_DEPT".equals(publishAction);
-        if(guardian) return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,p.userAccountId());
-        return jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,staff?"STAFF":p.userType().name(),p.userAccountId(),p.userAccountId());
+        List<Map<String,Object>> rows=guardian
+            ? jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,p.userAccountId())
+            : jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,staff?"STAFF":p.userType().name(),p.userAccountId(),p.userAccountId());
+        // UX-37: tell the screen whether this caller may approve each waiting notice, so it never offers a button the server refuses.
+        for(Map<String,Object> row:rows) {
+            if("PENDING_APPROVAL".equals(row.get("status")))
+                row.put("can_approve",principalRuleAllows(tenant,institution,(UUID)row.get("created_by")));
+        }
+        return rows;
     }
 
     @Transactional(readOnly=true)
@@ -170,6 +179,18 @@ public class CampusOperationsService {
      * (decision TPA-16). Such a notice always waits for another person who can publish here; self-approval stays blocked.
      * Throws AccessDenied when the caller has neither.
      */
+    /**
+     * Rule A (QA-064): a teacher or department role holds only the "class or department" publish action, so it may publish
+     * straight away only to a class, section, department, program or semester audience. A notice to the whole institution,
+     * staff or parents must wait for Principal approval.
+     */
+    private boolean mayPublishNoticeDirectly(UUID tenant,UUID user,UUID institution,String audienceKind) {
+        boolean direct=mayPublishNoticeDirectly(tenant,user,institution);
+        if(!direct) return false;
+        if(!"NOTICE_PUBLISH_CLASS_DEPT".equals(noticePublishAction())) return direct;
+        return Set.of("CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER").contains(audienceKind==null?"INSTITUTION":audienceKind);
+    }
+
     private boolean mayPublishNoticeDirectly(UUID tenant,UUID user,UUID institution) {
         ScopeType active=com.edu360.api.tenant.TenantContext.currentActiveScopeType();
         RbacScope scope=active==ScopeType.TENANT?RbacScope.tenant():RbacScope.institution(institution);
@@ -231,7 +252,7 @@ public class CampusOperationsService {
         UUID audienceId=r.audienceId();
         if("ROLE".equals(r.targetKind())) { kind="INSTITUTION"; audienceId=null; }
         validateNoticeAudience(tenant,r.institutionId(),kind,audienceId);
-        boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),r.institutionId());
+        boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),r.institutionId(),kind);
         boolean approvalRequired=r.approvalRequired() || !direct;
         if(r.urgent()) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",r.institutionId());
         if(r.expiresAt()!=null && !r.expiresAt().isAfter(java.time.LocalDateTime.now()))
@@ -256,13 +277,13 @@ public class CampusOperationsService {
 
     @Transactional
     public Map<String,Object> publishNoticeDraft(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
-        boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),institution);
         Map<String,Object> row=jdbc.query("""
-          SELECT created_by,approval_required,status,is_urgent FROM app.notice_bulletin
+          SELECT created_by,approval_required,status,is_urgent,audience_kind FROM app.notice_bulletin
            WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
           """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"approvalRequired",rs.getBoolean(2),
-             "status",rs.getString(3),"urgent",rs.getBoolean(4)):null,tenant,institution,notice);
+             "status",rs.getString(3),"urgent",rs.getBoolean(4),"kind",Objects.toString(rs.getString(5),"INSTITUTION")):null,tenant,institution,notice);
         if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),institution,(String)row.get("kind"));
         if(!p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_DRAFT_OWNER_REQUIRED","Only the person who prepared this draft can submit it for publication.");
         if(!"DRAFT".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_DRAFT","Only a saved draft can be submitted.");
         if(Boolean.TRUE.equals(row.get("urgent"))) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",institution);
@@ -271,6 +292,31 @@ public class CampusOperationsService {
             status,status,tenant,institution,notice);
         audit.record(AuditEventType.EDIT,null,p.userAccountId().toString(),tenant.toString(),"Notice submitted for publication; status "+status+".");
         return Map.of("noticeId",notice,"status",status);
+    }
+
+    /**
+     * QA-071 (owner decision, option 1): the Principal approves notices. Management (or the Governing Body Approver) may
+     * approve only a notice the Principal prepared, or when the institution has no active Principal at all.
+     */
+    private void requirePrincipalForNoticeApproval(UUID tenant,UUID institution,UUID createdBy) {
+        if(!principalRuleAllows(tenant,institution,createdBy))
+            throw new BusinessRuleViolationException("NOTICE_PRINCIPAL_APPROVAL_REQUIRED","The Principal approves notices. Management can approve only a notice the Principal wrote.");
+    }
+
+    /** True unless the caller is Management or a Governing Body Approver and an active Principal exists who did not write the notice. */
+    private boolean principalRuleAllows(UUID tenant,UUID institution,UUID createdBy) {
+        String role=Objects.toString(com.edu360.api.tenant.TenantContext.currentActiveRoleCode(),"");
+        if(!Set.of("MANAGEMENT","GOVERNING_BODY_APPROVER").contains(role)) return true;
+        String principalSql="""
+            SELECT count(*) FROM app.user_role_assignment ura
+              JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+             WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND rd.role_code IN ('SCHOOL_PRINCIPAL','PRINCIPAL_COLLEGE')
+               AND ura.effective_from<=now() AND (ura.effective_to IS NULL OR ura.effective_to>now())
+               AND (ura.scope_type='TENANT' OR ura.institution_id=?)""";
+        Integer holders=jdbc.queryForObject(principalSql,Integer.class,tenant,institution);
+        if(holders==null || holders==0) return true;
+        Integer byPrincipal=jdbc.queryForObject(principalSql+" AND ura.user_account_id=?",Integer.class,tenant,institution,createdBy);
+        return byPrincipal!=null && byPrincipal>0;
     }
 
     @Transactional
@@ -284,6 +330,7 @@ public class CampusOperationsService {
           """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"status",rs.getString(2)):null,tenant,institution,notice);
         if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
         if(p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_SELF_APPROVAL_FORBIDDEN","The person who prepared a notice cannot approve its publication.");
+        requirePrincipalForNoticeApproval(tenant,institution,(UUID)row.get("createdBy"));
         if(!"PENDING_APPROVAL".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_PENDING_APPROVAL","This notice is not awaiting approval.");
         jdbc.update("UPDATE app.notice_bulletin SET status='PUBLISHED',published_at=now(),approved_by_user_id=?,approved_at=now(),approved_reason=? WHERE tenant_id=? AND institution_id=? AND id=?",
             p.userAccountId(),reason.trim(),tenant,institution,notice);
@@ -336,6 +383,22 @@ public class CampusOperationsService {
     public List<Map<String,Object>> studentChoices(UUID tenant,TenantPrincipal p,UUID institution,String q) {
         allowAny(tenant,p.userAccountId(),institution,"BOOK_ISSUE_RETURN","RESERVATION_MANAGE","TRANSPORT_MANAGE","MESSAGE_SEND");
         String like=q==null||q.isBlank()?"%":"%"+q.trim().toLowerCase().replace("\\","").replace("%","").replace("_","")+"%";
+        // QA-081 / QA-067: this list names students, so it is limited to the caller's own students.
+        // A parent sees only their own children; a teacher only the sections they teach or are class teacher of.
+        StringBuilder scope=new StringBuilder();
+        List<Object> args=new ArrayList<>(List.of(tenant,institution,like,like));
+        boolean guardian=p.userType()!=null && "GUARDIAN".equals(p.userType().name());
+        if(guardian) {
+            scope.append(" AND sp.student_profile_id IN (SELECT gl.student_profile_id FROM app.student_guardian_link gl"
+                +" JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id"
+                +" WHERE gl.tenant_id=? AND gp.user_account_id=? AND gl.status='ACTIVE')");
+            args.add(tenant); args.add(p.userAccountId());
+        } else if(teacherAccess!=null && teacherAccess.isRestricted()) {
+            Set<UUID> sections=teacherAccess.listableSections(tenant,p.userAccountId());
+            if(sections.isEmpty()) return List.of();
+            scope.append(" AND e.section_id = ANY (?)");
+            args.add(sections.toArray(new UUID[0]));
+        }
         return jdbc.queryForList("""
             SELECT sp.student_profile_id AS "studentProfileId",sp.full_name AS "fullName",sp.student_code AS "studentCode",
                    NULLIF(concat_ws(' - ',sc.class_name,sec.section_name),'') AS "classLabel",
@@ -349,9 +412,10 @@ public class CampusOperationsService {
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
              WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
                AND (lower(sp.full_name) LIKE ? OR lower(sp.student_code) LIKE ?)
+            """+scope+"""
              ORDER BY sp.full_name
              LIMIT 50
-            """,tenant,institution,like,like);
+            """,args.toArray());
     }
 
     /** The student record behind a sign-in account, or null when the account is not a student's. */
@@ -427,7 +491,7 @@ public class CampusOperationsService {
             }
             audit.record(AuditEventType.CREATE,null,null,null,"Communication campaign "+campaign+" saved pending provider");
             return Map.of("campaignId",campaign,"status","WAITING_PROVIDER",
-                    "message","Messages are saved but not sent yet. Ask your Admin to connect a provider.");
+                    "message","Messages are saved but not sent yet. Connect a messaging provider in Settings, then send again.");
         }
         jdbc.update("INSERT INTO app.communication_campaign(id,tenant_id,institution_id,name,target_roles_json,channels_json,status,created_by) VALUES (?,?,?,'Direct dispatch','[]'::jsonb,?::jsonb,'QUEUED',?)",
             campaign,tenant,r.institutionId(),json(configured),p.userAccountId());
@@ -638,7 +702,7 @@ public class CampusOperationsService {
         if(saved==0) throw new BusinessRuleViolationException("MESSAGE_GROUP_OPTED_OUT","All matching recipients opted out of the selected channels. Nothing was sent; choose another permitted channel or contact your Admin.");
         return Map.of("status",queued==0?"WAITING_PROVIDER":"QUEUED","recipientsSaved",saved,
             "recipientsQueued",queued,"recipientsSkippedOptOut",skipped,
-            "message",queued==0?"Messages are saved but not sent yet. Ask your Admin to connect a provider.":"Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed.");
+            "message",queued==0?"Messages are saved but not sent yet. Connect a messaging provider in Settings, then send again.":"Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed.");
     }
 
     @Transactional
@@ -866,7 +930,7 @@ public class CampusOperationsService {
                     """,UUID.class,tenant,institution,row.get("borrower_user_id"));
                 if(feeAccountExtraChargePort==null) {
                     feePostingStatus="PENDING_C8_ADAPTER";
-                    message += " It has not been added to the student's fee account because fee-account posting is not configured. Ask your Admin to connect the fee-account service or contact EDU 360 support from the Support page.";
+                    message += " It has not been added to the student's fee account because fee-account posting is not configured. Connect fee-account posting in Settings, or contact EDU 360 support from the Support page.";
                 } else {
                     feeAccountExtraChargePort.postExtraCharge(tenant,institution,studentProfileId,fine,
                             "LIBRARY","LIBRARY_FINE",fineId,p.userAccountId());
@@ -1253,7 +1317,7 @@ public class CampusOperationsService {
                 message += " No student fee account was charged because this passenger is not a student.";
             } else if(feeAccountExtraChargePort==null) {
                 feePostingStatus="PENDING_C8_ADAPTER";
-                message += " The stop fee has not been added to the student's fee account because fee-account posting is not configured. Ask your Admin to connect the fee-account service or contact EDU 360 support from the Support page.";
+                message += " The stop fee has not been added to the student's fee account because fee-account posting is not configured. Connect fee-account posting in Settings, or contact EDU 360 support from the Support page.";
             } else {
                 feeAccountExtraChargePort.postExtraCharge(tenant,r.institutionId(),
                         studentProfileId,transportFee,feeReference,"TRANSPORT_STOP",id,p.userAccountId());

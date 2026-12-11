@@ -4,6 +4,7 @@ import { DataTable, EmptyState, MetricCard, Notice, Panel, SearchBox, StatusBadg
 import type { InvoiceItem, PlatformReportItem, SupportTicketItem } from "../../api/platformOpsService";
 import type { TenantItem } from "../../api/platformTenantService";
 import "./ReportsView.css";
+import { formatDay } from "../../../../utils/dateUtils";
 
 type MonthlyRevenue = Array<{ month: string; revenue: number }>;
 type MonthlyChurn = Array<{ month: string; churn: number }>;
@@ -365,7 +366,7 @@ export function BillingReport({ report, invoices, invoicesError }: ReportSection
             {renewals.map((item) => (
               <tr key={item.tenantId}>
                 <td><strong className="reports-cell-main">{item.tenantName}</strong></td>
-                <td>{item.renewalDate}</td>
+                <td>{formatDay(item.renewalDate)}</td>
                 <td>12 months</td>
                 <td><StatusBadge value="Action needed" /></td>
               </tr>
