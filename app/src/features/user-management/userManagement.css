@@ -1,0 +1,117 @@
+/* User management screens: only design-system tokens, no new colours, fonts or sizes. */
+
+.um-credential {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+/* The password box grows; Copy and Share drop under it on a narrow phone instead of overflowing. */
+.um-credential__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.um-credential__row > .eds-field {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.um-credential__row input {
+  font-family: var(--font-mono);
+}
+
+.um-credential__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+}
+
+.um-credential__hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-caption);
+}
+
+.um-meta {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-caption);
+}
+
+.um-table-link {
+  color: inherit;
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+}
+
+.um-table-link:hover,
+.um-table-link:focus-visible {
+  text-decoration: underline;
+}
+
+.um-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.um-document {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.um-document__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.um-document__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.um-document__actions > .eds-field,
+.um-document__actions > .eds-file-input {
+  flex: 1 1 14rem;
+  min-width: 0;
+}
+
+.um-panel-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0 var(--space-5) var(--space-5);
+}
+
+.um-step-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.um-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.um-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}

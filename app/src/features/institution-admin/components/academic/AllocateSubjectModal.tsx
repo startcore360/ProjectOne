@@ -1,7 +1,19 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal } from "../../../../design-system/components";
+import { useEffect, useMemo, useState } from "react";
+import { FormModal, Notice, SelectField } from "../../../../design-system/components";
+import { useInstitutions } from "../../../../hooks";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { InstitutionPicker } from "../InstitutionPicker";
+import {
+  institutionService,
+  type CourseOfferingItem,
+  type SectionItem,
+  type AcademicSessionItem,
+  type SubjectItem,
+} from "../../api/institutionService";
+import { staffService, type TeacherLookupItem } from "../../api/staffService";
 
 export interface AllocateSubjectModalProps {
+  tenantId: string;
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: {
@@ -11,100 +23,234 @@ export interface AllocateSubjectModalProps {
     staffAssignmentId: string;
   }) => Promise<void>;
   saving: boolean;
+  /** Opens the form with this subject and section already chosen (the "Assign" button on a missing row). */
+  preset?: { institutionId: string; courseOfferingId: string; sectionId: string } | null;
 }
 
 export function AllocateSubjectModal({
+  tenantId,
   isOpen,
   onClose,
   onSubmit,
   saving,
+  preset = null,
 }: AllocateSubjectModalProps) {
-  const [allocInstId, setAllocInstId] = useState("");
-  const [allocCourseOfferingId, setAllocCourseOfferingId] = useState("");
-  const [allocSectionId, setAllocSectionId] = useState("");
-  const [allocTeacherId, setAllocTeacherId] = useState("");
+  const {
+    institutions,
+    loading: institutionsLoading,
+    error: institutionsError,
+  } = useInstitutions(tenantId, { enabled: isOpen });
+  const [pickedInstitutionId, setInstitutionId] = useState("");
+  // The first institution is used until the person picks another one.
+  const institutionId =
+    preset?.institutionId || pickedInstitutionId || institutions[0]?.institutionId || "";
+  const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
+  const [sections, setSections] = useState<SectionItem[]>([]);
+  const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
+  const [courseOfferingId, setCourseOfferingId] = useState("");
+  const [sectionId, setSectionId] = useState("");
+  const [staffAssignmentId, setStaffAssignmentId] = useState("");
+  const [lookupsLoading, setLookupsLoading] = useState(false);
+  const [lookupError, setLookupError] = useState("");
+  const [modalError, setModalError] = useState("");
+  const loading = institutionsLoading || lookupsLoading;
+  const lookupMessage =
+    lookupError || (institutionsError ? getApiErrorMessage(institutionsError) : "");
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    await onSubmit({
-      institutionId: allocInstId.trim(),
-      courseOfferingId: allocCourseOfferingId.trim(),
-      sectionId: allocSectionId.trim() || undefined,
-      staffAssignmentId: allocTeacherId.trim(),
-    });
-    setAllocCourseOfferingId("");
-    setAllocTeacherId("");
+  useEffect(() => {
+    if (!isOpen || !institutionId) return undefined;
+    let cancelled = false;
+    setLookupsLoading(true);
+    setLookupError("");
+    const presetHere = preset && preset.institutionId === institutionId ? preset : null;
+    setCourseOfferingId(presetHere?.courseOfferingId ?? "");
+    setSectionId(presetHere?.sectionId ?? "");
+    setStaffAssignmentId("");
+    Promise.all([
+      institutionService.listAcademicSessions(tenantId, institutionId),
+      institutionService.listSubjects(tenantId, institutionId),
+      institutionService.listCourseOfferings(tenantId, institutionId),
+      institutionService.listSections(tenantId, institutionId),
+      staffService.teacherLookup(tenantId, institutionId, "SUBJECT_ALLOCATE"),
+    ])
+      .then(([sessionRows, subjectRows, offeringRows, sectionRows, teacherRows]) => {
+        if (cancelled) return;
+        setSessions(sessionRows);
+        setSubjects(subjectRows);
+        setOfferings(offeringRows);
+        setSections(sectionRows.filter((section) => section.status === "ACTIVE"));
+        setTeachers(teacherRows);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setSessions([]);
+        setSubjects([]);
+        setOfferings([]);
+        setSections([]);
+        setTeachers([]);
+        setLookupError(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) setLookupsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, isOpen, institutionId, preset]);
+
+  const offeringOptions = useMemo(
+    () =>
+      offerings.map((offering) => {
+        const subject = subjects.find((item) => item.subjectId === offering.subjectId);
+        const session = sessions.find(
+          (item) => item.academicSessionId === offering.academicSessionId,
+        );
+        const classOrSemester = offering.classId
+          ? "School class"
+          : offering.semesterId
+            ? "Semester"
+            : "All sections";
+        return {
+          value: offering.courseOfferingId,
+          label: [
+            subject ? `${subject.subjectCode} · ${subject.subjectName}` : "Course offering",
+            session?.sessionLabel,
+            classOrSemester,
+          ]
+            .filter(Boolean)
+            .join(" — "),
+        };
+      }),
+    [offerings, subjects, sessions],
+  );
+
+  const selectedOffering = offerings.find(
+    (offering) => offering.courseOfferingId === courseOfferingId,
+  );
+  const eligibleSections = sections.filter(
+    (section) =>
+      selectedOffering &&
+      section.academicSessionId === selectedOffering.academicSessionId &&
+      (!selectedOffering.classId || section.classId === selectedOffering.classId) &&
+      (!selectedOffering.semesterId || section.semesterId === selectedOffering.semesterId),
+  );
+
+  const missing = !institutionId
+    ? "Choose an institution."
+    : !courseOfferingId
+      ? "Choose a course offering."
+      : !staffAssignmentId
+        ? "Choose a teacher."
+        : "";
+
+  const handleSubmit = async () => {
+    setModalError("");
+    if (missing) {
+      setModalError(missing);
+      return;
+    }
+    try {
+      await onSubmit({
+        institutionId,
+        courseOfferingId,
+        sectionId: sectionId || undefined,
+        staffAssignmentId,
+      });
+      setCourseOfferingId("");
+      setSectionId("");
+      setStaffAssignmentId("");
+      onClose();
+    } catch (error: unknown) {
+      setModalError(getApiErrorMessage(error));
+    }
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
       onClose={onClose}
-      kicker="SUBJECT_ALLOCATE • Action #36"
-      title="Allocate Subject to Teacher"
-      titleId="alloc-modal-title"
+      kicker="ACADEMIC SETUP"
+      title="Allocate a subject to a teacher"
+      description="Choose who teaches a subject, and for which class or section. You can then use it in the timetable."
+      onSubmit={handleSubmit}
+      submitLabel="Allocate subject"
+      busy={saving}
+      submitDisabled={loading || Boolean(missing)}
+      error={modalError || lookupMessage || null}
       size="sm"
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label htmlFor="alloc-inst-id" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            Institution UUID *
-          </label>
-          <input
-            id="alloc-inst-id"
-            type="text"
-            value={allocInstId}
-            onChange={(e) => setAllocInstId(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label htmlFor="alloc-course-offering-id" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            Course Offering UUID *
-          </label>
-          <input
-            id="alloc-course-offering-id"
-            type="text"
-            value={allocCourseOfferingId}
-            onChange={(e) => setAllocCourseOfferingId(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>Section UUID</label>
-          <input
-            type="text"
-            value={allocSectionId}
-            onChange={(e) => setAllocSectionId(e.target.value)}
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <label htmlFor="alloc-teacher-id" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            Teacher Staff Assignment UUID *
-          </label>
-          <input
-            id="alloc-teacher-id"
-            type="text"
-            value={allocTeacherId}
-            onChange={(e) => setAllocTeacherId(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving..." : "Allocate Subject"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      {!preset && (
+        <InstitutionPicker
+          id="alloc-institution"
+          institutions={institutions}
+          value={institutionId}
+          onChange={setInstitutionId}
+        />
+      )}
+      <SelectField
+        id="alloc-course-offering"
+        label="Course offering"
+        required
+        value={courseOfferingId}
+        disabled={loading || !institutionId || offeringOptions.length === 0}
+        onChange={(event) => {
+          setCourseOfferingId(event.target.value);
+          setSectionId("");
+        }}
+      >
+        <option value="">
+          {loading ? "Loading course offerings…" : "Choose a course offering"}
+        </option>
+        {offeringOptions.map((item) => (
+          <option key={item.value} value={item.value}>
+            {item.label}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        id="alloc-section"
+        label="Section (optional)"
+        value={sectionId}
+        disabled={!courseOfferingId || eligibleSections.length === 0}
+        onChange={(event) => setSectionId(event.target.value)}
+      >
+        <option value="">No specific section</option>
+        {eligibleSections.map((item) => (
+          <option key={item.sectionId} value={item.sectionId}>
+            {item.sectionName}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        id="alloc-teacher"
+        label="Teacher"
+        required
+        value={staffAssignmentId}
+        disabled={loading || !institutionId || teachers.length === 0}
+        onChange={(event) => setStaffAssignmentId(event.target.value)}
+      >
+        <option value="">{loading ? "Loading eligible teachers…" : "Choose a teacher"}</option>
+        {teachers.map((teacher) => (
+          <option key={teacher.staffAssignmentId} value={teacher.staffAssignmentId}>
+            {teacher.fullName} · {teacher.designation}
+            {teacher.departmentName ? ` · ${teacher.departmentName}` : ""}
+          </option>
+        ))}
+      </SelectField>
+      {!loading && !lookupMessage && institutionId && offeringOptions.length === 0 && (
+        <Notice tone="warning" inline>
+          No course offerings are available for this institution yet.
+        </Notice>
+      )}
+      {!loading && !lookupMessage && institutionId && teachers.length === 0 && (
+        <Notice tone="warning" inline>
+          No eligible teaching staff are available for subject allocation.
+        </Notice>
+      )}
+      {!loading && missing ? <p className="eds-field__hint">{missing}</p> : null}
+    </FormModal>
   );
 }
-
 export default AllocateSubjectModal;

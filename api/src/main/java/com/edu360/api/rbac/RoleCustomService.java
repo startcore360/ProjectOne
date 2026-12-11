@@ -80,7 +80,7 @@ public class RoleCustomService {
 
         String roleCode = request.roleCode().trim().toUpperCase();
         if (roleDefinitionRepository.existsByIdTenantIdAndRoleCode(tenantId, roleCode)) {
-            throw new DuplicateResourceException("Role code '" + roleCode + "' already exists in this tenant.");
+            throw new DuplicateResourceException("Role code '" + roleCode + "' already exists in this tenant.", "roleCode");
         }
 
         enforceCustomScope(caller, request.customScope());
@@ -273,7 +273,11 @@ public class RoleCustomService {
         if (caller.level() == null || requested == null) {
             return;
         }
-        boolean institutionCaller = caller.institutionId() != null;
+        // A standalone school or college's own admin holds a tenant-wide assignment (no institutionId), but is
+        // still an institution administrator: the whole tenant is one institution. Only a University-level
+        // owner builds university-office roles.
+        boolean institutionCaller = caller.institutionId() != null
+                || caller.level() == RoleLevel.SCHOOL || caller.level() == RoleLevel.COLLEGE;
         if (institutionCaller && requested != CustomScope.INSTITUTION) {
             throw new BusinessRuleViolationException("CUSTOM_SCOPE_NOT_ALLOWED",
                     "An institution administrator builds institution custom roles only (D3 CR-02).");

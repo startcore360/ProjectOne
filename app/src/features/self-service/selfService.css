@@ -1,0 +1,4 @@
+/* Self-service screen: design-system tokens only. */
+.ss-nowrap { white-space: nowrap; }
+.ss-unread { margin-left: var(--space-2); font-size: var(--fs-caption); color: var(--color-text-muted); font-weight: var(--fw-semibold); }
+.ss-mark-read { margin-left: var(--space-2); }

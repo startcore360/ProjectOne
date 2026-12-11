@@ -1,9 +1,10 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { useEffect, useState } from "react";
+import { FormModal, Notice, SelectField } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import {
   leaveApproverService,
   type ApproverKind,
+  type LeaveApproverCandidate,
 } from "../../api/leaveApproverService";
 
 export interface ViceChancellorModalProps {
@@ -21,104 +22,124 @@ export function ViceChancellorModal({
 }: ViceChancellorModalProps) {
   const [approverKind, setApproverKind] = useState<ApproverKind>("GOVERNING_BODY_APPROVER");
   const [approverUserId, setApproverUserId] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [candidates, setCandidates] = useState<LeaveApproverCandidate[]>([]);
+  const [loadingCandidates, setLoadingCandidates] = useState(false);
+  const [candidateError, setCandidateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!approverUserId.trim()) {
-      setError("Approver User ID is required [Rule C6].");
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    setLoadingCandidates(true);
+    setCandidateError(null);
+    setApproverUserId("");
+    leaveApproverService
+      .listVcApproverCandidates(tenantId, approverKind)
+      .then((items) => {
+        if (!cancelled) setCandidates(items);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setCandidates([]);
+          setCandidateError(getApiErrorMessage(err));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCandidates(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, isOpen, approverKind]);
+
+  const handleSubmit = async () => {
+    if (!approverUserId) {
+      setError("Choose an eligible approver account.");
       return;
     }
-    setSaving(true);
     setError(null);
     try {
       await leaveApproverService.setVcLeaveApprover(tenantId, {
         approverKind,
-        approverUserId: approverUserId.trim(),
+        approverUserId,
       });
-      onSaved("Vice-Chancellor leave approver configured successfully [Rule C6].");
+      onSaved("Vice-Chancellor leave approver configured successfully.");
       setApproverUserId("");
       onClose();
     } catch (err: unknown) {
       setError(getApiErrorMessage(err));
-    } finally {
-      setSaving(false);
     }
   };
 
+  const close = () => {
+    setApproverUserId("");
+    setError(null);
+    onClose();
+  };
+
+  const wrongTenantType =
+    !!candidateError &&
+    (candidateError.includes("INVALID_TENANT_TYPE") ||
+      candidateError.toLowerCase().includes("university group"));
+  const noCandidates = !loadingCandidates && !candidateError && candidates.length === 0;
+
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
-      onClose={() => {
-        setApproverUserId("");
-        setError(null);
-        onClose();
-      }}
-      title="Configure Vice-Chancellor's Leave Approver"
-      titleId="vc-approver-modal-title"
-      description="Designate who approves leaves submitted by the Vice-Chancellor [Rule C6 / Decision C9]."
+      onClose={close}
+      title="Configure Vice-Chancellor's leave approver"
+      description="Choose who can approve leave requests submitted by the Vice-Chancellor."
       size="sm"
+      onSubmit={handleSubmit}
+      submitLabel="Save VC approver"
+      submitDisabled={loadingCandidates || !approverUserId}
+      error={error}
     >
-      {error && (
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <Notice tone="danger">{error}</Notice>
-        </div>
+      <SelectField
+        id="vc-approver-kind"
+        label="Approver role"
+        required
+        value={approverKind}
+        onChange={(e) => setApproverKind(e.target.value as ApproverKind)}
+      >
+        <option value="GOVERNING_BODY_APPROVER">Governing Body Approver</option>
+        <option value="MANAGEMENT">Management / Trustees</option>
+      </SelectField>
+
+      <SelectField
+        id="vc-approver-user"
+        label="Select approver"
+        required
+        value={approverUserId}
+        disabled={loadingCandidates || candidates.length === 0}
+        onChange={(e) => setApproverUserId(e.target.value)}
+      >
+        <option value="">
+          {loadingCandidates ? "Loading eligible accounts…" : "Choose an approver"}
+        </option>
+        {candidates.map((candidate) => (
+          <option key={candidate.userAccountId} value={candidate.userAccountId}>
+            {candidate.displayName} · {candidate.email}
+          </option>
+        ))}
+      </SelectField>
+      {candidateError && (
+        <Notice tone={wrongTenantType ? "warning" : "danger"} inline>
+          {wrongTenantType
+            ? "Vice-Chancellor leave approval only applies to university group tenants. Individual colleges and schools set a principal leave approver instead."
+            : candidateError}
+        </Notice>
       )}
-
-      <form onSubmit={handleSubmit}>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label
-            htmlFor="vc-approver-kind"
-            style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "var(--space-1)" }}
-          >
-            Approver Role / Kind *
-          </label>
-          <select
-            id="vc-approver-kind"
-            value={approverKind}
-            onChange={(e) => setApproverKind(e.target.value as ApproverKind)}
-            style={{
-              width: "100%",
-              padding: "var(--space-2)",
-              borderRadius: "var(--radius-md, 4px)",
-              border: "1px solid var(--color-border, #ccc)",
-            }}
-          >
-            <option value="GOVERNING_BODY_APPROVER">GOVERNING_BODY_APPROVER (Governing Body Approver)</option>
-            <option value="MANAGEMENT">MANAGEMENT (Management / Trustees)</option>
-          </select>
-        </div>
-
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <TextField
-            id="vc-approver-user-id"
-            label="Approver User Account ID (UUID) *"
-            required
-            value={approverUserId}
-            onChange={(e) => setApproverUserId(e.target.value)}
-            placeholder="00000000-0000-0000-0000-000000000010"
-          />
-        </div>
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              setApproverUserId("");
-              setError(null);
-              onClose();
-            }}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" busy={saving}>
-            Save VC Approver
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      {noCandidates && (
+        <p className="app-empty-inline">
+          No eligible accounts found. Create a Management or Governing Body Approver account first
+          in Users &amp; Roles.
+        </p>
+      )}
+      {!approverUserId && !noCandidates && !loadingCandidates && !candidateError && (
+        <p className="app-empty-inline">Choose an approver to save.</p>
+      )}
+    </FormModal>
   );
 }
 

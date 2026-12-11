@@ -1,7 +1,13 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal } from "../../../../design-system/components";
+import { useEffect, useState } from "react";
+import { FormModal, Notice, SelectField } from "../../../../design-system/components";
+import { useInstitutions } from "../../../../hooks";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { InstitutionPicker } from "../InstitutionPicker";
+import { institutionService, type AcademicSessionItem } from "../../api/institutionService";
+import { formatDay } from "../../lib/formatDate";
 
 export interface PromotionRunModalProps {
+  tenantId: string;
   isOpen: boolean;
   onClose: () => void;
   onSubmit: (data: {
@@ -12,87 +18,149 @@ export interface PromotionRunModalProps {
   saving: boolean;
 }
 
+const sessionLabel = (item: AcademicSessionItem) =>
+  `${item.sessionLabel} (${formatDay(item.startDate)} – ${formatDay(item.endDate)})`;
+
 export function PromotionRunModal({
+  tenantId,
   isOpen,
   onClose,
   onSubmit,
   saving,
 }: PromotionRunModalProps) {
-  const [promInstId, setPromInstId] = useState("");
-  const [promFromSessionId, setPromFromSessionId] = useState("");
-  const [promToSessionId, setPromToSessionId] = useState("");
+  const {
+    institutions,
+    loading: institutionsLoading,
+    error: institutionsError,
+  } = useInstitutions(tenantId, { enabled: isOpen });
+  const [pickedInstitutionId, setInstitutionId] = useState("");
+  const institutionId = pickedInstitutionId || institutions[0]?.institutionId || "";
+  const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
+  const [fromSessionId, setFromSessionId] = useState("");
+  const [toSessionId, setToSessionId] = useState("");
+  const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [lookupError, setLookupError] = useState("");
+  const [modalError, setModalError] = useState("");
+  const loading = institutionsLoading || sessionsLoading;
+  const lookupMessage =
+    lookupError || (institutionsError ? getApiErrorMessage(institutionsError) : "");
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    await onSubmit({
-      institutionId: promInstId.trim(),
-      fromSessionId: promFromSessionId.trim(),
-      toSessionId: promToSessionId.trim(),
-    });
-    setPromFromSessionId("");
-    setPromToSessionId("");
+  useEffect(() => {
+    if (!isOpen || !institutionId) return undefined;
+    let cancelled = false;
+    setSessionsLoading(true);
+    setLookupError("");
+    setFromSessionId("");
+    setToSessionId("");
+    institutionService
+      .listAcademicSessions(tenantId, institutionId)
+      .then((items) => {
+        if (!cancelled) setSessions(items.filter((item) => item.status !== "ARCHIVED"));
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setSessions([]);
+        setLookupError(getApiErrorMessage(error));
+      })
+      .finally(() => {
+        if (!cancelled) setSessionsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, isOpen, institutionId]);
+
+  const missing = !institutionId
+    ? "Choose an institution."
+    : !fromSessionId || !toSessionId
+      ? "Choose both academic sessions."
+      : "";
+
+  const handleClose = () => {
+    setModalError("");
+    onClose();
+  };
+  const handleSubmit = async () => {
+    setModalError("");
+    if (missing) {
+      setModalError(missing);
+      return;
+    }
+    if (fromSessionId === toSessionId) {
+      setModalError("Choose two different academic sessions.");
+      return;
+    }
+    try {
+      await onSubmit({ institutionId, fromSessionId, toSessionId });
+      setFromSessionId("");
+      setToSessionId("");
+      handleClose();
+    } catch (error: unknown) {
+      setModalError(getApiErrorMessage(error));
+    }
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
-      onClose={onClose}
-      kicker="PROMOTION_RUN • Action #39"
-      title="Initiate Promotion Run"
-      titleId="prom-modal-title"
+      onClose={handleClose}
+      kicker="YEAR-END PROMOTION"
+      title="Start a promotion run"
+      description="Choose the academic session students move from and the one they move to."
+      onSubmit={handleSubmit}
+      submitLabel="Create run"
+      busy={saving}
+      submitDisabled={loading || Boolean(missing)}
+      error={modalError || lookupMessage || null}
       size="sm"
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label htmlFor="prom-inst-id" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            Institution UUID *
-          </label>
-          <input
-            id="prom-inst-id"
-            type="text"
-            value={promInstId}
-            onChange={(e) => setPromInstId(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label htmlFor="prom-from-session-id" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            From Session UUID *
-          </label>
-          <input
-            id="prom-from-session-id"
-            type="text"
-            value={promFromSessionId}
-            onChange={(e) => setPromFromSessionId(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <label htmlFor="prom-to-session-id" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            To Session UUID *
-          </label>
-          <input
-            id="prom-to-session-id"
-            type="text"
-            value={promToSessionId}
-            onChange={(e) => setPromToSessionId(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)", fontFamily: "monospace" }}
-          />
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving..." : "Create Run"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      <InstitutionPicker
+        id="prom-institution"
+        institutions={institutions}
+        value={institutionId}
+        onChange={setInstitutionId}
+      />
+      <SelectField
+        id="prom-from-session"
+        label="Promote students from"
+        required
+        value={fromSessionId}
+        disabled={loading || !institutionId || sessions.length === 0}
+        onChange={(event) => setFromSessionId(event.target.value)}
+      >
+        <option value="">
+          {loading ? "Loading sessions…" : "Choose current academic session"}
+        </option>
+        {sessions.map((item) => (
+          <option key={item.academicSessionId} value={item.academicSessionId}>
+            {sessionLabel(item)}
+          </option>
+        ))}
+      </SelectField>
+      <SelectField
+        id="prom-to-session"
+        label="Promote students to"
+        required
+        value={toSessionId}
+        disabled={loading || !institutionId || sessions.length === 0}
+        onChange={(event) => setToSessionId(event.target.value)}
+      >
+        <option value="">{loading ? "Loading sessions…" : "Choose next academic session"}</option>
+        {sessions
+          .filter((item) => item.academicSessionId !== fromSessionId)
+          .map((item) => (
+            <option key={item.academicSessionId} value={item.academicSessionId}>
+              {sessionLabel(item)}
+            </option>
+          ))}
+      </SelectField>
+      {!loading && !lookupMessage && institutionId && sessions.length < 2 && (
+        <Notice tone="warning" inline>
+          At least two academic sessions are needed to start a promotion run.
+        </Notice>
+      )}
+      {!loading && missing ? <p className="eds-field__hint">{missing}</p> : null}
+    </FormModal>
   );
 }
-
 export default PromotionRunModal;

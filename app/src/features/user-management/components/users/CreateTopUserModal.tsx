@@ -1,6 +1,15 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
-import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { useEffect, useState } from "react";
+import { institutionService } from "../../../institution-admin/api/institutionService";
+import {
+  FormModal,
+  PhoneField,
+  SelectField,
+  TextField,
+  validateEmail,
+  validatePhoneNumber,
+  validateRequired,
+} from "../../../../design-system/components";
+import { useFormErrors } from "../../../../hooks";
 import {
   userManagementService,
   type TopUserResponse,
@@ -20,17 +29,54 @@ export function CreateTopUserModal({
   onClose,
   onCreated,
 }: CreateTopUserModalProps) {
+  // A school has a Principal (the School Principal role under Users & roles), not a Vice Chancellor.
+  const [isSchoolTenant, setIsSchoolTenant] = useState(false);
   const [roleCode, setRoleCode] = useState<TopUserRoleCode>("VICE_CHANCELLOR");
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => institutionService.getHierarchy(tenantId))
+      .then((h) => {
+        if (!active || h?.tenantType !== "STANDALONE_SCHOOL") return;
+        setIsSchoolTenant(true);
+        setRoleCode((current) => (current === "VICE_CHANCELLOR" ? "MANAGEMENT" : current));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [tenantId]);
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { fieldErrors, formError, setFieldErrors, setFieldError, clearFieldError, clearAll, handleApiError } = useFormErrors();
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
+  const reset = () => {
+    setRoleCode("VICE_CHANCELLOR");
+    setDisplayName("");
+    setEmail("");
+    setMobile("");
+    clearAll();
+  };
+
+  const close = () => {
+    reset();
+    onClose();
+  };
+
+  const handleSubmit = async () => {
+    clearAll();
+    const problems: Record<string, string> = {};
+    const nameProblem = validateRequired(displayName, "Full name");
+    if (nameProblem) problems.displayName = nameProblem;
+    const emailProblem = validateEmail(email, true);
+    if (emailProblem) problems.email = emailProblem;
+    const mobileProblem = validatePhoneNumber(mobile, false);
+    if (mobileProblem) problems.mobile = mobileProblem;
+    if (Object.keys(problems).length > 0) {
+      setFieldErrors(problems);
+      return;
+    }
     try {
       const { data } = await userManagementService.createTopUser(tenantId, {
         roleCode,
@@ -38,109 +84,86 @@ export function CreateTopUserModal({
         email,
         mobile: mobile ? mobile : undefined,
       });
+      reset();
       onCreated(data);
     } catch (err) {
-      setError(getApiErrorMessage(err));
-    } finally {
-      setLoading(false);
+      handleApiError(err);
     }
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
-      onClose={onClose}
-      kicker="TENANT_TOP_USERS_CREATE"
-      title="Create governance / top user"
-      titleId="governance-user-title"
-      description="Provision executive leadership and statutory governance accounts [Action #268]."
-      size="md"
+      onClose={close}
+      title="Create governance or top user"
+      description="Create executive leadership and governance accounts for this organisation."
+      submitLabel="Create governance account"
+      onSubmit={handleSubmit}
+      error={formError}
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        {error && (
-          <div style={{ marginBottom: "1rem" }}>
-            <Notice tone="danger">{error}</Notice>
-          </div>
-        )}
+      <SelectField
+        id="top-role-select"
+        label="Governance role"
+        value={roleCode}
+        onChange={(e) => setRoleCode(e.target.value as TopUserRoleCode)}
+        options={[
+          ...(isSchoolTenant ? [] : [{ value: "VICE_CHANCELLOR", label: "Vice Chancellor (academic and executive head)" }]),
+          { value: "GOVERNING_BODY_APPROVER", label: "Governing Body Approver" },
+          { value: "MANAGEMENT", label: "Management or trustee" },
+          { value: "DATA_PROTECTION_CONTACT", label: "Data Protection Officer" },
+        ]}
+      />
 
-        <div className="platform-form-field" style={{ marginBottom: "1rem" }}>
-          <label htmlFor="top-role-select" style={{ display: "block", fontWeight: 600, marginBottom: "0.25rem" }}>
-            Governance Role
-          </label>
-          <select
-            id="top-role-select"
-            value={roleCode}
-            onChange={(e) => setRoleCode(e.target.value as TopUserRoleCode)}
-            style={{ width: "100%", padding: "0.5rem", borderRadius: "4px", border: "1px solid var(--color-border, #cbd5e1)" }}
-          >
-            <option value="VICE_CHANCELLOR">Vice Chancellor (Academic & Executive Head) [Staff]</option>
-            <option value="GOVERNING_BODY_APPROVER">Governing Body Approver (Statutory Leave Gate) [Governance]</option>
-            <option value="MANAGEMENT">Management / Trustee [Governance]</option>
-            <option value="DATA_PROTECTION_CONTACT">Data Protection Officer [Staff]</option>
-          </select>
-        </div>
+      <TextField
+        id="top-user-name"
+        label="Full name"
+        required
+        value={displayName}
+        onChange={(e) => setDisplayName(e.target.value)}
+        placeholder="e.g. Prof. Suresh Chandra"
+        fieldName="displayName"
+        error={fieldErrors.displayName}
+        setFieldError={setFieldError}
+        clearFieldError={clearFieldError}
+      />
 
-        <div style={{ marginBottom: "1rem" }}>
-          <TextField
-            id="top-user-name"
-            label="Full Name"
-            required
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            placeholder="e.g. Prof. Suresh Chandra"
-          />
-        </div>
+      <TextField
+        id="top-user-email"
+        label="Email address"
+        type="email"
+        required
+        value={email}
+        onChange={(e) => setEmail(e.target.value)}
+        placeholder="e.g. vc@northbridge.edu.in"
+        fieldName="email"
+        error={fieldErrors.email}
+        setFieldError={setFieldError}
+        clearFieldError={clearFieldError}
+      />
 
-        <div style={{ marginBottom: "1rem" }}>
-          <TextField
-            id="top-user-email"
-            label="Email Address"
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="e.g. vc@northbridge.edu.in"
-          />
-        </div>
+      <PhoneField
+        id="top-user-mobile"
+        label="Mobile number"
+        value={mobile}
+        onChange={(e) => {
+          setMobile(e.target.value);
+          clearFieldError("mobile");
+        }}
+        fieldName="mobile"
+        error={fieldErrors.mobile}
+        setFieldError={setFieldError}
+        clearFieldError={clearFieldError}
+      />
 
-        <div style={{ marginBottom: "1rem" }}>
-          <TextField
-            id="top-user-mobile"
-            label="Mobile Number (Optional, E.164)"
-            value={mobile}
-            onChange={(e) => setMobile(e.target.value)}
-            placeholder="+919876543210"
-          />
-        </div>
-
-        <div
-          style={{
-            padding: "0.75rem",
-            backgroundColor: "var(--color-surface-subtle, #f3f4f6)",
-            borderRadius: "6px",
-            fontSize: "0.8125rem",
-            color: "var(--color-muted)",
-            marginBottom: "1rem",
-          }}
-        >
-          <strong>Governance Policies:</strong>
-          <ul style={{ margin: "0.25rem 0 0 1.25rem", padding: 0 }}>
-            <li><strong>[Rule F-12]:</strong> Two-step login (MFA) will be enforced upon first sign-in.</li>
-            <li><strong>[Addendum Rule 11]:</strong> Self-assignment prohibited. Cannot create or assign to own identity.</li>
-            <li><strong>[Decision C9]:</strong> Management & Governing Body Approver hold Governance type; VC & DPO hold Staff type.</li>
-          </ul>
-        </div>
-
-        <footer style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="primary" busy={loading}>
-            Create governance account
-          </Button>
-        </footer>
-      </form>
-    </Modal>
+      <div className="app-note">
+        <strong>Good to know</strong>
+        <ul>
+          <li>The person must set up two-step login the first time they sign in.</li>
+          <li>You cannot create an account for yourself.</li>
+          <li>Management and Governing Body Approver are governance roles. {isSchoolTenant ? "The Data Protection Officer is a staff role. The School Principal is given under Users & roles." : "Vice Chancellor and Data Protection Officer are staff roles."}</li>
+        </ul>
+      </div>
+    </FormModal>
   );
 }
 

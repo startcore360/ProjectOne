@@ -1,0 +1,127 @@
+package com.edu360.api.approval;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import javax.sql.DataSource;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Component;
+
+import com.edu360.api.selfservice.InAppNotifier;
+
+/**
+ * WHAT: writes the in-app notifications of a standalone school's approval life cycle (decision TPA-16):
+ * the approvers when something needs them, the requester when it is decided (with the reject reason), and the
+ * School Admin and Management when nobody can approve.
+ *
+ * HOW: recipients are the users with an ACTIVE assignment to the approver role (tenant-wide, or at the request's
+ * institution). Delivery goes through {@link InAppNotifier}, which is best effort and runs in its own
+ * transaction, so a notification problem can never undo an approval. A dedupe key per request, step and
+ * recipient stops duplicates.
+ *
+ * WHY separate: callers only run it for a standalone school, so no other tenant type receives new notifications.
+ */
+@Component
+public class ApprovalNotifier {
+    private static final Logger log = LoggerFactory.getLogger(ApprovalNotifier.class);
+
+    private JdbcTemplate jdbc;
+    private InAppNotifier notifier;
+
+    @Autowired(required = false)
+    public void setDataSource(DataSource dataSource) { this.jdbc = new JdbcTemplate(dataSource); }
+
+    @Autowired(required = false)
+    public void setInAppNotifier(InAppNotifier notifier) { this.notifier = notifier; }
+
+    /** Plain-words name of a process, for notification titles. */
+    public static String label(String processCode) {
+        if (processCode == null) return "request";
+        String p = processCode.toUpperCase(Locale.ROOT);
+        if (p.startsWith("SALARY_CHANGE")) return "salary change";
+        if (p.startsWith("PAYROLL_RUN")) return "monthly payroll";
+        if (p.startsWith("PAYROLL_UNLOCK")) return "payroll unlock";
+        if (p.equals("STAFF_BANK_CHANGE")) return "bank account change";
+        return switch (p) {
+            case "FEE_STRUCTURE" -> "fee structure";
+            case "CONCESSION" -> "fee concession";
+            case "SCHOLARSHIP_LIST" -> "scholarship list";
+            case "EXAM_TIMETABLE" -> "exam timetable";
+            case "PROMOTION" -> "student promotion";
+            case "GUARDIAN_CHANGE" -> "guardian change";
+            case "CERTIFICATE_REQUEST" -> "certificate request";
+            case "COMMUNITY_POST" -> "community post";
+            case "EVENT" -> "event";
+            case "ATTENDANCE_BULK_UPLOAD_ADMIN" -> "bulk attendance upload";
+            default -> p.startsWith("ATTENDANCE_CORRECTION") ? "attendance correction"
+                    : p.toLowerCase(Locale.ROOT).replace('_', ' ');
+        };
+    }
+
+    /** Tells the holders of {@code roleCode} that a request is waiting for them. */
+    public void notifyApprovers(UUID tenantId, UUID institutionId, String roleCode, UUID requestId,
+            String processCode, int stepNo, UUID requesterUserId) {
+        if (jdbc == null || notifier == null || roleCode == null) return;
+        String title = "Waiting for your approval: " + label(processCode);
+        String body = "A " + label(processCode) + " needs your decision. Open Approvals to review it.";
+        for (UUID user : holders(tenantId, institutionId, roleCode)) {
+            if (user.equals(requesterUserId)) continue;
+            notifier.notify(tenantId, user, institutionId, "APPROVAL_WAITING", title, body,
+                    "APPROVAL_REQUEST", requestId, requesterUserId, "HIGH",
+                    "approval-waiting-" + requestId + "-" + stepNo + "-" + user);
+        }
+    }
+
+    /** Tells the requester the final outcome; a rejection carries the reason. */
+    public void notifyRequester(UUID tenantId, UUID institutionId, UUID requestId, String processCode,
+            UUID requesterUserId, UUID decidedBy, boolean approved, String remark) {
+        if (notifier == null || requesterUserId == null) return;
+        String title = "Your " + label(processCode) + " was " + (approved ? "approved" : "rejected");
+        String body = approved ? "It has been approved and applied."
+                : "Reason: " + (remark == null || remark.isBlank() ? "no reason given" : remark.trim())
+                        + ". You can correct it and submit it again.";
+        notifier.notify(tenantId, requesterUserId, institutionId,
+                approved ? "APPROVAL_APPROVED" : "APPROVAL_REJECTED", title, body,
+                "APPROVAL_REQUEST", requestId, decidedBy, "NORMAL",
+                "approval-decided-" + requestId + "-" + requesterUserId);
+    }
+
+    /** Nobody can approve: tell the School Admin and Management so they can add the missing post. */
+    public void notifyBlocked(UUID tenantId, UUID institutionId, UUID requestId, String processCode,
+            UUID requesterUserId) {
+        if (jdbc == null || notifier == null) return;
+        String title = "No approver for: " + label(processCode);
+        String body = "A " + label(processCode) + " cannot be approved because no approver is set up. "
+                + "Add a Principal or Management post, then ask for it to be sent again.";
+        for (String role : List.of("SCHOOL_ADMIN", "MANAGEMENT")) {
+            for (UUID user : holders(tenantId, institutionId, role)) {
+                notifier.notify(tenantId, user, institutionId, "APPROVAL_BLOCKED", title, body,
+                        "APPROVAL_REQUEST", requestId, requesterUserId, "HIGH",
+                        "approval-blocked-" + requestId + "-" + user);
+            }
+        }
+    }
+
+    private List<UUID> holders(UUID tenantId, UUID institutionId, String roleCode) {
+        try {
+            return jdbc.query("""
+                    SELECT DISTINCT ura.user_account_id
+                      FROM app.user_role_assignment ura
+                      JOIN app.role_definition rd
+                        ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                     WHERE ura.tenant_id=? AND rd.role_code=? AND ura.status='ACTIVE' AND rd.status='ACTIVE'
+                       AND (ura.effective_from IS NULL OR ura.effective_from<=now())
+                       AND (ura.effective_to IS NULL OR ura.effective_to>now())
+                       AND (ura.scope_type='TENANT' OR ?::uuid IS NULL OR ura.institution_id=?::uuid)
+                    """, (rs, i) -> rs.getObject(1, UUID.class), tenantId, roleCode, institutionId, institutionId);
+        } catch (RuntimeException ex) {
+            log.warn("Could not look up approvers for notification [tenant={}, role={}]", tenantId, roleCode, ex);
+            return List.of();
+        }
+    }
+}

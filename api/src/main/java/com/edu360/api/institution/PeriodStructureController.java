@@ -1,0 +1,22 @@
+package com.edu360.api.institution;
+import java.util.*; import org.springframework.http.*; import org.springframework.security.core.Authentication; import org.springframework.web.bind.annotation.*;
+import com.edu360.api.config.PrincipalExtractor; import com.edu360.api.institution.dto.*; import com.edu360.api.rbac.RbacPrincipal; import jakarta.validation.Valid;
+@RestController
+@RequestMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}","/api/tenants/{tenantId}/institutions/{institutionId}"})
+public class PeriodStructureController {
+ private final PeriodStructureService service; public PeriodStructureController(PeriodStructureService service){this.service=service;}
+ @GetMapping("/period-structures") public List<PeriodStructureResponse> list(@PathVariable UUID tenantId,@PathVariable UUID institutionId,Authentication a){return service.list(principal(tenantId,a),institutionId);}
+ @PostMapping("/period-structures") public ResponseEntity<PeriodStructureResponse> create(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@Valid @RequestBody PeriodStructureRequest r,Authentication a){return ResponseEntity.status(HttpStatus.CREATED).body(service.create(principal(tenantId,a),institutionId,r));}
+ @PutMapping("/period-structures/{id}") public PeriodStructureResponse replace(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID id,@Valid @RequestBody PeriodStructureRequest r,Authentication a){return service.replace(principal(tenantId,a),institutionId,id,r);}
+ @GetMapping("/period-structures/templates/{template}") public List<PeriodStructureService.TemplateSlot> template(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable String template,Authentication a){service.list(principal(tenantId,a),institutionId);return service.template(template);}
+ @GetMapping("/period-structures/copy-preview") public PeriodStructureService.CopyPlan preview(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@RequestParam UUID targetAcademicSessionId,Authentication a){return service.copyPreview(principal(tenantId,a),institutionId,targetAcademicSessionId);}
+ @PostMapping("/period-structures/copy") public PeriodStructureService.CopyPlan copy(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@RequestParam UUID targetAcademicSessionId,Authentication a){return service.copyPreviousYear(principal(tenantId,a),institutionId,targetAcademicSessionId);}
+ @GetMapping("/period-structures/{id}/published-impact") public List<String> published(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID id,Authentication a){service.list(principal(tenantId,a),institutionId);return service.publishedNames(tenantId,institutionId,id);}
+ @GetMapping("/rooms") public List<Map<String,Object>> rooms(@PathVariable UUID tenantId,@PathVariable UUID institutionId,Authentication a){return service.rooms(principal(tenantId,a),institutionId);}
+ @PostMapping("/rooms") public ResponseEntity<Map<String,Object>> createRoom(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@Valid @RequestBody RoomRequest r,Authentication a){return ResponseEntity.status(HttpStatus.CREATED).body(service.createRoom(principal(tenantId,a),institutionId,r.name(),r.kind(),r.capacity()));}
+ /** Many rooms in one call and one transaction: all are saved, or none (the reply lists what to fix). */
+ @PostMapping("/rooms/bulk") public ResponseEntity<List<Map<String,Object>>> createRooms(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@RequestBody BulkRoomRequest r,Authentication a){return ResponseEntity.status(HttpStatus.CREATED).body(service.createRooms(principal(tenantId,a),institutionId,r==null?null:r.rooms()));}
+ @PatchMapping("/rooms/{id}/status") public ResponseEntity<Void> roomStatus(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID id,@RequestBody RoomStatusRequest r,Authentication a){service.roomStatus(principal(tenantId,a),institutionId,id,r.status());return ResponseEntity.noContent().build();}
+ private RbacPrincipal principal(UUID tenantId,Authentication a){return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId,a,"STRUCTURE_MANAGE");}
+ public record RoomRequest(String name,String kind,Integer capacity){} public record BulkRoomRequest(List<RoomRequest> rooms){} public record RoomStatusRequest(String status){}
+}

@@ -60,7 +60,7 @@ public class RegM03Test {
         keycloakProperties.setIdentityEventsClientId(SERVICE_CLIENT_ID);
 
         tokenValidator = new IdentityEventTokenValidator(keycloakProperties, jwtDecoder);
-        authController = new AuthController(authService, auditLogService, tokenValidator);
+        authController = new AuthController(authService, auditLogService, tokenValidator, mock(com.edu360.api.security.RateLimitService.class));
     }
 
     private Jwt createJwt(String azp, List<String> realmRoles, Instant expiresAt) {

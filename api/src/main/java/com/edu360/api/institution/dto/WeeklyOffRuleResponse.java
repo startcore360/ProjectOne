@@ -9,6 +9,16 @@ public record WeeklyOffRuleResponse(
         UUID institutionId,
         Short dayOfWeek,
         String occurrence,
+        String dayType,
+        Short halfDayPeriods,
         LocalDate effectiveFrom,
-        LocalDate effectiveTo) {
+        LocalDate effectiveTo,
+        /** Draft or published timetable periods this rule now rules out (an every-week off day, or periods after a
+         *  half day's last one). They are kept, not deleted; the screen asks to move or remove them. */
+        int periodsAffected) {
+
+    public WeeklyOffRuleResponse(UUID weeklyOffRuleId, UUID institutionId, Short dayOfWeek, String occurrence,
+            String dayType, Short halfDayPeriods, LocalDate effectiveFrom, LocalDate effectiveTo) {
+        this(weeklyOffRuleId, institutionId, dayOfWeek, occurrence, dayType, halfDayPeriods, effectiveFrom, effectiveTo, 0);
+    }
 }

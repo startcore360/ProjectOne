@@ -1,13 +1,7 @@
 import api from "../../../services/axios";
+import { notificationsApi, type BellNotification } from "../../notifications/api/notificationsApi";
 
-export interface NotificationItem {
-  notificationId: string;
-  triggerCode: string;
-  title: string;
-  body: string | null;
-  priorityClass: string;
-  createdAt: string;
-}
+export type NotificationItem = BellNotification;
 
 export interface LeaveBalanceItem {
   leaveBalanceId: string;
@@ -18,6 +12,32 @@ export interface LeaveBalanceItem {
   remainingDays: number;
 }
 
+export interface StaffLeaveTypeItem {
+  leaveTypeId: string;
+  institutionId: string;
+  leaveCode: string;
+  leaveName: string;
+  tracksBalance: boolean;
+  isLossOfPay: boolean;
+}
+
+export interface StaffLeaveDocumentUpload {
+  fileId: string;
+  originalFilename: string;
+  scanStatus: "PENDING" | "CLEAN" | "INFECTED" | "SCAN_FAILED" | string;
+  status: string;
+}
+
+export interface LeaveRequestCreateInput {
+  leaveTypeId: string;
+  startDate: string;
+  endDate: string;
+  unit: "FULL_DAY" | "HALF_DAY";
+  halfDayPart?: "FIRST_HALF" | "SECOND_HALF";
+  reason: string;
+  documentFileId?: string;
+}
+
 export interface LeaveRequestItem {
   leaveRequestId: string;
   leaveTypeId: string;
@@ -26,6 +46,8 @@ export interface LeaveRequestItem {
   endDate: string;
   reason: string;
   daysCounted: number;
+  /** Days that will not be paid because the balance ran out. Absent on older replies. */
+  lossOfPayDays?: number;
   processCode: string;
   status: string;
   createdAt: string;
@@ -39,12 +61,35 @@ export interface NoticeItem {
   body: string;
   authoredActiveRole: string;
   publishedAt: string | null;
+  institutionId?: string | null;
+  requiresAcknowledgment?: boolean;
+  acknowledged?: boolean;
 }
 
 export const selfServiceApi = {
   getNotifications: async (tenantId: string): Promise<NotificationItem[]> => {
-    const res = await api.get<NotificationItem[]>(`/tenants/${tenantId}/me/notifications`);
+    return notificationsApi.list(tenantId);
+  },
+  markNotificationRead: async (tenantId: string, notificationId: string): Promise<void> => {
+    return notificationsApi.markRead(tenantId, notificationId);
+  },
+  markAllNotificationsRead: async (tenantId: string): Promise<void> => {
+    return notificationsApi.markAllRead(tenantId);
+  },
+  getStaffLeaveTypes: async (tenantId: string): Promise<StaffLeaveTypeItem[]> => {
+    const res = await api.get<StaffLeaveTypeItem[]>(`/tenants/${tenantId}/me/leave-types`);
     return Array.isArray(res.data) ? res.data : [];
+  },
+  submitLeaveRequest: async (tenantId: string, request: LeaveRequestCreateInput): Promise<void> => {
+    await api.post(`/tenants/${tenantId}/me/leave-requests`, request);
+  },
+  uploadLeaveDocument: async (tenantId: string, institutionId: string, file: File): Promise<StaffLeaveDocumentUpload> => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("purpose", "LEAVE_DOCUMENT");
+    form.append("institutionId", institutionId);
+    const response = await api.post<StaffLeaveDocumentUpload>(`/api/tenants/${tenantId}/files`, form);
+    return response.data;
   },
   getLeaveBalances: async (tenantId: string): Promise<LeaveBalanceItem[]> => {
     const res = await api.get<LeaveBalanceItem[]>(`/tenants/${tenantId}/me/leave-balances`);
@@ -53,6 +98,9 @@ export const selfServiceApi = {
   getLeaveRequests: async (tenantId: string): Promise<LeaveRequestItem[]> => {
     const res = await api.get<LeaveRequestItem[]>(`/tenants/${tenantId}/me/leave-requests`);
     return Array.isArray(res.data) ? res.data : [];
+  },
+  acknowledgeNotice: async (tenantId: string, institutionId: string, noticeId: string): Promise<void> => {
+    await api.post(`/tenants/${tenantId}/notice-bulletins/${noticeId}/acknowledgment`, null, { params: { institutionId } });
   },
   getNotices: async (tenantId: string): Promise<NoticeItem[]> => {
     const res = await api.get<NoticeItem[]>(`/tenants/${tenantId}/notices`);

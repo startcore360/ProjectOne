@@ -4,3 +4,23 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* C12 adds high-contrast and forced-colors support to the existing design-system focus/reduced-motion rules. */
+@media (prefers-contrast: more) {
+  :where(a, button, input, select, textarea, summary, [role="button"]) {
+    text-decoration-thickness: max(1px, 0.08em);
+  }
+
+  :where(input, select, textarea, button) {
+    border-style: solid;
+    border-width: max(1px, var(--control-border-width, 1px));
+  }
+}
+
+@media (forced-colors: active) {
+  :where(a, button, input, select, textarea, summary, [role="button"], [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 3px;
+  }
+}
+

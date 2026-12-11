@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
-import { Button, Modal } from "../../../../design-system/components";
+import { useState } from "react";
+import { DateField, FormModal, TextField } from "../../../../design-system/components";
+import { getLocalDateString } from "../../../../utils/dateUtils";
+import { getApiErrorMessage } from "../../../../services/apiHelper";
 
 export interface SetGradingSchemeModalProps {
   isOpen: boolean;
@@ -15,61 +17,62 @@ export function SetGradingSchemeModal({
   saving,
 }: SetGradingSchemeModalProps) {
   const [schemeName, setSchemeName] = useState("Standard 10-Point CGPA Scale");
-  const [schemeEffectiveFrom, setSchemeEffectiveFrom] = useState(
-    new Date().toISOString().substring(0, 10),
-  );
+  const [schemeEffectiveFrom, setSchemeEffectiveFrom] = useState(getLocalDateString());
+  const [modalError, setModalError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; from?: string }>({});
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    await onSubmit(schemeName, schemeEffectiveFrom);
+  const handleClose = () => {
+    setModalError("");
+    setFieldErrors({});
+    onClose();
+  };
+
+  const handleSubmit = async () => {
+    setModalError("");
+    const next: typeof fieldErrors = {};
+    if (!schemeName.trim()) next.name = "Enter a name for the grading scheme.";
+    if (!schemeEffectiveFrom) next.from = "Choose when the scheme takes effect.";
+    setFieldErrors(next);
+    if (next.name || next.from) return;
+    try {
+      await onSubmit(schemeName.trim(), schemeEffectiveFrom);
+      handleClose();
+    } catch (err: unknown) {
+      setModalError(getApiErrorMessage(err));
+    }
   };
 
   return (
-    <Modal
+    <FormModal
       isOpen={isOpen}
-      onClose={onClose}
-      kicker="GRADING_SCHEME_SET • Action #34"
-      title="Set Grading Scheme"
-      titleId="scheme-modal-title"
+      onClose={handleClose}
+      kicker="ACADEMIC GOVERNANCE"
+      title="Set the grading scheme"
+      description="Choose how marks turn into grades for this institution."
+      onSubmit={handleSubmit}
+      submitLabel="Save scheme"
+      busy={saving}
+      error={modalError}
       size="sm"
     >
-      <form onSubmit={handleSubmit} style={{ padding: "0.5rem 0" }}>
-        <div style={{ marginBottom: "var(--space-3)" }}>
-          <label htmlFor="scheme-name" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            Scheme Name *
-          </label>
-          <input
-            id="scheme-name"
-            type="text"
-            value={schemeName}
-            onChange={(e) => setSchemeName(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)" }}
-          />
-        </div>
-        <div style={{ marginBottom: "var(--space-4)" }}>
-          <label htmlFor="scheme-effective-from" style={{ display: "block", fontSize: "0.875rem", fontWeight: 600 }}>
-            Effective From *
-          </label>
-          <input
-            id="scheme-effective-from"
-            type="date"
-            value={schemeEffectiveFrom}
-            onChange={(e) => setSchemeEffectiveFrom(e.target.value)}
-            required
-            style={{ width: "100%", padding: "var(--space-2)" }}
-          />
-        </div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-          <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving}>
-            {saving ? "Saving..." : "Save Scheme"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
+      <TextField
+        id="scheme-name"
+        label="Scheme name"
+        type="text"
+        value={schemeName}
+        onChange={(e) => setSchemeName(e.target.value)}
+        error={fieldErrors.name}
+        required
+      />
+      <DateField
+        id="scheme-effective-from"
+        label="Effective from"
+        value={schemeEffectiveFrom}
+        onChange={(e) => setSchemeEffectiveFrom(e.target.value)}
+        error={fieldErrors.from}
+        required
+      />
+    </FormModal>
   );
 }
 

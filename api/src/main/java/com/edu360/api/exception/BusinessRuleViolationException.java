@@ -11,14 +11,22 @@ import lombok.Getter;
 public class BusinessRuleViolationException extends RuntimeException {
 
     private final String errorCode;
+    /** The form field the problem belongs to, so the screen can show the message under that field. */
+    private final String fieldName;
 
     public BusinessRuleViolationException(String message) {
         super(message);
         this.errorCode = "BUSINESS_RULE_VIOLATION";
+        this.fieldName = null;
     }
 
     public BusinessRuleViolationException(String errorCode, String message) {
+        this(errorCode, message, null);
+    }
+
+    public BusinessRuleViolationException(String errorCode, String message, String fieldName) {
         super(message);
         this.errorCode = errorCode;
+        this.fieldName = fieldName;
     }
 }

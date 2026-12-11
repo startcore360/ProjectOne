@@ -1,0 +1,125 @@
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import NoticeBulletinPage from "./NoticeBulletinPage";
+import { campusOperationsApi } from "../api/campusOperationsApi";
+import { clearInstitutionsCache } from "../../../hooks";
+
+const mockState = vi.hoisted(() => ({ auth: { user: { id: "me", tenantId: "tenant-1" } }, institutionType: "SCHOOL", tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["NOTICE_PUBLISH_INSTITUTION"] as string[] } } }));
+vi.mock("../../../store/hooks", () => ({ useAppSelector: (fn: (state: typeof mockState) => unknown) => fn(mockState) }));
+vi.mock("../api/campusOperationsApi", () => ({ campusOperationsApi: {
+  notices: vi.fn(), noticeAudiences: vi.fn(), saveNoticeDraft: vi.fn(), publishNoticeDraft: vi.fn(), approveNotice: vi.fn(), publishNotice: vi.fn(), acknowledge: vi.fn(),
+} }));
+vi.mock("../../institution-admin/api/institutionService", () => ({ institutionService: { listInstitutions: vi.fn().mockImplementation(async () => ({ items: [{ institutionId: "inst-1", institutionType: mockState.institutionType }] })) } }));
+
+const notice = (over: Record<string, unknown>) => ({ notice_id: "n1", title: "Holiday on Friday", body: "School is closed.", status: "PUBLISHED", is_urgent: false,
+  published_at: "2026-12-01T10:00:00Z", read_receipt_count: 4, requires_acknowledgment: false, acknowledged: false, created_by: "other", ...over });
+
+// The header button and the empty list both offer it; use the header one.
+const openCompose = async () => { fireEvent.click((await screen.findAllByRole("button", { name: "New notice" }))[0]); return screen.getByRole("dialog"); };
+
+describe("NoticeBulletinPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearInstitutionsCache(); // the shared institution list is cached per tab; start each test fresh
+    mockState.institutionType = "SCHOOL";
+    mockState.tenantPermissions.current.allowedActions = ["NOTICE_PUBLISH_INSTITUTION"];
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([] as never);
+    vi.mocked(campusOperationsApi.noticeAudiences).mockResolvedValue([{ value: "class-1", label: "Year 8" }] as never);
+    vi.mocked(campusOperationsApi.saveNoticeDraft).mockResolvedValue({ noticeId: "draft-1" } as never);
+    vi.mocked(campusOperationsApi.publishNoticeDraft).mockResolvedValue({ status: "PUBLISHED" } as never);
+    vi.mocked(campusOperationsApi.approveNotice).mockResolvedValue({} as never);
+  });
+
+  it("lists notices first, with a clear empty state and a New notice button for publishers", async () => {
+    render(<NoticeBulletinPage />);
+    expect(screen.getByText("Notices")).toBeInTheDocument();
+    expect(await screen.findByText("No notices yet")).toBeInTheDocument();
+    // The long form is not on the page until it is asked for.
+    expect(screen.queryByLabelText("Audience")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "New notice" }).length).toBeGreaterThan(0);
+  });
+
+  it("offers institution-scoped class audience choices in the new-notice window", async () => {
+    render(<NoticeBulletinPage />);
+    const dialog = await openCompose();
+    fireEvent.change(within(dialog).getByLabelText("Audience"), { target: { value: "CLASS" } });
+    expect(await within(dialog).findByText("Year 8")).toBeInTheDocument();
+  });
+
+  it("uses Class and Section notice audiences for a school", async () => {
+    render(<NoticeBulletinPage />);
+    const dialog = await openCompose();
+    expect(await within(dialog).findByRole("option", { name: "A class" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "A section" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: "A program" })).not.toBeInTheDocument();
+  });
+
+  it("uses Program and Semester notice audiences for a college", async () => {
+    mockState.institutionType = "COLLEGE";
+    render(<NoticeBulletinPage />);
+    const dialog = await openCompose();
+    expect(await within(dialog).findByRole("option", { name: "A program" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("option", { name: "A semester" })).toBeInTheDocument();
+    expect(within(dialog).queryByRole("option", { name: "A class" })).not.toBeInTheDocument();
+  });
+
+  it("publishes from the window and closes it", async () => {
+    render(<NoticeBulletinPage />);
+    const dialog = await openCompose();
+    fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish notice" }));
+    await waitFor(() => expect(campusOperationsApi.publishNoticeDraft).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("lets a submit-only School Admin write a notice that always goes to the Principal", async () => {
+    mockState.tenantPermissions.current.allowedActions = ["NOTICE_SUBMIT", "NOTICE_EMERGENCY"];
+    vi.mocked(campusOperationsApi.publishNoticeDraft).mockResolvedValue({ status: "PENDING_APPROVAL" } as never);
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([
+      notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" }),
+    ] as never);
+    render(<NoticeBulletinPage />);
+    expect(await screen.findByText("Fee reminder")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve and publish" })).not.toBeInTheDocument();
+    const dialog = await openCompose();
+    expect(within(dialog).queryByRole("checkbox", { name: /second person's approval/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole("button", { name: "Publish notice" })).not.toBeInTheDocument();
+    fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send to Principal for approval" }));
+    await waitFor(() => expect(campusOperationsApi.saveNoticeDraft).toHaveBeenCalledWith("tenant-1", expect.objectContaining({ approvalRequired: true })));
+    expect(await screen.findByText(/submitted for approval/)).toBeInTheDocument();
+  });
+
+  it("filters by tab and search, and tells an approver what is waiting", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([
+      notice({}),
+      notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" }),
+      notice({ notice_id: "n3", title: "Draft circular", status: "DRAFT", created_by: "me" }),
+    ] as never);
+    render(<NoticeBulletinPage />);
+    expect(await screen.findByText("Holiday on Friday")).toBeInTheDocument();
+    expect(screen.getByText(/1 notice is waiting for your approval/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /^Drafts/ }));
+    expect(screen.getByText("Draft circular")).toBeInTheDocument();
+    expect(screen.queryByText("Holiday on Friday")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: /^All/ }));
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "fee" } });
+    expect(screen.getByText("Fee reminder")).toBeInTheDocument();
+    expect(screen.queryByText("Draft circular")).not.toBeInTheDocument();
+  });
+
+  it("asks for the approval reason in a dialog, not a browser pop-up", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" })] as never);
+    const prompt = vi.spyOn(window, "prompt");
+    render(<NoticeBulletinPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Approve and publish" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Approve and publish" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Reason for approving/), { target: { value: "Checked the amounts" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Approve and publish" }));
+    await waitFor(() => expect(campusOperationsApi.approveNotice).toHaveBeenCalledWith("tenant-1", "inst-1", "n2", "Checked the amounts"));
+    expect(prompt).not.toHaveBeenCalled();
+  });
+});

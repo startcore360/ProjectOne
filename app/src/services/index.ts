@@ -2,7 +2,15 @@
 // from "../services" instead of reaching into each individual file.
 export { default as api } from "./axios";
 export { setupAxiosInterceptors } from "./axiosInterceptor";
-export { ApiHelper, getApiErrorMessage, type ApiError, type ApiErrorResponse } from "./apiHelper";
+export {
+  ApiHelper,
+  getApiErrorMessage,
+  getApiFieldErrors,
+  getPermissionDenialDetails,
+  isSessionExpiredError,
+  type ApiError,
+  type ApiErrorResponse,
+} from "./apiHelper";
 export { authService } from "./modules";
 export { bootstrapAuth } from "./bootstrapAuth";
 export { forceLogout } from "./forceLogout";

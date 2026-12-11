@@ -3,17 +3,21 @@ import axios from "axios";
 import {
   Button,
   ConfirmDialog,
-  Spinner,
   PageHeader,
   EmptyState,
   ErrorState,
   MetricCard,
+  Notice,
+  SkeletonCard,
+  SkeletonText,
 } from "../../../design-system/components";
 import { clearTokens } from "../../../services/tokenStorage";
 import { useAppDispatch } from "../../../store/hooks";
-import { clearUser } from "../../../store/slices/authSlice";
+import { feedback } from "../../../hooks/useFeedback";
+import { clearAllSessionState } from "../../../services/sessionCleanup";
 import { sessionsService, type SessionResponse } from "../api/sessionsService";
 import { SessionDeviceCard, activityStatus, deviceTitle } from "../components";
+import { Icon } from "../../../components/ui/Icon";
 import "./SessionsPage.css";
 
 // AUTH_DEVICES_MANAGE (Sign-in epic, Scope: Self): "see own active devices and log them out."
@@ -44,7 +48,6 @@ export default function SessionsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget>(null);
 
@@ -76,7 +79,6 @@ export default function SessionsPage() {
   const retry = () => {
     setLoading(true);
     setLoadError(null);
-    setNotice(null);
     setActionError(null);
     fetchSessions();
   };
@@ -100,19 +102,18 @@ export default function SessionsPage() {
       return;
     }
     clearTokens();
-    dispatch(clearUser());
+    clearAllSessionState(dispatch);
     window.location.replace("/login");
   };
 
   const signOutOtherDevice = async (session: SessionResponse) => {
     if (!session.sessionId) return;
     setActionError(null);
-    setNotice(null);
     setBusyId(session.sessionId);
     try {
       await sessionsService.revoke(session.sessionId);
       setSessions((prev) => prev?.filter((s) => s.sessionId !== session.sessionId) ?? prev);
-      setNotice(`${deviceTitle(session)} has been signed out.`);
+      feedback.success(`${deviceTitle(session)} has been signed out.`);
     } catch (err) {
       setActionError(backendMessage(err) ?? "Could not sign out that device. Please try again.");
     } finally {
@@ -121,29 +122,21 @@ export default function SessionsPage() {
     }
   };
 
-  // One call per device (the API signs out one session at a time); stops counting failures
-  // rather than aborting, so one stale session never blocks the rest.
+  // One call per device (the API signs out one session at a time), all sent together. A failure
+  // is counted rather than aborting, so one stale session never blocks the rest.
   const signOutAllOthers = async () => {
     const targets = others.filter((s) => s.revocable && s.sessionId);
     setActionError(null);
-    setNotice(null);
     setBusyId("all-others");
-    const signedOut: string[] = [];
-    let failed = 0;
-    for (const s of targets) {
-      try {
-        await sessionsService.revoke(s.sessionId as string);
-        signedOut.push(s.sessionId as string);
-      } catch {
-        failed += 1;
-      }
-    }
+    const results = await Promise.allSettled(targets.map((s) => sessionsService.revoke(s.sessionId as string)));
+    const signedOut = targets.filter((_, index) => results[index].status === "fulfilled").map((s) => s.sessionId as string);
+    const failed = results.length - signedOut.length;
     setSessions((prev) => prev?.filter((s) => !s.sessionId || !signedOut.includes(s.sessionId)) ?? prev);
     if (failed > 0) {
       setActionError(`${failed} device${failed === 1 ? "" : "s"} could not be signed out. Please try again.`);
     }
     if (signedOut.length > 0) {
-      setNotice(`Signed out of ${signedOut.length} other device${signedOut.length === 1 ? "" : "s"}.`);
+      feedback.success(`Signed out of ${signedOut.length} other device${signedOut.length === 1 ? "" : "s"}.`);
     }
     setBusyId(null);
     setConfirmTarget(null);
@@ -163,25 +156,32 @@ export default function SessionsPage() {
         ? "You'll be taken to the sign-in page. Your other devices stay signed in."
         : "That device will need to sign in again. This device stays signed in.";
 
-  const ready = !loading && !loadError && sessions;
+  const ready = !loadError && sessions;
 
   return (
     <div className="sessions-page">
       <PageHeader
         title="My sessions"
-        description="Devices where you're signed in. Signing in again on the same browser replaces that browser's old session; your other devices stay signed in."
+        description="These are the devices where you are signed in. Signing in again in the same browser replaces its older session. Your other devices stay signed in."
         actions={
           ready && sessions.length > 0 ? (
-            <Button variant="secondary" size="sm" onClick={retry}>
-              Refresh
+            <Button variant="secondary" size="sm" onClick={retry} busy={loading}>
+              <Icon name="refresh" size={14} spin={loading} />
+              <span>Refresh</span>
             </Button>
           ) : undefined
         }
       />
 
-      {loading && (
-        <section className="sessions-panel">
-          <Spinner label="Loading your sessions…" />
+      {loading && !sessions && (
+        <section className="sessions-panel" role="status" aria-busy="true" aria-label="Loading your sessions">
+          <span className="sr-only">Loading your sessions...</span>
+          <div className="kpi-grid" aria-hidden="true">
+            {Array.from({ length: 3 }, (_, index) => <SkeletonCard key={index}><SkeletonText height="1.25rem" width="45%" /><SkeletonText height="2rem" width="65%" /></SkeletonCard>)}
+          </div>
+          <div className="app-two-col" aria-hidden="true">
+            {Array.from({ length: 3 }, (_, index) => <SkeletonCard key={index}><SkeletonText height="1rem" width="55%" /><SkeletonText lines={3} /></SkeletonCard>)}
+          </div>
         </section>
       )}
 
@@ -190,7 +190,7 @@ export default function SessionsPage() {
           message={loadError}
           action={
             <Button variant="secondary" onClick={retry}>
-              Retry
+              Try again
             </Button>
           }
         />
@@ -220,7 +220,7 @@ export default function SessionsPage() {
               label={computers === 1 ? "Computer" : "Computers"}
               value={computers}
               icon="monitor"
-              context="Desktop & laptop browsers"
+              context="Desktop and laptop browsers"
             />
             <MetricCard
               label={phones === 1 ? "Phone / tablet" : "Phones / tablets"}
@@ -230,16 +230,7 @@ export default function SessionsPage() {
             />
           </section>
 
-          {notice && (
-            <div className="sessions-message sessions-message--success" role="status">
-              {notice}
-            </div>
-          )}
-          {actionError && (
-            <div className="sessions-message sessions-message--error" role="alert">
-              {actionError}
-            </div>
-          )}
+          {actionError && <Notice tone="danger" inline>{actionError}</Notice>}
 
           {current && (
             <section className="sessions-section" aria-labelledby="sessions-current-title">

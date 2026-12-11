@@ -10,5 +10,6 @@ public record SubjectResponse(
         String subjectName,
         BigDecimal credits,
         boolean isElective,
+        String category,
         String status
 ) {}

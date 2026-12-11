@@ -33,7 +33,7 @@ import lombok.RequiredArgsConstructor;
 public class MasterCalendarService {
 
     private static final Set<String> ALLOWED_SESSION_STATUSES = Set.of("PLANNED", "ACTIVE", "CLOSED");
-    private static final Set<String> ALLOWED_MASTER_EVENT_TYPES = Set.of("SEMESTER_DATES", "UNIVERSITY_HOLIDAY");
+    private static final Set<String> ALLOWED_MASTER_EVENT_TYPES = Set.of("SEMESTER_DATES", "UNIVERSITY_HOLIDAY", "EXAM_DAY");
 
     private final AcademicSessionRepository academicSessionRepository;
     private final AcademicCalendarEventRepository academicCalendarEventRepository;
@@ -48,8 +48,8 @@ public class MasterCalendarService {
 
         permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
 
-        if (!request.endDate().isAfter(request.startDate())) {
-            throw new BusinessRuleViolationException("INVALID_DATE_RANGE", "endDate must be after startDate for academic session");
+        if (request.endDate().isBefore(request.startDate())) {
+            throw new BusinessRuleViolationException("INVALID_DATE_RANGE", "endDate must be on or after startDate for academic session");
         }
 
         String status = (request.status() == null || request.status().isBlank()) ? "PLANNED" : request.status().trim().toUpperCase();
@@ -58,12 +58,13 @@ public class MasterCalendarService {
         }
 
         String label = request.sessionLabel().trim();
+        rejectOverlap(principal.tenantId(), request.institutionId(), request.startDate(), request.endDate(), null);
         boolean exists = request.institutionId() == null
                 ? academicSessionRepository.existsByTenantIdAndInstitutionIdIsNullAndSessionLabel(principal.tenantId(), label)
                 : academicSessionRepository.existsByTenantIdAndInstitutionIdAndSessionLabel(principal.tenantId(), request.institutionId(), label);
 
         if (exists) {
-            throw new DuplicateResourceException("Academic session with label '" + label + "' already exists.");
+            throw new DuplicateResourceException("Academic session with label '" + label + "' already exists.", "sessionLabel");
         }
 
         AcademicSession session = AcademicSession.builder()
@@ -97,11 +98,31 @@ public class MasterCalendarService {
                 ? RbacScope.tenant()
                 : RbacScope.institution(institutionId);
 
-        permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
+        // Reading the academic years is also allowed to anyone who may view the timetable or manage the structure
+        // (for example the Principal), because those screens need the year list. Writing stays CALENDAR_MASTER_SET.
+        try {
+            permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
+        } catch (com.edu360.api.exception.UnauthorizedException denied) {
+            boolean mayView = permissionEvaluatorService.can(principal, "TIMETABLE_VIEW", scope, RbacTarget.NONE).allowed()
+                    || permissionEvaluatorService.can(principal, "STRUCTURE_MANAGE", scope, RbacTarget.NONE).allowed();
+            if (!mayView) throw denied;
+        }
 
-        List<AcademicSession> sessions = institutionId == null
-                ? academicSessionRepository.findByTenantIdOrderByAcademicYearDesc(principal.tenantId())
-                : academicSessionRepository.findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(principal.tenantId(), institutionId);
+        // An institution sees its own academic years AND the tenant-wide ones ("shared across the tenant").
+        // Before, a year created on the Calendar page (tenant-wide) was invisible to the institution, so
+        // Sections kept saying "create the academic year first" although one existed.
+        List<AcademicSession> sessions;
+        if (institutionId == null) {
+            sessions = academicSessionRepository.findByTenantIdOrderByAcademicYearDesc(principal.tenantId());
+        } else {
+            sessions = new java.util.ArrayList<>(academicSessionRepository
+                    .findByTenantIdAndInstitutionIdOrderByAcademicYearDesc(principal.tenantId(), institutionId));
+            academicSessionRepository.findByTenantIdOrderByAcademicYearDesc(principal.tenantId()).stream()
+                    .filter(s -> s.getInstitutionId() == null)
+                    .forEach(sessions::add);
+            sessions.sort(java.util.Comparator.comparing(AcademicSession::getAcademicYear,
+                    java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder())));
+        }
 
         return sessions.stream().map(this::toSessionResponse).toList();
     }
@@ -112,13 +133,30 @@ public class MasterCalendarService {
                 .findByTenantIdAndAcademicSessionId(principal.tenantId(), academicSessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Academic session not found: " + academicSessionId));
 
+        // A school or college session belongs to one institution (standalone institutions set their own
+        // calendar, D2 CALENDAR_MASTER_SET), so it is authorised at that institution; only a tenant-wide
+        // session needs tenant scope.
         RbacScope scope = session.getInstitutionId() == null
                 ? RbacScope.tenant()
                 : RbacScope.institution(session.getInstitutionId());
-
         permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
 
         return toSessionResponse(session);
+    }
+
+    /** R-8: name the overlapping session instead of letting the database constraint answer with a generic 422. */
+    private void rejectOverlap(UUID tenantId, UUID institutionId, java.time.LocalDate start,
+            java.time.LocalDate end, UUID ignoreSessionId) {
+        List<AcademicSession> clashes = institutionId == null
+                ? academicSessionRepository.findByTenantIdAndInstitutionIdIsNullAndStartDateLessThanEqualAndEndDateGreaterThanEqual(tenantId, end, start)
+                : academicSessionRepository.findByTenantIdAndInstitutionIdAndStartDateLessThanEqualAndEndDateGreaterThanEqual(tenantId, institutionId, end, start);
+        for (AcademicSession other : clashes) {
+            if (ignoreSessionId != null && ignoreSessionId.equals(other.getAcademicSessionId())) continue;
+            throw new BusinessRuleViolationException("ACADEMIC_SESSION_OVERLAP",
+                    "These dates overlap the academic session '" + other.getSessionLabel() + "' ("
+                            + other.getStartDate() + " to " + other.getEndDate()
+                            + "). Change the dates or close that session first.");
+        }
     }
 
     @Transactional
@@ -127,15 +165,15 @@ public class MasterCalendarService {
                 .findByTenantIdAndAcademicSessionId(principal.tenantId(), academicSessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Academic session not found: " + academicSessionId));
 
-        RbacScope scope = session.getInstitutionId() == null
-                ? RbacScope.tenant()
-                : RbacScope.institution(session.getInstitutionId());
+        permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET",
+                session.getInstitutionId() == null ? RbacScope.tenant() : RbacScope.institution(session.getInstitutionId()),
+                RbacTarget.NONE);
 
-        permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", scope, RbacTarget.NONE);
-
-        if (request.endDate().isBefore(request.startDate())) {
+        if (!request.endDate().isAfter(request.startDate())) {
             throw new BusinessRuleViolationException("INVALID_DATE_RANGE", "endDate must not be before startDate.");
         }
+        rejectOverlap(principal.tenantId(), session.getInstitutionId(), request.startDate(), request.endDate(),
+                session.getAcademicSessionId());
 
         if (request.status() != null && !ALLOWED_SESSION_STATUSES.contains(request.status().trim().toUpperCase())) {
             throw new BusinessRuleViolationException("INVALID_STATUS", "Invalid status: " + request.status());
@@ -176,7 +214,7 @@ public class MasterCalendarService {
         if (!ALLOWED_MASTER_EVENT_TYPES.contains(request.eventType())) {
             throw new BusinessRuleViolationException(
                     "INVALID_EVENT_TYPE",
-                    "CALENDAR_MASTER_SET_CANNOT_SET_LOCAL_EVENTS: Master calendar events must be SEMESTER_DATES or UNIVERSITY_HOLIDAY.");
+                    "CALENDAR_MASTER_SET_CANNOT_SET_LOCAL_EVENTS: Master calendar events must be SEMESTER_DATES, UNIVERSITY_HOLIDAY or EXAM_DAY.");
         }
 
         if (request.endDate().isBefore(request.startDate())) {
