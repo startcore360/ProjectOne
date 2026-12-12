@@ -36,13 +36,21 @@ export const IDLE_LOGOUT_MESSAGE = "You were signed out after inactivity.";
 export const idleLogout = async () => { setLogoutReason(IDLE_LOGOUT_MESSAGE); await logout(); };
 
 export const logout = async () => {
-  try { await authService.logout(); }
-  finally {
-    clearTokens();
-    clearTrialExpired();
-    clearAllSessionState(store.dispatch);
+  // Start server-side revocation while the bearer token is still available, but do not wait
+  // for the network before ending the local session. This prevents a slow/offline API from
+  // leaving a usable authenticated screen visible after the user chooses Sign out.
+  const logoutRequest = authService.logout().catch(() => undefined);
+
+  clearTokens();
+  clearTrialExpired();
+  clearAllSessionState(store.dispatch);
+
+  // Replace the current history entry so Back cannot return to the just-logged-in route.
+  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
     window.location.replace("/login");
   }
+
+  await logoutRequest;
 };
 
 export const hydrateAuth = async () => {
@@ -91,7 +99,7 @@ export const changePassword = async (currentPassword: string, newPassword: strin
   const user = toAuthUser(data);
   store.dispatch(setUser(user));
   store.dispatch(clearTenantPermissions());
-  // Not awaited - see the matching note in hydrateAuth().
+  // Not awaited: bootstrap's loading state and ActionGate cover the permission-load gap.
   if (user.tenantId && !user.platformRole) void tenantPermissionsService.reload();
   if (typeof window !== "undefined") {
     rememberInstitutionOnLoginSuccess(window.location, typeof document !== "undefined" ? document.cookie : "");
