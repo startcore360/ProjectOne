@@ -39,7 +39,13 @@ export const logout = async () => {
   // Start server-side revocation while the bearer token is still available, but do not wait
   // for the network before ending the local session. This prevents a slow/offline API from
   // leaving a usable authenticated screen visible after the user chooses Sign out.
-  const logoutRequest = authService.logout().catch(() => undefined);
+  let logoutRequest: Promise<unknown>;
+  try {
+    // Invoke before clearing credentials so the request interceptor can attach the bearer token.
+    logoutRequest = Promise.resolve(authService.logout()).catch(() => undefined);
+  } catch {
+    logoutRequest = Promise.resolve();
+  }
 
   clearTokens();
   clearTrialExpired();
