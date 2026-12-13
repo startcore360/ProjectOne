@@ -8,6 +8,7 @@ import authReducer from "../store/slices/authSlice";
 import platformPermissionsReducer from "../store/slices/platformPermissionsSlice";
 import tenantPermissionsReducer from "../store/slices/tenantPermissionsSlice";
 import notificationsReducer from "../store/slices/notificationsSlice";
+import { setTokens } from "../services/tokenStorage";
 
 vi.setConfig({ testTimeout: 15000, hookTimeout: 15000 });
 
@@ -35,6 +36,7 @@ describe("RootEntry & existing tenant subdomain regression", () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
@@ -95,6 +97,7 @@ describe("RootEntry & existing tenant subdomain regression", () => {
 
   it("redirects authenticated / on tenant subdomain (abc.edu360.localhost) to /dashboard as before", async () => {
     mockHostname("abc.edu360.localhost");
+    setTokens("access-token", "refresh-token");
     const store = makeStore({
       isAuthenticated: true,
       user: { id: "u1", email: "user@abc.edu", userType: "STAFF", tenantId: "t1", mustChangePassword: false },
@@ -145,6 +148,7 @@ describe("RootEntry & existing tenant subdomain regression", () => {
 
   it("redirects authenticated / on Cloudflare quick tunnel to /dashboard instead of LandingPage", () => {
     mockHostname("calm-fox-1234.trycloudflare.com", "https:", "");
+    setTokens("access-token", "refresh-token");
     const store = makeStore({
       isAuthenticated: true,
       user: { id: "u1", email: "user@abc.edu", userType: "STAFF", tenantId: "t1", mustChangePassword: false },
@@ -160,6 +164,27 @@ describe("RootEntry & existing tenant subdomain regression", () => {
 
     expect(screen.queryByRole("heading", { name: /bring your entire institution into sync/i })).not.toBeInTheDocument();
   });
+  // Regression: Redux still says "signed in" but the token is gone (logout in another tab, expiry,
+  // back/forward cache). Every guard must agree and show the login page, not bounce
+  // "/" -> "/dashboard" -> "/login" -> "/" forever.
+  it("shows the login page instead of looping when the signed-in flag has no token", async () => {
+    mockHostname("abc.edu360.localhost");
+    const store = makeStore({
+      isAuthenticated: true,
+      user: { id: "u1", email: "user@abc.edu", userType: "STAFF", tenantId: "t1", mustChangePassword: false },
+    });
+
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={["/"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </Provider>,
+    );
+
+    expect(await screen.findByRole("heading", { name: /welcome back\./i })).toBeInTheDocument();
+  });
+
   it.each(["/student/portal", "/guardian/portal", "/student/payments", "/guardian/payments"])(
     "requires authentication before opening %s",
     async (path) => {

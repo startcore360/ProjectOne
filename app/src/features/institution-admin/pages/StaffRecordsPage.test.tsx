@@ -299,10 +299,13 @@ describe("StaffRecordsPage", () => {
     expect(await within(modal).findByText("Check the joining date: it is before 1950.")).toBeInTheDocument();
     expect(within(modal).getByText("Use letters only, for example Spouse or Father.")).toBeInTheDocument();
     // The summary names every field to fix (D9), and no toast promises red fields that are not there.
-    // Joined on, the relationship, and the emergency mobile a relationship now needs.
-    expect(within(modal).getByText("Fix 3 details before saving:")).toBeInTheDocument();
+    // Joined on, the relationship, and the emergency name and mobile a relationship now needs
+    // (an emergency contact is a name and a mobile together, the same rule as the server).
+    expect(within(modal).getByText("Fix 4 details before saving:")).toBeInTheDocument();
     expect(within(modal).getByRole("link", { name: "Joined on" })).toBeInTheDocument();
     expect(within(modal).getByRole("link", { name: "Emergency contact relationship" })).toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: "Emergency contact name" })).toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: "Emergency contact mobile" })).toBeInTheDocument();
     expect(staffService.create).not.toHaveBeenCalled();
   });
 

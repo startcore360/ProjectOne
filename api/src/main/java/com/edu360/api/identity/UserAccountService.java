@@ -133,6 +133,13 @@ public class UserAccountService {
             );
         }
 
+        // A mobile is optional for every account except a parent or guardian: guardians are found and
+        // matched by their mobile (guardian linking and bulk import look them up by it). The create-user
+        // form applies the same rule.
+        if (request.userType() == UserType.GUARDIAN && (request.mobile() == null || request.mobile().isBlank())) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter the guardian's mobile number.", "mobile");
+        }
+
         if (request.mobile() != null && request.userType() == UserType.GUARDIAN
                 && userAccountRepository.existsByIdTenantIdAndMobile(tenantId, request.mobile().trim())) {
             throw new DuplicateResourceException(

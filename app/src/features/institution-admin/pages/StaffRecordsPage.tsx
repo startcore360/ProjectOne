@@ -24,6 +24,7 @@ import {
   ActionMenu,
   validateEmail,
   validatePhoneNumber,
+  isPhoneBlank,
 } from "../../../design-system/components";
 import { getApiErrorMessage, getApiFieldErrors } from "../../../services/apiHelper";
 import { useFormErrors, useInstitutions } from "../../../hooks";
@@ -62,6 +63,7 @@ import api from "../../../services/axios";
 import { StaffOverviewTab } from "../components/staff/StaffOverviewTab";
 import { StaffOnboardingChecklistPanel } from "../components/staff/StaffOnboardingChecklistPanel";
 import { getLocalDateString } from "../../../utils/dateUtils";
+import { emergencyContactProblems } from "../../../lib/emergencyContactRule";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
 const EVENT_OPTIONS = [
@@ -482,10 +484,10 @@ export default function StaffRecordsPage() {
       problems.emergencyName = "Use letters only in the name.";
     if (emergency.relationship.trim() && !LETTERS_ONLY.test(emergency.relationship.trim()))
       problems.emergencyRelationship = "Use letters only, for example Spouse or Father.";
-    const emergencyMobileProblem = validatePhoneNumber(emergency.mobile, false);
-    if (emergencyMobileProblem) problems.emergencyMobile = emergencyMobileProblem;
-    if ((emergency.name.trim() || emergency.relationship.trim()) && !emergency.mobile.trim())
-      problems.emergencyMobile = "Enter the emergency contact’s mobile number.";
+    // Same rule as the server: a name and a mobile together, relationship optional.
+    const emergencyProblems = emergencyContactProblems(emergency);
+    if (emergencyProblems.name && !problems.emergencyName) problems.emergencyName = emergencyProblems.name;
+    if (emergencyProblems.mobile) problems.emergencyMobile = emergencyProblems.mobile;
     if (Object.keys(problems).length > 0) {
       setCreateFieldErrors(problems);
       setCreateError("");
@@ -511,7 +513,7 @@ export default function StaffRecordsPage() {
         experienceYears: yearsOrUndefined(draft.experienceYears),
         institutionId: importInstitutionId || institutions[0]?.institutionId || undefined,
       });
-      if (emergency.name || emergency.mobile) {
+      if (emergency.name.trim() || emergency.relationship.trim() || !isPhoneBlank(emergency.mobile)) {
         await api
           .put(`/tenants/${tenantId}/staff/${created.staff.id}/emergency-contact`, emergency)
           .catch(() =>
@@ -2155,6 +2157,7 @@ export default function StaffRecordsPage() {
                   clearCreateFieldError("emergencyName");
                 }}
                 error={createFieldErrors.emergencyName}
+                hint="A name and a mobile number go together. Leave all three empty if there is none yet."
               />
               <TextField
                 id="new-staff-emergency-relationship"

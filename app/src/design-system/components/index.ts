@@ -21,7 +21,7 @@ export { Form } from "./Form";
 export { useFormSubmitGuard } from "./useFormSubmitGuard";
 export type { FormProps } from "./Form";
 export { default as PhoneField } from "./PhoneField";
-export { validatePhoneNumber } from "./phoneUtils";
+export { isPhoneBlank, validatePhoneNumber } from "./phoneUtils";
 export type { PhoneFieldProps } from "./PhoneField";
 export { default as PasswordField } from "./PasswordField";
 export type { PasswordFieldProps } from "./PasswordField";

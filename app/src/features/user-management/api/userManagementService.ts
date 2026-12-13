@@ -64,7 +64,8 @@ export type CreateUserPayload = {
   displayName: string;
   userType: UserType;
   email: string;
-  mobile: string;
+  /** Optional, except for a GUARDIAN account (the server refuses a guardian without one). */
+  mobile?: string;
   nationalIdLast4?: string;
   initialRoleCode?: string;
   scopeType: ScopeType;

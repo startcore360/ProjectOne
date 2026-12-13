@@ -17,6 +17,7 @@ import TenantUserRoute from "./TenantUserRoute";
 import { TENANT_ROUTE_ACTIONS } from "./tenantRouteActions";
 import { isSharedLandingHost } from "../lib/tenantHost";
 import { useSupportSession } from "../features/support/useSupportSession";
+import { useHasSession } from "./useHasSession";
 
 const AppLayout = lazy(() => import("../layout/AppLayout"));
 const LandingPage = lazy(() => import("../features/landing/LandingPage"));
@@ -168,7 +169,8 @@ function RoleHomeRedirect() {
 }
 
 function RootEntry() {
-  const isAuthenticated = useAppSelector((state) => state.auth.isAuthenticated);
+  // Same rule as PrivateRoute and PublicRoute (see useHasSession).
+  const isAuthenticated = useHasSession();
   const mustChangePassword = useAppSelector((state) => state.auth.user?.mustChangePassword);
   const { isSupportSession } = useSupportSession();
 

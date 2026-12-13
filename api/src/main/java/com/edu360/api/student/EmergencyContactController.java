@@ -1,6 +1,7 @@
 package com.edu360.api.student;
 
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
@@ -54,6 +55,7 @@ public class EmergencyContactController {
     @PutMapping({"/v1/tenants/{tenantId}/students/{id}/emergency-contact", "/api/tenants/{tenantId}/students/{id}/emergency-contact"})
     @Transactional
     public Contact saveStudent(@PathVariable UUID tenantId, @PathVariable UUID id, @Valid @RequestBody Contact contact, Authentication authentication) {
+        requireNameAndMobileTogether(contact);
         TenantPrincipal actor = check(tenantId, id, authentication, STUDENT_SELECT, "STUDENT_RECORD_EDIT", true).actor();
         jdbc.update("UPDATE app.student_profile SET emergency_contact_name=?, emergency_contact_relationship=?, emergency_contact_mobile=?, updated_by=? WHERE tenant_id=? AND student_profile_id=?",
                 blankToNull(contact.name()), blankToNull(contact.relationship()), blankToNull(contact.mobile()), actor.userAccountId(), tenantId, id);
@@ -69,10 +71,29 @@ public class EmergencyContactController {
     @PutMapping({"/v1/tenants/{tenantId}/staff/{id}/emergency-contact", "/api/tenants/{tenantId}/staff/{id}/emergency-contact"})
     @Transactional
     public Contact saveStaff(@PathVariable UUID tenantId, @PathVariable UUID id, @Valid @RequestBody Contact contact, Authentication authentication) {
+        requireNameAndMobileTogether(contact);
         TenantPrincipal actor = check(tenantId, id, authentication, STAFF_SELECT, "STAFF_RECORD_MANAGE", false).actor();
         jdbc.update("UPDATE app.staff_profile SET emergency_contact_name=?, emergency_contact_relationship=?, emergency_contact_mobile=?, updated_by=? WHERE tenant_id=? AND staff_profile_id=?",
                 blankToNull(contact.name()), blankToNull(contact.relationship()), blankToNull(contact.mobile()), actor.userAccountId(), tenantId, id);
         return contact;
+    }
+
+    /**
+     * One rule for every emergency contact form: a contact is a name and a mobile together; the
+     * relationship is optional. Filling any field needs both (all empty clears the contact). The
+     * Add staff form and the emergency contact popup check the same thing before sending.
+     */
+    static void requireNameAndMobileTogether(Contact contact) {
+        boolean anyFilled = !blank(contact.name()) || !blank(contact.relationship()) || !blank(contact.mobile());
+        if (!anyFilled) return;
+        if (blank(contact.name()))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter the emergency contact's name.", "name");
+        if (blank(contact.mobile()))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Enter the emergency contact's mobile number.", "mobile");
+    }
+
+    private static boolean blank(String value) {
+        return value == null || value.isBlank();
     }
 
     private Contact read(UUID tenantId, UUID id, Authentication authentication, String select, String action, boolean student) {

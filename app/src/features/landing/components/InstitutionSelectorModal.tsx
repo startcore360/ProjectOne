@@ -99,7 +99,7 @@ export function InstitutionSelectorModal({
       onClose={onClose}
       kicker="WORKSPACE DISCOVERY"
       title="Sign in to EDU 360"
-      description="Search and select your institution below, or open the EDU 360 Platform Console."
+      description="Search and select your institution below."
       size="sm"
     >
       <div className="selector-form">
@@ -179,21 +179,19 @@ export function InstitutionSelectorModal({
           </Form>
         )}
 
-        <div className="selector-divider">or</div>
-
-        <button
-          type="button"
-          className="selector-platform-btn"
-          onClick={() => handleSelectSlug("platform")}
-        >
-          <div>
-            <span className="selector-platform-btn__title">EDU 360 Platform Console</span>
-            <span className="selector-platform-btn__desc">
-              For Product Owners, Platform Admins, and support teams
-            </span>
-          </div>
-          <Icon name="chevron-right" size={18} />
-        </button>
+        {/* Only EDU 360's own staff use this, so it sits small in the corner instead of competing
+            with the institution search that every school user needs. */}
+        <div className="selector-footer">
+          <button
+            type="button"
+            className="selector-platform-link"
+            onClick={() => handleSelectSlug("platform")}
+            title="For EDU 360 Product Owners, Platform Admins and support teams"
+          >
+            <Icon name="shield" size={14} />
+            Platform console
+          </button>
+        </div>
       </div>
     </Modal>
   );

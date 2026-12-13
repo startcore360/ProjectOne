@@ -159,7 +159,7 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
           date_of_birth,qualifying_marks_percent,category,created_by,updated_by)
           values(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           """,actor.tenantId(),id,cycle.get("institution_id"),cycleId,enquiryId,number,required(in,"applicantName"),
-                required(in,"email"),required(in,"phone"),date(in.get("dateOfBirth")),decimal(in.get("qualifyingMarksPercent")),
+                required(in,"email"),applicantPhone(in),date(in.get("dateOfBirth")),decimal(in.get("qualifyingMarksPercent")),
                 String.valueOf(in.getOrDefault("category","GENERAL")).toUpperCase(Locale.ROOT),actor.userAccountId(),actor.userAccountId());
         if(enquiryId!=null) jdbc.update("update app.admission_enquiry set status='APPLICATION_STARTED',updated_by=? where tenant_id=? and enquiry_id=?",
                 actor.userAccountId(),actor.tenantId(),enquiryId);
@@ -587,6 +587,17 @@ public class AdmissionService implements AdmissionPaymentEventHandler {
         RbacScope scope=institution==null?RbacScope.tenant():RbacScope.institution(institution);
         for(String action:actions) if(permissions.can(principal,action,scope,RbacTarget.NONE).allowed()) return;
         throw new org.springframework.security.access.AccessDeniedException("The active role cannot view admission cycles.");
+    }
+    /**
+     * The applicant's phone, in the same form the applicant portal's phone field sends: the country
+     * code and number, for example +919876543210 (spaces and dashes are ignored). Checked here too, so a
+     * number the form would refuse is never stored. Staff-entered enquiries keep their free-text contact.
+     */
+    public static String applicantPhone(Map<String,Object> m) {
+        String phone=required(m,"phone").replaceAll("[\\s()-]","");
+        if(!phone.matches("^\\+[1-9][0-9]{7,14}$"))
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Enter the mobile number with its country code, for example +919876543210.","phone");
+        return phone;
     }
     private static String required(Map<String,Object> m,String k) {
         Object v=m.get(k); if(v==null||String.valueOf(v).isBlank()) throw new BusinessRuleViolationException("VALIDATION_FAILED",k+" is required.");

@@ -7,6 +7,7 @@ import {
   validateEmail,
   validateNationalIdLast4,
   validateRequired,
+  isPhoneBlank,
   validatePhoneNumber,
 } from "../../../../design-system/components";
 import { useFormErrors } from "../../../../hooks";
@@ -36,6 +37,7 @@ export function CreateUserModal({
 }: CreateUserModalProps) {
   const [displayName, setDisplayName] = useState("");
   const [userType, setUserType] = useState<UserType>("STAFF");
+  const mobileRequired = userType === "GUARDIAN";
   const [email, setEmail] = useState("");
   const [mobile, setMobile] = useState(BLANK_MOBILE);
   const [nationalIdLast4, setNationalIdLast4] = useState("");
@@ -76,7 +78,11 @@ export function CreateUserModal({
     if (nameProblem) problems.displayName = nameProblem;
     const emailProblem = validateEmail(email, true);
     if (emailProblem) problems.email = emailProblem;
-    const mobileProblem = validatePhoneNumber(mobile, true);
+    // Same rule as the server: a mobile is optional, except a parent or guardian account needs one
+    // (guardians are matched by their mobile). Just the country code counts as empty.
+    const mobileProblem = isPhoneBlank(mobile)
+      ? mobileRequired ? "Enter the guardian's mobile number." : null
+      : validatePhoneNumber(mobile, false);
     if (mobileProblem) problems.mobile = mobileProblem;
     const idProblem = validateNationalIdLast4(nationalIdLast4, false);
     if (idProblem) problems.nationalIdLast4 = idProblem;
@@ -89,7 +95,7 @@ export function CreateUserModal({
         displayName: displayName.trim(),
         userType,
         email: email.trim(),
-        mobile: mobile.trim(),
+        mobile: isPhoneBlank(mobile) ? undefined : mobile.trim(),
         nationalIdLast4: nationalIdLast4.trim() || undefined,
         initialRoleCode: initialRoleCode.trim() || undefined,
         scopeType: scope.scopeType,
@@ -159,8 +165,8 @@ export function CreateUserModal({
         />
         <PhoneField
           id="create-mobile"
-          label="Mobile number"
-          required
+          label={mobileRequired ? "Mobile number" : "Mobile number (optional)"}
+          required={mobileRequired}
           value={mobile}
           onChange={(e) => { setMobile(e.target.value); clearFieldError("mobile"); }}
           error={fieldErrors.mobile}
