@@ -50,12 +50,32 @@ public class InstitutionIdFormatController {
 
     @PutMapping("/staff")
     public ResponseEntity<InstitutionIdFormatsResponse> setStaff(@PathVariable UUID tenantId,
-            @PathVariable UUID institutionId, @RequestBody StaffFormatRequest request, Authentication authentication) {
+            @PathVariable UUID institutionId, @Valid @RequestBody StaffFormatRequest request, Authentication authentication) {
         return ResponseEntity.ok(service.setStaffFormat(principal(authentication, tenantId), institutionId,
-                request == null ? null : request.staffIdFormat()));
+                request == null ? null : request.staffIdFormat(), request == null ? null : request.reason()));
     }
 
-    public record StaffFormatRequest(@jakarta.validation.constraints.Size(max = 60) String staffIdFormat) {}
+    /** Student ID style only, for whoever edits this institution's student records (School or College Admin). */
+    @GetMapping("/student")
+    public ResponseEntity<InstitutionIdFormatsResponse> getStudent(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, Authentication authentication) {
+        return ResponseEntity.ok(service.getStudentFormat(principal(authentication, tenantId), institutionId));
+    }
+
+    @PutMapping("/student")
+    public ResponseEntity<InstitutionIdFormatsResponse> setStudent(@PathVariable UUID tenantId,
+            @PathVariable UUID institutionId, @Valid @RequestBody StudentFormatRequest request,
+            Authentication authentication) {
+        return ResponseEntity.ok(service.setStudentFormat(principal(authentication, tenantId), institutionId,
+                request.studentIdFormat(), request.reason()));
+    }
+
+    /** {@code reason} is required only when the style is already in use (existing IDs stay, new IDs change). */
+    public record StaffFormatRequest(@jakarta.validation.constraints.Size(max = 60) String staffIdFormat,
+            @jakarta.validation.constraints.Size(max = 500) String reason) {}
+
+    public record StudentFormatRequest(@jakarta.validation.constraints.Size(max = 60) String studentIdFormat,
+            @jakarta.validation.constraints.Size(max = 500) String reason) {}
 
     private static RbacPrincipal principal(Authentication authentication, UUID tenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)) {

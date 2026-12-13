@@ -1,5 +1,6 @@
 package com.edu360.api.institution;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -68,16 +69,12 @@ public class InstitutionIdFormatService {
 
         String oldStudent = findPattern("app.student_code_sequence", actor.tenantId(), institutionId);
         String oldStaff = findPattern("app.staff_code_sequence", actor.tenantId(), institutionId);
-        if (isLocked(actor.tenantId(), institutionId, "STUDENT")) {
-            throw new BusinessRuleViolationException("ID_FORMAT_LOCKED",
-                    "Student ID format is read-only after the first student code has been generated.");
-        }
-        if (isLocked(actor.tenantId(), institutionId, "STAFF")) {
-            if (staffFormat == null || !staffFormat.value().equals(oldStaff)) {
-                throw new BusinessRuleViolationException("ID_FORMAT_LOCKED",
-                        "Staff ID format is read-only after the first staff code has been generated.");
-            }
-        }
+        // "New IDs only": a style already in use may change, with a reason. Existing IDs are never rewritten.
+        String studentReason = requireChangeReason(isLocked(actor.tenantId(), institutionId, "STUDENT"),
+                oldStudent, studentFormat.value(), request.reason(), "The Student ID style");
+        String staffReason = requireChangeReason(isLocked(actor.tenantId(), institutionId, "STAFF"),
+                oldStaff, staffFormat == null ? null : staffFormat.value(), request.reason(), "The Staff ID style");
+        String reason = studentReason != null ? studentReason : staffReason;
 
         validateNoClash(actor.tenantId(), institutionId, studentFormat, "STUDENT", "studentIdFormat");
         if (staffFormat != null) validateNoClash(actor.tenantId(), institutionId, staffFormat, "STAFF", "staffIdFormat");
@@ -95,22 +92,117 @@ public class InstitutionIdFormatService {
                     rs -> null, actor.tenantId(), institutionId, "STAFF");
         }
 
+        Map<String, Object> newValues = new LinkedHashMap<>();
+        newValues.put("student_id_format", studentFormat.value());
+        newValues.put("staff_id_format", staffFormat == null ? "" : staffFormat.value());
+        addChangeReason(newValues, reason);
         audit.record(new AuditEntry(AuditEventType.INSTITUTION_ID_FORMAT_UPDATED,
                 "INSTITUTION_CREATE_DRAFT", "INSTITUTION", institutionId, institutionId,
                 Map.of("student_id_format", oldStudent == null ? "" : oldStudent,
                         "staff_id_format", oldStaff == null ? "" : oldStaff),
-                Map.of("student_id_format", studentFormat.value(),
-                        "staff_id_format", staffFormat == null ? "" : staffFormat.value()),
-                1, "N", "SUCCESS"));
+                newValues, 1, "N", "SUCCESS"));
 
         return new InstitutionIdFormatsResponse(studentFormat.value(),
                 staffFormat == null ? null : staffFormat.value(),
-                false, isLocked(actor.tenantId(), institutionId, "STAFF"));
+                isLocked(actor.tenantId(), institutionId, "STUDENT"),
+                isLocked(actor.tenantId(), institutionId, "STAFF"));
+    }
+
+    /** Shortest and longest reason accepted when a style that is already in use changes. */
+    static final int REASON_MIN = 5;
+    static final int REASON_MAX = 500;
+
+    /**
+     * "New IDs only" (product decision, 2026-12-13): a Student or Staff ID style may change even after IDs
+     * were made from it. Existing people keep their IDs - nothing here ever updates student_profile or
+     * staff_profile - and only new people get the new style. Because the change is visible to everyone who
+     * reads IDs, it needs a reason, which is kept in the audit log.
+     *
+     * Collisions: the number counter (the per-institution PostgreSQL sequence) is kept, not reset, so a new
+     * style continues from the last number used. {@link #nextStudentCode} and {@link #resolveStaffCode}
+     * still skip any code that already exists, and the tenant-wide unique indexes on student_code /
+     * staff_code (migration 29) are the final guard, so a new style can never re-issue an existing ID.
+     *
+     * @return the trimmed reason when one was needed, otherwise null
+     */
+    static String requireChangeReason(boolean inUse, String oldPattern, String newPattern, String reason,
+            String label) {
+        if (!inUse || java.util.Objects.equals(oldPattern, newPattern)) return null;
+        String trimmed = reason == null ? "" : reason.trim();
+        if (trimmed.length() < REASON_MIN || trimmed.length() > REASON_MAX) {
+            throw new BusinessRuleViolationException("ID_FORMAT_REASON_REQUIRED",
+                    label + " is already in use. Write why you are changing it (" + REASON_MIN + " to "
+                            + REASON_MAX + " characters). Existing IDs stay the same; only new people get the new style.",
+                    "reason");
+        }
+        return trimmed;
+    }
+
+    private static void addChangeReason(Map<String, Object> newValues, String reason) {
+        if (reason == null) return;
+        newValues.put("reason", reason);
+        newValues.put("applies_to", "NEW_IDS_ONLY");
     }
 
     private void authorizeStaffFormat(RbacPrincipal actor, UUID institutionId) {
         permissions.authorize(actor, "STAFF_RECORD_MANAGE",
                 permissions.targetScope(actor, institutionId, null), RbacTarget.NONE);
+    }
+
+    /**
+     * Student ID style for whoever edits this institution's student records (School Admin, College Admin,
+     * Records Officer: ref.standard_role_action STUDENT_RECORD_EDIT, "Own institution") - the student
+     * counterpart of STAFF_RECORD_MANAGE for the Staff ID style.
+     */
+    private void authorizeStudentFormat(RbacPrincipal actor, UUID institutionId) {
+        permissions.authorize(actor, "STUDENT_RECORD_EDIT",
+                permissions.targetScope(actor, institutionId, null), RbacTarget.NONE);
+    }
+
+    /** The Student ID style of one institution, for whoever manages its student records (for example the School Admin). */
+    @Transactional(readOnly = true)
+    public InstitutionIdFormatsResponse getStudentFormat(RbacPrincipal actor, UUID institutionId) {
+        authorizeStudentFormat(actor, institutionId);
+        institutions.findByIdTenantIdAndIdInstitutionId(actor.tenantId(), institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
+        return new InstitutionIdFormatsResponse(
+                findPattern("app.student_code_sequence", actor.tenantId(), institutionId),
+                findPattern("app.staff_code_sequence", actor.tenantId(), institutionId),
+                isLocked(actor.tenantId(), institutionId, "STUDENT"),
+                isLocked(actor.tenantId(), institutionId, "STAFF"));
+    }
+
+    /**
+     * Sets only the Student ID style. Same rules as {@link #set}: required, distinctive, no clash with
+     * another institution, and a reason when the style is already in use (new IDs only).
+     */
+    @Transactional
+    public InstitutionIdFormatsResponse setStudentFormat(RbacPrincipal actor, UUID institutionId,
+            String studentIdFormat, String reason) {
+        authorizeStudentFormat(actor, institutionId);
+        institutions.findByIdTenantIdAndIdInstitutionId(actor.tenantId(), institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
+        if (studentIdFormat == null || studentIdFormat.isBlank()) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED",
+                    "Enter a Student ID style. New students need one to get an ID.", "studentIdFormat");
+        }
+        InstitutionCodeFormat studentFormat = parse(studentIdFormat, "studentIdFormat");
+        validateDistinctive(studentFormat, "studentIdFormat");
+        String oldStudent = findPattern("app.student_code_sequence", actor.tenantId(), institutionId);
+        String changeReason = requireChangeReason(isLocked(actor.tenantId(), institutionId, "STUDENT"),
+                oldStudent, studentFormat.value(), reason, "The Student ID style");
+        validateNoClash(actor.tenantId(), institutionId, studentFormat, "STUDENT", "studentIdFormat");
+        upsertStudentPattern(actor, institutionId, studentFormat.value());
+        jdbc.query("SELECT app.ensure_institution_code_sequence(?,?,?)",
+                rs -> null, actor.tenantId(), institutionId, "STUDENT");
+        Map<String, Object> newValues = new LinkedHashMap<>();
+        newValues.put("student_id_format", studentFormat.value());
+        addChangeReason(newValues, changeReason);
+        audit.record(new AuditEntry(AuditEventType.INSTITUTION_ID_FORMAT_UPDATED,
+                "STUDENT_RECORD_EDIT", "INSTITUTION", institutionId, institutionId,
+                Map.of("student_id_format", oldStudent == null ? "" : oldStudent),
+                newValues, 1, "N", "SUCCESS"));
+        return getStudentFormat(actor, institutionId);
     }
 
     /** The Staff ID style of one institution, for whoever manages its staff records (for example the School Admin). */
@@ -129,10 +221,12 @@ public class InstitutionIdFormatService {
     /**
      * Sets only the Staff ID style. Student ID style stays with the people who create institutions.
      * Same rules as {@link #set}: the style must be distinctive, must not clash with another institution,
-     * and cannot change once a staff code has been made from it.
+     * and needs a reason when staff IDs have already been made from it (new IDs only; existing IDs stay).
+     * Clearing an in-use style also needs a reason: new staff then get the default style.
      */
     @Transactional
-    public InstitutionIdFormatsResponse setStaffFormat(RbacPrincipal actor, UUID institutionId, String staffIdFormat) {
+    public InstitutionIdFormatsResponse setStaffFormat(RbacPrincipal actor, UUID institutionId, String staffIdFormat,
+            String reason) {
         authorizeStaffFormat(actor, institutionId);
         institutions.findByIdTenantIdAndIdInstitutionId(actor.tenantId(), institutionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Institution not found."));
@@ -140,11 +234,8 @@ public class InstitutionIdFormatService {
                 ? null : parse(staffIdFormat, "staffIdFormat");
         if (staffFormat != null) validateDistinctive(staffFormat, "staffIdFormat");
         String oldStaff = findPattern("app.staff_code_sequence", actor.tenantId(), institutionId);
-        if (isLocked(actor.tenantId(), institutionId, "STAFF")
-                && (staffFormat == null || !staffFormat.value().equals(oldStaff))) {
-            throw new BusinessRuleViolationException("ID_FORMAT_LOCKED",
-                    "Staff ID style cannot change after the first staff ID has been made.", "staffIdFormat");
-        }
+        String changeReason = requireChangeReason(isLocked(actor.tenantId(), institutionId, "STAFF"),
+                oldStaff, staffFormat == null ? null : staffFormat.value(), reason, "The Staff ID style");
         if (staffFormat == null) {
             jdbc.update("DELETE FROM app.staff_code_sequence WHERE tenant_id=? AND institution_id=?",
                     actor.tenantId(), institutionId);
@@ -154,11 +245,13 @@ public class InstitutionIdFormatService {
             jdbc.query("SELECT app.ensure_institution_code_sequence(?,?,?)",
                     rs -> null, actor.tenantId(), institutionId, "STAFF");
         }
+        Map<String, Object> newValues = new LinkedHashMap<>();
+        newValues.put("staff_id_format", staffFormat == null ? "" : staffFormat.value());
+        addChangeReason(newValues, changeReason);
         audit.record(new AuditEntry(AuditEventType.INSTITUTION_ID_FORMAT_UPDATED,
                 "STAFF_RECORD_MANAGE", "INSTITUTION", institutionId, institutionId,
                 Map.of("staff_id_format", oldStaff == null ? "" : oldStaff),
-                Map.of("staff_id_format", staffFormat == null ? "" : staffFormat.value()),
-                1, "N", "SUCCESS"));
+                newValues, 1, "N", "SUCCESS"));
         return getStaffFormat(actor, institutionId);
     }
 

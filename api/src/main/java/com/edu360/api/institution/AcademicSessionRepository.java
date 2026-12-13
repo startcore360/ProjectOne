@@ -41,4 +41,19 @@ public interface AcademicSessionRepository extends JpaRepository<AcademicSession
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "UPDATE app.academic_session SET is_current = true, updated_by = :actorId WHERE tenant_id = :tenantId AND academic_session_id = :sessionId", nativeQuery = true)
     int setCurrentById(@Param("tenantId") UUID tenantId, @Param("sessionId") UUID sessionId, @Param("actorId") UUID actorId);
+
+    /** Closes every other ACTIVE year in the same scope (same institution, or the tenant-wide years). */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE app.academic_session target SET status = 'CLOSED', updated_by = :actorId " +
+            "WHERE target.tenant_id = :tenantId AND target.academic_session_id <> :sessionId AND target.status = 'ACTIVE' " +
+            "AND target.institution_id IS NOT DISTINCT FROM " +
+            "(SELECT selected.institution_id FROM app.academic_session selected WHERE selected.tenant_id = :tenantId AND selected.academic_session_id = :sessionId)",
+            nativeQuery = true)
+    int closeOtherActiveInScope(@Param("tenantId") UUID tenantId, @Param("sessionId") UUID sessionId, @Param("actorId") UUID actorId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = "UPDATE app.academic_session SET status = :status, updated_by = :actorId " +
+            "WHERE tenant_id = :tenantId AND academic_session_id = :sessionId", nativeQuery = true)
+    int updateStatus(@Param("tenantId") UUID tenantId, @Param("sessionId") UUID sessionId,
+            @Param("status") String status, @Param("actorId") UUID actorId);
 }

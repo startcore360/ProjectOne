@@ -18,6 +18,7 @@ import com.edu360.api.config.PrincipalExtractor;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.institution.dto.AcademicSessionResponse;
+import com.edu360.api.institution.dto.ChangeAcademicSessionStatusRequest;
 import com.edu360.api.institution.dto.CreateAcademicSessionRequest;
 import com.edu360.api.institution.dto.CreateMasterCalendarEventRequest;
 import com.edu360.api.institution.dto.MasterCalendarEventResponse;
@@ -85,6 +86,19 @@ public class MasterCalendarController {
 
         RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
         return ResponseEntity.ok(masterCalendarService.updateAcademicSession(principal, sessionId, request));
+    }
+
+    @PostMapping("/academic-sessions/{sessionId}/status")
+    @Operation(summary = "Start, close or reopen an academic year (CALENDAR_MASTER_SET)")
+    public ResponseEntity<AcademicSessionResponse> changeAcademicSessionStatus(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody ChangeAcademicSessionStatusRequest request,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        return ResponseEntity.ok(masterCalendarService.changeAcademicSessionStatus(
+                principal, sessionId, request.status(), request.reason()));
     }
 
     @PostMapping("/master-calendar-events")

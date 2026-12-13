@@ -950,6 +950,20 @@ export const institutionService = {
     return res.data;
   },
 
+  /** Start (PLANNED -> ACTIVE), close (ACTIVE -> CLOSED) or reopen (CLOSED -> ACTIVE, reason required) a year. */
+  async changeAcademicSessionStatus(
+    tenantId: string,
+    academicSessionId: string,
+    status: "ACTIVE" | "CLOSED",
+    reason?: string,
+  ): Promise<AcademicSessionItem> {
+    const res = await api.post<AcademicSessionItem>(
+      `/api/tenants/${tenantId}/academic-sessions/${encodeURIComponent(academicSessionId)}/status`,
+      { status, reason: reason?.trim() || undefined },
+    );
+    return res.data;
+  },
+
   async createAcademicSession(
     tenantId: string,
     payload: CreateAcademicSessionPayload,

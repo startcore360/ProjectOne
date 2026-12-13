@@ -89,6 +89,8 @@ import {
 import { termLockService, type TermLockItem } from "../api/termLockService";
 import { useActiveInstitutionId } from "../hooks/useActiveInstitutionId";
 import { AcademicSchedulePanel } from "../components/academic/AcademicSchedulePanel";
+import { AcademicYearStatusModal } from "../components/academic/AcademicYearStatusModal";
+import { YEAR_ACTION_LABEL, yearStatusAction } from "../components/academic/academicYearStatus";
 import { InstitutionPicker } from "../components/InstitutionPicker";
 import {
   approvalDelegationService,
@@ -1325,6 +1327,8 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sessionsError, setSessionsError] = useState("");
   const [showAddSessionModal, setShowAddSessionModal] = useState(false);
+  // The year being started, closed or reopened (null when that popup is closed).
+  const [statusYear, setStatusYear] = useState<AcademicSessionItem | null>(null);
   const [sessionSubmitting, setSessionSubmitting] = useState(false);
   const [sessionModalError, setSessionModalError] = useState("");
 
@@ -1519,7 +1523,13 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
               </div>
             )}
             {sessions !== null && sessions.length > 0 && (
-              <DataTable headers={["Academic year", "Year", "Starts", "Ends", "Status"]}>
+              <DataTable
+                headers={
+                  isSupportSession
+                    ? ["Academic year", "Year", "Starts", "Ends", "Status"]
+                    : ["Academic year", "Year", "Starts", "Ends", "Status", ""]
+                }
+              >
                 {sessions.map((s) => (
                   <tr key={s.academicSessionId}>
                     <td>
@@ -1539,11 +1549,39 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                     <td>{formatDay(s.startDate)}</td>
                     <td>{formatDay(s.endDate)}</td>
                     <td>
-                      <Badge tone="success">{formatStatusLabel(s.status)}</Badge>
+                      <Badge tone={s.status === "ACTIVE" ? "success" : s.status === "PLANNED" ? "info" : "neutral"}>
+                        {formatStatusLabel(s.status)}
+                      </Badge>
                     </td>
+                    {!isSupportSession && (
+                      <td>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setStatusYear(s)}
+                          aria-label={`${YEAR_ACTION_LABEL[yearStatusAction(s.status)]} ${s.sessionLabel}`}
+                        >
+                          {YEAR_ACTION_LABEL[yearStatusAction(s.status)]}
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </DataTable>
+            )}
+            {statusYear && tenantId && (
+              <AcademicYearStatusModal
+                tenantId={tenantId}
+                year={statusYear}
+                allYears={sessions ?? []}
+                onClose={() => setStatusYear(null)}
+                onChanged={(text) => {
+                  setStatusYear(null);
+                  toast.success(text);
+                  void loadSessions();
+                }}
+              />
             )}
           </Panel>
 

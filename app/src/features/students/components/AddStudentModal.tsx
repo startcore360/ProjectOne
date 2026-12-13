@@ -8,6 +8,8 @@ import {
   Notice,
   SelectField,
   TextField,
+  PhoneField,
+  validatePhoneNumber,
 } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
@@ -35,8 +37,6 @@ function dateOfBirthBounds(admissionDate: string): { min: string; max: string } 
   return { min: getLocalDateString(oldest), max };
 }
 
-/** Same rule as the API's guardian mobile: international format. */
-const GUARDIAN_MOBILE_PATTERN = "\\+[1-9][0-9]{7,14}";
 
 const RELATIONS = ["Father", "Mother", "Guardian", "Grandparent", "Sibling", "Other"];
 
@@ -181,6 +181,11 @@ export function AddStudentModal({
       setError(
         "To add a guardian, enter both their name and mobile number, or leave the guardian section empty.",
       );
+      return;
+    }
+    const guardianMobileProblem = validatePhoneNumber(form.guardianMobile, false);
+    if (guardianMobileProblem) {
+      setError(`Guardian's mobile number: ${guardianMobileProblem}`);
       return;
     }
     setSaving(true);
@@ -348,15 +353,12 @@ export function AddStudentModal({
                   </option>
                 ))}
               </SelectField>
-              <TextField
+              {/* Same phone field as every other form: pick the country, then type the number. */}
+              <PhoneField
                 id="add-student-guardian-mobile"
                 label="Guardian's mobile number"
-                type="tel"
-                pattern={GUARDIAN_MOBILE_PATTERN}
-                patternMessage="Mobile must be in international format, for example +919876543210."
                 value={form.guardianMobile}
                 onChange={(e) => set("guardianMobile", e.target.value)}
-                hint="Include the country code, for example +919876543210."
                 required={Boolean(form.guardianName)}
               />
               <TextField

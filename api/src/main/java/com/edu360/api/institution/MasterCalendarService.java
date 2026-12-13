@@ -260,6 +260,69 @@ public class MasterCalendarService {
         return events.stream().map(this::toEventResponse).toList();
     }
 
+    /**
+     * WHAT: moves an academic year along its life.
+     *   PLANNED -> ACTIVE  start the year
+     *   ACTIVE  -> CLOSED  close the year
+     *   CLOSED  -> ACTIVE  reopen the year (a reason of 5 to 500 characters is required and audited)
+     * Any other change is refused (INVALID_STATUS_CHANGE, 409).
+     * HOW: a year that becomes ACTIVE also becomes the current year of its scope, and any other ACTIVE
+     * year in the same scope (same institution, or the tenant-wide years) is closed in the same
+     * transaction, so a school never has two active years.
+     * WHY: D4 only lists PLANNED/ACTIVE/CLOSED; these transitions were decided by the product owner
+     * (one active year per school; start = current; reopening allowed with a reason).
+     */
+    @Transactional
+    public AcademicSessionResponse changeAcademicSessionStatus(RbacPrincipal principal, UUID academicSessionId,
+            String requestedStatus, String reason) {
+        AcademicSession session = academicSessionRepository
+                .findByTenantIdAndAcademicSessionId(principal.tenantId(), academicSessionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Academic session not found: " + academicSessionId));
+        permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET",
+                session.getInstitutionId() == null ? RbacScope.tenant() : RbacScope.institution(session.getInstitutionId()),
+                RbacTarget.NONE);
+
+        String from = session.getStatus() == null ? "" : session.getStatus().trim().toUpperCase();
+        String to = requestedStatus == null ? "" : requestedStatus.trim().toUpperCase();
+        boolean start = "PLANNED".equals(from) && "ACTIVE".equals(to);
+        boolean close = "ACTIVE".equals(from) && "CLOSED".equals(to);
+        boolean reopen = "CLOSED".equals(from) && "ACTIVE".equals(to);
+        if (!start && !close && !reopen) {
+            throw new BusinessRuleViolationException("INVALID_STATUS_CHANGE",
+                    "A " + from.toLowerCase() + " academic year cannot be changed to " + to.toLowerCase()
+                            + ". Planned years can be started, active years closed, and closed years reopened.",
+                    "status");
+        }
+        String why = reason == null ? "" : reason.trim();
+        if (reopen && (why.length() < 5 || why.length() > 500)) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED",
+                    "Give a reason of 5 to 500 characters for reopening this year.", "reason");
+        }
+
+        UUID tenantId = principal.tenantId();
+        UUID actorId = principal.userAccountId();
+        int closedOthers = 0;
+        if ("ACTIVE".equals(to)) {
+            closedOthers = academicSessionRepository.closeOtherActiveInScope(tenantId, academicSessionId, actorId);
+        }
+        academicSessionRepository.updateStatus(tenantId, academicSessionId, to, actorId);
+        if ("ACTIVE".equals(to)) {
+            academicSessionRepository.clearCurrentInScope(tenantId, academicSessionId, actorId);
+            academicSessionRepository.setCurrentById(tenantId, academicSessionId, actorId);
+        }
+
+        String details = "Academic session " + session.getSessionLabel() + ": " + from + " -> " + to + "."
+                + (closedOthers > 0 ? " Closed " + closedOthers + " other active year(s) in the same scope." : "")
+                + ("ACTIVE".equals(to) ? " Made it the current year." : "")
+                + (why.isEmpty() ? "" : " Reason: " + why);
+        auditLogService.record(AuditEventType.ACADEMIC_SESSION_UPDATED, null, session.getSessionLabel(), null, details);
+
+        AcademicSession saved = academicSessionRepository
+                .findByTenantIdAndAcademicSessionId(tenantId, academicSessionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Academic session not found: " + academicSessionId));
+        return toSessionResponse(saved);
+    }
+
     private AcademicSessionResponse toSessionResponse(AcademicSession s) {
         return new AcademicSessionResponse(
                 s.getAcademicSessionId(),

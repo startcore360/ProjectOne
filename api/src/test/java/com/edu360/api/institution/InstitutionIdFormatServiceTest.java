@@ -66,7 +66,7 @@ class InstitutionIdFormatServiceTest {
     }
 
     @Test
-    void schoolAdminStaffFormatIsAuthorizedByStaffRecordManageAndRefusedOnceLocked() {
+    void schoolAdminStaffFormatIsAuthorizedByStaffRecordManageAndNeedsAReasonOnceInUse() {
         UUID tenantId = UUID.randomUUID();
         UUID institutionId = UUID.randomUUID();
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
@@ -81,8 +81,8 @@ class InstitutionIdFormatServiceTest {
         InstitutionIdFormatService service = new InstitutionIdFormatService(jdbc, institutions, permissions,
                 mock(AuditLogService.class), mock(StudentProfileRepository.class), mock(StaffProfileRepository.class));
 
-        assertThatThrownBy(() -> service.setStaffFormat(actor, institutionId, "{INST}-ST-{YY}-{SEQ:4}"))
-                .hasMessageContaining("cannot change after the first staff ID");
+        assertThatThrownBy(() -> service.setStaffFormat(actor, institutionId, "{INST}-ST-{YY}-{SEQ:4}", null))
+                .hasMessageContaining("already in use");
         org.mockito.Mockito.verify(permissions).authorize(org.mockito.ArgumentMatchers.eq(actor),
                 org.mockito.ArgumentMatchers.eq("STAFF_RECORD_MANAGE"), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any());

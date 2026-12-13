@@ -273,6 +273,8 @@ run edu360_v4_test 148_v41_student_record_borrowers_passengers.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/148t_tests_student_record_borrowers_passengers.sql" > /dev/null
 run edu360_v4_test 149_v41_exam_timetable_process.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/149t_tests_exam_timetable_process.sql" > /dev/null
+run edu360_v4_test 151_v41_id_card_template_holder_type.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/151t_tests_id_card_template_holder_type.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_test 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
@@ -422,6 +424,8 @@ run edu360_v4_ref 148_v41_student_record_borrowers_passengers.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/148t_tests_student_record_borrowers_passengers.sql" > /dev/null
 run edu360_v4_ref 149_v41_exam_timetable_process.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/149t_tests_exam_timetable_process.sql" > /dev/null
+run edu360_v4_ref 151_v41_id_card_template_holder_type.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/151t_tests_id_card_template_holder_type.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_ref 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null

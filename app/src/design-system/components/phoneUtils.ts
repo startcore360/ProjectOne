@@ -61,7 +61,6 @@ export function joinPhone(iso: string, national: string): string {
   return digits ? `+${countryByIso(iso).dial}${digits}` : "";
 }
 
-/** Checks a number for its country: right length, right first digit, digits only. Returns a message or null. */
 /** True when nothing but a country code (or nothing at all) has been typed, so an optional number counts as empty. */
 export function isPhoneBlank(value: string | null | undefined): boolean {
   const trimmed = (value ?? "").trim();
@@ -70,6 +69,7 @@ export function isPhoneBlank(value: string | null | undefined): boolean {
   return split.known && !split.national;
 }
 
+/** Checks a number for its country: right length, right first digit, digits only. Returns a message or null. */
 export function validatePhoneNumber(value: string, required = false, iso?: string): string | null {
   const trimmed = (value ?? "").trim();
   if (!trimmed || trimmed === "+") return required ? REQUIRED_TEXT : null;
