@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import {
+  Form,
   Button,
   CheckboxField,
   DataTable,
@@ -173,7 +174,7 @@ export default function AdmissionEnquiryPanel({
         </Notice>
       )}
       {loading && rows.length === 0 && <SkeletonCard />}
-      <form className="app-form-grid" onSubmit={create}>
+      <Form className="app-form-grid" onSubmit={create}>
         <SelectField
           id="enquiry-cycle"
           label="Admission cycle"
@@ -191,6 +192,7 @@ export default function AdmissionEnquiryPanel({
           id="enquiry-name"
           label="Applicant or parent name"
           required
+          maxLength={150}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
@@ -198,6 +200,7 @@ export default function AdmissionEnquiryPanel({
           id="enquiry-email"
           label="Email"
           type="email"
+          maxLength={254}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
@@ -205,6 +208,8 @@ export default function AdmissionEnquiryPanel({
           id="enquiry-phone"
           label="Contact number"
           required
+          minLength={5}
+          maxLength={30}
           value={phone}
           onChange={(e) => setPhone(e.target.value)}
         />
@@ -217,13 +222,14 @@ export default function AdmissionEnquiryPanel({
         <TextAreaField
           id="enquiry-notes"
           label="Enquiry notes"
+          maxLength={1000}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
         <Button type="submit" busy={busy} disabled={!name.trim() || !phone.trim()}>
           Capture enquiry
         </Button>
-      </form>
+      </Form>
       <h3>Required application documents</h3>
       {!cycleId ? (
         <EmptyState

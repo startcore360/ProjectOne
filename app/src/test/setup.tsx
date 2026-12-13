@@ -8,6 +8,20 @@ import { cleanup, configure } from "@testing-library/react";
 // A busy machine (or a full test run) can take longer than the 1 second default to draw a big page.
 configure({ asyncUtilTimeout: 5000 });
 
+// jsdom does not implement URL.createObjectURL / revokeObjectURL. Hooks that show fetched images (profile photo,
+// tenant logo) call them, so without a stand-in those tests hang until they time out.
+if (typeof URL.createObjectURL !== "function") {
+  let objectUrlCounter = 0;
+  Object.defineProperty(URL, "createObjectURL", {
+    writable: true,
+    configurable: true,
+    value: () => `blob:test-${++objectUrlCounter}`,
+  });
+}
+if (typeof URL.revokeObjectURL !== "function") {
+  Object.defineProperty(URL, "revokeObjectURL", { writable: true, configurable: true, value: () => undefined });
+}
+
 // jsdom does not implement window.matchMedia. Stub it so components that use
 // matchMedia (e.g. DataTable's mobile-card rendering) work without throwing,
 // and report non-mobile so responsive duplicates don't break text queries.

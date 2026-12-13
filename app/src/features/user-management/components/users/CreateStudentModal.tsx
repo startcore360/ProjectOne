@@ -12,7 +12,20 @@ import {
   type StudentCreatePayload,
   type StudentProfileResponse,
 } from "../../api/userManagementService";
-import { formatDay } from "../../../../utils/dateUtils";
+import { formatDay, getLocalDateString } from "../../../../utils/dateUtils";
+
+/** The server refuses a date of birth more than 100 years ago, in the future, or on/after the admission date. */
+function dateOfBirthBounds(admissionDate: string): { min: string; max: string } {
+  const today = new Date();
+  const oldest = new Date(today.getFullYear() - 100, today.getMonth(), today.getDate());
+  let max = getLocalDateString(today);
+  if (admissionDate) {
+    const [y, m, d] = admissionDate.split("-").map(Number);
+    const dayBefore = getLocalDateString(new Date(y, m - 1, d - 1));
+    if (dayBefore < max) max = dayBefore;
+  }
+  return { min: getLocalDateString(oldest), max };
+}
 
 function isActive(value: string): boolean {
   return value.toUpperCase() === "ACTIVE";
@@ -54,6 +67,8 @@ export function CreateStudentModal({ tenantId, isOpen, onClose, onCreated }: Cre
     isActive(section.status) && section.academicSessionId === academicSessionId
   );
   const hasCurrentOptions = optionsLoadedFor === institutionId.trim();
+  const selectedSession = activeSessions.find((session) => session.academicSessionId === academicSessionId);
+  const dobBounds = dateOfBirthBounds(admissionDate);
 
   const loadAcademicOptions = async (selectedInstitutionId: string) => {
     setOptionsError("");
@@ -248,7 +263,7 @@ export function CreateStudentModal({ tenantId, isOpen, onClose, onCreated }: Cre
         <TextField
           id="student-roll-number"
           label="Roll number (optional)"
-          maxLength={30}
+          maxLength={20}
           value={rollNumber}
           onChange={(event) => setRollNumber(event.target.value)}
           hint="Must be unique within the section."
@@ -257,6 +272,8 @@ export function CreateStudentModal({ tenantId, isOpen, onClose, onCreated }: Cre
           id="student-date-of-birth"
           label="Date of birth (optional)"
           type="date"
+          min={dobBounds.min}
+          max={dobBounds.max}
           value={dateOfBirth}
           onChange={(event) => { setDateOfBirth(event.target.value); clearFieldError("dateOfBirth"); }}
           error={fieldErrors.dateOfBirth}
@@ -265,6 +282,8 @@ export function CreateStudentModal({ tenantId, isOpen, onClose, onCreated }: Cre
           id="student-admission-date"
           label="Admission date (optional)"
           type="date"
+          min={selectedSession?.startDate || undefined}
+          max={selectedSession?.endDate || undefined}
           value={admissionDate}
           onChange={(event) => { setAdmissionDate(event.target.value); clearFieldError("admissionDate"); }}
           hint="If you leave this empty, today's date is used."

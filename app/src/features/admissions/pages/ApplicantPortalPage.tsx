@@ -4,6 +4,7 @@ import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useFormErrors, useInstitutions } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import {
+  Form,
   Panel,
   Button,
   TextField,
@@ -223,7 +224,7 @@ export default function ApplicantPortalPage() {
       {message && <Notice tone="success">{message}</Notice>}
       {!application ? (
         <Panel title="Application registration">
-          <form onSubmit={submit} className="app-form-grid">
+          <Form onSubmit={submit} className="app-form-grid">
             <SelectField
               autoSingle
               id="applicant-institution"
@@ -321,6 +322,8 @@ export default function ApplicantPortalPage() {
               label="Qualifying marks (%)"
               type="number"
               required
+              min={0}
+              max={100}
               value={marks}
               onChange={(e) => setMarks(e.target.value)}
             />
@@ -344,7 +347,7 @@ export default function ApplicantPortalPage() {
             >
               Register application
             </Button>
-          </form>
+          </Form>
         </Panel>
       ) : (
         <>

@@ -75,7 +75,11 @@ describe("SchoolCalendar", () => {
     renderPage();
     await screen.findAllByText("Founders Day");
     expect(screen.queryByText(/choose an institution/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("gridcell", { name: new RegExp(`${today.toLocaleDateString(undefined, { month: "long" })} 10,`) }));
+    // Build the label the same way the calendar does, so the test passes in any locale (en-IN writes "10 December").
+    const tenthLabel = new Date(`${iso(10)}T00:00:00`).toLocaleDateString(undefined, {
+      weekday: "long", day: "numeric", month: "long", year: "numeric",
+    });
+    fireEvent.click(screen.getByRole("gridcell", { name: new RegExp(`^${tenthLabel}`) }));
     expect((await screen.findAllByText("Maths worksheet")).length).toBeGreaterThan(1);
     expect(screen.getAllByText("Term 1 Exams").length).toBeGreaterThan(0);
     // Only the school's own holiday can be changed; exams and assignments cannot.

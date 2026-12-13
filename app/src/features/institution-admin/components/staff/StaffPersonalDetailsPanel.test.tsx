@@ -16,6 +16,8 @@ const details: StaffPersonalDetails = {
 
 describe("StaffPersonalDetailsPanel", () => {
   beforeEach(() => {
+    // Without this the previous test's save is still counted on api.put.
+    vi.clearAllMocks();
     vi.mocked(api.get).mockResolvedValue({ data: details });
     vi.mocked(api.put).mockResolvedValue({ data: { ...details, city: "Mysuru", version: 4 } });
   });

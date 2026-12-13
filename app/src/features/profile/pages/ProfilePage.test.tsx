@@ -29,7 +29,12 @@ function LocationProbe() {
   return <output data-testid="location-search" data-pathname={pathname}>{search}</output>;
 }
 
-function renderWithStore(platformRole: string | null = null, initialEntry = "/profile", includeNavigationLink = false) {
+function renderWithStore(
+  platformRole: string | null = null,
+  initialEntry = "/profile",
+  includeNavigationLink = false,
+  roleName: string | null = null,
+) {
   const store = configureStore({ reducer: { auth: authReducer } });
   store.dispatch(
     setUser({
@@ -39,8 +44,8 @@ function renderWithStore(platformRole: string | null = null, initialEntry = "/pr
       userType: platformRole ? null : "STAFF",
       // @ts-expect-error - test-only literal, not every PlatformRole is needed here
       platformRole,
-      roleCode: null,
-      roleName: null,
+      roleCode: roleName ? "SCHOOL_ADMIN" : null,
+      roleName,
       photoUrl: null,
       mustChangePassword: false,
     }),
@@ -125,6 +130,47 @@ describe("ProfilePage", () => {
     fireEvent.click(screen.getByRole("button", { name: /edit/i }));
     expect(screen.getByRole("textbox", { name: /display name/i })).toHaveValue("Jordan Lee");
     expect(screen.getByRole("textbox", { name: /mobile/i })).toHaveValue("5551234567");
+  });
+
+  it("labels a tenant user by their assigned role, keeping the account type in the details", async () => {
+    vi.mocked(profileService.get).mockResolvedValueOnce({ data: tenantProfile } as never);
+    renderWithStore(null, "/profile", false, "School admin");
+
+    await screen.findByRole("heading", { name: "Jordan Lee" });
+    expect(screen.getAllByText("School admin").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Staff")).toBeInTheDocument();
+  });
+
+  it("falls back to the account type when no role is assigned yet", async () => {
+    vi.mocked(profileService.get).mockResolvedValueOnce({ data: tenantProfile } as never);
+    renderWithStore();
+
+    await screen.findByRole("heading", { name: "Jordan Lee" });
+    expect(screen.getAllByText("Staff").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Role")).not.toBeInTheDocument();
+  });
+
+  it("shows the camera button only until a photo exists, then the photo itself changes it", async () => {
+    const createObjectURL = vi.fn(() => "blob:photo");
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL, revokeObjectURL });
+    vi.mocked(profileService.get).mockResolvedValueOnce({
+      data: { ...tenantProfile, photoUrl: "/api/me/profile/photo" },
+    } as never);
+    vi.mocked(profileService.getPhoto).mockResolvedValueOnce({ data: new Blob(["x"]) } as never);
+    renderWithStore();
+
+    const change = await screen.findByRole("button", { name: "Change photo" });
+    expect(change.querySelector("img")).toHaveAttribute("src", "blob:photo");
+    expect(screen.queryByRole("button", { name: "Add photo" })).not.toBeInTheDocument();
+  });
+
+  it("offers the camera button when there is no photo yet", async () => {
+    vi.mocked(profileService.get).mockResolvedValueOnce({ data: tenantProfile } as never);
+    renderWithStore();
+
+    expect(await screen.findByRole("button", { name: "Add photo" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Change photo" })).not.toBeInTheDocument();
   });
 
   it("saves tenant profile changes and announces success with a toast", async () => {

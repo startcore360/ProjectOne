@@ -23,28 +23,32 @@ export function useAcademicLookups(
   want: readonly LookupWant[],
 ) {
   const key = want.join(",");
-  const [sections, setSections] = useState<SectionItem[]>([]);
-  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
-  const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
-  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
-  const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
-  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
-  const [loading, setLoading] = useState(false);
+  // The lists of the last finished load, keyed by tenant + institution + what was asked for. Everything
+  // shown is worked out from it, so a change of institution needs no manual clearing and never shows the
+  // previous institution's names.
+  const requestKey = tenantId && institutionId ? `${tenantId}|${institutionId}|${key}` : null;
+  const [data, setData] = useState<{
+    key: string;
+    sections: SectionItem[];
+    classes: SchoolClassItem[];
+    offerings: CourseOfferingItem[];
+    subjects: SubjectItem[];
+    teachers: TeacherLookupItem[];
+    departments: DepartmentItem[];
+  } | null>(null);
+  const current = requestKey !== null && data?.key === requestKey ? data : null;
+  const loading = requestKey !== null && current === null;
+  const sections = useMemo(() => current?.sections ?? [], [current]);
+  const classes = useMemo(() => current?.classes ?? [], [current]);
+  const offerings = useMemo(() => current?.offerings ?? [], [current]);
+  const subjects = useMemo(() => current?.subjects ?? [], [current]);
+  const teachers = useMemo(() => current?.teachers ?? [], [current]);
+  const departments = useMemo(() => current?.departments ?? [], [current]);
 
   useEffect(() => {
+    if (!tenantId || !institutionId || !requestKey) return undefined;
     const wanted = key.split(",");
-    if (!tenantId || !institutionId) {
-      setSections([]);
-      setClasses([]);
-      setOfferings([]);
-      setSubjects([]);
-      setTeachers([]);
-      setDepartments([]);
-      setLoading(false);
-      return undefined;
-    }
     let active = true;
-    setLoading(true);
     const pick = <T>(result: PromiseSettledResult<T>, empty: T) =>
       result.status === "fulfilled" ? result.value : empty;
     const needClasses = wanted.includes("sections") || wanted.includes("offerings");
@@ -72,18 +76,20 @@ export function useAcademicLookups(
         : Promise.resolve([] as DepartmentItem[]),
     ]).then((results) => {
       if (!active) return;
-      setSections(pick(results[0], []));
-      setClasses(pick(results[1], []));
-      setOfferings(pick(results[2], []));
-      setSubjects(pick(results[3], []));
-      setTeachers([...pick(results[4], []), ...pick(results[5], [])]);
-      setDepartments(pick(results[6], []));
-      setLoading(false);
+      setData({
+        key: requestKey,
+        sections: pick(results[0], []),
+        classes: pick(results[1], []),
+        offerings: pick(results[2], []),
+        subjects: pick(results[3], []),
+        teachers: [...pick(results[4], []), ...pick(results[5], [])],
+        departments: pick(results[6], []),
+      });
     });
     return () => {
       active = false;
     };
-  }, [tenantId, institutionId, key]);
+  }, [tenantId, institutionId, key, requestKey]);
 
   const sectionOptions = useMemo<LookupOption[]>(() => {
     const classNames = new Map(classes.map((item) => [item.classId, item.className]));

@@ -20,16 +20,14 @@ export function useActiveInstitutionId(): string {
     (s) => s.tenantPermissions?.current?.institutionId ?? "",
   );
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId ?? "");
-  const [onlyInstitutionId, setOnlyInstitutionId] = useState(
-    () => onlyInstitutionByTenant.get(tenantId) ?? "",
-  );
+  // The answer fetched by this hook, keyed by tenant; a cached answer is read straight from the cache.
+  const [fetched, setFetched] = useState<{ tenantId: string; id: string } | null>(null);
+  const onlyInstitutionId =
+    onlyInstitutionByTenant.get(tenantId) ?? (fetched?.tenantId === tenantId ? fetched.id : "");
 
   useEffect(() => {
     if (roleInstitutionId || !tenantId) return undefined;
-    if (onlyInstitutionByTenant.has(tenantId)) {
-      setOnlyInstitutionId(onlyInstitutionByTenant.get(tenantId) ?? "");
-      return undefined;
-    }
+    if (onlyInstitutionByTenant.has(tenantId)) return undefined;
     let active = true;
     institutionService
       .listInstitutions(tenantId)
@@ -37,7 +35,7 @@ export function useActiveInstitutionId(): string {
         const items = res?.items ?? [];
         const id = items.length === 1 ? items[0].institutionId : "";
         onlyInstitutionByTenant.set(tenantId, id);
-        if (active) setOnlyInstitutionId(id);
+        if (active) setFetched({ tenantId, id });
       })
       .catch(() => {
         // Leave it empty; the page shows its own "no institution" message and the person can retry.

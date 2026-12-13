@@ -1,7 +1,14 @@
 import { useEffect, useState } from "react";
 import api from "../../services/axios";
 
-type Branding = { hasLogo: boolean; logoVersion: string | null; primary: string | null; accent: string | null };
+type Branding = {
+  hasLogo: boolean;
+  logoVersion: string | null;
+  primary: string | null;
+  accent: string | null;
+  // platform.tenant.tenant_name - the school/institution name shown in the app shell.
+  tenantName?: string | null;
+};
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
@@ -59,15 +66,33 @@ async function fetchBranding(tenantId: string): Promise<CachedBranding | null> {
 // applied by overriding the existing design-system tokens (never new ones), and removed again when
 // the user leaves the tenant (sign-out, platform console). Any failure just keeps EDU 360's look.
 // Branding is cached per session keyed by tenantId so remounting does not refetch.
-export function useTenantBranding(tenantId: string | null | undefined): { logoUrl: string | null } {
+export interface TenantBrandingState {
+  logoUrl: string | null;
+  /** The tenant's display name; null when unknown (failed fetch, platform user, blank name). */
+  tenantName: string | null;
+  /** True until the first branding response (or failure) for this tenant has arrived. */
+  loading: boolean;
+}
+
+function nameOf(cached: CachedBranding | undefined): string | null {
+  return cached?.data.tenantName?.trim() || null;
+}
+
+export function useTenantBranding(tenantId: string | null | undefined): TenantBrandingState {
   const [logoUrl, setLogoUrl] = useState<string | null>(() => {
     if (!tenantId) return null;
     return brandingCache.get(tenantId)?.objectUrl ?? null;
   });
+  const [tenantName, setTenantName] = useState<string | null>(() => (tenantId ? nameOf(brandingCache.get(tenantId)) : null));
+  const [loading, setLoading] = useState<boolean>(() => !!tenantId && !brandingCache.has(tenantId));
 
   useEffect(() => {
     if (!tenantId) {
-      void Promise.resolve().then(() => setLogoUrl(null));
+      void Promise.resolve().then(() => {
+        setLogoUrl(null);
+        setTenantName(null);
+        setLoading(false);
+      });
       return undefined;
     }
 
@@ -90,6 +115,8 @@ export function useTenantBranding(tenantId: string | null | undefined): { logoUr
       }
       if (active) {
         setLogoUrl(objectUrl);
+        setTenantName(nameOf(cached));
+        setLoading(false);
       }
     };
 
@@ -103,7 +130,11 @@ export function useTenantBranding(tenantId: string | null | undefined): { logoUr
         pendingFetches.set(tenantId, fetchPromise);
       }
       fetchPromise.then((result) => {
-        if (!active || !result) return;
+        if (!active) return;
+        if (!result) {
+          setLoading(false);
+          return;
+        }
         applyBranding(result);
       });
     }
@@ -115,6 +146,6 @@ export function useTenantBranding(tenantId: string | null | undefined): { logoUr
     };
   }, [tenantId]);
 
-  return { logoUrl };
+  return { logoUrl, tenantName, loading };
 }
 

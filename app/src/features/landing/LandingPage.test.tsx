@@ -273,7 +273,8 @@ describe("LandingPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: /submit demo request/i }));
 
     expect(await within(dialog).findByText("Enter a valid email address.")).toBeInTheDocument();
-    expect(within(dialog).getByText("Enter a valid mobile number with country code.")).toBeInTheDocument();
+    // The phone field's own country check now stops the submit (inline and in the error summary).
+    expect(within(dialog).getAllByText(/A mobile number for India has 10 digits/)[0]).toBeInTheDocument();
     expect(landingApi.submitPublicEnquiry).not.toHaveBeenCalled();
   });
 

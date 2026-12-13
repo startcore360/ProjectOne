@@ -176,6 +176,9 @@ export function CreateInstitutionModal({
           id="inst-code"
           label="Short code"
           required
+          maxLength={20}
+          pattern="[A-Z0-9_\-]{2,20}"
+          patternMessage="Use 2 to 20 capital letters, digits, dashes or underscores."
           value={instCode}
           onChange={(e) => {
             setInstCode(e.target.value.toUpperCase());
@@ -195,6 +198,8 @@ export function CreateInstitutionModal({
         id="inst-name"
         label="Institution name"
         required
+        minLength={2}
+        maxLength={200}
         value={instName}
         onChange={(e) => {
           setInstName(e.target.value);
@@ -236,6 +241,7 @@ export function CreateInstitutionModal({
       <TextField
         id="inst-address"
         label="Primary address"
+        maxLength={300}
         value={addressLine}
         onChange={(e) => {
           setAddressLine(e.target.value);
@@ -249,6 +255,7 @@ export function CreateInstitutionModal({
         <TextField
           id="inst-city"
           label="City"
+          maxLength={100}
           value={city}
           onChange={(e) => {
             setCity(e.target.value);
@@ -260,6 +267,7 @@ export function CreateInstitutionModal({
         <TextField
           id="inst-state"
           label="State"
+          maxLength={100}
           value={stateName}
           onChange={(e) => {
             setStateName(e.target.value);
@@ -271,6 +279,8 @@ export function CreateInstitutionModal({
         <TextField
           id="inst-postal"
           label="Postal code"
+          minLength={3}
+          maxLength={12}
           value={postalCode}
           onChange={(e) => {
             setPostalCode(e.target.value);
@@ -285,6 +295,7 @@ export function CreateInstitutionModal({
         id="inst-principal"
         label="Principal or head email"
         type="email"
+        maxLength={254}
         value={principalEmail}
         onChange={(e) => {
           setPrincipalEmail(e.target.value);

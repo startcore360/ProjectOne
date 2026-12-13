@@ -53,6 +53,7 @@ function friendlyError(err: unknown, fallback: string): string {
 
 export default function ProfilePage() {
   const isPlatform = useAppSelector((state) => !!state.auth.user?.platformRole);
+  const activeRoleName = useAppSelector((state) => state.auth.user?.roleName ?? null);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -271,6 +272,7 @@ export default function ProfilePage() {
             photoSuccess={photoSuccess}
             photoError={photoError}
             onPhotoSelected={(event) => void onPhotoSelected(event)}
+            activeRoleName={activeRoleName}
           />
 
           <Tabs
@@ -294,6 +296,7 @@ export default function ProfilePage() {
                 isPlatform={isPlatform}
                 onSaved={handleProfileSaved}
                 onDirtyChange={setDetailsDirty}
+                activeRoleName={activeRoleName}
               />
             )}
             {activeTab === "security" && <ProfileSecurityTab isPlatform={isPlatform} />}

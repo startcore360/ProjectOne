@@ -5,6 +5,7 @@ import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
 import {
+  Form,
   Badge,
   Button,
   CheckboxField,
@@ -204,7 +205,8 @@ export default function TimetableGridView() {
         if (!active) return;
         const available = response.items.filter((item) => item.status === "ACTIVE");
         setInstitutions(available);
-        if (!institutionId && available.length === 1) setInstitutionId(available[0].institutionId);
+        // Functional update: pick the only institution unless one is already chosen, without re-running this load.
+        if (available.length === 1) setInstitutionId((current) => current || available[0].institutionId);
       })
       .catch((error) => {
         if (active) setOptionsError(getApiErrorMessage(error));
@@ -252,8 +254,8 @@ export default function TimetableGridView() {
         setSections(sectionRows);
         setRooms(roomRows);
         setAllocations(allocationRows);
-        if (!sessionId && sessionRows.length === 1) setSessionId(sessionRows[0].academicSessionId);
-        if (!sectionId && sectionRows.length === 1) setSectionId(sectionRows[0].sectionId);
+        if (sessionRows.length === 1) setSessionId((current) => current || sessionRows[0].academicSessionId);
+        if (sectionRows.length === 1) setSectionId((current) => current || sectionRows[0].sectionId);
       })
       .catch((error) => {
         if (active) setOptionsError(getApiErrorMessage(error));
@@ -2010,7 +2012,7 @@ export default function TimetableGridView() {
                     </DataTable>
                   </Panel>
                   <Panel title="Allocate a teacher to a subject">
-                    <form onSubmit={allocateTeacher} className="app-form">
+                    <Form onSubmit={allocateTeacher} className="app-form">
                       <div className="app-form-grid">
                         <SelectField
                           id="alloc-subject"
@@ -2075,7 +2077,7 @@ export default function TimetableGridView() {
                           Allocate teacher
                         </Button>
                       </div>
-                    </form>
+                    </Form>
                   </Panel>
                 </>
               )}
@@ -2110,7 +2112,7 @@ export default function TimetableGridView() {
               </Panel>
               {canManageStructure && (
                 <Panel title="Add a room">
-                  <form onSubmit={createRoom} className="app-form">
+                  <Form onSubmit={createRoom} className="app-form">
                     <div className="app-form-grid">
                       <TextField
                         id="room-number"
@@ -2145,7 +2147,7 @@ export default function TimetableGridView() {
                         Add room
                       </Button>
                     </div>
-                  </form>
+                  </Form>
                 </Panel>
               )}
             </div>
@@ -2163,7 +2165,7 @@ export default function TimetableGridView() {
                 title="Check an online class link"
                 description="Students get a one-time access code for online periods. Enter it here to check that it opens the right meeting."
               >
-                <form onSubmit={accessMeeting} className="app-form">
+                <Form onSubmit={accessMeeting} className="app-form">
                   <TextField
                     id="student-access-token"
                     label="Student access code"
@@ -2176,7 +2178,7 @@ export default function TimetableGridView() {
                       Check access
                     </Button>
                   </div>
-                </form>
+                </Form>
                 {accessUrl && (
                   <p>
                     <a href={accessUrl} target="_blank" rel="noopener noreferrer">
@@ -2276,7 +2278,7 @@ export default function TimetableGridView() {
             </>
           }
         >
-          <form id="add-period-form" onSubmit={createSlot} className="app-form">
+          <Form id="add-period-form" onSubmit={createSlot} className="app-form">
             {canListAllocations ? (
               <SelectField
                 id="period-allocation"
@@ -2478,7 +2480,7 @@ export default function TimetableGridView() {
                 />
               </div>
             )}
-          </form>
+          </Form>
         </Modal>
       )}
     </div>

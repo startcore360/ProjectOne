@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  Form,
   Button,
   CheckboxField,
   DateTimeField,
@@ -293,7 +294,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
         {!canSubmit && <Notice tone="warning">You do not have permission to submit a grievance. Ask your Admin for access.</Notice>}
         {formError && <Notice tone="danger">{formError}</Notice>}
         <Panel title="Submit grievance">
-          <form className="space-y-3" onSubmit={submit}>
+          <Form className="space-y-3" onSubmit={submit}>
             <InstitutionPicker id="grievance-submit-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
             <SelectField id="grievance-category" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} options={CATEGORY_OPTIONS} />
             <SelectField
@@ -311,7 +312,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
               </Button>
               {blockReason && <span className="text-sm text-[var(--color-text-muted)]">{blockReason}</span>}
             </div>
-          </form>
+          </Form>
         </Panel>
         {receipt && (
           <Panel title="Submission receipt">

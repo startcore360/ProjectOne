@@ -1,8 +1,9 @@
-import { useCallback, type ChangeEvent, type FocusEvent, type InputHTMLAttributes } from "react";
+import { useCallback, type ChangeEvent, type FocusEvent, type FormEvent, type InputHTMLAttributes } from "react";
 import { Icon } from "../../components/ui/Icon";
-import { validateEmail, validateRequired } from "./formValidation";
+import type { FieldRule } from "./formValidation";
 import PickerInput from "./PickerInput";
 import { PICKER_KINDS, type PickerKind } from "./dateTimeUtils";
+import { useFieldValidation } from "./useFieldValidation";
 
 export type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   label: string;
@@ -12,7 +13,12 @@ export type TextFieldProps = InputHTMLAttributes<HTMLInputElement> & {
   fieldName?: string;
   setFieldError?: (field: string, message: string) => void;
   clearFieldError?: (field: string) => void;
+  /** A field-specific format check; replaces the built-in ones (required is still checked). */
   validator?: (value: string) => string | null;
+  /** A named rule the API also enforces, for example "personName" (letters only). */
+  rule?: FieldRule;
+  /** Message when `pattern` does not match; defaults to the `title`, then a generic message. */
+  patternMessage?: string;
 };
 
 export default function TextField({
@@ -27,54 +33,66 @@ export default function TextField({
   setFieldError,
   clearFieldError,
   validator,
+  rule,
+  patternMessage,
   onChange,
   onBlur,
+  onInvalid,
   "aria-describedby": callerDescribedBy,
   "aria-invalid": callerInvalid,
   ...rest
 }: TextFieldProps) {
   const targetField = fieldName || name || id;
   const hasAsterisk = label.includes("*");
+  const { wrapRef, shownError, onValueChange, onValueBlur, onInvalid: handleInvalid } = useFieldValidation({
+    id,
+    targetField,
+    label,
+    required,
+    value: rest.value,
+    error,
+    setFieldError,
+    clearFieldError,
+    constraints: {
+      type,
+      min: rest.min,
+      max: rest.max,
+      minLength: rest.minLength,
+      maxLength: rest.maxLength,
+      pattern: rest.pattern,
+      patternMessage: patternMessage ?? rest.title,
+      rule,
+      validator,
+    },
+  });
   const hintId = hint ? `${id}-hint` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
+  const errorId = shownError ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId, callerDescribedBy].filter(Boolean).join(" ") || undefined;
 
   const handleBlur = useCallback(
     (e: FocusEvent<HTMLInputElement>) => {
-      const val = e.target.value;
-      if (setFieldError) {
-        let validationError: string | null = null;
-        if (validator) {
-          validationError = validator(val);
-        } else if (type === "email") {
-          validationError = validateEmail(val, required);
-        } else if (required) {
-          validationError = validateRequired(val, label);
-        }
-
-        if (validationError) {
-          setFieldError(targetField, validationError);
-        } else if (clearFieldError) {
-          clearFieldError(targetField);
-        }
-      }
+      // A picker's text box shows a display format; the stored value is what the rules check.
+      onValueBlur(typeof rest.value === "string" || typeof rest.value === "number" ? String(rest.value) : e.target.value);
       onBlur?.(e);
     },
-    [clearFieldError, label, onBlur, required, setFieldError, targetField, type, validator]
+    [onBlur, onValueBlur, rest.value]
   );
 
   const handleChange = useCallback(
     (e: ChangeEvent<HTMLInputElement>) => {
-      if (clearFieldError) {
-        clearFieldError(targetField);
-      }
+      onValueChange(e.target.value);
       onChange?.(e);
     },
-    [clearFieldError, onChange, targetField]
+    [onChange, onValueChange]
   );
 
+  const invalidHandler = (e: FormEvent<HTMLInputElement>) => {
+    handleInvalid(e);
+    onInvalid?.(e);
+  };
+
   return (
-    <div className="eds-field">
+    <div className="eds-field" ref={wrapRef}>
       <label htmlFor={id}>
         {label} {required && !hasAsterisk && <span>(Required)</span>}
       </label>
@@ -86,9 +104,10 @@ export default function TextField({
           required={required}
           onChange={handleChange}
           onBlur={handleBlur}
+          onInvalid={invalidHandler}
           {...rest}
           aria-describedby={describedBy}
-          aria-invalid={Boolean(error) || Boolean(callerInvalid)}
+          aria-invalid={Boolean(shownError) || Boolean(callerInvalid)}
         />
       ) : (
         <input
@@ -98,9 +117,10 @@ export default function TextField({
           required={required}
           onChange={handleChange}
           onBlur={handleBlur}
+          onInvalid={invalidHandler}
           {...rest}
           aria-describedby={describedBy}
-          aria-invalid={Boolean(error) || Boolean(callerInvalid)}
+          aria-invalid={Boolean(shownError) || Boolean(callerInvalid)}
         />
       )}
       {hint && (
@@ -108,8 +128,8 @@ export default function TextField({
           <Icon name="info" size={14} /> {hint}
         </p>
       )}
-      {error ? (
-        <p id={errorId} className="eds-field__error" role="alert">{error}</p>
+      {shownError ? (
+        <p id={errorId} className="eds-field__error" role="alert">{shownError}</p>
       ) : (
         <p className="eds-field__error-placeholder" aria-hidden="true">&nbsp;</p>
       )}

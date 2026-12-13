@@ -152,7 +152,8 @@ describe("LoginPage", () => {
     fireEvent.change(screen.getByLabelText(/Enter the 6-digit code/), { target: { value: "12" } });
     fireEvent.click(screen.getByRole("button", { name: /confirm and continue/i }));
 
-    expect(await screen.findByText(/Enter the 6-digit code shown/)).toBeTruthy();
+    // Caught by the field rule: shown under the field and in the error summary.
+    expect((await screen.findAllByText(/Enter the 6-digit code shown/)).length).toBeGreaterThan(0);
     expect(enrol).not.toHaveBeenCalled();
   });
 
@@ -250,7 +251,7 @@ describe("LoginPage", () => {
     fireEvent.change(screen.getByLabelText(/Backup code/), { target: { value: "ABC" } });
     fireEvent.click(screen.getByRole("button", { name: /sign in/i }));
 
-    expect(await screen.findByText(/Enter a backup code, like/)).toBeTruthy();
+    expect((await screen.findAllByText(/Enter a backup code, like/))[0]).toBeTruthy();
     expect(backup).not.toHaveBeenCalled();
   });
 

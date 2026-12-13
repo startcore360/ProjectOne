@@ -5,6 +5,7 @@ import {
 } from "../../user-management/components/users/CreatedCredentialsModal";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import {
+  Form,
   Button,
   CheckboxField,
   Modal,
@@ -89,7 +90,7 @@ export function GuardianManagerModal({
         size="md"
       >
         {error && <Notice tone="danger">{error}</Notice>}
-        <form className="app-form" onSubmit={handleSubmit}>
+        <Form className="app-form" onSubmit={handleSubmit}>
           <div className="app-form-grid">
             <TextField
               id="guardian-name"
@@ -171,7 +172,7 @@ export function GuardianManagerModal({
               Save guardian
             </Button>
           </footer>
-        </form>
+        </Form>
       </Modal>
       {created && (
         <CreatedCredentialsModal

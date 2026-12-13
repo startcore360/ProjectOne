@@ -6,6 +6,7 @@ import {
   type ApproverKind,
   type LeaveApproverCandidate,
 } from "../../api/leaveApproverService";
+import { useLoadStatus, useResetOnChange } from "../../../../lib/useLoadStatus";
 
 export interface ViceChancellorModalProps {
   tenantId: string;
@@ -23,34 +24,32 @@ export function ViceChancellorModal({
   const [approverKind, setApproverKind] = useState<ApproverKind>("GOVERNING_BODY_APPROVER");
   const [approverUserId, setApproverUserId] = useState("");
   const [candidates, setCandidates] = useState<LeaveApproverCandidate[]>([]);
-  const [loadingCandidates, setLoadingCandidates] = useState(false);
-  const [candidateError, setCandidateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // One candidate list per opening + approver kind; a change resets the choice while rendering.
+  const candidateKey = isOpen ? `${tenantId}|${approverKind}` : null;
+  const { loading: loadingCandidates, error: candidateLoadError, finish: finishCandidates } = useLoadStatus(candidateKey);
+  const candidateError = candidateLoadError || null;
+  useResetOnChange(candidateKey, () => setApproverUserId(""));
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !candidateKey) return;
     let cancelled = false;
-    setLoadingCandidates(true);
-    setCandidateError(null);
-    setApproverUserId("");
     leaveApproverService
       .listVcApproverCandidates(tenantId, approverKind)
       .then((items) => {
-        if (!cancelled) setCandidates(items);
+        if (cancelled) return;
+        setCandidates(items);
+        finishCandidates(candidateKey);
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setCandidates([]);
-          setCandidateError(getApiErrorMessage(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCandidates(false);
+        if (cancelled) return;
+        setCandidates([]);
+        finishCandidates(candidateKey, getApiErrorMessage(err));
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, isOpen, approverKind]);
+  }, [tenantId, isOpen, approverKind, candidateKey, finishCandidates]);
 
   const handleSubmit = async () => {
     if (!approverUserId) {

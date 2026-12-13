@@ -113,7 +113,7 @@ public class UsageRollupJob {
 
     private MonthlySnapshot collectMonthly(Timestamp from, Timestamp to) {
         EventCounts events = collectEvents(from, to);
-        long activeUsers = scalar("SELECT count(*) FROM app.user_account WHERE status = 'ACTIVE'");
+        long activeUsers = scalar("SELECT count(*) FROM app.user_account WHERE status = 'ACTIVE' AND user_type <> 'SYSTEM'");
         long activeStudents = scalar("SELECT count(*) FROM app.student_profile WHERE status = 'ACTIVE'");
         long activeStaff = scalar("SELECT count(*) FROM app.staff_profile WHERE employment_status = 'ACTIVE'");
         long activeColleges = scalar("SELECT count(*) FROM app.institution WHERE institution_type = 'COLLEGE' AND status <> 'ARCHIVED'");

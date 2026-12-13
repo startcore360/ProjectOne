@@ -105,7 +105,7 @@ public class StaffDirectoryService {
         return create(actor, request, userAccountId, false);
     }
 
-    /** {@code existingStaff}: brought in by the import, so a past joining date is allowed (see validateJoiningDate). */
+    /** {@code existingStaff}: brought in by the import (the joining-date rule is the same for everyone now). */
     @Transactional
     public StaffProfileResponse create(RbacPrincipal actor, StaffProfileRequest request, UUID userAccountId, boolean existingStaff) {
         var active = permissions.activeAssignment(actor)
@@ -118,7 +118,7 @@ public class StaffDirectoryService {
 
         validateProfile(request.fullName(), request.personalEmail(), request.personalMobile(),
                 request.nationalIdLast4(), request.employmentStatus(), request.joinedOn(), request.leftOn());
-        validateJoiningDate(request.joinedOn(), existingStaff);
+        validateJoiningDate(request.joinedOn());
         String employmentStatus = request.employmentStatus() == null ? "ACTIVE" : request.employmentStatus().trim().toUpperCase();
         if ("ACTIVE".equals(employmentStatus) && tenantQuotaService != null) {
             tenantQuotaService.checkStaffCapacity(actor.tenantId());
@@ -213,7 +213,7 @@ public class StaffDirectoryService {
             }
         }
         if (request.joinedOn() != null) {
-            if (!request.joinedOn().equals(profile.getJoinedOn())) validateJoinedOnThisYear(request.joinedOn());
+            if (!request.joinedOn().equals(profile.getJoinedOn())) validateJoiningDate(request.joinedOn());
             profile.setJoinedOn(request.joinedOn());
         }
         if (request.leftOn() != null) profile.setLeftOn(request.leftOn());
@@ -793,32 +793,17 @@ public class StaffDirectoryService {
         return normalized;
     }
 
-    /** Joining date must fall in the current calendar year and not be in the future. */
-    private static void validateJoinedOnThisYear(LocalDate joinedOn) {
-        validateJoiningDate(joinedOn, false);
-    }
-
     /**
-     * The joining-date rule, in one place. A new hire (the Add staff form) must join this year. Existing staff brought in
-     * by the import joined years ago, so for them any date from 1950 up to today is allowed. Never a future date.
+     * The joining-date rule, in one place, for the Add staff form, the edit form and the import alike (QA S4a,
+     * decided 2026-12-13): any date from 1 Jan 1950 up to today. The earlier "a new hire must join this year" rule had
+     * no spec or decision behind it and made it impossible to record existing staff correctly. Never a future date.
      */
-    public static void validateJoiningDate(LocalDate joinedOn, boolean existingStaff) {
+    public static void validateJoiningDate(LocalDate joinedOn) {
         if (joinedOn == null) return;
-        LocalDate today = LocalDate.now();
-        if (existingStaff) {
-            if (joinedOn.isAfter(today))
-                throw new BusinessRuleViolationException("VALIDATION_FAILED", "The joining date cannot be in the future.", "joinedOn");
-            if (joinedOn.getYear() < 1950)
-                throw new BusinessRuleViolationException("VALIDATION_FAILED", "Check the joining date: it is before 1950.", "joinedOn");
-            return;
-        }
-        if (joinedOn.getYear() != today.getYear()) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED",
-                    "The joining date must be in " + today.getYear() + ".", "joinedOn");
-        }
-        if (joinedOn.isAfter(today)) {
+        if (joinedOn.isAfter(LocalDate.now()))
             throw new BusinessRuleViolationException("VALIDATION_FAILED", "The joining date cannot be in the future.", "joinedOn");
-        }
+        if (joinedOn.getYear() < 1950)
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "Check the joining date: it is before 1950.", "joinedOn");
     }
 
     private static void validateProfile(String fullName, String email, String mobile, String nationalIdLast4,

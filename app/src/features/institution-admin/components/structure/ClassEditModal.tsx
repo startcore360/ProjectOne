@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, TextField } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { institutionService, type SchoolClassItem, type SectionItem } from "../../api/institutionService";
 import { autoSectionNames, MAX_BULK_SECTIONS } from "./quickSetup";
@@ -147,7 +147,7 @@ export function ClassEditModal({ tenantId, institutionId, schoolClass, sections,
       description="Change the class name and its sections."
       size="md"
     >
-      <form onSubmit={review} className="app-stack">
+      <Form onSubmit={review} className="app-stack">
         {error && <Notice tone="danger">{error}</Notice>}
         <TextField
           id="edit-class-name"
@@ -169,6 +169,7 @@ export function ClassEditModal({ tenantId, institutionId, schoolClass, sections,
                   <TextField
                     id={`edit-section-${section.sectionId}-name`}
                     label={`Section ${section.sectionName} name`}
+                    required
                     maxLength={20}
                     value={d.name}
                     onChange={(event) => setDraft(section, { name: event.target.value })}
@@ -255,7 +256,7 @@ export function ClassEditModal({ tenantId, institutionId, schoolClass, sections,
             </Button>
           </div>
         )}
-      </form>
+      </Form>
     </Modal>
   );
 }

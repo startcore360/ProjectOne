@@ -6,6 +6,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { useFeedback, useInstitutions } from "../../../hooks";
 import AdmissionEnquiryPanel from "../components/AdmissionEnquiryPanel";
 import {
+  Form,
   Panel,
   Button,
   TextField,
@@ -201,7 +202,7 @@ export default function AdmissionCyclesPage() {
         </Notice>
       )}
       <Panel title="Create admission cycle">
-        <form onSubmit={submit} className="app-form-grid">
+        <Form onSubmit={submit} className="app-form-grid">
           <SelectField
             id="admission-institution"
             label="Institution"
@@ -269,6 +270,8 @@ export default function AdmissionCyclesPage() {
             id="admission-cycle-name"
             label="Cycle name"
             required
+            minLength={2}
+            maxLength={120}
             value={name}
             onChange={(e) => setName(e.target.value)}
           />
@@ -283,6 +286,7 @@ export default function AdmissionCyclesPage() {
             id="admission-end"
             label="Application closes"
             required
+            min={start || undefined}
             value={end}
             onChange={(e) => setEnd(e.target.value)}
           />
@@ -291,6 +295,7 @@ export default function AdmissionCyclesPage() {
             label="Total seats"
             type="number"
             required
+            min={1}
             value={seats}
             onChange={(e) => {
               setSeats(e.target.value);
@@ -303,6 +308,7 @@ export default function AdmissionCyclesPage() {
             id="admission-fee"
             label="Application fee"
             type="number"
+            min={0}
             value={fee}
             onChange={(e) => setFee(e.target.value)}
           />
@@ -310,6 +316,7 @@ export default function AdmissionCyclesPage() {
             id="admission-quota-general"
             label={`General ${seatKind} seats`}
             type="number"
+            min={0}
             value={general}
             onChange={(e) => setGeneral(e.target.value)}
           />
@@ -317,6 +324,7 @@ export default function AdmissionCyclesPage() {
             id="admission-quota-merit"
             label={`Merit ${seatKind} seats`}
             type="number"
+            min={0}
             value={merit}
             onChange={(e) => setMerit(e.target.value)}
           />
@@ -324,6 +332,7 @@ export default function AdmissionCyclesPage() {
             id="admission-quota-sports"
             label={`Sports ${seatKind} seats`}
             type="number"
+            min={0}
             value={sports}
             onChange={(e) => setSports(e.target.value)}
           />
@@ -331,6 +340,7 @@ export default function AdmissionCyclesPage() {
             id="admission-quota-management"
             label={`Management ${seatKind} seats`}
             type="number"
+            min={0}
             value={management}
             onChange={(e) => setManagement(e.target.value)}
           />
@@ -348,7 +358,7 @@ export default function AdmissionCyclesPage() {
               Create cycle
             </Button>
           </div>
-        </form>
+        </Form>
       </Panel>
       <Panel title="Configured cycles">
         {

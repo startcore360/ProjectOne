@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import {
+  Form,
   Button,
   EmptyState,
   Notice,
@@ -279,7 +280,7 @@ export default function AttendanceCorrectionRequestPage() {
             description="Choose another date or class. Attendance can only be corrected after the register has been submitted."
           />
         ) : (
-          <form className="app-form" onSubmit={submit}>
+          <Form className="app-form" onSubmit={submit}>
             <SelectField
               id="correction-entry"
               label="Student and submitted status"
@@ -320,7 +321,7 @@ export default function AttendanceCorrectionRequestPage() {
                 Send for approval
               </Button>
             </div>
-          </form>
+          </Form>
         )}
       </Panel>
     </div>

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { FileDrop } from "../../../components/common/FileDrop";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import {
+  Form,
   Button,
   DateField,
   EmptyState,
@@ -149,7 +150,7 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
           description="Your Admin needs to configure staff leave types and policies before you can apply. Contact your Admin or EDU 360 support."
         />
       ) : (
-        <form className="app-stack" onSubmit={submit}>
+        <Form className="app-stack" onSubmit={submit}>
           {success && <Notice tone="success" inline>{success}</Notice>}
           {submitError && <Notice tone="danger" inline>{submitError}</Notice>}
           <SelectField
@@ -163,7 +164,7 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
           <div className="app-grid app-grid--2">
             <DateField id="staff-leave-start" label="Start date" value={startDate}
               onChange={(event) => setStartDate(event.target.value)} required />
-            <DateField id="staff-leave-end" label="End date" value={endDate}
+            <DateField id="staff-leave-end" label="End date" min={startDate || undefined} value={endDate}
               onChange={(event) => setEndDate(event.target.value)} required />
           </div>
           <div className="app-grid app-grid--2">
@@ -200,7 +201,7 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
           <div>
             <Button type="submit" disabled={submitting || documentUploading}>{documentUploading ? "Uploading document…" : submitting ? "Submitting…" : "Submit leave request"}</Button>
           </div>
-        </form>
+        </Form>
       )}
     </section>
   );

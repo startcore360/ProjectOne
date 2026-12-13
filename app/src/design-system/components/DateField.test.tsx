@@ -47,6 +47,12 @@ describe("design-system DateField", () => {
     expect(screen.queryByRole("dialog", { name: "Choose date" })).not.toBeInTheDocument();
   });
 
+  it("opens the calendar when the date text itself is clicked (QA S5)", () => {
+    render(<Controlled initial="2026-12-05" />);
+    fireEvent.click(screen.getByRole("textbox"));
+    expect(screen.getByRole("dialog", { name: "Choose date" })).toBeInTheDocument();
+  });
+
   it("disables days outside min and max", () => {
     render(<Controlled initial="2026-12-05" min="2026-12-02" max="2026-12-20" />);
     fireEvent.click(screen.getByRole("button", { name: "Choose date" }));

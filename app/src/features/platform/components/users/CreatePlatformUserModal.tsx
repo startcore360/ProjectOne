@@ -1,5 +1,5 @@
 ﻿import type { FormEvent } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, TextField } from "../../../../design-system/components";
 import { PLATFORM_ROLE_LABELS } from "../common/types";
 import type { PlatformRoleItem } from "../../api/platformRoleService";
 
@@ -64,7 +64,7 @@ export function CreatePlatformUserModal({
       description="Creates a two-step-login account in the platform realm. The temporary password is shown once after creation."
       size="sm"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         {createError && <Notice tone="danger">{createError}</Notice>}
         <TextField
           id="app-user-name"
@@ -102,7 +102,7 @@ export function CreatePlatformUserModal({
             Create platform user
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

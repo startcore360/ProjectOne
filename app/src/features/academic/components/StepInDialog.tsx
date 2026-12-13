@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
-import { Button, Modal, Notice, TextAreaField } from "../../../design-system/components";
+import { Form, Button, Modal, Notice, TextAreaField } from "../../../design-system/components";
 
 /**
  * Owner posts (School Admin, College Admin, Management) may not do a teacher's or officer's work,
@@ -56,7 +56,7 @@ export function StepInDialog({
       description={`This job normally belongs to a teacher or officer. You can do ${workLabel} yourself for about 30 minutes. Your reason is saved.`}
       size="md"
     >
-      <form onSubmit={submit} className="app-form">
+      <Form onSubmit={submit} className="app-form">
         {error && <Notice tone="danger">{error}</Notice>}
         <TextAreaField
           id="step-in-dialog-reason"
@@ -75,7 +75,7 @@ export function StepInDialog({
             Step in and continue
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

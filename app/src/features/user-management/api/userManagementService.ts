@@ -224,8 +224,9 @@ export const userManagementService = {
 
   // POST /api/tenants/{tenantId}/users/{userId}/password-reset (USER_PASSWORD_RESET_UNLOCK) -
   // the response carries a one-time plaintext temporary password; see PasswordResetResponse's
-  // own javadoc on the backend for why.
-  resetPassword: (tenantId: string, userId: string, institutionId: string) =>
+  // own javadoc on the backend for why. institutionId null = TENANT scope, only for tenant-wide
+  // accounts such as Management or a Governing body approver (PasswordScopeRequest.java).
+  resetPassword: (tenantId: string, userId: string, institutionId: string | null) =>
     api.post<PasswordResetResponse>(`/tenants/${tenantId}/users/${userId}/password-reset`, { institutionId }),
 
   // TPA-16: is a temporary password still waiting for this person, and show it (audit logged).

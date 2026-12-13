@@ -80,17 +80,20 @@ export function TenantDetailBody({ tenantId, slots = {}, reloadKey }: { tenantId
   const [error, setError] = useState("");
   const [admin, setAdmin] = useState<{ name?: string; email?: string; mobile?: string } | null>(null);
 
-  const load = useCallback(async () => {
-    setError(""); setTenant(undefined);
+  // Fetches without clearing first, so a background reload keeps the page on screen; a retry clears it (below).
+  const fetchAll = useCallback(() => {
     api.get<{ name?: string; email?: string; mobile?: string }>(`/platform/tenants/${tenantId}/first-admin`).then((r) => setAdmin(r.data)).catch(() => setAdmin(null));
-    try {
-      const page = await platformTenantService.getTenants(0, 200);
-      setTenant(page.data.items.find((item) => item.tenantId === tenantId) ?? null);
-      platformTenantService.getProvisioning(tenantId).then((r) => setSetup(r.data)).catch(() => setSetup(null));
-      platformTenantService.getTenantUsage(tenantId).then((r) => setUsage(r.data)).catch(() => setUsage([]));
-    } catch (cause) { setError(readErrorMessage(cause, "Something went wrong. Try again.")); }
+    return platformTenantService.getTenants(0, 200)
+      .then((page) => {
+        setTenant(page.data.items.find((item) => item.tenantId === tenantId) ?? null);
+        setError("");
+        platformTenantService.getProvisioning(tenantId).then((r) => setSetup(r.data)).catch(() => setSetup(null));
+        platformTenantService.getTenantUsage(tenantId).then((r) => setUsage(r.data)).catch(() => setUsage([]));
+      })
+      .catch((cause) => { setError(readErrorMessage(cause, "Something went wrong. Try again.")); });
   }, [tenantId]);
-  useEffect(() => { void load(); }, [load, reloadKey]);
+  const load = useCallback(() => { setError(""); setTenant(undefined); void fetchAll(); }, [fetchAll]);
+  useEffect(() => { void fetchAll(); }, [fetchAll, reloadKey]);
 
   if (error) return <ErrorState title="Could not load this institution" message={error} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />;
   if (tenant === undefined) return <SkeletonCard><SkeletonText height="1.25rem" width="40%" /><SkeletonText lines={5} /></SkeletonCard>;

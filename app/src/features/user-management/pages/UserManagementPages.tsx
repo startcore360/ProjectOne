@@ -109,7 +109,9 @@ export function UserListPage() {
     setErrorMessage("");
     try {
       const { data } = await userManagementService.listUsers(tenantId, scope);
-      setUsers(data.users);
+      // The server already leaves out the reserved SYSTEM job account; this is only a safety net,
+      // so it can never appear as a row or as a "System" Type filter option.
+      setUsers(data.users.filter((u) => u.userType !== "SYSTEM"));
       setState("loaded");
     } catch (error) {
       setUsers([]);
@@ -120,10 +122,12 @@ export function UserListPage() {
 
   // /me/permissions can resolve after this page's first render; keep the scope in step with it
   // until the person picks a scope themselves (ScopeFields' onChange below sets scopeTouched).
-  useEffect(() => {
-    if (scopeTouched) return;
-    setScope(defaultScopeFrom(activePermissions));
-  }, [activePermissions, scopeTouched]);
+  // Adjusted while rendering rather than in an effect, so no frame shows the stale scope.
+  const [seenPermissions, setSeenPermissions] = useState(activePermissions);
+  if (activePermissions !== seenPermissions) {
+    setSeenPermissions(activePermissions);
+    if (!scopeTouched) setScope(defaultScopeFrom(activePermissions));
+  }
 
   // Load once as soon as the real scope is known, so a role limited to one institution sees its
   // users straight away instead of an empty or denied state and a second press of "Load users".
@@ -132,7 +136,8 @@ export function UserListPage() {
     if (!activePermissions) return;
     if (scope.scopeType !== "TENANT" && !scope.institutionId) return;
     autoLoadedRef.current = true;
-    void load();
+    // Started just after this effect, so the "loading" state is set by the load itself, not by the effect.
+    void Promise.resolve().then(load);
   }, [activePermissions, scope, scopeTouched, load]);
 
   const filtered = useMemo(() => {

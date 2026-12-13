@@ -1,6 +1,6 @@
 import { type FormEvent, type ReactNode, useState } from "react";
 import axios from "axios";
-import { Button, Modal, Notice, PasswordField } from "../../../design-system/components";
+import { Form, Button, Modal, Notice, PasswordField } from "../../../design-system/components";
 import { serverMessage } from "../serverMessage";
 import { authService } from "../../../services/modules/authService";
 import { BackupCodes } from "./BackupCodes";
@@ -102,7 +102,7 @@ export function BackupCodesSection({ icon }: BackupCodesSectionProps) {
         {showingCodes ? (
           <BackupCodes codes={codes} continueLabel="Done" onContinue={close} />
         ) : (
-          <form onSubmit={submit} noValidate className="app-profile-dialog-form">
+          <Form onSubmit={submit} noValidate className="app-profile-dialog-form">
             <Notice tone="warning">Your current backup codes will stop working as soon as new ones are made.</Notice>
             {error && <Notice tone="danger">{error}</Notice>}
             <PasswordField
@@ -122,7 +122,7 @@ export function BackupCodesSection({ icon }: BackupCodesSectionProps) {
                 Get new backup codes
               </Button>
             </div>
-          </form>
+          </Form>
         )}
       </Modal>
     </div>

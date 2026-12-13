@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Button, Notice, PageHeader, Panel, StatusBadge, TextField } from "../../../design-system/components";
+import { Form, Button, Notice, PageHeader, Panel, StatusBadge, TextField } from "../../../design-system/components";
 import { feedback } from "../../../hooks";
 import { documentsApi, type CertificateVerification } from "../api/documentsApi";
 import "./documents.css";
@@ -31,13 +31,13 @@ export default function PublicCertificateVerificationPage() {
   return <main className="app-page" style={{ maxWidth: "48rem", margin: "0 auto", padding: "var(--space-4)" }}>
     <PageHeader title="Public certificate verification" description="Check whether an EDU 360 certificate is genuine. Enter the verification code shown on the certificate. You do not need to sign in." />
     <Panel title="Verify certificate">
-      <form className="app-panel__body" onSubmit={(e) => { e.preventDefault(); void verify(); }} noValidate>
+      <Form className="app-panel__body" onSubmit={(e) => { e.preventDefault(); void verify(); }} noValidate>
         <TextField id="public-verify-code" label="Verification code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste the certificate verification code" />
         <div className="docs-form-actions">
           <Button type="submit" busy={busy} disabled={!code.trim()}>Verify certificate</Button>
           {!code.trim() && <p className="eds-field__hint">Enter the code first.</p>}
         </div>
-      </form>
+      </Form>
     </Panel>
     {error && <Notice tone="danger">{error}</Notice>}
     {result && <Panel title="Verification result">

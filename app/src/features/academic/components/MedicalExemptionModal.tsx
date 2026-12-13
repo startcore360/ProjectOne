@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
-import { Button, DateField, Modal, Notice } from "../../../design-system/components";
+import { Form, Button, DateField, Modal, Notice } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { FileDrop } from "../../../components/common/FileDrop";
 
@@ -71,7 +71,7 @@ export default function MedicalExemptionModal({
       title="Request a medical attendance exemption"
       description="Attach a scanned doctor's certificate. The request stays pending until it is reviewed."
     >
-      <form onSubmit={submit} className="app-form">
+      <Form onSubmit={submit} className="app-form">
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="app-form-grid">
           <DateField
@@ -103,7 +103,7 @@ export default function MedicalExemptionModal({
             Submit request
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   FormModal,
   SelectField,
@@ -8,6 +8,7 @@ import {
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { rolldownService, type RolldownOverride } from "../../api/rolldownService";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
+import { useResetOnChange } from "../../../../lib/useLoadStatus";
 
 export interface RolldownOverrideModalProps {
   tenantId: string;
@@ -50,12 +51,11 @@ export function RolldownOverrideModal({
   const { permissions } = useTenantAccess();
   const activeRoleCode = permissions?.activeRoleCode;
 
-  useEffect(() => {
-    if (isOpen) {
-      if (initialMissingRoleCode) setMissingRoleCode(initialMissingRoleCode);
-      if (initialPermissionKind) setPermissionKind(initialPermissionKind);
-    }
-  }, [isOpen, initialMissingRoleCode, initialPermissionKind]);
+  // Opening the form (or opening it for another missing role) fills in what it was opened for.
+  useResetOnChange(isOpen ? `${initialMissingRoleCode ?? ""}|${initialPermissionKind ?? ""}` : null, () => {
+    if (initialMissingRoleCode) setMissingRoleCode(initialMissingRoleCode);
+    if (initialPermissionKind) setPermissionKind(initialPermissionKind);
+  });
 
   const resetForm = () => {
     setMissingRoleCode("VICE_CHANCELLOR");

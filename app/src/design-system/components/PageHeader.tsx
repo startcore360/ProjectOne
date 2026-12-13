@@ -18,15 +18,15 @@ export function PageHeader({
   // Inside a tabbed hub, the hub's tabs are drawn right under this heading.
   const hub = useContext(HubTabsContext);
   const [owner] = useState(() => Symbol("page-header"));
-  const [ownsTabs, setOwnsTabs] = useState(false);
   const claim = hub?.claim;
   const release = hub?.release;
   // Claim once per hub (claim and release are stable); the tabs themselves may change every render.
   useLayoutEffect(() => {
     if (!claim || !release) return undefined;
-    setOwnsTabs(claim(owner));
+    claim(owner);
     return () => release(owner);
   }, [claim, release, owner]);
+  const ownsTabs = hub?.owner === owner;
   return (
     <>
       <header className={cn("eds-page-header", className)}>

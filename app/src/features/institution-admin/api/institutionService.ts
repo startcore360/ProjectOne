@@ -201,6 +201,16 @@ export type SubjectItem = {
   isElective: boolean;
   category: "COMPULSORY" | "OPTIONAL" | "LANGUAGE";
   status: string;
+  /** app.subject.row_version; sent back as If-Match to edit, archive or restore. */
+  rowVersion?: number;
+};
+
+export type SubjectPayload = {
+  subjectCode: string;
+  subjectName: string;
+  credits?: number;
+  isElective?: boolean;
+  category?: SubjectItem["category"];
 };
 
 export type CourseOfferingItem = {
@@ -283,6 +293,8 @@ export type RoomItem = {
   kind: "CLASSROOM" | "LAB" | "GROUND" | "HALL" | "OTHER";
   capacity: number | null;
   status: "ACTIVE" | "INACTIVE";
+  /** app.room.row_version; sent back as If-Match to edit the room or change its status. */
+  row_version?: number;
 };
 
 export type CurriculumVersionItem = {
@@ -799,6 +811,51 @@ export const institutionService = {
     return res.data;
   },
 
+  /** Edit a subject. 409 DUPLICATE_SUBJECT_CODE / DUPLICATE_SUBJECT_NAME (keyed to the field) or VERSION_CONFLICT. */
+  async updateSubject(
+    tenantId: string,
+    institutionId: string,
+    subjectId: string,
+    rowVersion: number,
+    payload: SubjectPayload,
+  ): Promise<SubjectItem> {
+    const res = await api.put<SubjectItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects/${subjectId}`,
+      payload,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
+    return res.data;
+  },
+
+  /** Archive (never delete). 409 SUBJECT_IN_USE while a class still teaches it this year. */
+  async archiveSubject(
+    tenantId: string,
+    institutionId: string,
+    subjectId: string,
+    rowVersion: number,
+  ): Promise<SubjectItem> {
+    const res = await api.post<SubjectItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects/${subjectId}/archive`,
+      null,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
+    return res.data;
+  },
+
+  async restoreSubject(
+    tenantId: string,
+    institutionId: string,
+    subjectId: string,
+    rowVersion: number,
+  ): Promise<SubjectItem> {
+    const res = await api.post<SubjectItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/subjects/${subjectId}/restore`,
+      null,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
+    return res.data;
+  },
+
   async createCourseOffering(
     tenantId: string,
     institutionId: string,
@@ -1074,10 +1131,27 @@ export const institutionService = {
     institutionId: string,
     roomId: string,
     status: RoomItem["status"],
+    rowVersion?: number,
   ): Promise<void> {
     await api.patch(
       `/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}/status`,
       { status },
+      rowVersion ? { headers: { "If-Match": `"${rowVersion}"` } } : undefined,
     );
+  },
+  /** Edit a room. 409 DUPLICATE_ROOM_NAME (keyed to "name") or VERSION_CONFLICT. */
+  async updateRoom(
+    tenantId: string,
+    institutionId: string,
+    roomId: string,
+    rowVersion: number,
+    payload: { name: string; kind: RoomItem["kind"]; capacity: number | null },
+  ): Promise<RoomItem> {
+    const res = await api.put<RoomItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/rooms/${roomId}`,
+      payload,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
+    return res.data;
   },
 };

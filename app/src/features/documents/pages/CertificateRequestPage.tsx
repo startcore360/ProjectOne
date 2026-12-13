@@ -4,6 +4,7 @@ import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
 import PrintableCertificate from "../components/PrintableCertificate";
 import {
+  Form,
   Button, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, Tabs,
   TextAreaField, TextField, humanizeStatus, useReasonDialog,
 } from "../../../design-system/components";
@@ -249,7 +250,7 @@ export default function CertificateRequestPage() {
     ]} />
     {tab === "templates" && canTemplate && <div className="docs-two-col">
       <Panel title="Certificate templates">
-        <form className="app-form" onSubmit={createTemplate} noValidate>
+        <Form className="app-form" onSubmit={createTemplate} noValidate>
           <div className="app-form-grid">
             <TextField id="cert-template-name" label="Template name" required value={templateName} error={fieldErrors.name} onChange={(e) => { setTemplateName(e.target.value); clearField("name"); }} />
             <SelectField id="cert-template-type" label="Type" value={templateType} error={fieldErrors.type} onChange={(e) => setTemplateType(e.target.value)}>
@@ -262,7 +263,7 @@ export default function CertificateRequestPage() {
               onChange={(e) => { setTemplateHtml(e.target.value); clearField("templateHtml"); }} />
           </div>
           <div className="docs-form-actions"><Button type="submit" busy={busy}>Create template</Button></div>
-        </form>
+        </Form>
         <div className="app-panel__body">
           <h3 className="docs-item__title">Saved templates</h3>
           {templates.length === 0
@@ -275,7 +276,7 @@ export default function CertificateRequestPage() {
       </Panel>
     </div>}
     {tab === "clearance" && canDepartmentClearance && <Panel title={isCollege ? "Department equipment clearance" : "Items to return"} description={isCollege ? "Each active college department must record zero outstanding equipment before automated No-Dues can clear." : "Each active department must record zero items still to be returned by the student (for example lab kit or sports gear) before the No-Dues check can clear."}>
-      <form className="app-form-grid" onSubmit={recordDepartmentClearance} noValidate>
+      <Form className="app-form-grid" onSubmit={recordDepartmentClearance} noValidate>
         <SelectField id="clearance-department" label="Department" required value={departmentId} error={fieldErrors.departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
           <option value="">Choose a department</option>{departments.map((item) => <option key={item.departmentId} value={item.departmentId}>{item.departmentName}</option>)}
         </SelectField>
@@ -286,10 +287,10 @@ export default function CertificateRequestPage() {
           <Button type="submit" busy={busy} disabled={!institutionId || !departmentId || !clearanceStudentId}>Save department clearance</Button>
           {(!institutionId || !departmentId || !clearanceStudentId) && <p className="eds-field__hint">Choose an institution, a department and a student.</p>}
         </div>
-      </form>
+      </Form>
     </Panel>}
     {tab === "request" && canRequest && canSearchStudents && <Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the normal approval and issuing steps. Unpaid fees, library fines or transport charges block issuing unless an override is recorded with a reason.">
-      <form className="app-form-grid" onSubmit={requestYearEndTransfer} noValidate>
+      <Form className="app-form-grid" onSubmit={requestYearEndTransfer} noValidate>
         <StudentPicker id="year-end-transfer-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={yearEndStudentId} onChange={setYearEndStudentId} />
         <div className="docs-span-all"><TextAreaField id="year-end-details" label="Transfer or withdrawal details" required maxLength={1000} value={yearEndDetails} error={fieldErrors.details} onChange={(e) => setYearEndDetails(e.target.value)} /></div>
         {canOverride && <div className="docs-span-all"><TextAreaField id="year-end-override" label="Override reason (only if dues are outstanding)" maxLength={1000} value={yearEndOverrideReason} error={fieldErrors.noDuesOverrideReason} onChange={(e) => setYearEndOverrideReason(e.target.value)} /></div>}
@@ -297,10 +298,10 @@ export default function CertificateRequestPage() {
           <Button type="submit" busy={busy} disabled={!institutionId || !yearEndStudentId || !yearEndDetails.trim()}>Request transfer certificate</Button>
           {(!institutionId || !yearEndStudentId || !yearEndDetails.trim()) && <p className="eds-field__hint">Choose an institution and a student, and describe the transfer.</p>}
         </div>
-      </form>
+      </Form>
     </Panel>}
     {tab === "request" && canRequest && <Panel title="Request a certificate" description={"Every request waits until Fees, Library and Transport confirm there are no dues, and department clearance is checked where it applies. This is checked again at approval and at issue. The authorised " + clearanceAuthority + " can override with a reason."}>
-      <form className="app-form-grid" onSubmit={submit} noValidate>
+      <Form className="app-form-grid" onSubmit={submit} noValidate>
         {canSearchStudents
           ? <StudentPicker id="request-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={studentId} onChange={(id) => setStudentId(id)} />
           : <SelectField id="request-student" label="Student" required value={studentId} error={fieldErrors.studentId} onChange={(e) => { setStudentId(e.target.value); const chosen = myStudents.find((item) => item.studentId === e.target.value); if (chosen) setInstitutionId(chosen.institutionId); }}>
@@ -314,7 +315,7 @@ export default function CertificateRequestPage() {
           <Button type="submit" busy={busy} disabled={Boolean(requestBlocker)}>Submit request</Button>
           {requestBlocker && <p className="eds-field__hint">{requestBlocker}</p>}
         </div>
-      </form>
+      </Form>
     </Panel>}
     {tab === "queue" && (canRequest || canApprove || canPrepare || canOverride) && <Panel title="Certificate requests" description="Students and parents raise requests. An approver approves a request here, then Prepare / issue creates the certificate. Nobody can approve their own request.">
       <div className="app-panel__body">

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
+  Form,
   Badge, Button, DateField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, PermissionDeniedState, SelectField, SkeletonPage, StatusBadge, Tabs, TextAreaField, TextField, CheckboxField, Kpi, Modal,
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
@@ -461,7 +462,7 @@ export default function PayrollPage() {
 
               <Modal isOpen={dialog === "component"} onClose={() => setDialog("")} title="Add salary component" description="An earning (such as house rent) or a deduction (such as provident fund) that salary templates can use." size="lg">
                 {dialogError && <Notice tone="danger">{dialogError}</Notice>}
-                <form className="app-form" onSubmit={saveComponent}>
+                <Form className="app-form" onSubmit={saveComponent}>
                     {componentDraft.statutory
                       ? <SelectField id="salary-component-code" label="Statutory deduction" value={componentDraft.componentCode}
                           onChange={(e) => setComponentDraft((current) => ({ ...current, componentCode: e.target.value, componentKind: "DEDUCTION" }))}
@@ -491,11 +492,11 @@ export default function PayrollPage() {
                       The institution must confirm provident fund, professional tax and tax deducted at source rates with its accountant before payroll is finalised.
                     </Notice>}
                     <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Save component</Button></footer>
-                  </form>
+                  </Form>
               </Modal>
               <Modal isOpen={dialog === "template"} onClose={() => setDialog("")} title="New salary template" description="A ready-made salary for one staff category: a basic amount plus the components it includes." size="lg">
                 {dialogError && <Notice tone="danger">{dialogError}</Notice>}
-                <form className="app-form" onSubmit={saveTemplate}>
+                <Form className="app-form" onSubmit={saveTemplate}>
                     <SelectField id="salary-template-category" label={staffCategoryLabel} value={templateDraft.staffCategory}
                       onChange={(e) => setTemplateDraft((current) => ({ ...current, staffCategory: e.target.value }))}
                       options={[{ value: "TEACHING", label: "Teaching" }, { value: "NON_TEACHING", label: "Non-teaching" }, { value: "CONTRACT", label: "Contract" }]} />
@@ -512,11 +513,11 @@ export default function PayrollPage() {
                               : current.componentIds.filter((id) => id !== item.componentId) }))} />)}
                     </fieldset>
                     <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Save template</Button></footer>
-                  </form>
+                  </Form>
               </Modal>
               <Modal isOpen={dialog === "assignment"} onClose={() => setDialog("")} title="Set salary" description="The change is sent for approval. You cannot approve your own request." size="lg">
                 {dialogError && <Notice tone="danger">{dialogError}</Notice>}
-                <form className="app-form" onSubmit={submitSalaryAssignment} noValidate>
+                <Form className="app-form" onSubmit={submitSalaryAssignment} noValidate>
                   <SelectField id="salary-staff" label="Staff member" value={selectedStaffId}
                     onChange={(e) => { setSelectedStaffId(e.target.value); setSalaryErrors((c) => ({ ...c, staff: undefined })); }} error={salaryErrors.staff}
                     options={[{ value: "", label: "Choose staff member" }, ...staff.map((person) => ({ value: person.id, label: person.fullName }))]} />
@@ -528,7 +529,7 @@ export default function PayrollPage() {
                   <TextAreaField id="salary-change-reason" label="Reason for salary change" value={assignmentDraft.reason}
                     onChange={(e) => { setAssignmentDraft((current) => ({ ...current, reason: e.target.value })); setSalaryErrors((c) => ({ ...c, reason: undefined })); }} error={salaryErrors.reason} required rows={2} />
                   <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Submit for approval</Button></footer>
-                </form>
+                </Form>
               </Modal>
             </>
           )}
@@ -560,7 +561,7 @@ export default function PayrollPage() {
                     </tr>)}
                   </DataTable>
                   {preview.status === "DRAFT" && <>
-                    <form className="app-form app-form-divider" onSubmit={addAdjustment}>
+                    <Form className="app-form app-form-divider" onSubmit={addAdjustment}>
                       <h3>Add a reasoned adjustment</h3>
                       <SelectField id="adjustment-staff" label="Staff member" value={adjustmentDraft.lineId}
                         onChange={(e) => setAdjustmentDraft((current) => ({ ...current, lineId: e.target.value }))}
@@ -573,7 +574,7 @@ export default function PayrollPage() {
                       <TextField id="adjustment-reason" label="Reason" value={adjustmentDraft.reason}
                         onChange={(e) => setAdjustmentDraft((current) => ({ ...current, reason: e.target.value }))} required />
                       <Button type="submit" busy={working}>Add adjustment</Button>
-                    </form>
+                    </Form>
                     <Button onClick={() => void runAction("submit")} busy={working} disabled={preview.lines.length === 0}>Submit for approval</Button>
                   </>}
                   {preview.status === "SUBMITTED" && <Notice tone="warning" inline>
@@ -581,20 +582,20 @@ export default function PayrollPage() {
                   </Notice>}
                   {preview.status === "APPROVED" && <Button onClick={() => void runAction("lock")} busy={working}>Lock approved payroll</Button>}
                   {preview.status === "LOCKED" && <div className="payroll-two-column">
-                    <form className="payroll-form-grid" onSubmit={markPaid}>
+                    <Form className="payroll-form-grid" onSubmit={markPaid}>
                       <h3>Record payment</h3>
                       <TextField id="payment-reference" label="Payment reference" value={paymentDraft.paymentReference}
                         onChange={(e) => setPaymentDraft((current) => ({ ...current, paymentReference: e.target.value }))} required />
                       <DateField id="payment-date" label="Payment date" value={paymentDraft.paymentDate}
                         onChange={(e) => setPaymentDraft((current) => ({ ...current, paymentDate: e.target.value }))} required />
                       <Button type="submit" busy={working}>Mark as paid</Button>
-                    </form>
-                    <form className="payroll-form-grid" onSubmit={requestUnlock}>
+                    </Form>
+                    <Form className="payroll-form-grid" onSubmit={requestUnlock}>
                       <h3>Request an unlock</h3>
                       <TextAreaField id="unlock-reason" label="Reason for changing this locked month" value={unlockReason}
                         onChange={(e) => setUnlockReason(e.target.value)} rows={3} required />
                       <Button type="submit" variant="secondary" busy={working}>Submit unlock request</Button>
-                    </form>
+                    </Form>
                   </div>}
                   {preview.status === "PAID" && <Notice tone="success" inline>Payment is recorded. Any later change requires a new audited unlock request.</Notice>}
                   {(preview.status === "LOCKED" || preview.status === "PAID") && <Button variant="secondary" onClick={() => setTab("payslips")}>Open payslips</Button>}

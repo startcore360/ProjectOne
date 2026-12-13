@@ -142,6 +142,12 @@ export default function PickerInput({
         onChange={handleType}
         onBlur={handleBlur}
         onKeyDown={onKeyDown}
+        onClick={(e) => {
+          rest.onClick?.(e);
+          // QA S5: clicking the date text opens the calendar too, not only the small icon. Not on focus,
+          // so tabbing through a form never pops calendars open.
+          if (!e.defaultPrevented && !open && !disabled && !readOnly) openPicker();
+        }}
         aria-describedby={describedBy}
         aria-invalid={invalid}
         aria-haspopup="dialog"

@@ -3,6 +3,7 @@ import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useInstitutions } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import {
+  Form,
   Button,
   DataTable,
   EmptyState,
@@ -204,7 +205,7 @@ export default function TenantSupportPage() {
             title="Raise a support ticket"
             description="Describe the issue. Do not include passwords, one-time codes or other secrets."
           >
-            <form onSubmit={raiseTicket} noValidate>
+            <Form onSubmit={raiseTicket} noValidate>
               <TextField
                 id="tenant-support-subject"
                 label="Subject"
@@ -238,7 +239,7 @@ export default function TenantSupportPage() {
               >
                 Submit ticket
               </Button>
-            </form>
+            </Form>
           </Panel>
 
           <Panel
@@ -274,7 +275,7 @@ export default function TenantSupportPage() {
             title="Grant temporary support access"
             description="Grants are ticket-bound, read-only, and expire automatically after at most 24 hours. You can withdraw them at any time."
           >
-            <form onSubmit={grantAccess} noValidate>
+            <Form onSubmit={grantAccess} noValidate>
               <SelectField
                 id="support-grant-ticket"
                 label="Support ticket"
@@ -314,7 +315,7 @@ export default function TenantSupportPage() {
               <Button type="submit" busy={submitting} disabled={tickets.length === 0}>
                 Grant read-only access
               </Button>
-            </form>
+            </Form>
           </Panel>
 
           <Panel

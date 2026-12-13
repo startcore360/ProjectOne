@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import "./DataProtectionWorkspaceView.css";
 import {
+  Form,
   Button,
   DataTable,
   DateField,
@@ -282,7 +283,7 @@ export function DataProtectionWorkspacePage() {
                 </SkeletonCard>
               </div>
             ) : (
-              <form className="data-protection-workspace__delegation-form" onSubmit={saveDelegation}>
+              <Form className="data-protection-workspace__delegation-form" onSubmit={saveDelegation}>
                 <div className="data-protection-workspace__delegation-grid">
                   <div style={{ flex: "1.4 1 220px", minWidth: "200px" }}>
                     <SelectField
@@ -329,7 +330,7 @@ export function DataProtectionWorkspacePage() {
                     </Button>
                   </div>
                 </div>
-              </form>
+              </Form>
             )}
             {delegationError && <p role="alert" className="app-feedback-error" style={{ marginTop: "var(--space-3)" }}>{delegationError}</p>}
             {delegationSuccess && <p role="status" className="app-feedback-success" style={{ marginTop: "var(--space-3)" }}>DPO delegation saved.</p>}
@@ -357,7 +358,7 @@ export function DataProtectionWorkspacePage() {
         }
       >
         {target && (
-          <form id="data-protection-decision-form" className="data-protection-workspace__decision-form" onSubmit={submitDecision}>
+          <Form id="data-protection-decision-form" className="data-protection-workspace__decision-form" onSubmit={submitDecision}>
             <div className="data-protection-workspace__request-details">
               <p><strong>Tenant:</strong> {target.tenantName}</p>
               <p><strong>Request ID:</strong> <code>{target.id}</code></p>
@@ -385,7 +386,7 @@ export function DataProtectionWorkspacePage() {
               maxLength={1000}
               required={decision === "REJECTED"}
             />
-          </form>
+          </Form>
         )}
       </Modal>
     </div>

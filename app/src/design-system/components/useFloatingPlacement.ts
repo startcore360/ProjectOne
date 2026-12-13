@@ -11,7 +11,7 @@ export type FloatingPlace = {
 /**
  * WHAT: where to draw a dropdown list that is rendered on top of the page (in a portal, `position: fixed`).
  * HOW: measures the field it belongs to, opens below it, and flips above when there is not enough room below.
- * Re-measures on scroll and resize, so the list follows the field.
+ * Re-measures on scroll, window resize and when the field itself changes size, so the list follows the field.
  * WHY: a list drawn inside its field is cut off by any parent that hides overflow (a modal, a table, a card).
  * Drawn on top of the page, it is never cut off. All dropdowns share this so they behave the same.
  */
@@ -23,10 +23,7 @@ export function useFloatingPlacement(
   const [place, setPlace] = useState<FloatingPlace | null>(null);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setPlace(null);
-      return undefined;
-    }
+    if (!open) return undefined;
     const measure = () => {
       const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
@@ -48,11 +45,17 @@ export function useFloatingPlacement(
     measure();
     window.addEventListener("resize", measure);
     window.addEventListener("scroll", measure, true);
+    // The field itself can grow while the list is open (a multi-select's chips wrap onto a new line).
+    // Follow its size too, or the list covers the field. Not every environment has ResizeObserver (jsdom).
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => measure());
+    if (observer && anchor.current) observer.observe(anchor.current);
     return () => {
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
+      observer?.disconnect();
     };
   }, [anchor, open, maxHeight, minWidth, align]);
 
-  return place;
+  // A closed list has no place; the last measured one is ignored rather than cleared in the effect.
+  return open ? place : null;
 }

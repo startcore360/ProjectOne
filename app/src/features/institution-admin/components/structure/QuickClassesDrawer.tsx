@@ -181,6 +181,7 @@ export function QuickClassesDrawer({ onClose, tenantId, institutionId, sessions,
               label="Students per section"
               type="number"
               min={1}
+              max={10000}
               value={capacity}
               onChange={(e) => setCapacity(e.target.value)}
               error={capacityProblem || undefined}

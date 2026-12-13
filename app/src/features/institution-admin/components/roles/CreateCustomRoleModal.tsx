@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
 import { PermissionPicker } from "./PermissionPicker";
 import { FormModal, SelectField, TextField } from "../../../../design-system/components";
@@ -35,9 +35,16 @@ export function CreateCustomRoleModal({
   const [actionCodes, setActionCodes] = useState<string[]>(
     initialActions?.length ? initialActions : ["USER_VIEW"],
   );
-  useEffect(() => {
+  // Opening the form (or opening it from another template) starts from those actions. Done while
+  // rendering, so the form never shows the previous ticks for a frame.
+  const [seenOpening, setSeenOpening] = useState<{ isOpen: boolean; initialActions: typeof initialActions }>({
+    isOpen,
+    initialActions,
+  });
+  if (seenOpening.isOpen !== isOpen || seenOpening.initialActions !== initialActions) {
+    setSeenOpening({ isOpen, initialActions });
     if (isOpen) setActionCodes(initialActions?.length ? initialActions : ["USER_VIEW"]);
-  }, [isOpen, initialActions]);
+  }
   const [error, setError] = useState<string | null>(null);
 
   const [templateId, setTemplateId] = useState("");

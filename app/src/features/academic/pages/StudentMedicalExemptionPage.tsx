@@ -37,8 +37,6 @@ export default function StudentMedicalExemptionPage() {
   const load = useCallback(() => {
     if (!tenantId) return () => undefined;
     let active = true;
-    setBusy(true);
-    setError("");
     api
       .get<Enrollment[]>(
         "/api/tenants/" + tenantId + "/attendance/medical-exemptions/my-enrollments",
@@ -79,7 +77,15 @@ export default function StudentMedicalExemptionPage() {
           title="Your enrolments could not be loaded"
           message={error}
           action={
-            <Button variant="secondary" onClick={() => void load()}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // A retry shows the loading state again; the first load starts in it.
+                setBusy(true);
+                setError("");
+                load();
+              }}
+            >
               Try again
             </Button>
           }

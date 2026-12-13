@@ -2,7 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import "../authPolish.css";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import { Button, Kicker, LinkButton, PasswordField, TextField } from "../../../design-system/components";
+import { Form, Button, Kicker, LinkButton, PasswordField, TextField } from "../../../design-system/components";
 import Edu360Logo from "../../../assets/Edu360Logo";
 import { login } from "../../../services/authManager";
 import { clearLogoutReason, getLogoutReason } from "../../../services/logoutNotice";
@@ -358,7 +358,7 @@ export default function LoginPage() {
             </Button>
           </div>
         ) : (
-        <form onSubmit={submit} noValidate>
+        <Form onSubmit={submit} noValidate>
           <TextField
             id="login-email"
             label="Email"
@@ -386,6 +386,7 @@ export default function LoginPage() {
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={14}
+              validator={(v) => (/^[0-9]{6}$/.test(v.replace(/\s/g, "")) ? null : "Enter the 6-digit code from your authenticator app.")}
               value={code}
               onChange={(e) => changeCode(e.target.value)}
               placeholder="6-digit code"
@@ -400,6 +401,7 @@ export default function LoginPage() {
               autoComplete="off"
               autoCapitalize="characters"
               maxLength={14}
+              validator={(v) => (v.replace(/[\s-]/g, "").length === 10 ? null : "Enter a backup code, like K7QD4-9MXRT.")}
               value={backupCode}
               onChange={(e) => setBackupCode(e.target.value)}
               placeholder="K7QD4-9MXRT"
@@ -455,7 +457,7 @@ export default function LoginPage() {
           <Button type="submit" size="lg" block busy={busy} className="auth-submit">
             {busy ? "Signing in…" : "Sign in"}
           </Button>
-        </form>
+        </Form>
         )}
         <p className="auth-security">
           <span aria-hidden="true">◆</span>Your access follows your institution’s roles and

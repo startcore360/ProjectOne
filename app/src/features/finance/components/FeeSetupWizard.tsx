@@ -279,7 +279,7 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
                 ))}
               </div>
               <div className="app-fee-toolbar">
-                <TextField id="wiz-new-head" label="Add your own fee item" placeholder="e.g. Transport" value={newHead} onChange={(e) => setNewHead(e.target.value)} />
+                <TextField id="wiz-new-head" label="Add your own fee item" minLength={2} maxLength={100} placeholder="e.g. Transport" value={newHead} onChange={(e) => setNewHead(e.target.value)} />
                 <Button type="button" variant="secondary" busy={busy} disabled={!newHead.trim()} onClick={() => void addHead()}>Add</Button>
               </div>
             </>
@@ -368,7 +368,7 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
                 {manualPlan.map((row, i) => (
                   <div key={i} className="app-fee-row app-fee-row--plan">
                     <span className="app-fee-no">{i + 1}</span>
-                    <TextField id={"wiz-plan-date-" + i} label={`Due date ${i + 1}`} type="date" value={row.dueDate}
+                    <TextField id={"wiz-plan-date-" + i} label={`Due date ${i + 1}`} type="date" required value={row.dueDate}
                       onChange={(e) => setManualPlan((old) => old!.map((r, n) => n === i ? { ...r, dueDate: e.target.value } : r))} />
                     <TextField id={"wiz-plan-share-" + i} label={`Share ${i + 1} (%)`} type="number" min="0" max="100" value={row.share}
                       onChange={(e) => setManualPlan((old) => old!.map((r, n) => n === i ? { ...r, share: e.target.value } : r))} />

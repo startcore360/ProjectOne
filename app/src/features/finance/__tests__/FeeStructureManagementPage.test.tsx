@@ -208,7 +208,7 @@ describe("FeeStructureManagementPage", () => {
     await openTab(user, "Fee limits");
     await screen.findByRole("option", { name: "Standard fee policy · v1" });
     expect(await screen.findAllByText("Tuition")).not.toHaveLength(0);
-    const maximum = screen.getByLabelText("Maximum amount");
+    const maximum = screen.getByLabelText(/^Maximum amount/);
     await user.clear(maximum);
     await user.type(maximum, "50000");
     await user.click(screen.getByRole("button", { name: "Save policy changes" }));

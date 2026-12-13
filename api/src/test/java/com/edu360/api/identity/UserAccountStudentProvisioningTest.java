@@ -41,7 +41,7 @@ class UserAccountStudentProvisioningTest {
         when(tenant.getKeycloakRealm()).thenReturn("tenant-realm");
         when(tenant.getPlanId()).thenReturn(null);
         when(tenants.findById(tenantId)).thenReturn(Optional.of(tenant));
-        when(accounts.countByIdTenantIdAndStatusNot(tenantId, UserAccountStatus.DEACTIVATED)).thenReturn(0L);
+        when(accounts.countByIdTenantIdAndStatusNotAndUserTypeNot(tenantId, UserAccountStatus.DEACTIVATED, UserType.SYSTEM)).thenReturn(0L);
         when(permissions.can(any(), eq("USER_CREATE"), any(), any())).thenReturn(PermissionDecision.allow());
         when(permissions.can(any(), eq("SEAT_ALLOCATE"), any(), any())).thenReturn(PermissionDecision.deny("DENIED", "Not permitted."));
         when(accounts.save(any(UserAccount.class))).thenAnswer(invocation -> invocation.getArgument(0));

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { readErrorMessage } from "../common/types";
-import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import {
   platformTenantService,
   type CommercialCatalogItemDto,
@@ -94,7 +94,7 @@ export function CommercialCatalogModal({ isOpen, item, onClose, onSaved }: Comme
     <Modal isOpen={isOpen} onClose={onClose} kicker="COMMERCIAL CATALOG"
       title={item ? "Edit catalog item" : "Add catalog item"} titleId="catalog-item-title" size="lg"
       description="Catalog items define reusable module, capacity and service pricing for plans and customer quotes.">
-      <form onSubmit={submit}>
+      <Form onSubmit={submit}>
         {item && <Notice tone="info">Catalog identity fields are locked because plans and invoice history may reference this item.</Notice>}
         <div className="app-form-grid">
           <TextField id="catalog-item-code" label="Item code" required value={draft.itemCode}
@@ -164,7 +164,7 @@ export function CommercialCatalogModal({ isOpen, item, onClose, onSaved }: Comme
           <Button variant="secondary" onClick={onClose}>Cancel</Button>
           <Button type="submit" busy={saving}>{item ? "Save catalog item" : "Create catalog item"}</Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

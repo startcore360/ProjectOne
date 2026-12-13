@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { QuickRoomsDrawer } from "./QuickRoomsDrawer";
+import { RoomEditModal } from "./RoomEditModal";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import {
   Button,
@@ -88,6 +89,7 @@ export function AcademicSchedulePanel({
   const [roomKind, setRoomKind] = useState<RoomItem["kind"]>("CLASSROOM");
   const [roomCapacity, setRoomCapacity] = useState("");
   const [quickRooms, setQuickRooms] = useState(false);
+  const [editingRoom, setEditingRoom] = useState<RoomItem | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -436,6 +438,7 @@ export function AcademicSchedulePanel({
         institution.institutionId,
         room.room_id,
         room.status === "ACTIVE" ? "INACTIVE" : "ACTIVE",
+        room.row_version,
       );
       setRooms(await institutionService.listRooms(tenantId, institution.institutionId));
       setMessage(
@@ -969,16 +972,43 @@ export function AcademicSchedulePanel({
                   {r.capacity != null ? `${r.capacity} seats` : "Capacity not set"} ·{" "}
                   {r.status ? sentenceCase(r.status) : ""}
                 </span>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={readOnly || busy}
-                  onClick={() => void toggleRoom(r)}
-                >
-                  {r.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                </Button>
+                <div className="app-inline-actions">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    aria-label={`Edit ${r.name || "room"}`}
+                    disabled={readOnly || busy || !r.row_version}
+                    onClick={() => setEditingRoom(r)}
+                  >
+                    Edit
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={readOnly || busy}
+                    onClick={() => void toggleRoom(r)}
+                  >
+                    {r.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                  </Button>
+                </div>
               </div>
             ))
+          )}
+          {editingRoom && (
+            <RoomEditModal
+              key={editingRoom.room_id}
+              tenantId={tenantId}
+              institutionId={institution.institutionId}
+              room={editingRoom}
+              rooms={rooms}
+              onClose={() => setEditingRoom(null)}
+              onSaved={async (saved) => {
+                setEditingRoom(null);
+                setError("");
+                setMessage(`${saved.name} was saved. Timetable slots that use this room show the new details.`);
+                setRooms(await institutionService.listRooms(tenantId, institution.institutionId));
+              }}
+            />
           )}
         </div>
       </Panel>

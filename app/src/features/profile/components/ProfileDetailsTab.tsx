@@ -36,12 +36,14 @@ export interface ProfileDetailsTabProps {
   isPlatform: boolean;
   onSaved: (profile: ProfileResponse) => void;
   onDirtyChange: (dirty: boolean) => void;
+  // The signed-in tenant user's assigned role name (e.g. "School admin"), from the auth store.
+  activeRoleName?: string | null;
 }
 
 // PROFILE_EDIT_OWN (Scope: Self). Read view first; "Edit" opens the form. Only the display name
 // (and, for tenant accounts, the mobile number) can change - email doubles as the Keycloak login
 // name and the role is assigned by an administrator, so both are shown locked.
-export function ProfileDetailsTab({ profile, isPlatform, onSaved, onDirtyChange }: ProfileDetailsTabProps) {
+export function ProfileDetailsTab({ profile, isPlatform, onSaved, onDirtyChange, activeRoleName = null }: ProfileDetailsTabProps) {
   const [editing, setEditing] = useState(false);
   const [displayName, setDisplayName] = useState(profile.displayName);
   const [mobile, setMobile] = useState(profile.mobile ?? "");
@@ -132,6 +134,14 @@ export function ProfileDetailsTab({ profile, isPlatform, onSaved, onDirtyChange 
         </dt>
         <dd>{roleLabel(profile)}</dd>
       </div>
+      {!isPlatform && activeRoleName?.trim() && (
+        <div className="app-profile-field">
+          <dt>
+            Role <span className="app-profile-lock" title="Managed by your administrator"><LockIcon /></span>
+          </dt>
+          <dd>{activeRoleName.trim()}</dd>
+        </div>
+      )}
     </>
   );
 

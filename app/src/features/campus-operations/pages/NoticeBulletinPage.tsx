@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Form,
   PageHeader,
   Button,
   EmptyState,
@@ -255,7 +256,7 @@ export default function NoticeBulletinPage() {
 
       <Modal isOpen={composeOpen} onClose={() => setComposeOpen(false)} size="lg" title="New notice or circular"
         description={submitOnly ? "Write the notice, then send it to the Principal. Nobody sees it until it is approved." : "Save a draft, publish it, or send it for a second person's approval."}>
-        <form className="app-form" onSubmit={(e) => { e.preventDefault(); void publish(); }}>
+        <Form className="app-form" onSubmit={(e) => { e.preventDefault(); void publish(); }}>
           <TextField id="notice-title" label="Title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required
             placeholder="e.g. End-of-term examinations schedule announcement" />
           <TextAreaField id="notice-body" label="Message" value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={5} required
@@ -282,18 +283,18 @@ export default function NoticeBulletinPage() {
             <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
             <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{submitOnly ? "Send to Principal for approval" : approvalRequired || (classOnlyPublisher && !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) ? "Send for approval" : "Publish notice"}</Button>
           </footer>
-        </form>
+        </Form>
       </Modal>
 
       <Modal isOpen={Boolean(approving)} onClose={() => setApproving(null)} size="md" title="Approve this notice"
         description={approving ? `"${approving.title}" will be published to its audience straight away.` : undefined}>
-        <form className="app-form" onSubmit={(e) => { e.preventDefault(); if (approving && approveReason.trim()) { const target = approving; setApproving(null); void approve(target, approveReason); } }}>
+        <Form className="app-form" onSubmit={(e) => { e.preventDefault(); if (approving && approveReason.trim()) { const target = approving; setApproving(null); void approve(target, approveReason); } }}>
           <TextAreaField id="notice-approve-reason" label="Reason for approving" rows={3} required value={approveReason} onChange={(event) => setApproveReason(event.target.value)} />
           <footer className="app-modal__footer">
             <Button type="button" variant="secondary" onClick={() => setApproving(null)}>Cancel</Button>
             <Button type="submit" disabled={!approveReason.trim()}>Approve and publish</Button>
           </footer>
-        </form>
+        </Form>
       </Modal>
     </div>
   );

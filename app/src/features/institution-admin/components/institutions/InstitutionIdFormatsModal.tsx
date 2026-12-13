@@ -7,6 +7,7 @@ import {
   type InstitutionItem,
   type InstitutionIdFormats,
 } from "../../api/institutionService";
+import { useLoadStatus, useResetOnChange } from "../../../../lib/useLoadStatus";
 
 export interface InstitutionIdFormatsModalProps {
   tenantId: string;
@@ -24,14 +25,15 @@ export function InstitutionIdFormatsModal({
   const [studentFormat, setStudentFormat] = useState("");
   const [staffFormat, setStaffFormat] = useState("");
   const [formats, setFormats] = useState<InstitutionIdFormats | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const loadKey = institution ? `${tenantId}|${institution.institutionId}` : null;
+  const { loading, error: loadError, finish } = useLoadStatus(loadKey);
+  const [saveError, setSaveError] = useState("");
+  const error = saveError || loadError;
+  useResetOnChange(loadKey, () => setSaveError(""));
 
   useEffect(() => {
-    if (!institution) return;
+    if (!institution || !loadKey) return;
     let active = true;
-    setLoading(true);
-    setError("");
     void institutionService
       .getIdFormats(tenantId, institution.institutionId)
       .then((value) => {
@@ -39,21 +41,19 @@ export function InstitutionIdFormatsModal({
         setFormats(value);
         setStudentFormat(value.studentIdFormat ?? "");
         setStaffFormat(value.staffIdFormat ?? "");
+        finish(loadKey);
       })
       .catch((cause: unknown) => {
-        if (active) setError(getApiErrorMessage(cause) || "Could not load institution ID formats.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) finish(loadKey, getApiErrorMessage(cause) || "Could not load institution ID formats.");
       });
     return () => {
       active = false;
     };
-  }, [tenantId, institution]);
+  }, [tenantId, institution, loadKey, finish]);
 
   const submit = async () => {
     if (!institution) return;
-    setError("");
+    setSaveError("");
     try {
       const saved = await institutionService.setIdFormats(tenantId, institution.institutionId, {
         studentIdFormat: studentFormat.trim(),
@@ -62,7 +62,7 @@ export function InstitutionIdFormatsModal({
       setFormats(saved);
       onSaved(saved);
     } catch (cause: unknown) {
-      setError(getApiErrorMessage(cause) || "Could not save institution ID formats.");
+      setSaveError(getApiErrorMessage(cause) || "Could not save institution ID formats.");
     }
   };
 

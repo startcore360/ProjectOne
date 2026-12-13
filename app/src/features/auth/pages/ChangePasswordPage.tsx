@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import { Button, Kicker, LinkButton, PasswordField } from "../../../design-system/components";
+import { Form, Button, Kicker, LinkButton, PasswordField } from "../../../design-system/components";
 import Edu360Logo from "../../../assets/Edu360Logo";
 import { useAppSelector } from "../../../store/hooks";
 import { changePassword, idleLogout, logout } from "../../../services/authManager";
@@ -69,7 +69,7 @@ export default function ChangePasswordPage() {
             {error}
           </div>
         )}
-        <form onSubmit={submit} noValidate>
+        <Form onSubmit={submit} noValidate>
           <PasswordField
             id="current-password"
             label="Current password"
@@ -98,7 +98,7 @@ export default function ChangePasswordPage() {
           <Button type="submit" size="lg" block busy={busy} className="auth-submit">
             {busy ? "Saving…" : "Save new password"}
           </Button>
-        </form>
+        </Form>
         {!mustChangePassword && (
           <>
             <LinkButton className="auth-cancel-link" onClick={() => navigate("/profile")}>

@@ -115,6 +115,8 @@ public class RoleAssignmentService {
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Target user " + targetUserId + " does not exist in tenant " + tenantId
                 ));
+        // 3a. The reserved SYSTEM job actor never receives a role (403).
+        UserGovernanceGuard.assertNotSystemAccount(targetAccount);
 
         // 4. Resolve RoleDefinition (from existing tenant role or standard role template)
         RoleDefinition roleDefinition = resolveRoleDefinition(tenantId, principal.userAccountId(), request);
@@ -256,6 +258,10 @@ public class RoleAssignmentService {
             );
         }
 
+        // The reserved SYSTEM job actor's assignments are never changed by an admin (403).
+        userAccountRepository.findById(new UserAccountId(tenantId, assignment.getUserAccountId()))
+                .ifPresent(account -> UserGovernanceGuard.assertNotSystemAccount(account));
+
         // Authorize action (ROLE_ASSIGN or ROLE_ASSIGN_NON_SENSITIVE)
         RbacScope scope = resolveScopeFromAssignment(assignment);
         boolean hasRoleAssign = permissionEvaluatorService
@@ -336,8 +342,9 @@ public class RoleAssignmentService {
             RbacScope ownScope = permissionEvaluatorService.ownScope(principal);
             authorizeAny(principal, LIST_ASSIGNMENTS_ACTIONS, ownScope, RbacTarget.of(targetUserId));
 
-            userAccountRepository.findById(new UserAccountId(tenantId, targetUserId))
+            var targetAccount = userAccountRepository.findById(new UserAccountId(tenantId, targetUserId))
                     .orElseThrow(() -> new ResourceNotFoundException("User " + targetUserId + " was not found."));
+            UserGovernanceGuard.assertNotSystemAccount(targetAccount);
             boolean inScope = ownScope.scopeType() == ScopeType.TENANT
                     || assignments.stream().anyMatch(a -> a.getStatus() == AssignmentStatus.ACTIVE && within(a, ownScope));
             if (!inScope) {

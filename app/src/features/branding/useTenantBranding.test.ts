@@ -62,6 +62,28 @@ describe("useTenantBranding", () => {
     expect(api.get).not.toHaveBeenCalled();
   });
 
+  it("exposes the tenant name once branding arrives, and stops loading", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: { hasLogo: false, logoVersion: null, primary: null, accent: null, tenantName: "  Green Valley School " },
+    });
+
+    const { result } = renderHook(() => useTenantBranding("tenant-name"));
+    expect(result.current.loading).toBe(true);
+    expect(result.current.tenantName).toBeNull();
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.tenantName).toBe("Green Valley School");
+  });
+
+  it("stops loading with no name when branding cannot be fetched", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("down"));
+
+    const { result } = renderHook(() => useTenantBranding("tenant-down"));
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.tenantName).toBeNull();
+  });
+
   it("handles tenant switching correctly", async () => {
     const mockBrandingA = { hasLogo: false, logoVersion: null, primary: "#111111", accent: null };
     const mockBrandingB = { hasLogo: false, logoVersion: null, primary: "#222222", accent: null };

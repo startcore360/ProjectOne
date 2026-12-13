@@ -2,29 +2,36 @@ import { useCallback, useEffect, useState } from "react";
 import { Button, ErrorState, Panel, SkeletonCard, SkeletonText } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { studentOnboardingService, type StudentSensitiveDetails } from "../../api/studentOnboardingService";
+import { useLoadStatus } from "../../../../lib/useLoadStatus";
 
 export function StudentSensitiveDetailsPanel({ tenantId, studentId }: { tenantId: string; studentId: string }) {
-  const [details, setDetails] = useState<StudentSensitiveDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [denied, setDenied] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  // Everything below belongs to one load (student + attempt), so a retry or another student never
+  // shows the previous answer, error or "denied" for a moment.
+  const loadKey = `${tenantId}/${studentId}#${attempt}`;
+  const { loading, error, finish } = useLoadStatus(loadKey);
+  const [loaded, setLoaded] = useState<{ key: string; details: StudentSensitiveDetails | null; denied: boolean } | null>(null);
+  const current = !loading && loaded?.key === loadKey ? loaded : null;
+  const details = current?.details ?? null;
+  const denied = current?.denied ?? false;
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(""); setDenied(false); setDetails(null);
     studentOnboardingService.sensitiveDetails(tenantId, studentId)
-      .then((result) => { if (active) setDetails(result.data); })
+      .then((result) => {
+        if (!active) return;
+        setLoaded({ key: loadKey, details: result.data, denied: false });
+        finish(loadKey);
+      })
       .catch((cause: unknown) => {
         if (!active) return;
         const status = (cause as { response?: { status?: number } })?.response?.status;
-        setDenied(status === 403);
-        setError(`${getApiErrorMessage(cause)} Ask your institution admin or EDU 360 support if this keeps happening.`);
-      })
-      .finally(() => { if (active) setLoading(false); });
+        setLoaded({ key: loadKey, details: null, denied: status === 403 });
+        finish(loadKey, `${getApiErrorMessage(cause)} Ask your institution admin or EDU 360 support if this keeps happening.`);
+      });
     return () => { active = false; };
-  }, [tenantId, studentId, attempt]);
+  }, [tenantId, studentId, loadKey, finish]);
 
   const fields: [string, string | null | undefined][] = details ? [
     ["Gender", details.gender], ["Blood group", details.bloodGroup], ["Allergies", details.allergies],

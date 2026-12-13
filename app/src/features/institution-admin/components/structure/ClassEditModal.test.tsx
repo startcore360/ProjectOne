@@ -48,7 +48,7 @@ describe("ClassEditModal", () => {
     const updateClass = vi.spyOn(institutionService, "updateSchoolClass").mockResolvedValue(cls);
     const updateSection = vi.spyOn(institutionService, "updateSection").mockResolvedValue(sec("s2", "C"));
     const { onClose } = setup();
-    fireEvent.change(screen.getByLabelText("Section B name"), { target: { value: "C" } });
+    fireEvent.change(screen.getByLabelText(/^Section B name/), { target: { value: "C" } });
     fireEvent.change(screen.getByLabelText("Students in section B"), { target: { value: "35" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(screen.getByText("Rename section B to C.")).toBeInTheDocument();
@@ -69,7 +69,7 @@ describe("ClassEditModal", () => {
   it("refuses two sections with the same name", async () => {
     const updateSection = vi.spyOn(institutionService, "updateSection");
     setup();
-    fireEvent.change(screen.getByLabelText("Section B name"), { target: { value: "a" } });
+    fireEvent.change(screen.getByLabelText(/^Section B name/), { target: { value: "a" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await screen.findByText(/same name/)).toBeInTheDocument();
     expect(updateSection).not.toHaveBeenCalled();

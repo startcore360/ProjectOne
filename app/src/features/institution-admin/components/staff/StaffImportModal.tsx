@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  Form,
   Badge,
   Button,
   DataTable,
@@ -221,7 +222,7 @@ export function StaffImportModal({
       description="Three steps. Nothing is saved until you press Add."
       size="lg"
     >
-      <form className="app-form" onSubmit={check}>
+      <Form className="app-form" onSubmit={check}>
         <div className="app-steps">
           <section className="app-step" aria-labelledby="staff-step-1">
             <h3 id="staff-step-1">
@@ -357,7 +358,7 @@ export function StaffImportModal({
             </Button>
           )}
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

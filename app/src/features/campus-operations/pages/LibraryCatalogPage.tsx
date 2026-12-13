@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  Form,
   Button, CheckboxField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText,
   StatusBadge, Tabs, TextField,
 } from "../../../design-system/components";
@@ -242,7 +243,7 @@ export default function LibraryCatalogPage() {
 
     {activeTab === "catalog" && <Panel title="Catalogue"><div className="app-panel__body app-stack">
       <TextField id="library-search" label="Search title or ISBN" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" />
-      {can("CATALOG_MANAGE") && <div className="campus-section"><h3 className="campus-section__title">Add a book</h3><form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.addBook(tenant, {
+      {can("CATALOG_MANAGE") && <div className="campus-section"><h3 className="campus-section__title">Add a book</h3><Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.addBook(tenant, {
         institutionId: institution, title, author, isbn, category, copies: Number(copyCount),
       }), "Book and copies added to the catalogue.", () => { setTitle(""); setAuthor(""); setIsbn(""); setCategory(""); setCopyCount("1"); })}>
         <TextField id="library-title" label="Title" required value={title} error={fieldErrors.title} onChange={(e) => { setTitle(e.target.value); clearField("title"); }} />
@@ -254,7 +255,7 @@ export default function LibraryCatalogPage() {
           <Button busy={busy} disabled={!title.trim()} type="submit">Add book</Button>
           {!title.trim() && <p className="eds-field__hint">Enter a title first.</p>}
         </div>
-      </form></div>}
+      </Form></div>}
       {!loading && books.length === 0 ? (
         <EmptyState icon="file-text" title="No books in the catalogue yet"
           description="No catalogue items match this institution yet. Add a book if you have library-management access, or ask your Admin to check the catalogue setup." />
@@ -269,7 +270,7 @@ export default function LibraryCatalogPage() {
         <SelectField id="library-manage-book" label="Book" value={manageBookId} onChange={(e) => setManageBookId(e.target.value)}>
           <option value="">Select a book</option>{books.map((book) => <option key={book.id} value={book.id}>{book.title}</option>)}
         </SelectField>
-        <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, async () => {
+        <Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, async () => {
           await campusOperationsApi.addCopy(tenant, manageBookId, { institutionId: institution, accessionNumber });
         }, "Book copy added.", () => setAccessionNumber(""))}>
           <TextField id="library-accession" label="Accession number" required maxLength={80} value={accessionNumber} error={fieldErrors.accessionNumber} onChange={(e) => { setAccessionNumber(e.target.value); clearField("accessionNumber"); }} />
@@ -277,7 +278,7 @@ export default function LibraryCatalogPage() {
             <Button type="submit" busy={busy} disabled={!manageBookId || !accessionNumber.trim()}>Add copy</Button>
             {(!manageBookId || !accessionNumber.trim()) && <p className="eds-field__hint">{!manageBookId ? "Choose a book first." : "Enter an accession number."}</p>}
           </div>
-        </form>
+        </Form>
         {manageBookId && (managedCopies.length === 0 ? <EmptyState icon="file-text" title="No copies recorded" description="No individual copies are recorded for this book yet." /> :
           <ul className="campus-list">{managedCopies.map((copy) => <li key={copy.id} className="campus-list__item">
             <span>{copy.accession_number} <StatusBadge value={copy.status} label={libraryStatusLabel(copy.status)} /></span>
@@ -287,7 +288,7 @@ export default function LibraryCatalogPage() {
     </div></Panel>}
 
     {activeTab === "circulation" && <Panel title="Issue a copy"><div className="app-panel__body app-stack">
-      <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.issueBook(tenant, {
+      <Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.issueBook(tenant, {
         institutionId: institution, bookId: issueBookId, copyId: issueCopyId,
         ...personBody(borrowerId, "borrowerUserId", "borrowerStudentId"), dueDate,
       }), "Book copy issued.")}>
@@ -305,7 +306,7 @@ export default function LibraryCatalogPage() {
           <Button type="submit" busy={busy} disabled={Boolean(issueBlocker)}>Issue book</Button>
           {issueBlocker && <p className="eds-field__hint">{issueBlocker}</p>}
         </div>
-      </form>
+      </Form>
     </div></Panel>}
 
     {activeTab === "circulation" && <Panel title="Circulation register"><div className="app-panel__body app-stack">
@@ -340,7 +341,7 @@ export default function LibraryCatalogPage() {
     </div></Panel>}
 
     {activeTab === "reservations" && <Panel title="Reservations"><div className="app-panel__body app-stack">
-      <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.reserveBook(tenant, {
+      <Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.reserveBook(tenant, {
         institutionId: institution, bookId: reserveBookId, ...personBody(reserveBorrowerId, "borrowerUserId", "borrowerStudentId"),
       }), "Reservation added to the queue.")}>
         <SelectField id="library-reserve-book" label="Book" required value={reserveBookId} error={fieldErrors.bookId} onChange={(e) => setReserveBookId(e.target.value)}>
@@ -353,7 +354,7 @@ export default function LibraryCatalogPage() {
           <Button type="submit" busy={busy} disabled={!reserveBookId || !reserveBorrowerId}>Reserve book</Button>
           {(!reserveBookId || !reserveBorrowerId) && <p className="eds-field__hint">Choose a book and a borrower.</p>}
         </div>
-      </form>
+      </Form>
       {!loading && reservations.length === 0 ? (
         <EmptyState icon="file-text" title="No reservations" description="Reservations appear here in queue order." />
       ) : (
@@ -363,20 +364,20 @@ export default function LibraryCatalogPage() {
 
     {activeTab === "rules" && <Panel title="Member-type fine rules"><div className="app-panel__body app-stack">
       <p className="campus-banner-text">Set grace days, daily fine, maximum fine and renewal limit separately for students and staff.</p>
-      {memberPolicies.map((item) => <form key={item.member_type} className="app-form-grid" noValidate onSubmit={(e) => void saveMemberRules(item, e)}>
+      {memberPolicies.map((item) => <Form key={item.member_type} className="app-form-grid" noValidate onSubmit={(e) => void saveMemberRules(item, e)}>
         <h3 className="campus-section__title campus-span-all">{item.member_type === "STUDENT" ? "Students" : "Staff"}</h3>
         <TextField id={`rules-${item.member_type}-grace`} label="Grace days" type="number" min="0" required value={item.grace_period_days} onChange={(e) => setMember(item.member_type, { grace_period_days: Number(e.target.value) })} />
         <TextField id={`rules-${item.member_type}-daily`} label="Daily fine (INR)" type="number" min="0" step="0.01" required value={item.daily_amount} onChange={(e) => setMember(item.member_type, { daily_amount: Number(e.target.value) })} />
         <TextField id={`rules-${item.member_type}-max`} label="Maximum fine (INR)" type="number" min="0" step="0.01" required value={item.maximum_amount} onChange={(e) => setMember(item.member_type, { maximum_amount: Number(e.target.value) })} />
         <TextField id={`rules-${item.member_type}-renewals`} label="Maximum renewals" type="number" min="0" required value={item.max_renewals} onChange={(e) => setMember(item.member_type, { max_renewals: Number(e.target.value) })} />
         <div className="campus-form-actions"><Button type="submit" busy={busy}>Save {item.member_type === "STUDENT" ? "student" : "staff"} rules</Button></div>
-      </form>)}
+      </Form>)}
       {memberPolicies.length === 0 && !loading && <EmptyState icon="file-text" title="No member fine rules yet" description="Ask your Admin to review the library settings." />}
     </div></Panel>}
 
     {activeTab === "rules" && <Panel title="Overdue fine policy"><div className="app-panel__body app-stack">
       {policy?.is_placeholder_default && <Notice tone="warning">This is a placeholder policy that nobody has approved. Review it and save your institution's real policy before you rely on fine amounts.</Notice>}
-      <form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.updateFinePolicy(tenant, {
+      <Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.updateFinePolicy(tenant, {
         institutionId: institution, gracePeriodDays: Number(grace), calculationMode: "FLAT_DAILY_AMOUNT",
         dailyAmount: Number(dailyAmount), dayBasis, fineCap: Number(cap), workingDays,
       }), "Fine policy saved.")}>
@@ -393,7 +394,7 @@ export default function LibraryCatalogPage() {
           <Button type="submit" busy={busy} disabled={dayBasis === "WORKING_DAYS" && workingDays.length === 0}>Save fine policy</Button>
           {dayBasis === "WORKING_DAYS" && workingDays.length === 0 && <p className="eds-field__hint">Select at least one working day.</p>}
         </div>
-      </form>
+      </Form>
     </div></Panel>}
 
     {activeTab === "fines" && <Panel title="Outstanding assessed fines"><div className="app-panel__body app-stack">

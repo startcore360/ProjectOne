@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import {
+  Form,
   Button,
   DateField,
   EmptyState,
@@ -260,7 +261,7 @@ export default function DisciplinaryIncidentManagementPage() {
 
       {canManage && (
         <Panel title="Record incident">
-          <form className="grid gap-3 md:grid-cols-2" onSubmit={create}>
+          <Form className="grid gap-3 md:grid-cols-2" onSubmit={create}>
             <StudentPicker id="discipline-student" tenantId={tenantId} institutionId={institutionId || undefined} required value={studentId} onChange={setStudentId} />
             <DateField id="discipline-date" label="Incident date" required value={incidentDate} onChange={(e) => setIncidentDate(e.target.value)} />
             <SelectField id="discipline-severity" label="Severity" value={severity} onChange={(e) => setSeverity(e.target.value)} options={SEVERITY_OPTIONS} />
@@ -281,7 +282,7 @@ export default function DisciplinaryIncidentManagementPage() {
               </Button>
               {incidentReason && <span className="text-sm text-[var(--color-text-muted)]">{incidentReason}</span>}
             </div>
-          </form>
+          </Form>
         </Panel>
       )}
 

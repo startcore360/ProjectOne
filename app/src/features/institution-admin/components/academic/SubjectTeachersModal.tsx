@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, Modal, MultiSelectField, Notice } from "../../../../design-system/components";
+import { Form, Button, Modal, MultiSelectField, Notice } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { academicService, type CoverageRow } from "../../api/academicService";
 import { staffService, type TeacherLookupItem } from "../../api/staffService";
@@ -105,7 +105,7 @@ export function SubjectTeachersModal({ tenantId, institutionId, row, onClose, on
       description={`Who teaches ${where}. Up to ${MAX_TEACHERS_PER_SUBJECT} teachers.`}
       size="md"
     >
-      <form onSubmit={review} className="app-stack">
+      <Form onSubmit={review} className="app-stack">
         {problems.length > 0 && (
           <Notice tone="danger">
             Some changes were not saved:
@@ -168,7 +168,7 @@ export function SubjectTeachersModal({ tenantId, institutionId, row, onClose, on
             </Button>
           </div>
         )}
-      </form>
+      </Form>
     </Modal>
   );
 }

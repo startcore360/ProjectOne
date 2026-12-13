@@ -33,14 +33,17 @@ export function CalendarTab() {
 function SchoolWeeklyOff({ institutionId }: { institutionId: string }) {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const [rules, setRules] = useState<WeeklyOffRuleItem[] | null>(null);
-  const load = useCallback(async () => {
-    try {
-      setRules(await institutionService.listWeeklyOff(tenantId, institutionId));
-    } catch (cause: unknown) {
-      toast.error("Could not load the weekly pattern", getApiErrorMessage(cause));
-      setRules([]);
-    }
-  }, [tenantId, institutionId]);
+  const load = useCallback(
+    () =>
+      institutionService
+        .listWeeklyOff(tenantId, institutionId)
+        .then((items) => setRules(items))
+        .catch((cause: unknown) => {
+          toast.error("Could not load the weekly pattern", getApiErrorMessage(cause));
+          setRules([]);
+        }),
+    [tenantId, institutionId],
+  );
   useEffect(() => {
     void load();
   }, [load]);

@@ -1,5 +1,5 @@
 ﻿import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { PageHeader, ErrorState,
+import { Form, PageHeader, ErrorState,
   Button,
   DataTable,
   MetricCard,
@@ -496,12 +496,12 @@ export function TicketsView() {
       </Panel>
       {canManageTickets && (
         <Panel title="Reply" description="Write to the team. The institution does not see this.">
-          <form onSubmit={(e) => void handleSubmitComment(e)} className="app-form" noValidate>
+          <Form onSubmit={(e) => void handleSubmitComment(e)} className="app-form" noValidate>
             <TextAreaField id="ticket-reply" label="Reply" rows={3} value={replyText}
               onChange={(e) => { setReplyText(e.target.value); if (replyError) setReplyError(""); }}
               error={replyError || undefined} placeholder="Write a reply for the team..." />
             <div><Button type="submit" disabled={postingReply}>{postingReply ? "Sending..." : "Send reply"}</Button></div>
-          </form>
+          </Form>
         </Panel>
       )}
     </>
@@ -692,7 +692,7 @@ export function TicketsView() {
           </>
         }
       >
-        <form id="resolve-ticket-form" onSubmit={handleConfirmResolve}>
+        <Form id="resolve-ticket-form" onSubmit={handleConfirmResolve}>
           {resolveError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger" onDismiss={() => setResolveError("")}>{resolveError}</Notice>
@@ -715,7 +715,7 @@ export function TicketsView() {
             }
             required
           />
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -737,7 +737,7 @@ export function TicketsView() {
           </>
         }
       >
-        <form id="assign-ticket-form" onSubmit={handleConfirmAssign}>
+        <Form id="assign-ticket-form" onSubmit={handleConfirmAssign}>
           {assignError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger" onDismiss={() => setAssignError("")}>{assignError}</Notice>
@@ -757,7 +757,7 @@ export function TicketsView() {
               })),
             ]}
           />
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -779,7 +779,7 @@ export function TicketsView() {
           </>
         }
       >
-        <form id="escalate-ticket-form" onSubmit={handleConfirmEscalation}>
+        <Form id="escalate-ticket-form" onSubmit={handleConfirmEscalation}>
           {escalateError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger" onDismiss={() => setEscalateError("")}>{escalateError}</Notice>
@@ -806,7 +806,7 @@ export function TicketsView() {
               required
             />
           </div>
-        </form>
+        </Form>
       </Modal>
 
       <Modal
@@ -828,7 +828,7 @@ export function TicketsView() {
           </>
         }
       >
-        <form id="triage-ticket-form" onSubmit={handleConfirmTriage}>
+        <Form id="triage-ticket-form" onSubmit={handleConfirmTriage}>
           {triageError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger" onDismiss={() => setTriageError("")}>{triageError}</Notice>
@@ -858,7 +858,7 @@ export function TicketsView() {
               }))}
             />
           </div>
-        </form>
+        </Form>
       </Modal>
     </div>
   );

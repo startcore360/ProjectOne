@@ -2214,6 +2214,11 @@ progress.progress--thin { height: 6px; }
 .eds-notice--danger { color:var(--color-status-danger-fg); background:var(--color-status-danger-bg); border-color:var(--color-status-danger-border); }
 .eds-notice--success { color:var(--color-status-success-fg); background:var(--color-status-success-bg); border-color:var(--color-status-success-border); }
 .eds-notice--warning { color:var(--color-status-warning-fg); background:var(--color-status-warning-bg); border-color:var(--color-status-warning-border); }
+/* Error summary (D9 validation pattern): the fields to fix, each a link that jumps to its field. */
+.eds-error-summary__list { margin:var(--space-2) 0 0; padding-left:var(--space-5); display:grid; gap:var(--space-1); }
+.eds-error-summary__link { color:inherit; text-decoration:underline; text-underline-offset:2px; }
+.eds-error-summary__link:hover { text-decoration-thickness:2px; }
+.eds-error-summary__link:focus-visible { outline:2px solid currentColor; outline-offset:2px; border-radius:var(--radius-sm); }
 /* ─── Toast + ToastHost: the only source of toast styling. Toast.tsx sets classes, never
    inline sizes or colours. Phones (≤640px) always stack at the top so a toast never covers
    the bottom action bar / primary buttons. ─────────────────────────────────────────────── */
@@ -2582,10 +2587,16 @@ progress.progress--thin { height: 6px; }
 .app-profile-hero__avatar-wrap { position:relative; flex:none; }
 .app-profile-hero__avatar { display:grid; width:80px; height:80px; place-items:center; border-radius:50%; background:var(--color-bg-brand-soft); color:var(--color-text-brand-strong); font-size:var(--fs-h2); font-weight:var(--fw-bold); object-fit:cover; }
 .app-profile-hero__avatar--loading { background:var(--color-bg-subtle); }
-.app-profile-hero__photo-btn { position:absolute; right:0; bottom:0; display:grid; width:32px; height:32px; place-items:center; border:1px solid var(--color-border-control); border-radius:50%; background:var(--color-bg-surface); color:var(--color-text); cursor:pointer; }
+.app-profile-hero__photo-btn.eds-button { position:absolute; right:-4px; bottom:-4px; display:grid; width:32px; min-width:32px; height:32px; min-height:32px; padding:0; place-items:center; border:1px solid var(--color-border-control); border-radius:50%; background:var(--color-bg-surface); color:var(--color-text); cursor:pointer; }
 .app-profile-hero__photo-btn:hover:not(:disabled) { background:var(--color-bg-subtle); }
 .app-profile-hero__photo-btn:focus-visible { outline:2px solid var(--color-text-brand-strong); outline-offset:2px; }
 .app-profile-hero__photo-btn:disabled { cursor:wait; opacity:.6; }
+.app-profile-hero__avatar-btn { position:relative; display:block; padding:0; border:0; border-radius:50%; background:none; cursor:pointer; }
+.app-profile-hero__avatar-btn:focus-visible { outline:2px solid var(--color-text-brand-strong); outline-offset:2px; }
+.app-profile-hero__avatar-btn:disabled { cursor:wait; opacity:.6; }
+.app-profile-hero__avatar-hint { position:absolute; inset:0; display:grid; place-items:center; border-radius:50%; background:color-mix(in srgb, var(--color-bg-surface) 55%, transparent); color:var(--color-text); opacity:0; transition:opacity 120ms ease; }
+.app-profile-hero__avatar-btn:hover:not(:disabled) .app-profile-hero__avatar-hint,
+.app-profile-hero__avatar-btn:focus-visible .app-profile-hero__avatar-hint { opacity:1; }
 .app-profile-hero__identity { min-width:0; }
 .app-profile-hero__kicker { margin:0; color:var(--color-text-muted); font-size:var(--fs-overline); font-weight:var(--fw-semibold); letter-spacing:.08em; text-transform:uppercase; }
 .app-profile-hero__name { margin:var(--space-1) 0 0; overflow-wrap:anywhere; font-size:var(--fs-h2); line-height:var(--lh-h2); }
@@ -2951,6 +2962,32 @@ input[type="number"] {
 /* Mobile menu drawer: full width card above the links. */
 .app-more-drawer .app-school-chip { margin-inline: 0; }
 .app-school-chip__text strong { overflow: hidden; color: var(--color-text); font-size: var(--fs-body-sm); text-overflow: ellipsis; white-space: nowrap; }
+/* School identity (QA bug 1): name may wrap to two lines in the card, then ellipsis; full name in the tooltip. */
+.app-school-chip__text { gap: 2px; }
+.app-school-chip--card .app-school-chip__name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; white-space: normal; overflow-wrap: anywhere; font-weight: var(--fw-semibold); line-height: 1.3; }
+.app-school-chip__kicker { font-size: var(--fs-caption); letter-spacing: .02em; }
+.app-school-chip__text .app-school-chip__role { overflow: hidden; color: var(--color-text-brand); font-size: var(--fs-caption); font-weight: var(--fw-semibold); text-overflow: ellipsis; white-space: nowrap; }
+/* No uploaded logo: the school's initials on the (tenant-brandable) primary colour. */
+.app-school-chip__logo--initials { padding: 0; background: var(--color-action-primary); color: var(--color-text-on-brand); font-size: var(--fs-body-sm); font-weight: var(--fw-bold); letter-spacing: .02em; }
+/* Loading: quiet placeholders instead of flashing a generic label then swapping it. */
+.app-school-chip--loading { background: var(--color-bg-subtle); }
+.app-school-chip__logo--skeleton { background: var(--color-bg-surface); box-shadow: none; animation: po-pulse 1.4s ease-in-out infinite; }
+.app-school-chip__skeleton-line { display: block; width: 8rem; max-width: 100%; height: 10px; border-radius: var(--radius-sm); background: var(--color-bg-surface); animation: po-pulse 1.4s ease-in-out infinite; }
+.app-school-chip__skeleton-line--short { width: 5rem; }
+/* Compact: phone top bar - no card chrome, smaller tile, one line for name and role. */
+.app-school-chip--compact { gap: var(--space-2); margin: 0; padding: 0; border: 0; background: transparent; }
+.app-school-chip--compact .app-school-chip__logo { width: 32px; height: 32px; }
+.app-school-chip--compact .app-school-chip__text { gap: 0; line-height: 1.2; }
+.app-school-chip--compact .app-school-chip__name { font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.app-school-chip--compact.app-school-chip--loading { background: transparent; }
+.app-topbar__school { display: none; min-width: 0; }
+@media (max-width: 640px) {
+  .app-topbar--has-school .app-topbar__context { display: none; }
+  .app-topbar--has-school .app-topbar__school { display: block; flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-school-chip__logo--skeleton, .app-school-chip__skeleton-line { animation: none; }
+}
 /* The emblem's greens are tuned for light surfaces; lift them so they read on the dark sidebar. */
 html[data-theme="dark"] .app-brand__mark { filter: brightness(1.35) saturate(1.15); }
 
@@ -5814,9 +5851,9 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 /* The search box sits inside the field. The tenant input rule (a long :not() chain) outranks any plain selector,
    so these few properties must be !important or the box draws a second border inside the field. */
 .eds-field .eds-multiselect__input {
-  flex: 1 1 6rem !important;
+  flex: 1 1 4rem !important;
   width: auto !important;
-  min-width: 6rem !important;
+  min-width: 0 !important;
   min-height: 32px !important;
   padding: 0 var(--space-1) !important;
   border: 0 !important;
@@ -5853,11 +5890,57 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 .eds-multiselect__actions span { margin-left: auto; color: var(--color-text-muted); }
 .eds-multiselect__list { min-height: 0; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
 .eds-multiselect__list [role="option"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
   cursor: pointer;
 }
-.eds-multiselect__list [role="option"]:hover { background: var(--color-bg-subtle); }
+.eds-multiselect__list [role="option"]:hover,
+.eds-multiselect__list [role="option"][data-active] { background: var(--color-bg-subtle); }
+/* The keyboard highlight also gets a ring, so it is visible on the hover colour too. */
+.eds-multiselect__list [role="option"][data-active] { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.eds-multiselect__list [role="option"][aria-disabled="true"] { color: var(--color-text-disabled); cursor: not-allowed; }
+.eds-multiselect__list [role="option"][aria-disabled="true"]:hover { background: transparent; }
+.eds-multiselect__option-label { min-width: 0; overflow-wrap: anywhere; }
+/* Tick box: empty when not chosen, filled with a tick when chosen. */
+.eds-multiselect__tick {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--color-border-control);
+  border-radius: calc(var(--radius-sm) / 2);
+  background: var(--color-bg-input);
+}
+.eds-multiselect__list [aria-selected="true"] .eds-multiselect__tick {
+  border-color: var(--color-action-primary);
+  background: var(--color-action-primary);
+}
+.eds-multiselect__list [aria-selected="true"] .eds-multiselect__tick::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 1px;
+  width: 4px;
+  height: 8px;
+  border: solid var(--color-text-on-brand);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.eds-multiselect__more { padding-right: var(--space-2); color: var(--color-text-muted); background: var(--color-bg-subtle); }
+/* Chip remove buttons stay small on touch screens (the tenant 44px touch rule would make each chip 44px tall),
+   but keep at least 24px to tap. Same specificity as that rule, later in the file, so it wins. */
+@media (pointer: coarse) {
+  .app-shell--tenant .app-content .eds-multiselect__chip .eds-multiselect__chip-remove,
+  .eds-multiselect__chip .eds-multiselect__chip-remove {
+    width: 24px;
+    height: 24px;
+    min-height: 24px;
+  }
+}
 .eds-multiselect__empty { padding: var(--space-3); color: var(--color-text-muted); font-size: var(--fs-body-sm); }
 /* Fix buttons inside a timetable message ("Swap these two lessons", "Go to Make timetable"). */
 .timetable-fix-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }

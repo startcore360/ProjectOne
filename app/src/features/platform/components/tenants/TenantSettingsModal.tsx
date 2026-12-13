@@ -1,5 +1,6 @@
 import type { FormEvent } from "react";
 import {
+  Form,
   Button,
   CheckboxField,
   Modal,
@@ -113,7 +114,7 @@ export function TenantSettingsModal({
           </SkeletonCard>
         </div>
       ) : (
-        <form id="tenant-settings-form" onSubmit={onSubmit}>
+        <Form id="tenant-settings-form" onSubmit={onSubmit}>
           {settingsError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger">{settingsError}</Notice>
@@ -170,7 +171,7 @@ export function TenantSettingsModal({
               onChange={(e) => setSettingsDraft({ ...settingsDraft, analyticsOptOut: e.target.checked })}
             />
           </div>
-        </form>
+        </Form>
       )}
     </Modal>
   );

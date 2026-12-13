@@ -5,6 +5,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { formatDay } from "../../../utils/dateUtils";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import {
+  Form,
   Button,
   CheckboxField,
   Notice,
@@ -209,7 +210,7 @@ export default function MarksEntrySheetPage() {
         title="Enter marks"
         description="Choose the exam paper and the student, then save the marks."
       >
-        <form onSubmit={enter} className="app-form" noValidate>
+        <Form onSubmit={enter} className="app-form" noValidate>
           {formError && !markId && (
             <Notice tone="danger" onDismiss={() => setFormError("")}>
               {formError}
@@ -325,7 +326,7 @@ export default function MarksEntrySheetPage() {
               Save marks
             </Button>
           </div>
-        </form>
+        </Form>
       </Panel>
       {markId && (
         <Panel
@@ -350,7 +351,7 @@ export default function MarksEntrySheetPage() {
               Course teacher: approve first tier
             </Button>
           </div>
-          <form onSubmit={moderate} className="app-form" noValidate>
+          <Form onSubmit={moderate} className="app-form" noValidate>
             {formError && (
               <Notice tone="danger" onDismiss={() => setFormError("")}>
                 {formError}
@@ -388,7 +389,7 @@ export default function MarksEntrySheetPage() {
                 Submit external moderation
               </Button>
             </div>
-          </form>
+          </Form>
         </Panel>
       )}
       {dialog}

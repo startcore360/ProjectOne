@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Form,
   Button,
   EmptyState,
   Modal,
@@ -19,6 +20,23 @@ import {
 } from "../../institution-admin/api/institutionService";
 import { studentApi, type NewLogin } from "../api/studentApi";
 import { NewLogins } from "./NewLogins";
+import { getLocalDateString } from "../../../utils/dateUtils";
+
+/** The server refuses a date of birth more than 100 years ago, in the future, or on/after the admission date. */
+function dateOfBirthBounds(admissionDate: string): { min: string; max: string } {
+  const today = new Date();
+  const oldest = new Date(today.getFullYear() - 100, today.getMonth(), today.getDate());
+  let max = getLocalDateString(today);
+  if (admissionDate) {
+    const [y, m, d] = admissionDate.split("-").map(Number);
+    const dayBefore = getLocalDateString(new Date(y, m - 1, d - 1));
+    if (dayBefore < max) max = dayBefore;
+  }
+  return { min: getLocalDateString(oldest), max };
+}
+
+/** Same rule as the API's guardian mobile: international format. */
+const GUARDIAN_MOBILE_PATTERN = "\\+[1-9][0-9]{7,14}";
 
 const RELATIONS = ["Father", "Mother", "Guardian", "Grandparent", "Sibling", "Other"];
 
@@ -141,6 +159,12 @@ export function AddStudentModal({
     [sections, classes, sessions],
   );
 
+  const chosenSession = sessions.find(
+    (item) =>
+      item.academicSessionId ===
+      choices.find((choice) => choice.section.sectionId === form.sectionId)?.section.academicSessionId,
+  );
+
   const set = (key: keyof typeof emptyForm, value: string) =>
     setForm((current) => ({ ...current, [key]: value }));
 
@@ -211,7 +235,7 @@ export function AddStudentModal({
       {logins ? (
         <NewLogins logins={logins} onDone={closeAndForget} />
       ) : (
-      <form className="app-form" onSubmit={submit}>
+      <Form className="app-form" onSubmit={submit}>
         {error && <Notice tone="danger">{error}</Notice>}
         <div className="app-form-grid">
           <InstitutionPicker
@@ -270,6 +294,8 @@ export function AddStudentModal({
                   id="add-student-dob"
                   label="Date of birth"
                   type="date"
+                  min={dateOfBirthBounds(form.admissionDate).min}
+                  max={dateOfBirthBounds(form.admissionDate).max}
                   value={form.dateOfBirth}
                   onChange={(e) => set("dateOfBirth", e.target.value)}
                 />
@@ -277,6 +303,8 @@ export function AddStudentModal({
                   id="add-student-admission-date"
                   label="Admission date"
                   type="date"
+                  min={chosenSession?.startDate || undefined}
+                  max={chosenSession?.endDate || undefined}
                   value={form.admissionDate}
                   onChange={(e) => set("admissionDate", e.target.value)}
                   hint="Leave empty to use today's date."
@@ -284,7 +312,7 @@ export function AddStudentModal({
                 <TextField
                   id="add-student-roll"
                   label="Roll number (optional)"
-                  maxLength={30}
+                  maxLength={20}
                   value={form.rollNumber}
                   onChange={(e) => set("rollNumber", e.target.value)}
                 />
@@ -304,6 +332,7 @@ export function AddStudentModal({
                 id="add-student-guardian-name"
                 label="Guardian's name"
                 maxLength={150}
+                required={Boolean(form.guardianMobile.trim())}
                 value={form.guardianName}
                 onChange={(e) => set("guardianName", e.target.value)}
               />
@@ -323,6 +352,8 @@ export function AddStudentModal({
                 id="add-student-guardian-mobile"
                 label="Guardian's mobile number"
                 type="tel"
+                pattern={GUARDIAN_MOBILE_PATTERN}
+                patternMessage="Mobile must be in international format, for example +919876543210."
                 value={form.guardianMobile}
                 onChange={(e) => set("guardianMobile", e.target.value)}
                 hint="Include the country code, for example +919876543210."
@@ -347,7 +378,7 @@ export function AddStudentModal({
             Add student
           </Button>
         </footer>
-      </form>
+      </Form>
       )}
     </Modal>
   );

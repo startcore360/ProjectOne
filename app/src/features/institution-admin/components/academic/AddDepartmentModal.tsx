@@ -51,6 +51,8 @@ export function AddDepartmentModal({
         id="dept-name-input"
         label="Department name"
         required
+        minLength={2}
+        maxLength={150}
         value={deptName}
         onChange={(e) => {
           setDeptName(e.target.value);
@@ -62,6 +64,9 @@ export function AddDepartmentModal({
         id="dept-code-input"
         label="Short code"
         required
+        maxLength={20}
+        pattern="[A-Z0-9_\-]{2,20}"
+        patternMessage="Use 2 to 20 capital letters, digits, dashes or underscores."
         value={deptCode}
         onChange={(e) => {
           setDeptCode(e.target.value.toUpperCase());

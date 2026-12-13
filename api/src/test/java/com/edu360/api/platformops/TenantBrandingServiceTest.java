@@ -57,7 +57,7 @@ class TenantBrandingServiceTest {
     @BeforeEach
     void setUp() {
         service = new TenantBrandingService(tenants, plans, storage, audit);
-        tenant = Tenant.builder().tenantId(tenantId).planId(planId).build();
+        tenant = Tenant.builder().tenantId(tenantId).planId(planId).tenantName("Green Valley School").build();
         org.mockito.Mockito.lenient().when(tenants.findById(tenantId)).thenReturn(Optional.of(tenant));
     }
 
@@ -147,6 +147,8 @@ class TenantBrandingServiceTest {
         Authentication own = mock(Authentication.class);
         when(own.getPrincipal()).thenReturn(new TenantPrincipal(tenantId, UUID.randomUUID(), UserType.STAFF, "Me", false));
         planAllowsColors(false);
-        assertThat(controller.branding(tenantId, own).getBody().hasLogo()).isFalse();
+        TenantBrandingService.Branding body = controller.branding(tenantId, own).getBody();
+        assertThat(body.hasLogo()).isFalse();
+        assertThat(body.tenantName()).isEqualTo("Green Valley School");
     }
 }

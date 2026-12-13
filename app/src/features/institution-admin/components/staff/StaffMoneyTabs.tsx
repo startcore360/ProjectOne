@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useInRouterContext } from "react-router-dom";
 import api from "../../../../services/axios";
 import {
+  Form,
   Button,
   DataTable,
   EmptyState,
@@ -76,9 +77,9 @@ function useRows<T>(url: string) {
     error: "",
   });
   const latestUrl = useRef(url);
-  const load = useCallback(() => {
+  // Fetches without clearing: a new url already reads as "loading" because state.url no longer matches.
+  const fetchRows = useCallback(() => {
     latestUrl.current = url;
-    setState({ url, rows: null, error: "" });
     api
       .get<T[]>(url)
       .then((response) => {
@@ -90,9 +91,14 @@ function useRows<T>(url: string) {
           setState({ url, rows: null, error: getApiErrorMessage(cause) });
       });
   }, [url]);
+  // A retry clears the old error first so the loading state shows while it runs.
+  const load = useCallback(() => {
+    setState({ url, rows: null, error: "" });
+    fetchRows();
+  }, [url, fetchRows]);
   useEffect(() => {
-    load();
-  }, [load]);
+    fetchRows();
+  }, [fetchRows]);
   const current = state.url === url;
   return { rows: current ? state.rows : null, error: current ? state.error : "", load };
 }
@@ -285,7 +291,7 @@ function CreditLeaveDialog({
       description="Give this person extra leave days. Everything you enter here is recorded."
       size="md"
     >
-      <form className="app-form" onSubmit={(event) => void submit(event)} noValidate>
+      <Form className="app-form" onSubmit={(event) => void submit(event)} noValidate>
         {error && (
           <Notice tone="danger" inline>
             {error}
@@ -337,7 +343,7 @@ function CreditLeaveDialog({
             Add leave days
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }
@@ -355,24 +361,31 @@ export function StaffLeaveTab({
     `/tenants/${tenantId}/staff/${staffId}/leave-balances`,
   );
   const { can } = useTenantAccess();
-  const [types, setTypes] = useState<LeaveType[]>([]);
+  // Leave types of the last finished lookup, keyed by its address, so a failure is never shown for another one.
+  const typesUrl = institutionId ? `/tenants/${tenantId}/institutions/${institutionId}/leave-types` : null;
+  const [typesState, setTypesState] = useState<{ url: string; types: LeaveType[]; failed: boolean } | null>(null);
+  const typesCurrent = typesState !== null && typesState.url === typesUrl;
+  const types = typesCurrent ? typesState.types : [];
+  const typesFailed = typesCurrent && typesState.failed;
   const [crediting, setCrediting] = useState(false);
   const [done, setDone] = useState("");
-  // Why there is nothing to credit: the types could not be loaded, or none are set up yet.
-  const [typesFailed, setTypesFailed] = useState(false);
   const [noTypeHint, setNoTypeHint] = useState(false);
   const inRouter = useInRouterContext();
   useEffect(() => {
-    if (!institutionId) return;
-    setTypesFailed(false);
+    if (!typesUrl) return undefined;
+    let active = true;
     api
-      .get<LeaveType[]>(`/tenants/${tenantId}/institutions/${institutionId}/leave-types`)
-      .then((response) => setTypes(Array.isArray(response.data) ? response.data : []))
+      .get<LeaveType[]>(typesUrl)
+      .then((response) => {
+        if (active) setTypesState({ url: typesUrl, types: Array.isArray(response.data) ? response.data : [], failed: false });
+      })
       .catch(() => {
-        setTypes([]);
-        setTypesFailed(true);
+        if (active) setTypesState({ url: typesUrl, types: [], failed: true });
       });
-  }, [tenantId, institutionId]);
+    return () => {
+      active = false;
+    };
+  }, [typesUrl]);
   if (error)
     return (
       <ErrorState

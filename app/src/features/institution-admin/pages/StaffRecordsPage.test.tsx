@@ -1,6 +1,6 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
@@ -8,7 +8,14 @@ import tenantPermissionsReducer, {
   setTenantPermissions,
 } from "../../../store/slices/tenantPermissionsSlice";
 import { staffService, type StaffProfile } from "../api/staffService";
+import { userManagementService } from "../../user-management/api/userManagementService";
+import { downloadCsv } from "../../../components/common/exportList";
 import StaffRecordsPage from "./StaffRecordsPage";
+
+vi.mock("../../../components/common/exportList", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../components/common/exportList")>()),
+  downloadCsv: vi.fn(),
+}));
 
 vi.mock("../api/staffService", () => ({
   staffService: {
@@ -37,7 +44,7 @@ const staffMember: StaffProfile = {
   version: 1,
 };
 
-function renderWithActions(allowedActions: string[] = ["STAFF_RECORD_VIEW"]) {
+function renderWithActions(allowedActions: string[] = ["STAFF_RECORD_VIEW"], path = "/admin/staff") {
   const store = configureStore({
     reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
   });
@@ -64,9 +71,12 @@ function renderWithActions(allowedActions: string[] = ["STAFF_RECORD_VIEW"]) {
     }),
   );
   return render(
-    <MemoryRouter initialEntries={["/admin/staff"]}>
+    <MemoryRouter initialEntries={[path]}>
       <Provider store={store}>
-        <StaffRecordsPage />
+        <Routes>
+          <Route path="/admin/staff" element={<StaffRecordsPage />} />
+          <Route path="/admin/staff/:staffId" element={<StaffRecordsPage />} />
+        </Routes>
       </Provider>
     </MemoryRouter>,
   );
@@ -90,6 +100,49 @@ describe("StaffRecordsPage", () => {
     expect(directoryButton).toHaveTextContent("ST-004");
     expect(directoryButton).toHaveTextContent("Active");
     expect(screen.queryByText("No staff records found")).not.toBeInTheDocument();
+  });
+
+  it("shows the saved mobile, personal email, birth date and ID on the Profile tab to staff managers (QA bug 5)", async () => {
+    const full = {
+      ...staffMember,
+      personalMobile: "+919876543210",
+      personalEmail: "taylor@gmail.com",
+      dateOfBirth: "1990-04-02",
+      nationalIdLast4: "1234",
+    };
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [full],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 1 },
+    });
+    vi.mocked(staffService.get).mockResolvedValue({ data: full, etag: "\"1\"" } as never);
+    vi.mocked(staffService.listAssignments).mockResolvedValue([] as never);
+    vi.mocked(staffService.listDocuments).mockResolvedValue([] as never);
+    vi.mocked(staffService.listServiceRecords).mockResolvedValue([] as never);
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"], "/admin/staff/staff-1");
+
+    fireEvent.click(await screen.findByRole("tab", { name: "Profile" }));
+
+    expect(await screen.findByText("+919876543210")).toBeInTheDocument();
+    expect(screen.getByText("taylor@gmail.com")).toBeInTheDocument();
+    expect(screen.getByText("1990-04-02")).toBeInTheDocument();
+    expect(screen.getByText("National ID (last 4)")).toBeInTheDocument();
+  });
+
+  it("searches as you type after a short pause, and shows everyone again when cleared (QA S6)", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    renderWithActions();
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    vi.mocked(staffService.list).mockClear();
+
+    fireEvent.change(screen.getByPlaceholderText("Search staff name or code"), { target: { value: "tay" } });
+    await waitFor(() => expect(staffService.list).toHaveBeenCalledWith("tenant-1", "tay"));
+
+    vi.mocked(staffService.list).mockClear();
+    fireEvent.change(screen.getByPlaceholderText("Search staff name or code"), { target: { value: "" } });
+    await waitFor(() => expect(staffService.list).toHaveBeenCalledWith("tenant-1", ""));
   });
 
   it("shows a retryable error rather than a misleading empty directory when loading fails", async () => {
@@ -181,10 +234,10 @@ describe("StaffRecordsPage", () => {
     await waitFor(() => expect(staffService.list).toHaveBeenCalled());
     fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
     const modal = screen.getByRole("dialog");
-    const category = within(modal).getByLabelText("Staff leave category");
+    const category = within(modal).getByLabelText(/^Staff leave category/);
     expect(category).toBeInTheDocument();
     expect(
-      within(category).getByRole("option", { name: "Set the staff category first" }),
+      within(category).getByRole("option", { name: "Not set yet" }),
     ).toBeInTheDocument();
     fireEvent.change(category, { target: { value: "TEACHING" } });
     expect(category).toHaveValue("TEACHING");
@@ -237,15 +290,19 @@ describe("StaffRecordsPage", () => {
 
     fireEvent.change(within(modal).getByLabelText(/Full name/), { target: { value: "Lily" } });
     fireEvent.change(within(modal).getByLabelText(/Official email/), { target: { value: "lily@school.edu" } });
-    const lastYear = `${new Date().getFullYear() - 1}-06-01`;
-    fireEvent.change(within(modal).getByLabelText("Joined on"), { target: { value: lastYear } });
+    // Past years are fine now (QA S4a); only dates before 1950 or in the future are refused.
+    fireEvent.change(within(modal).getByLabelText(/^Joined on/), { target: { value: "1949-06-01" } });
     fireEvent.click(within(modal).getByText("More details (optional)"));
     fireEvent.change(within(modal).getByLabelText("Emergency contact relationship"), { target: { value: "12345" } });
     fireEvent.click(within(modal).getByRole("button", { name: "Create staff account and profile" }));
 
-    expect(await within(modal).findByText(`The joining date must be in ${new Date().getFullYear()}.`)).toBeInTheDocument();
+    expect(await within(modal).findByText("Check the joining date: it is before 1950.")).toBeInTheDocument();
     expect(within(modal).getByText("Use letters only, for example Spouse or Father.")).toBeInTheDocument();
-    expect(within(modal).getByText("Some details need fixing. Check the fields marked in red.")).toBeInTheDocument();
+    // The summary names every field to fix (D9), and no toast promises red fields that are not there.
+    // Joined on, the relationship, and the emergency mobile a relationship now needs.
+    expect(within(modal).getByText("Fix 3 details before saving:")).toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: "Joined on" })).toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: "Emergency contact relationship" })).toBeInTheDocument();
     expect(staffService.create).not.toHaveBeenCalled();
   });
 
@@ -279,6 +336,66 @@ describe("StaffRecordsPage", () => {
     expect(within(modal).getByLabelText(/Staff ID/)).toHaveAttribute("aria-invalid", "true");
   });
 
+  it("marks Official email red when the server says the login email is already used (QA bug 4)", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    vi.mocked(staffService.create).mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 409,
+        data: {
+          code: "DUPLICATE_RESOURCE",
+          message: "A user with email 'raju@edu.com' already exists in this tenant.",
+          // The account layer names the field "email"; the form calls it officialEmail.
+          fieldErrors: { email: "A user with email 'raju@edu.com' already exists in this tenant." },
+        },
+      },
+    });
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    const modal = screen.getByRole("dialog");
+    fireEvent.change(within(modal).getByLabelText(/Full name/), { target: { value: "raju" } });
+    fireEvent.change(within(modal).getByLabelText(/Official email/), { target: { value: "raju@edu.com" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Create staff account and profile" }));
+
+    await waitFor(() => expect(staffService.create).toHaveBeenCalled());
+    await waitFor(() => expect(within(modal).getByLabelText(/Official email/)).toHaveAttribute("aria-invalid", "true"));
+    expect(within(modal).getByText("Fix 1 detail before saving:")).toBeInTheDocument();
+    expect(within(modal).getByRole("link", { name: "Official email (login)" })).toBeInTheDocument();
+    expect(within(modal).queryByText(/marked in red/)).not.toBeInTheDocument();
+  });
+
+  it("shows the server's own message when its error names no field on this form", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    vi.mocked(staffService.create).mockRejectedValue({
+      isAxiosError: true,
+      response: {
+        status: 422,
+        data: {
+          code: "BUSINESS_RULE",
+          message: "Employment status cannot be LEFT for a new staff member.",
+          fieldErrors: { employmentStatus: "Employment status cannot be LEFT for a new staff member." },
+        },
+      },
+    });
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    await waitFor(() => expect(staffService.list).toHaveBeenCalled());
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    const modal = screen.getByRole("dialog");
+    fireEvent.change(within(modal).getByLabelText(/Full name/), { target: { value: "Rani" } });
+    fireEvent.change(within(modal).getByLabelText(/Official email/), { target: { value: "rani@school.edu" } });
+    fireEvent.click(within(modal).getByRole("button", { name: "Create staff account and profile" }));
+
+    expect(await within(modal).findByText("Employment status cannot be LEFT for a new staff member.")).toBeInTheDocument();
+    expect(within(modal).queryByText(/before saving/)).not.toBeInTheDocument();
+  });
+
   it("fires blur-triggered format validation on mobile field in add staff modal", async () => {
     vi.mocked(staffService.list).mockResolvedValue({
       items: [],
@@ -290,7 +407,7 @@ describe("StaffRecordsPage", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
     const modal = screen.getByRole("dialog");
-    const mobileInput = within(modal).getByLabelText("Mobile number");
+    const mobileInput = within(modal).getByRole("textbox", { name: /^Mobile number/ });
     // Letters are dropped as they are typed; a number that is too short for the chosen country is flagged.
     fireEvent.change(mobileInput, { target: { value: "98765" } });
     fireEvent.blur(mobileInput);
@@ -355,5 +472,69 @@ describe("StaffRecordsPage", () => {
     expect(
       screen.getByRole("dialog", { name: /Create governance or top user/i }),
     ).toBeInTheDocument();
+  });
+
+  it("makes the header follow the Governance tab: its own add button and its own export (QA S8)", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [staffMember],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 1 },
+    });
+    const governance = [
+      { userAccountId: "g1", displayName: "Meera Rao", email: "meera@school.edu", mobile: "+919876543210", roleCode: "MANAGEMENT", roleName: "Management", status: "ACTIVE" as const },
+    ];
+    const listTopUsers = vi.spyOn(userManagementService, "listTopUsers").mockResolvedValue({ data: governance } as never);
+
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE", "TENANT_TOP_USERS_CREATE"]);
+    expect(await screen.findByText("Taylor Reed")).toBeInTheDocument();
+    // Staff tab: staff button, staff export, staff More menu.
+    expect(screen.getByRole("button", { name: "Add staff member" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add governance member" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download for Excel" }));
+    expect(downloadCsv).toHaveBeenLastCalledWith(
+      "staff",
+      expect.arrayContaining([expect.arrayContaining(["Staff ID"])]),
+      [staffMember],
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Governance" }));
+    expect(await screen.findByText("Meera Rao")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add governance member" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add staff member" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^More/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Download for Excel" }));
+    const [fileName, columns, rows] = vi.mocked(downloadCsv).mock.lastCall as unknown as [
+      string,
+      [(row: unknown) => unknown, string][],
+      unknown[],
+    ];
+    expect(fileName).toBe("governance");
+    expect(columns.map(([, header]) => header)).toEqual(["Name", "Role", "Email", "Mobile", "Status"]);
+    expect(columns.map(([read]) => read(governance[0]))).toEqual([
+      "Meera Rao",
+      "Management",
+      "meera@school.edu",
+      "+919876543210",
+      "Active",
+    ]);
+    expect(rows).toEqual(governance);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add governance member" }));
+    expect(screen.getByRole("dialog", { name: /Create governance or top user/i })).toBeInTheDocument();
+    listTopUsers.mockRestore();
+  });
+
+  it("hides Add governance member from a role without TENANT_TOP_USERS_CREATE", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 0 },
+    });
+    const listTopUsers = vi.spyOn(userManagementService, "listTopUsers").mockResolvedValue({ data: [] } as never);
+
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    fireEvent.click(await screen.findByRole("tab", { name: "Governance" }));
+    expect(await screen.findByText("No governance users yet")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add governance member" })).not.toBeInTheDocument();
+    listTopUsers.mockRestore();
   });
 });

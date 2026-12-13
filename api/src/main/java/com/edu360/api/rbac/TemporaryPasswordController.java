@@ -19,7 +19,7 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.auth.TemporaryPasswordVault;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;
-import com.edu360.api.rbac.dto.InstitutionScopeRequest;
+import com.edu360.api.rbac.dto.PasswordScopeRequest;
 
 import jakarta.validation.Valid;
 
@@ -50,17 +50,15 @@ public class TemporaryPasswordController {
         return noStore(Map.of("pending", vault.enabled() && vault.exists(tenantId, userId)));
     }
 
-    /** Shows it. Needs the same permission as a password reset, at the stated institution. */
+    /** Shows it. Needs the same permission as a password reset, at the stated institution (or tenant, for tenant-wide accounts). */
     @PostMapping
     public ResponseEntity<Map<String, String>> reveal(@PathVariable UUID tenantId, @PathVariable UUID userId,
-                                                      @Valid @RequestBody InstitutionScopeRequest request,
+                                                      @Valid @RequestBody PasswordScopeRequest request,
                                                       Authentication authentication) {
         TenantPrincipal principal = UserRequestSupport.requireTenantPrincipal(authentication, tenantId);
-        permissionEvaluatorService.authorize(new RbacPrincipal(principal.tenantId(), principal.userAccountId()),
-                "USER_PASSWORD_RESET_UNLOCK", RbacScope.institution(request.institutionId()), RbacTarget.of(userId));
-        if (userGovernanceGuard != null) {
-            userGovernanceGuard.checkTargetUserAuthority(tenantId, principal.userAccountId(), userId, request.institutionId());
-        }
+        // Same check as the reset itself: institution scope, or tenant scope for tenant-wide accounts (QA S8).
+        UserPasswordResetUnlockController.checkPasswordAuthority(permissionEvaluatorService, userGovernanceGuard,
+                principal, tenantId, userId, request.institutionId());
         Optional<String> password = vault.reveal(tenantId, userId);
         String value = password.orElseThrow(() -> new ResourceNotFoundException(
                 "There is no temporary password to show. The person may have set their own, or it expired. Reset the password to make a new one."));

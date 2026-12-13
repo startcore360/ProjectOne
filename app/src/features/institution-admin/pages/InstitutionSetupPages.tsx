@@ -12,6 +12,7 @@ import { staffService, type TeacherLookupItem } from "../api/staffService";
 import { useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
 import { Icon } from "../../../components/ui/Icon";
 import {
+  Form,
   Button,
   CheckboxField,
   TextField,
@@ -73,6 +74,8 @@ import { formatDateTime, formatDay } from "../lib/formatDate";
 import "../institutionAdmin.css";
 import { ClassEditModal } from "../components/structure/ClassEditModal";
 import { ClassSubjectsModal } from "../components/structure/ClassSubjectsModal";
+import { SubjectEditModal } from "../components/structure/SubjectEditModal";
+import { SubjectStatusModal } from "../components/structure/SubjectStatusModal";
 import {
   autoSectionNames,
   existingOfferingKeys,
@@ -492,7 +495,7 @@ export function InstitutionHierarchyPage() {
               description="Select an active faculty member in this department. Assignment is guarded by the department row version."
               size="sm"
             >
-              <form onSubmit={saveHodAssignment}>
+              <Form onSubmit={saveHodAssignment}>
                 <PersonPicker
                   label="Head of Department"
                   value={hodStaffAssignmentId}
@@ -526,7 +529,7 @@ export function InstitutionHierarchyPage() {
                     Save HOD assignment
                   </Button>
                 </div>
-              </form>
+              </Form>
             </Modal>
           )}
           {editing && (
@@ -534,7 +537,7 @@ export function InstitutionHierarchyPage() {
               title={`Edit ${editing.institution.institutionName}`}
               description={`Update institution profile fields. Save uses row version ${editing.institution.rowVersion} as the If-Match precondition.`}
             >
-              <form onSubmit={saveEdit}>
+              <Form onSubmit={saveEdit}>
                 <div className="app-form-grid">
                   <TextField
                     id="edit-institution-name"
@@ -614,7 +617,7 @@ export function InstitutionHierarchyPage() {
                     Save institution
                   </Button>
                 </div>
-              </form>
+              </Form>
             </Panel>
           )}
         </>
@@ -709,7 +712,7 @@ export function HodAssignmentPage() {
           title="Department HOD"
           description="The picker is scoped to the active institution and validates faculty assignments on the server."
         >
-          <form onSubmit={submit} noValidate>
+          <Form onSubmit={submit} noValidate>
             <SelectField
               id="hod-department-id"
               label="Department"
@@ -746,7 +749,7 @@ export function HodAssignmentPage() {
             >
               Assign HOD
             </Button>
-          </form>
+          </Form>
         </Panel>
       )}
     </div>
@@ -840,7 +843,7 @@ export function MentorAssignmentPage() {
           title="Section mentor"
           description="Sections and faculty are limited to the active department."
         >
-          <form onSubmit={submit} noValidate>
+          <Form onSubmit={submit} noValidate>
             <SectionPicker
               value={sectionId}
               options={sections.map((s) => ({ id: s.sectionId, label: s.sectionName }))}
@@ -866,7 +869,7 @@ export function MentorAssignmentPage() {
             >
               Assign mentor
             </Button>
-          </form>
+          </Form>
         </Panel>
       )}
     </div>
@@ -1012,7 +1015,7 @@ export function ClassTeacherAssignmentPage() {
           title="Section Class Teacher"
           description="Sections and staff are limited to the active school."
         >
-          <form ref={formRef} onSubmit={submit} noValidate>
+          <Form ref={formRef} onSubmit={submit} noValidate>
             <SectionPicker
               value={sectionId}
               options={sections.map((s) => ({
@@ -1048,7 +1051,7 @@ export function ClassTeacherAssignmentPage() {
             >
               Assign Class Teacher
             </Button>
-          </form>
+          </Form>
         </Panel>
       )}
       {tenantId && institutionId && (
@@ -1133,12 +1136,20 @@ export function ClassTeacherAssignmentPage() {
 export function StudentLoginSwitchPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [institutionId, setInstitutionId] = useState("");
-  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
   const [classId, setClassId] = useState("");
   const [enabled, setEnabled] = useState(false);
-  const [rowVersion, setRowVersion] = useState<number | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  // The last finished lookups, keyed by what they were for. Loading, errors, the class list and the
+  // row version are all worked out from them, so changing the institution or class needs no manual reset.
+  const classesKey = tenantId && institutionId ? `${tenantId}/${institutionId}` : null;
+  const classKey = tenantId && classId ? `${tenantId}/${classId}` : null;
+  const [classesState, setClassesState] = useState<{ key: string; items: SchoolClassItem[]; error: string } | null>(null);
+  const [classState, setClassState] = useState<{ key: string; rowVersion: number | null; error: string } | null>(null);
+  const classesCurrent = classesKey !== null && classesState?.key === classesKey;
+  const classCurrent = classKey !== null && classState?.key === classKey;
+  const classes = classesCurrent ? classesState.items : [];
+  const rowVersion = classCurrent ? classState.rowVersion : null;
+  const loading = (classesKey !== null && !classesCurrent) || (classKey !== null && !classCurrent);
+  const loadError = (classesCurrent ? classesState.error : "") || (classCurrent ? classState.error : "");
   const { institutions, error: institutionsError } = useInstitutions(tenantId);
   const shownLoadError =
     loadError || (institutionsError ? getApiErrorMessage(institutionsError) : "");
@@ -1149,41 +1160,25 @@ export function StudentLoginSwitchPage() {
   }>();
 
   useEffect(() => {
-    if (!tenantId || !institutionId) {
-      setClasses([]);
-      setClassId("");
-      return;
-    }
+    if (!tenantId || !institutionId || !classesKey) return undefined;
     let cancelled = false;
-    setLoading(true);
-    setLoadError("");
-    setClasses([]);
-    setClassId("");
-    setRowVersion(null);
     institutionService
       .listSchoolClasses(tenantId, institutionId)
       .then((items) => {
-        if (!cancelled) setClasses(items.filter((item) => item.status === "ACTIVE"));
+        if (!cancelled)
+          setClassesState({ key: classesKey, items: items.filter((item) => item.status === "ACTIVE"), error: "" });
       })
       .catch((cause: unknown) => {
-        if (!cancelled) setLoadError(getApiErrorMessage(cause));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setClassesState({ key: classesKey, items: [], error: getApiErrorMessage(cause) });
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, institutionId]);
+  }, [tenantId, institutionId, classesKey]);
 
   useEffect(() => {
-    if (!tenantId || !classId) {
-      setRowVersion(null);
-      return;
-    }
+    if (!tenantId || !classId || !classKey) return undefined;
     let cancelled = false;
-    setLoading(true);
-    setLoadError("");
     setupService
       .getClass<{ classId: string; studentLoginEnabled: boolean; rowVersion: number }>(
         tenantId,
@@ -1192,22 +1187,16 @@ export function StudentLoginSwitchPage() {
       .then((response) => {
         if (!cancelled) {
           setEnabled(response.data.studentLoginEnabled);
-          setRowVersion(response.data.rowVersion);
+          setClassState({ key: classKey, rowVersion: response.data.rowVersion, error: "" });
         }
       })
       .catch((cause: unknown) => {
-        if (!cancelled) {
-          setRowVersion(null);
-          setLoadError(getApiErrorMessage(cause));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) setClassState({ key: classKey, rowVersion: null, error: getApiErrorMessage(cause) });
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, classId]);
+  }, [tenantId, classId, classKey]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -1216,7 +1205,7 @@ export function StudentLoginSwitchPage() {
       null,
       () => setupService.setStudentLogin(tenantId, classId, enabled, rowVersion),
       (data) => {
-        setRowVersion(data.rowVersion);
+        if (classKey) setClassState({ key: classKey, rowVersion: data.rowVersion, error: "" });
         return `Student view-only login for ${classes.find((item) => item.classId === data.classId)?.className ?? "selected class"} is now ${data.studentLoginEnabled ? "ON" : "OFF"}.`;
       },
     );
@@ -1235,7 +1224,7 @@ export function StudentLoginSwitchPage() {
           title="Class student-login"
           description="Choose the school and class. EDU 360 loads the current setting automatically."
         >
-          <form onSubmit={submit} noValidate>
+          <Form onSubmit={submit} noValidate>
             <InstitutionPicker
               id="student-login-institution"
               label="School"
@@ -1290,7 +1279,7 @@ export function StudentLoginSwitchPage() {
             >
               {status === "busy" ? "Saving…" : "Save"}
             </Button>
-          </form>
+          </Form>
         </Panel>
       )}
     </div>
@@ -1707,7 +1696,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
               title="Add a local event"
               description="Choose an academic session for the selected institution."
             >
-              <form onSubmit={submit} noValidate>
+              <Form onSubmit={submit} noValidate>
                 <SelectField
                   id="cal-session-select"
                   label="Academic Session *"
@@ -1743,6 +1732,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                   id="cal-title"
                   label="Title"
                   required
+                  maxLength={200}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Founder's Day"
@@ -1759,6 +1749,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                     id="cal-end-date"
                     label="End date"
                     required
+                    min={startDate || undefined}
                     value={endDate}
                     onChange={(e) => setEndDate(e.target.value)}
                   />
@@ -1767,7 +1758,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                 <Button type="submit" busy={status === "busy"}>
                   {status === "busy" ? "Adding…" : "Add event"}
                 </Button>
-              </form>
+              </Form>
             </Panel>
           )}
           </>)}
@@ -1952,7 +1943,8 @@ export function WeeklyOffRulesPage() {
 
   // Load the rules as soon as the institution is known.
   useEffect(() => {
-    if (tenantId && isValidUuid(institutionId)) void loadRules();
+    // Started just after this effect, so the list's loading state is set by the load itself.
+    if (tenantId && isValidUuid(institutionId)) void Promise.resolve().then(loadRules);
   }, [tenantId, institutionId, loadRules]);
 
   const submit = (e: FormEvent) => {
@@ -2077,7 +2069,7 @@ export function WeeklyOffRulesPage() {
           </Panel>
 
           <Panel title="Add a weekly-off rule">
-            <form onSubmit={submit} noValidate>
+            <Form onSubmit={submit} noValidate>
               <div className="app-form-grid">
                 <SelectField
                   id="weekly-off-day"
@@ -2129,7 +2121,7 @@ export function WeeklyOffRulesPage() {
               <Button type="submit" busy={status === "busy"}>
                 {status === "busy" ? "Saving…" : "Add rule"}
               </Button>
-            </form>
+            </Form>
           </Panel>
         </>
       )}
@@ -2247,7 +2239,7 @@ function EditStructureRecordModal({
       description="Changes are saved with If-Match optimistic concurrency. A stale record must be reloaded before retrying."
       size="sm"
     >
-      <form onSubmit={submit}>
+      <Form onSubmit={submit}>
         {error && <Notice tone="danger">{error}</Notice>}
         {record.kind === "department" && (
           <>
@@ -2255,6 +2247,9 @@ function EditStructureRecordModal({
               id="edit-department-code"
               label="Department code"
               required
+              maxLength={20}
+              pattern="[A-Z0-9_\-]{2,20}"
+              patternMessage="Use 2 to 20 capital letters, digits, dashes or underscores."
               value={draft.code}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, code: event.target.value }))
@@ -2264,6 +2259,8 @@ function EditStructureRecordModal({
               id="edit-department-name"
               label="Department name"
               required
+              minLength={2}
+              maxLength={150}
               value={draft.name}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, name: event.target.value }))
@@ -2292,6 +2289,9 @@ function EditStructureRecordModal({
               id="edit-program-code"
               label="Program code"
               required
+              maxLength={20}
+              pattern="[A-Z0-9_.\-]{2,20}"
+              patternMessage="Use 2 to 20 capital letters, digits, dots, dashes or underscores."
               value={draft.code}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, code: event.target.value }))
@@ -2301,6 +2301,8 @@ function EditStructureRecordModal({
               id="edit-program-name"
               label="Program name"
               required
+              minLength={2}
+              maxLength={200}
               value={draft.name}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, name: event.target.value }))
@@ -2340,6 +2342,7 @@ function EditStructureRecordModal({
               id="edit-class-name"
               label="Class or grade name"
               required
+              maxLength={30}
               value={draft.name}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, name: event.target.value }))
@@ -2383,6 +2386,7 @@ function EditStructureRecordModal({
               id="edit-section-name"
               label="Section name"
               required
+              maxLength={20}
               value={draft.name}
               onChange={(event) =>
                 setDraft((current) => ({ ...current, name: event.target.value }))
@@ -2419,7 +2423,7 @@ function EditStructureRecordModal({
             Save changes
           </Button>
         </div>
-      </form>
+      </Form>
     </Modal>
   );
 }
@@ -2503,6 +2507,11 @@ export function AcademicStructurePage() {
   const [searchParams] = useSearchParams();
   const [structureTabChoice, setStructureTab] = useState(() => { const t = searchParams.get("tab") ?? ""; return t === "sections" ? "classes" : t; });
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [editingSubject, setEditingSubject] = useState<SubjectItem | null>(null);
+  const [subjectStatusTarget, setSubjectStatusTarget] = useState<{
+    subject: SubjectItem;
+    action: "archive" | "restore";
+  } | null>(null);
   const [subjectCodeDraft, setSubjectCodeDraft] = useState("");
   const [subjectCodeTouched, setSubjectCodeTouched] = useState(false);
   const [subjectNameDraft, setSubjectNameDraft] = useState("");
@@ -3349,7 +3358,7 @@ export function AcademicStructurePage() {
             >
               {!isSupportSession && (
                 <div className="app-form">
-                  <form onSubmit={createSchoolClass}>
+                  <Form onSubmit={createSchoolClass}>
                     <div className="app-form-grid">
                       <TextField
                         id="school-class-name"
@@ -3415,7 +3424,7 @@ export function AcademicStructurePage() {
                         Add class
                       </Button>
                     </div>
-                  </form>
+                  </Form>
                 </div>
               )}
               {(loading || structureLoadedFor !== institutionId) && schoolClasses.length === 0 && !error ? (
@@ -3577,12 +3586,13 @@ export function AcademicStructurePage() {
               className="app-structure-data-panel"
             >
               {!isSupportSession && (
-                <form onSubmit={createSubject} className="app-form">
+                <Form onSubmit={createSubject} className="app-form">
                   <div className="app-form-grid">
                     <TextField
                       id="school-subject-name"
                       label="Subject name"
                       required
+                      minLength={2}
                       maxLength={200}
                       value={subjectNameDraft}
                       onChange={(event) => {
@@ -3602,6 +3612,8 @@ export function AcademicStructurePage() {
                       label="Short code"
                       required
                       maxLength={20}
+                      pattern="[A-Z0-9_.\-]{2,20}"
+                      patternMessage="Use 2 to 20 capital letters, digits, dots, dashes or underscores."
                       value={subjectCodeDraft}
                       onChange={(event) => {
                         setSubjectCodeTouched(true);
@@ -3616,7 +3628,7 @@ export function AcademicStructurePage() {
                       Create subject
                     </Button>
                   </div>
-                </form>
+                </Form>
               )}
               {!loading && !error && subjects.length === 0 ? (
                 <EmptyState
@@ -3624,7 +3636,10 @@ export function AcademicStructurePage() {
                   description="Add the first subject above, for example Mathematics."
                 />
               ) : subjects.length > 0 ? (
-                <DataTable headers={["Subject", "Code", "Status"]} ariaLabel="Subjects">
+                <DataTable
+                  headers={["Subject", "Code", "Status", ...(!isSupportSession ? ["Actions"] : [])]}
+                  ariaLabel="Subjects"
+                >
                   {subjects.map((subject) => (
                     <tr key={subject.subjectId}>
                       <td>
@@ -3633,9 +3648,47 @@ export function AcademicStructurePage() {
                       <td>{subject.subjectCode}</td>
                       <td>
                         <Badge tone={subject.status === "ACTIVE" ? "success" : "neutral"}>
-                          {subject.status === "ACTIVE" ? "Active" : subject.status}
+                          {subject.status === "ACTIVE" ? "Active" : subject.status === "ARCHIVED" ? "Archived" : subject.status}
                         </Badge>
                       </td>
+                      {!isSupportSession && (
+                        <td>
+                          <div className="app-inline-actions">
+                            {subject.status === "ACTIVE" ? (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  aria-label={`Edit ${subject.subjectName}`}
+                                  disabled={!subject.rowVersion}
+                                  onClick={() => setEditingSubject(subject)}
+                                >
+                                  Edit
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="danger"
+                                  aria-label={`Archive ${subject.subjectName}`}
+                                  disabled={!subject.rowVersion}
+                                  onClick={() => setSubjectStatusTarget({ subject, action: "archive" })}
+                                >
+                                  Archive
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                aria-label={`Restore ${subject.subjectName}`}
+                                disabled={!subject.rowVersion}
+                                onClick={() => setSubjectStatusTarget({ subject, action: "restore" })}
+                              >
+                                Restore
+                              </Button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </DataTable>
@@ -3649,22 +3702,26 @@ export function AcademicStructurePage() {
               >
                 {offerNotice && <Notice tone="success">{offerNotice}</Notice>}
                 {!isSupportSession && (
-                  <form onSubmit={createOffering} className="app-form">
+                  <Form onSubmit={createOffering} className="app-form">
                     <div className="app-form-grid">
                       <MultiSelectField
                         id="offer-subject"
                         label="Subjects"
                         required
                         placeholder="Type to search subjects"
-                        options={subjects.map((item) => ({ value: item.subjectId, label: item.subjectName }))}
+                        options={subjects
+                          .filter((item) => item.status === "ACTIVE")
+                          .map((item) => ({ value: item.subjectId, label: item.subjectName }))}
                         selected={offerSubjectIds}
                         onChange={setOfferSubjectIds}
                         emptyText="Create a subject first."
                         disabled={offerSaving}
+                        className="app-form-grid__full"
                       />
                       <MultiSelectField
                         id="offer-class"
                         label="Classes"
+                        className="app-form-grid__full"
                         required
                         placeholder="Type to search classes"
                         options={sortClasses(schoolClasses)
@@ -3701,7 +3758,7 @@ export function AcademicStructurePage() {
                           : "Add to class"}
                       </Button>
                     </div>
-                  </form>
+                  </Form>
                 )}
                 {offerings.filter((item) => item.academicSessionId === offerSessionId).length === 0 ? (
                   <EmptyState
@@ -3906,7 +3963,7 @@ export function AcademicStructurePage() {
                 title={`Assign HOD — ${hodDepartment.departmentName}`}
                 description="Choose an active faculty assignment in this department. The server validates institution and department scope."
               >
-                <form onSubmit={submitHodAssignment} className="app-form">
+                <Form onSubmit={submitHodAssignment} className="app-form">
                   <PersonPicker
                     label="Faculty member"
                     value={hodStaffAssignmentId}
@@ -3932,7 +3989,7 @@ export function AcademicStructurePage() {
                       Save HOD assignment
                     </Button>
                   </footer>
-                </form>
+                </Form>
               </Modal>
             )}
           </div>
@@ -4090,7 +4147,7 @@ export function AcademicStructurePage() {
                   </Button>
                 </div>
                 {!isSupportSession && (
-                  <form onSubmit={createCurriculumVersion}>
+                  <Form onSubmit={createCurriculumVersion}>
                     <JsonDocumentBuilder
                       title="Curriculum document"
                       description="Build the curriculum snapshot using structured fields and lists."
@@ -4120,7 +4177,7 @@ export function AcademicStructurePage() {
                         Create immutable version
                       </Button>
                     </div>
-                  </form>
+                  </Form>
                 )}
                 {curriculumVersions.length === 0 ? (
                   <EmptyState
@@ -4199,7 +4256,7 @@ export function AcademicStructurePage() {
                   </div>
                 </div>
                 {!isSupportSession && (
-                  <form onSubmit={createProgramYear}>
+                  <Form onSubmit={createProgramYear}>
                     <div className="app-form-grid">
                       <TextField
                         id="program-year-number"
@@ -4233,7 +4290,7 @@ export function AcademicStructurePage() {
                         Create program year
                       </Button>
                     </div>
-                  </form>
+                  </Form>
                 )}
                 {programYears.length > 0 && (
                   <>
@@ -4250,7 +4307,7 @@ export function AcademicStructurePage() {
                       ))}
                     </SelectField>
                     {!isSupportSession && (
-                      <form onSubmit={createSemester}>
+                      <Form onSubmit={createSemester}>
                         <div className="app-form-grid">
                           <TextField
                             id="semester-number"
@@ -4308,7 +4365,7 @@ export function AcademicStructurePage() {
                             Create dated semester
                           </Button>
                         </div>
-                      </form>
+                      </Form>
                     )}
                     {semesters.length > 0 ? (
                       <DataTable headers={["Term", "Start", "End"]} ariaLabel="Semesters">
@@ -4335,6 +4392,34 @@ export function AcademicStructurePage() {
       )}
 
       {confirmActionDialog}
+      {editingSubject && (
+        <SubjectEditModal
+          key={editingSubject.subjectId}
+          tenantId={tenantId}
+          institutionId={institutionId}
+          subject={editingSubject}
+          subjects={subjects}
+          onClose={() => setEditingSubject(null)}
+          onSaved={async () => {
+            setEditingSubject(null);
+            await loadStructureFor(institutionId);
+          }}
+        />
+      )}
+      {subjectStatusTarget && (
+        <SubjectStatusModal
+          key={`${subjectStatusTarget.action}-${subjectStatusTarget.subject.subjectId}`}
+          tenantId={tenantId}
+          institutionId={institutionId}
+          subject={subjectStatusTarget.subject}
+          action={subjectStatusTarget.action}
+          onClose={() => setSubjectStatusTarget(null)}
+          onDone={async () => {
+            setSubjectStatusTarget(null);
+            await loadStructureFor(institutionId);
+          }}
+        />
+      )}
       {editingSubjectsFor && (
         <ClassSubjectsModal
           tenantId={tenantId}
@@ -4652,7 +4737,7 @@ export function TermLockPage() {
         title="Lock academic term"
         description="Authorized principals can lock a term after final marks and attendance have been submitted."
       >
-        <form onSubmit={handleLockSubmit} className="app-form" noValidate>
+        <Form onSubmit={handleLockSubmit} className="app-form" noValidate>
           <div className="ia-narrow">
             <InstitutionPicker
               id="quick-lock-inst-select"
@@ -4718,7 +4803,7 @@ export function TermLockPage() {
               Lock term
             </Button>
           </div>
-        </form>
+        </Form>
       </Panel>
 
       <Panel
@@ -5108,7 +5193,7 @@ export function DelegationsApprovalsPage() {
             requests assigned or delegated to you appear in the Approval Inbox below.
           </Notice>
         ) : (
-          <form onSubmit={handleCreateDelegation} className="app-form" noValidate>
+          <Form onSubmit={handleCreateDelegation} className="app-form" noValidate>
             <SelectField
               id="delegate-user"
               label="Choose eligible colleague *"
@@ -5191,7 +5276,7 @@ export function DelegationsApprovalsPage() {
                 Create delegation
               </Button>
             </div>
-          </form>
+          </Form>
         )}
       </Panel>
 
@@ -5200,7 +5285,7 @@ export function DelegationsApprovalsPage() {
         title="Bulk approval decision"
         description="Review and decide several eligible requests together, with an optional comment."
       >
-        <form onSubmit={handleBulkDecision} className="app-form" noValidate>
+        <Form onSubmit={handleBulkDecision} className="app-form" noValidate>
           <fieldset
             className="ia-fieldset"
             aria-describedby={
@@ -5278,7 +5363,7 @@ export function DelegationsApprovalsPage() {
               Apply bulk decision
             </Button>
           </div>
-        </form>
+        </Form>
       </Panel>
 
       <Panel

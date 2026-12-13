@@ -353,6 +353,37 @@ public class StructureController {
         return ResponseEntity.ok(structureService.listSubjects(principal, institutionId));
     }
 
+    @PutMapping("/subjects/{subjectId}")
+    @Operation(summary = "Edit a subject (STRUCTURE_MANAGE, If-Match). 409 DUPLICATE_SUBJECT_CODE / DUPLICATE_SUBJECT_NAME / VERSION_CONFLICT.")
+    public ResponseEntity<SubjectResponse> updateSubject(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, @PathVariable UUID subjectId,
+            @RequestHeader("If-Match") String ifMatch, @Valid @RequestBody CreateSubjectRequest request,
+            Authentication authentication) {
+        RbacPrincipal principal = requireTenantPrincipal(tenantId, authentication);
+        SubjectResponse response = structureService.updateSubject(principal, institutionId, subjectId, ifMatch, request);
+        return ResponseEntity.ok().eTag("\"" + response.rowVersion() + "\"").body(response);
+    }
+
+    @PostMapping("/subjects/{subjectId}/archive")
+    @Operation(summary = "Archive a subject (STRUCTURE_MANAGE, If-Match). 409 SUBJECT_IN_USE while a class still teaches it this year.")
+    public ResponseEntity<SubjectResponse> archiveSubject(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, @PathVariable UUID subjectId,
+            @RequestHeader("If-Match") String ifMatch, Authentication authentication) {
+        RbacPrincipal principal = requireTenantPrincipal(tenantId, authentication);
+        SubjectResponse response = structureService.archiveSubject(principal, institutionId, subjectId, ifMatch);
+        return ResponseEntity.ok().eTag("\"" + response.rowVersion() + "\"").body(response);
+    }
+
+    @PostMapping("/subjects/{subjectId}/restore")
+    @Operation(summary = "Restore an archived subject (STRUCTURE_MANAGE, If-Match).")
+    public ResponseEntity<SubjectResponse> restoreSubject(
+            @PathVariable UUID tenantId, @PathVariable UUID institutionId, @PathVariable UUID subjectId,
+            @RequestHeader("If-Match") String ifMatch, Authentication authentication) {
+        RbacPrincipal principal = requireTenantPrincipal(tenantId, authentication);
+        SubjectResponse response = structureService.restoreSubject(principal, institutionId, subjectId, ifMatch);
+        return ResponseEntity.ok().eTag("\"" + response.rowVersion() + "\"").body(response);
+    }
+
     @PostMapping("/course-offerings")
     @Operation(summary = "Create a course offering (STRUCTURE_MANAGE)")
     public ResponseEntity<CourseOfferingResponse> createCourseOffering(

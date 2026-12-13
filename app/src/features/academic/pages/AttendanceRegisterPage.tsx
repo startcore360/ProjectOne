@@ -13,6 +13,7 @@ import { useInstitutions } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import {
+  Form,
   SelectField,
   DateField,
   CheckboxField,
@@ -454,7 +455,7 @@ export default function AttendanceRegisterPage() {
         </Notice>
       )}
 
-      <form className="app-panel att-register" onSubmit={submit} aria-label="Class register">
+      <Form className="app-panel att-register" onSubmit={submit} aria-label="Class register">
         <header className="att-register__head">
           <div>
             <h2>Class register</h2>
@@ -553,7 +554,7 @@ export default function AttendanceRegisterPage() {
             Save attendance
           </Button>
         </footer>
-      </form>
+      </Form>
 
       {tenantId && (
         <StepInDialog

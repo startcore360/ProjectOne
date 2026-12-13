@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import { Button, DataTable, EmptyState, Notice, PageHeader, Panel, SelectField, StatusBadge, TextAreaField, humanizeStatus, TextField } from "../../../design-system/components";
+import { Form, Button, DataTable, EmptyState, Notice, PageHeader, Panel, SelectField, StatusBadge, TextAreaField, humanizeStatus, TextField } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
@@ -166,7 +166,7 @@ export default function StaffAppraisalPage() {
       </Panel>
 
       <Panel title="Create annual cycle">
-        <form onSubmit={(event) => void createCycle(event)} className="form-grid">
+        <Form onSubmit={(event) => void createCycle(event)} className="form-grid">
           <SelectField
             id="academicYearId"
             label="Academic year"
@@ -185,7 +185,7 @@ export default function StaffAppraisalPage() {
           <TextField id="cycleStartDate" label="Start date" type="date" value={draft.startDate} onChange={(event) => setDraft((v) => ({ ...v, startDate: event.target.value }))} required />
           <TextField id="cycleEndDate" label="End date" type="date" value={draft.endDate} onChange={(event) => setDraft((v) => ({ ...v, endDate: event.target.value }))} required />
           <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Create cycle"}</Button>
-        </form>
+        </Form>
       </Panel>
 
       <Panel title="KPI scorecard" description="Provisional, editable score dimensions. Replace KPI 1–4 with institution-approved measures when defined.">
@@ -205,13 +205,13 @@ export default function StaffAppraisalPage() {
       </Panel>
 
       <Panel title="Self-evaluation">
-        <form onSubmit={(event) => void submitSelfEvaluation(event)} className="form-grid">
+        <Form onSubmit={(event) => void submitSelfEvaluation(event)} className="form-grid">
           <SelectField id="selfCycle" label="Open cycle" value={selectedCycle} onChange={(event) => setSelectedCycle(event.target.value)} required>
             <option value="">Select a cycle</option>{cycles.filter((cycle) => cycle.status === "OPEN").map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name}</option>)}
           </SelectField>
           <TextField id="selfScore" label="Self score (0–100)" type="number" min="0" max="100" value={selfScore} onChange={(event) => setSelfScore(event.target.value)} required />
           <Button type="submit" disabled={saving || !selectedCycle}>{saving ? "Submitting…" : "Submit self-evaluation"}</Button>
-        </form>
+        </Form>
       </Panel>
 
       <Panel title="Appraisal submissions" description="Select a submission to record peer feedback, HOD scoring or the principal review.">
@@ -226,30 +226,30 @@ export default function StaffAppraisalPage() {
       </Panel>
 
       <Panel title="Peer feedback">
-        <form onSubmit={(event) => void submitPeerFeedback(event)} className="form-grid">
+        <Form onSubmit={(event) => void submitPeerFeedback(event)} className="form-grid">
           <TextAreaField id="peerFeedback" label="Qualitative peer feedback" value={peerFeedback} onChange={(event) => setPeerFeedback(event.target.value)} rows={4} required />
           <Button type="submit" disabled={saving || !selectedSubmission || !peerFeedback.trim()}>Submit peer feedback</Button>
-        </form>
+        </Form>
         <p className="muted">Peer feedback is qualitative and does not change the numeric final rating.</p>
       </Panel>
 
       <Panel title="HOD KPI review">
-        <form onSubmit={(event) => void submitHodScore(event)} className="form-grid">
+        <Form onSubmit={(event) => void submitHodScore(event)} className="form-grid">
           <TextField id="hodScore" label="HOD score (0–100)" type="number" min="0" max="100" value={hodScore} onChange={(event) => setHodScore(event.target.value)} required />
           <TextAreaField id="hodComments" label="Qualitative HOD review" value={hodComments} onChange={(event) => setHodComments(event.target.value)} rows={3} />
           <Button type="submit" disabled={saving || !selectedSubmission}>Save HOD review</Button>
-        </form>
+        </Form>
       </Panel>
 
       <Panel title="Principal review and promotion readiness">
-        <form onSubmit={(event) => void submitPrincipalReview(event)} className="form-grid">
+        <Form onSubmit={(event) => void submitPrincipalReview(event)} className="form-grid">
           <TextField id="principalScore" label="Principal score (0–100)" type="number" min="0" max="100" value={principalScore} onChange={(event) => setPrincipalScore(event.target.value)} required />
           <SelectField id="promotionReadiness" label="Promotion readiness" value={promotionReadiness} onChange={(event) => setPromotionReadiness(event.target.value)}>
             <option value="NOT_ASSESSED">Not assessed</option><option value="READY_FOR_REVIEW">Ready for review</option><option value="NOT_READY">Not ready</option>
           </SelectField>
           <TextAreaField id="principalComments" label="Principal qualitative review" value={principalComments} onChange={(event) => setPrincipalComments(event.target.value)} rows={3} />
           <Button type="submit" disabled={saving || !selectedSubmission}>Save principal review</Button>
-        </form>
+        </Form>
         <Notice tone="warning">Promotion readiness is an explicit reviewer judgement. No numeric promotion threshold is implemented because none has been approved.</Notice>
       </Panel>
 

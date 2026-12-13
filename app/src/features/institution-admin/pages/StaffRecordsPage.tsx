@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorState,
   Modal,
+  ErrorSummary,
   Notice,
   PageHeader,
   Panel,
@@ -26,12 +27,16 @@ import {
 } from "../../../design-system/components";
 import { getApiErrorMessage, getApiFieldErrors } from "../../../services/apiHelper";
 import { useFormErrors, useInstitutions } from "../../../hooks";
+import { useDebounce } from "../../../hooks/useDebounce";
+import { focusFormField } from "../../../lib/focusFormField";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { FileDrop } from "../../../components/common/FileDrop";
 import { GovernanceUsersPanel } from "../components/staff/GovernanceUsersPanel";
+import { governanceRoleLabel, governanceStatusLabel } from "../components/staff/governanceLabels";
 import { StaffIdFormatModal } from "../components/staff/StaffIdFormatModal";
 import { CreateTopUserModal } from "../../user-management/components/users/CreateTopUserModal";
+import type { TopUserListItem } from "../../user-management/api/userManagementService";
 import {
   CreatedCredentialsModal,
   type ProvisionedUserCredentials,
@@ -102,18 +107,71 @@ const CREATE_FIELD_IDS: Record<string, string> = {
   emergencyName: "new-staff-emergency-name",
   emergencyRelationship: "new-staff-emergency-relationship",
   emergencyMobile: "new-staff-emergency-mobile",
+  initialRoleCode: "new-staff-role",
+  employmentType: "new-staff-employment-type",
+  qualification: "new-staff-qualification",
+  experienceYears: "new-staff-experience",
 };
+/** Visible labels for the "Add staff member" error summary, in form order. */
+const CREATE_FIELD_LABELS: Record<string, string> = {
+  fullName: "Full name",
+  staffCode: "Staff ID",
+  officialEmail: "Official email (login)",
+  initialRoleCode: "Role",
+  personalMobile: "Mobile number",
+  joinedOn: "Joined on",
+  staffCategory: "Staff leave category",
+  employmentType: "Employment type",
+  qualification: "Highest qualification",
+  experienceYears: "Experience (years)",
+  personalEmail: "Personal email",
+  dateOfBirth: "Date of birth",
+  nationalIdLast4: "National ID (last 4)",
+  emergencyName: "Emergency contact name",
+  emergencyRelationship: "Emergency contact relationship",
+  emergencyMobile: "Emergency contact mobile",
+};
+/**
+ * The server names some fields differently from this form (QA bug 4: a duplicate login came back as
+ * "email", so nothing turned red). Map them onto the form's own field names.
+ */
+const CREATE_FIELD_ALIASES: Record<string, string> = {
+  email: "officialEmail",
+  username: "officialEmail",
+  mobile: "personalMobile",
+  displayName: "fullName",
+  roleCode: "initialRoleCode",
+};
+/** Splits server field errors into the ones this form can show and whether any could not be placed. */
+function toCreateFieldErrors(fields: Record<string, string>): { known: Record<string, string>; unplaced: boolean } {
+  const known: Record<string, string> = {};
+  let unplaced = false;
+  for (const [key, message] of Object.entries(fields)) {
+    const field = CREATE_FIELD_ALIASES[key] ?? key;
+    if (CREATE_FIELD_IDS[field]) known[field] = message;
+    else unplaced = true;
+  }
+  return { known, unplaced };
+}
 /** Moves the cursor to the first field with a problem, opening "More details" if it is hidden there. */
 function focusFirstProblem(ids: Record<string, string>, fields: string[]) {
   const first = fields.find((field) => ids[field]);
   if (!first) return;
-  window.setTimeout(() => {
-    const element = document.getElementById(ids[first]);
-    element?.closest("details")?.setAttribute("open", "");
-    element?.focus();
-  }, 0);
+  window.setTimeout(() => focusFormField(ids[first]), 0);
 }
-const thisYearStart = () => `${new Date().getFullYear()}-01-01`;
+/** QA S4a (decided 2026-12-13): any joining date from 1 Jan 1950 up to today, on create and edit. Mirrors the server. */
+const JOINING_DATE_MIN = "1950-01-01";
+const STAFF_CODE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9/_-]*$/;
+/** "{INST}-ST-{YY}-{SEQ:4}" -> "SAN-ST-26-0001": what the next generated Staff ID will roughly look like. */
+function previewStaffCode(format: string | null | undefined, institutionCode: string | undefined): string | null {
+  if (!institutionCode) return null;
+  const year = new Date().getFullYear();
+  return (format || "{INST}-ST-{YY}-{SEQ:4}")
+    .replaceAll("{YYYY}", String(year))
+    .replaceAll("{YY}", String(year % 100).padStart(2, "0"))
+    .replaceAll("{INST}", institutionCode.trim().toUpperCase())
+    .replace(/\{SEQ:(\d+)\}/, (_, width: string) => "1".padStart(Number(width), "0"));
+}
 /** Letters, spaces and . ' - only: for a name or a relationship such as "Spouse". */
 const LETTERS_ONLY = /^[\p{L}][\p{L} .'-]*$/u;
 const STAFF_EXPORT: ExportColumn<StaffProfile>[] = [
@@ -122,6 +180,14 @@ const STAFF_EXPORT: ExportColumn<StaffProfile>[] = [
   [(p) => (p.staffCategory ? humanize(p.staffCategory) : ""), "Category"],
   [(p) => p.joinedOn, "Joined on"],
   [(p) => humanize(p.employmentStatus), "Status"],
+];
+/** QA S8: the Governance tab exports its own rows, not the staff list. */
+const GOVERNANCE_EXPORT: ExportColumn<TopUserListItem>[] = [
+  [(p) => p.displayName, "Name"],
+  [(p) => governanceRoleLabel(p), "Role"],
+  [(p) => p.email ?? "", "Email"],
+  [(p) => p.mobile ?? "", "Mobile"],
+  [(p) => governanceStatusLabel(p), "Status"],
 ];
 
 export default function StaffRecordsPage() {
@@ -180,6 +246,8 @@ export default function StaffRecordsPage() {
   );
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
+  // The error summary belongs to a save attempt; checks while typing or on blur only mark the field itself.
+  const [createAttempted, setCreateAttempted] = useState(false);
   const [draft, setDraft] = useState<StaffProfilePayload>({
     fullName: "",
     officialEmail: "",
@@ -209,7 +277,6 @@ export default function StaffRecordsPage() {
     clearFieldError: clearCreateFieldError,
     clearAll: clearCreateAll,
     setFieldErrors: setCreateFieldErrors,
-    handleApiError: handleCreateApiError,
   } = useFormErrors();
   const [assignmentDraft, setAssignmentDraft] = useState({
     institutionId: "",
@@ -247,11 +314,35 @@ export default function StaffRecordsPage() {
   const [idStyleOpen, setIdStyleOpen] = useState(false);
   const [directoryTab, setDirectoryTab] = useState<"staff" | "governance">("staff");
   const [governanceReload, setGovernanceReload] = useState(0);
+  const [governanceRows, setGovernanceRows] = useState<TopUserListItem[]>([]);
+  const onGovernanceTab = directoryTab === "governance";
+  // QA S8: adding a governance member is its own action; reset and edit use the generic user actions.
+  const canAddGovernance = can("TENANT_TOP_USERS_CREATE");
   const [staffImportOpen, setStaffImportOpen] = useState(false);
   const [importInstitutionId, setImportInstitutionId] = useState("");
   const checklistInstitutionId =
     assignments.find((item) => item.status === "ACTIVE" && item.institutionId)?.institutionId ?? "";
   const { institutions } = useInstitutions(tenantId);
+  // QA S4d: show what the generated Staff ID will look like, so "leave it empty" visibly means something.
+  const createInstitution =
+    institutions.find((item) => item.institutionId === importInstitutionId) ?? institutions[0];
+  const [staffIdFormat, setStaffIdFormat] = useState<string | null>(null);
+  useEffect(() => {
+    if (!createOpen || !tenantId || !createInstitution?.institutionId) return undefined;
+    let active = true;
+    institutionService
+      .getStaffIdFormat(tenantId, createInstitution.institutionId)
+      .then((formats) => {
+        if (active) setStaffIdFormat(formats.staffIdFormat);
+      })
+      .catch(() => {
+        /* No preview: the hint falls back to the default style. */
+      });
+    return () => {
+      active = false;
+    };
+  }, [createOpen, tenantId, createInstitution?.institutionId]);
+  const staffCodePreview = previewStaffCode(staffIdFormat, createInstitution?.institutionCode);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const latestStaffIdRef = useRef<string | null>(staffId ?? null);
 
@@ -344,9 +435,12 @@ export default function StaffRecordsPage() {
     [tenantId],
   );
 
+  // QA S6: search as you type (after a short pause), and clearing the box shows everyone again.
+  // Enter and the Search button still search straight away.
+  const debouncedQuery = useDebounce(query.trim(), 350);
   useEffect(() => {
-    if (tenantId && !staffId) void loadDirectory("");
-  }, [tenantId, staffId, loadDirectory]);
+    if (tenantId && !staffId) void loadDirectory(debouncedQuery);
+  }, [tenantId, staffId, loadDirectory, debouncedQuery]);
 
   useEffect(() => {
     latestStaffIdRef.current = staffId ?? null;
@@ -363,8 +457,12 @@ export default function StaffRecordsPage() {
   const createStaff = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId) return;
+    setCreateAttempted(true);
     const problems: Record<string, string> = {};
     if (!draft.fullName?.trim()) problems.fullName = "Enter the staff member’s full name.";
+    const typedCode = draft.staffCode?.trim() ?? "";
+    if (typedCode && (typedCode.length > 30 || !STAFF_CODE_PATTERN.test(typedCode)))
+      problems.staffCode = "Use letters, digits and - / _ only, up to 30 characters. Or leave it empty to have one made for you.";
     const officialEmailProblem = validateEmail(draft.officialEmail ?? "", true);
     if (officialEmailProblem) problems.officialEmail = officialEmailProblem;
     const mobileProblem = validatePhoneNumber(draft.personalMobile ?? "", false);
@@ -373,8 +471,8 @@ export default function StaffRecordsPage() {
     if (personalEmailProblem) problems.personalEmail = personalEmailProblem;
     if (draft.joinedOn) {
       if (draft.joinedOn > today()) problems.joinedOn = "The joining date cannot be in the future.";
-      else if (draft.joinedOn < thisYearStart())
-        problems.joinedOn = `The joining date must be in ${new Date().getFullYear()}.`;
+      else if (draft.joinedOn < JOINING_DATE_MIN)
+        problems.joinedOn = "Check the joining date: it is before 1950.";
     }
     if (draft.dateOfBirth && draft.dateOfBirth > today())
       problems.dateOfBirth = "The date of birth cannot be in the future.";
@@ -390,7 +488,7 @@ export default function StaffRecordsPage() {
       problems.emergencyMobile = "Enter the emergency contact’s mobile number.";
     if (Object.keys(problems).length > 0) {
       setCreateFieldErrors(problems);
-      setCreateError("Some details need fixing. Check the fields marked in red.");
+      setCreateError("");
       focusFirstProblem(CREATE_FIELD_IDS, Object.keys(problems));
       return;
     }
@@ -426,6 +524,7 @@ export default function StaffRecordsPage() {
         setEmergency({ name: "", relationship: "", mobile: "" });
       }
       setCreateOpen(false);
+      setCreateAttempted(false);
       setDraft({ fullName: "", officialEmail: "", employmentStatus: "ACTIVE", joinedOn: today() });
       await loadDirectory("");
       setSelected(created.staff);
@@ -439,13 +538,11 @@ export default function StaffRecordsPage() {
           : "The person is added to this institution. No role was assigned yet, so they cannot use the application until you give them a role.",
       });
     } catch (error) {
-      handleCreateApiError(error);
-      focusFirstProblem(CREATE_FIELD_IDS, Object.keys(getApiFieldErrors(error)));
-      setCreateError(
-        Object.keys(getApiFieldErrors(error)).length > 0
-          ? "Some details need fixing. Check the fields marked in red."
-          : getApiErrorMessage(error),
-      );
+      const { known, unplaced } = toCreateFieldErrors(getApiFieldErrors(error));
+      setCreateFieldErrors(known);
+      // Only promise "marked in red" when something is: otherwise say what the server said.
+      setCreateError(Object.keys(known).length === 0 || unplaced ? getApiErrorMessage(error) : "");
+      focusFirstProblem(CREATE_FIELD_IDS, Object.keys(CREATE_FIELD_LABELS).filter((field) => known[field]));
     } finally {
       setCreating(false);
     }
@@ -785,15 +882,20 @@ export default function StaffRecordsPage() {
       description="Find a staff member and open their record."
       actions={
         <>
-          {canManage && <Button onClick={() => setCreateOpen(true)}>Add staff member</Button>}
+          {onGovernanceTab
+            ? canAddGovernance && <Button onClick={() => setGovernanceOpen(true)}>Add governance member</Button>
+            : canManage && <Button onClick={() => { setCreateAttempted(false); setCreateOpen(true); }}>Add staff member</Button>}
           <details className="app-menu">
             <summary className="eds-button eds-button--secondary">Export</summary>
             <div className="app-menu__list">
               <Button
                 variant="tertiary"
-                disabled={!shown.length}
+                disabled={onGovernanceTab ? !governanceRows.length : !shown.length}
                 onClick={() => {
-                  if (!printAsPdf("Staff", STAFF_EXPORT, shown))
+                  const opened = onGovernanceTab
+                    ? printAsPdf("Governance", GOVERNANCE_EXPORT, governanceRows)
+                    : printAsPdf("Staff", STAFF_EXPORT, shown);
+                  if (!opened)
                     setFeedback({
                       tone: "danger",
                       message: "Allow pop-ups for this site to save the PDF.",
@@ -804,14 +906,19 @@ export default function StaffRecordsPage() {
               </Button>
               <Button
                 variant="tertiary"
-                disabled={!shown.length}
-                onClick={() => downloadCsv("staff", STAFF_EXPORT, shown)}
+                disabled={onGovernanceTab ? !governanceRows.length : !shown.length}
+                onClick={() =>
+                  onGovernanceTab
+                    ? downloadCsv("governance", GOVERNANCE_EXPORT, governanceRows)
+                    : downloadCsv("staff", STAFF_EXPORT, shown)
+                }
               >
                 Download for Excel
               </Button>
             </div>
           </details>
-          <ActionMenu
+          {/* The More items are all about staff records, so the Governance tab has none. */}
+          {!onGovernanceTab && <ActionMenu
             label="More"
             items={[
               ...(canManage
@@ -842,7 +949,7 @@ export default function StaffRecordsPage() {
                   ]
                 : []),
             ]}
-          />
+          />}
         </>
       }
     />
@@ -867,9 +974,13 @@ export default function StaffRecordsPage() {
         <section className="app-panel" aria-label="Governance users">
           <GovernanceUsersPanel
             tenantId={tenantId}
-            canAdd={canManage}
+            canAdd={canAddGovernance}
             onAdd={() => setGovernanceOpen(true)}
             reloadKey={governanceReload}
+            onLoaded={setGovernanceRows}
+            canResetPassword={can("USER_PASSWORD_RESET_UNLOCK")}
+            canEditDetails={can("USER_EDIT")}
+            currentUserId={userId}
           />
         </section>
       )}
@@ -968,7 +1079,7 @@ export default function StaffRecordsPage() {
                 icon="users"
                 action={
                   !query && canManage ? (
-                    <Button onClick={() => setCreateOpen(true)}>Add staff member</Button>
+                    <Button onClick={() => { setCreateAttempted(false); setCreateOpen(true); }}>Add staff member</Button>
                   ) : undefined
                 }
               />
@@ -1105,6 +1216,17 @@ export default function StaffRecordsPage() {
                       [
                         ["Full name", selected.fullName],
                         ["Staff ID", selected.staffCode],
+                        // QA bug 5: these are saved at creation but were never shown, so the record
+                        // looked like only name and email were kept. The API returns them only to
+                        // staff managers, so other viewers do not see empty rows that mean "hidden".
+                        ...(canManage
+                          ? ([
+                              ["Mobile number", selected.personalMobile],
+                              ["Personal email", selected.personalEmail],
+                              ["Date of birth", selected.dateOfBirth],
+                              ["National ID (last 4)", selected.nationalIdLast4],
+                            ] as [string, string | null | undefined][])
+                          : []),
                       ],
                     ],
                     [
@@ -1253,6 +1375,7 @@ export default function StaffRecordsPage() {
                       <TextField
                         id="staff-doc-remark"
                         label="Verification note (optional)"
+                        maxLength={1000}
                         value={verifyRemark}
                         onChange={(e) => setVerifyRemark(e.target.value)}
                       />
@@ -1381,6 +1504,7 @@ export default function StaffRecordsPage() {
               <TextField
                 id="staff-edit-code"
                 label="Staff code"
+                maxLength={30}
                 value={profileDraft.staffCode ?? ""}
                 onChange={(e) => setProfileDraft({ ...profileDraft, staffCode: e.target.value })}
                 disabled={!canManage}
@@ -1392,6 +1516,7 @@ export default function StaffRecordsPage() {
                 id="staff-edit-name"
                 label="Full name"
                 required
+                maxLength={150}
                 value={profileDraft.fullName ?? ""}
                 onChange={(e) => setProfileDraft({ ...profileDraft, fullName: e.target.value })}
                 disabled={!canManage}
@@ -1404,6 +1529,7 @@ export default function StaffRecordsPage() {
                 id="staff-edit-email"
                 label="Personal email"
                 type="email"
+                maxLength={254}
                 value={profileDraft.personalEmail ?? ""}
                 onChange={(e) =>
                   setProfileDraft({ ...profileDraft, personalEmail: e.target.value })
@@ -1521,8 +1647,9 @@ export default function StaffRecordsPage() {
               <DateField
                 id="staff-edit-joined"
                 label="Joined on"
+                min={JOINING_DATE_MIN}
                 max={today()}
-                hint="Cannot be a future date."
+                hint="Any date up to today."
                 value={profileDraft.joinedOn ?? ""}
                 onChange={(e) => setProfileDraft({ ...profileDraft, joinedOn: e.target.value })}
                 disabled={!canManage}
@@ -1533,6 +1660,8 @@ export default function StaffRecordsPage() {
               <DateField
                 id="staff-edit-left"
                 label="Left on"
+                required={profileDraft.employmentStatus === "LEFT"}
+                min={profileDraft.joinedOn || undefined}
                 value={profileDraft.leftOn ?? ""}
                 onChange={(e) => setProfileDraft({ ...profileDraft, leftOn: e.target.value })}
                 disabled={!canManage}
@@ -1648,6 +1777,7 @@ export default function StaffRecordsPage() {
               id="staff-designation"
               label="Designation"
               required
+              maxLength={100}
               value={assignmentDraft.designation}
               onChange={(e) =>
                 setAssignmentDraft({ ...assignmentDraft, designation: e.target.value })
@@ -1708,6 +1838,7 @@ export default function StaffRecordsPage() {
                 <TextField
                   id="staff-qualification-title"
                   label="Qualification (optional)"
+                  maxLength={150}
                   value={qualificationDraft.title}
                   onChange={(e) =>
                     setQualificationDraft({ ...qualificationDraft, title: e.target.value })
@@ -1716,6 +1847,7 @@ export default function StaffRecordsPage() {
                 <TextField
                   id="staff-qualification-awarder"
                   label="Awarding institution (optional)"
+                  maxLength={150}
                   value={qualificationDraft.awardingInstitution}
                   onChange={(e) =>
                     setQualificationDraft({
@@ -1792,6 +1924,7 @@ export default function StaffRecordsPage() {
             id="staff-service-details"
             label="Details"
             required
+            maxLength={2000}
             rows={3}
             value={serviceDraft.details}
             onChange={(e) => setServiceDraft({ ...serviceDraft, details: e.target.value })}
@@ -1813,12 +1946,22 @@ export default function StaffRecordsPage() {
         size="lg"
       >
         <form onSubmit={createStaff} className="app-form" noValidate>
-          {createError && <Notice tone="danger">{createError}</Notice>}
+          {createError && <Notice tone="danger" inline>{createError}</Notice>}
+          <ErrorSummary
+            items={!createAttempted ? [] : Object.keys(CREATE_FIELD_LABELS)
+              .filter((field) => createFieldErrors[field])
+              .map((field) => ({
+                fieldId: CREATE_FIELD_IDS[field],
+                label: CREATE_FIELD_LABELS[field],
+                message: createFieldErrors[field],
+              }))}
+          />
           <div className="app-form-grid">
             <TextField
               id="new-staff-full-name"
               label="Full name"
               required
+              maxLength={150}
               value={draft.fullName}
               onChange={(e) => setDraft({ ...draft, fullName: e.target.value })}
               fieldName="fullName"
@@ -1831,7 +1974,11 @@ export default function StaffRecordsPage() {
               label="Staff ID (optional)"
               value={draft.staffCode ?? ""}
               onChange={(e) => setDraft({ ...draft, staffCode: e.target.value })}
-              hint="Leave empty and the system makes one for you, for example ABC-ST-26-0001."
+              hint={
+                staffCodePreview
+                  ? `Leave empty and one is made when you save, like ${staffCodePreview}.`
+                  : "Leave empty and the system makes one for you when you save."
+              }
               fieldName="staffCode"
               error={createFieldErrors.staffCode}
               clearFieldError={clearCreateFieldError}
@@ -1841,6 +1988,7 @@ export default function StaffRecordsPage() {
               label="Official email (login)"
               type="email"
               required
+              maxLength={254}
               value={draft.officialEmail ?? ""}
               onChange={(e) => setDraft({ ...draft, officialEmail: e.target.value })}
               fieldName="officialEmail"
@@ -1853,12 +2001,16 @@ export default function StaffRecordsPage() {
               label="Role (optional)"
               tenantId={tenantId ?? ""}
               value={draft.initialRoleCode ?? ""}
-              onChange={(roleCode) => setDraft({ ...draft, initialRoleCode: roleCode })}
+              onChange={(roleCode) => {
+                setDraft({ ...draft, initialRoleCode: roleCode });
+                clearCreateFieldError("initialRoleCode");
+              }}
               hint="What this person can do. You can change it later."
+              error={createFieldErrors.initialRoleCode}
             />
             <PhoneField
               id="new-staff-mobile"
-              label="Mobile number"
+              label="Mobile number (optional)"
               value={draft.personalMobile ?? ""}
               onChange={(e) => {
                 setDraft({ ...draft, personalMobile: e.target.value });
@@ -1871,10 +2023,10 @@ export default function StaffRecordsPage() {
             />
             <DateField
               id="new-staff-joined-on"
-              label="Joined on"
-              min={thisYearStart()}
+              label="Joined on (optional)"
+              min={JOINING_DATE_MIN}
               max={today()}
-              hint={`Between 1 Jan ${new Date().getFullYear()} and today.`}
+              hint="Any date up to today."
               value={draft.joinedOn ?? ""}
               onChange={(e) => setDraft({ ...draft, joinedOn: e.target.value })}
               fieldName="joinedOn"
@@ -1883,22 +2035,23 @@ export default function StaffRecordsPage() {
             />
             <SelectField
               id="new-staff-category"
-              label="Staff leave category"
+              label="Staff leave category (optional)"
               error={createFieldErrors.staffCategory}
               value={draft.staffCategory ?? ""}
-              onChange={(e) =>
+              onChange={(e) => {
                 setDraft({
                   ...draft,
                   staffCategory: e.target.value as StaffProfilePayload["staffCategory"],
-                })
-              }
+                });
+                clearCreateFieldError("staffCategory");
+              }}
               options={[
-                { value: "", label: "Set the staff category first" },
+                { value: "", label: "Not set yet" },
                 { value: "TEACHING", label: "Teaching" },
                 { value: "NON_TEACHING", label: "Non-teaching" },
                 { value: "CONTRACT", label: "Contract" },
               ]}
-              hint="Needed before this person can apply for leave."
+              hint="You can set it later, but this person cannot apply for leave until it is set."
             />
           </div>
           <details
@@ -1923,12 +2076,14 @@ export default function StaffRecordsPage() {
                 id="new-staff-employment-type"
                 label="Employment type"
                 value={draft.employmentType ?? ""}
-                onChange={(e) =>
+                error={createFieldErrors.employmentType}
+                onChange={(e) => {
                   setDraft({
                     ...draft,
                     employmentType: e.target.value as StaffProfilePayload["employmentType"],
-                  })
-                }
+                  });
+                  clearCreateFieldError("employmentType");
+                }}
                 options={EMPLOYMENT_TYPE_OPTIONS}
               />
               <TextField
@@ -1938,6 +2093,9 @@ export default function StaffRecordsPage() {
                 value={draft.qualification ?? ""}
                 onChange={(e) => setDraft({ ...draft, qualification: e.target.value })}
                 placeholder="For example MSc Mathematics"
+                fieldName="qualification"
+                error={createFieldErrors.qualification}
+                clearFieldError={clearCreateFieldError}
               />
               <TextField
                 id="new-staff-experience"
@@ -1948,12 +2106,16 @@ export default function StaffRecordsPage() {
                 step="0.5"
                 value={draft.experienceYears ?? ""}
                 onChange={(e) => setDraft({ ...draft, experienceYears: e.target.value })}
+                fieldName="experienceYears"
+                error={createFieldErrors.experienceYears}
+                clearFieldError={clearCreateFieldError}
               />
               <TextField
                 id="new-staff-personal-email"
                 label="Personal email (optional)"
                 hint="Can be used as a second login once it is verified."
                 type="email"
+                maxLength={254}
                 value={draft.personalEmail ?? ""}
                 onChange={(e) => setDraft({ ...draft, personalEmail: e.target.value })}
                 fieldName="personalEmail"

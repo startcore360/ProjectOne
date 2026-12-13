@@ -21,8 +21,11 @@ export function StudentStatusPanel({
   const notify = useFeedback();
   const { confirm, dialog } = useConfirm();
   const [currentStatus, setCurrentStatus] = useState<string | null>(null);
-  const [statusLoading, setStatusLoading] = useState(true);
-  const [statusLoadError, setStatusLoadError] = useState<string | null>(null);
+  // The last finished status lookup, keyed by tenant + student; loading and the error are worked out from it.
+  const statusKey = currentTenantId && studentId ? `${currentTenantId}/${studentId}` : null;
+  const [settled, setSettled] = useState<{ key: string; error: string | null } | null>(null);
+  const statusLoading = statusKey !== null && settled?.key !== statusKey;
+  const statusLoadError = statusKey !== null && settled?.key === statusKey ? settled.error : null;
   const [showModal, setShowModal] = useState(false);
   const [newStatus, setNewStatus] = useState("LEAVE_OF_ABSENCE");
   const [reason, setReason] = useState("");
@@ -30,16 +33,17 @@ export function StudentStatusPanel({
   const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!currentTenantId || !studentId) { setStatusLoading(false); return; }
+    if (!currentTenantId || !studentId || !statusKey) return undefined;
     let active = true;
-    setStatusLoading(true);
-    setStatusLoadError(null);
     academicService.getStudentStatus(currentTenantId, studentId)
-      .then((data) => { if (active) setCurrentStatus(data.status); })
-      .catch((err: unknown) => { if (active) setStatusLoadError(getApiErrorMessage(err)); })
-      .finally(() => { if (active) setStatusLoading(false); });
+      .then((data) => {
+        if (!active) return;
+        setCurrentStatus(data.status);
+        setSettled({ key: statusKey, error: null });
+      })
+      .catch((err: unknown) => { if (active) setSettled({ key: statusKey, error: getApiErrorMessage(err) }); });
     return () => { active = false; };
-  }, [currentTenantId, studentId]);
+  }, [currentTenantId, studentId, statusKey]);
 
   const closeModal = () => {
     setShowModal(false);
@@ -135,6 +139,7 @@ export function StudentStatusPanel({
           id="status-reason"
           label="Reason for the change"
           required
+          maxLength={500}
           rows={3}
           value={reason}
           onChange={(e) => { setReason(e.target.value); setReasonError(null); }}

@@ -5,6 +5,7 @@ import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { InstitutionPicker } from "../InstitutionPicker";
 import { institutionService, type AcademicSessionItem } from "../../api/institutionService";
 import { formatDay } from "../../lib/formatDate";
+import { useLoadStatus, useResetOnChange } from "../../../../lib/useLoadStatus";
 
 export interface PromotionRunModalProps {
   tenantId: string;
@@ -38,37 +39,37 @@ export function PromotionRunModal({
   const [sessions, setSessions] = useState<AcademicSessionItem[]>([]);
   const [fromSessionId, setFromSessionId] = useState("");
   const [toSessionId, setToSessionId] = useState("");
-  const [sessionsLoading, setSessionsLoading] = useState(false);
-  const [lookupError, setLookupError] = useState("");
+  const lookupKey = isOpen && institutionId ? `${tenantId}|${institutionId}` : null;
+  const { loading: sessionsLoading, error: lookupError, finish: finishLookup } = useLoadStatus(lookupKey);
+  // Opening the form or choosing another institution starts the session choice again.
+  useResetOnChange(lookupKey, () => {
+    setFromSessionId("");
+    setToSessionId("");
+  });
   const [modalError, setModalError] = useState("");
   const loading = institutionsLoading || sessionsLoading;
   const lookupMessage =
     lookupError || (institutionsError ? getApiErrorMessage(institutionsError) : "");
 
   useEffect(() => {
-    if (!isOpen || !institutionId) return undefined;
+    if (!isOpen || !institutionId || !lookupKey) return undefined;
     let cancelled = false;
-    setSessionsLoading(true);
-    setLookupError("");
-    setFromSessionId("");
-    setToSessionId("");
     institutionService
       .listAcademicSessions(tenantId, institutionId)
       .then((items) => {
-        if (!cancelled) setSessions(items.filter((item) => item.status !== "ARCHIVED"));
+        if (cancelled) return;
+        setSessions(items.filter((item) => item.status !== "ARCHIVED"));
+        finishLookup(lookupKey);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
         setSessions([]);
-        setLookupError(getApiErrorMessage(error));
-      })
-      .finally(() => {
-        if (!cancelled) setSessionsLoading(false);
+        finishLookup(lookupKey, getApiErrorMessage(error));
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, isOpen, institutionId]);
+  }, [tenantId, isOpen, institutionId, lookupKey, finishLookup]);
 
   const missing = !institutionId
     ? "Choose an institution."

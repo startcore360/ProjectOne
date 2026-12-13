@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, DataTable, EmptyState, ErrorState, Notice, Panel } from "../../../design-system/components";
+import { Form, PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, DataTable, EmptyState, ErrorState, Notice, Panel } from "../../../design-system/components";
 import { feedback, useConfirm, useInstitutions } from "../../../hooks";
 import { PersonPicker } from "../components/PersonPicker";
 import { personBody } from "../components/personBody";
@@ -146,7 +146,7 @@ export default function MessageComposerPage() {
     {confirmDialog}
     <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully; contact your Admin to connect a provider." />
     <Panel title="Compose message" description="Send individual or group messages to parents or staff. School groups use Class/Section; college groups use Department, Program or Semester.">
-      <form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+      <Form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {!canSend && <Notice tone="warning">You do not have permission to send messages. Ask your Admin to grant the appropriate access.</Notice>}
         {!usersLoading && !usersError && users.length === 0 && <Notice tone="info">No active recipients are available for this institution. Ask your Admin to check staff and parent access.</Notice>}
         <SelectField id="msg-mode" label="Message type" value={mode}
@@ -227,7 +227,7 @@ export default function MessageComposerPage() {
             Queue dispatch
           </Button>
         </div>
-      </form>
+      </Form>
       {Boolean(institutionsError) && (
         <ErrorState title="Institutions did not load" message="We could not load your institutions. Group choices may be wrong until they load."
           action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />

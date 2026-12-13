@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import {
+  Form,
   Modal,
   Button,
   CheckboxField,
@@ -286,7 +287,7 @@ export function TenantDataProtectionModal({
             </div>
 
             {showRetentionForm && (
-              <form
+              <Form
                 onSubmit={handleSubmitRetentionChange}
                 style={{
                   background: "var(--color-bg-subtle)",
@@ -348,7 +349,7 @@ export function TenantDataProtectionModal({
                     {submittingRetention ? "Submitting..." : "Submit Change Request"}
                   </Button>
                 </div>
-              </form>
+              </Form>
             )}
 
             <DataTable
@@ -382,7 +383,7 @@ export function TenantDataProtectionModal({
             tabIndex={0}
             style={{ display: "grid", gap: "var(--space-3)" }}
           >
-          <form onSubmit={handleConfirmDeletion} style={{ display: "grid", gap: "var(--space-3)" }}>
+          <Form onSubmit={handleConfirmDeletion} style={{ display: "grid", gap: "var(--space-3)" }}>
             <Notice tone="danger">
               <strong>Deletion request only.</strong> This step does not delete or purge tenant data.
             </Notice>
@@ -407,7 +408,7 @@ export function TenantDataProtectionModal({
                 {deleting ? "Submitting request..." : "Request deletion"}
               </Button>
             </div>
-          </form>
+          </Form>
           <section aria-label="Existing deletion requests" style={{ display: "grid", gap: "var(--space-2)" }}>
             <h3 style={{ margin: 0 }}>Existing deletion requests</h3>
             <DataTable

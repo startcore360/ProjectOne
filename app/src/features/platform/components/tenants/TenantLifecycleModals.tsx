@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, TextField } from "../../../../design-system/components";
 import type { Tenant } from "../common/types";
 
 export interface SuspendTenantModalProps {
@@ -33,7 +33,7 @@ export function SuspendTenantModal({
       description="Suspends login access for the tenant's institutions immediately."
       size="sm"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         <div style={{ marginBottom: "var(--space-4)" }}>
           <TextField
             id="suspend-reason-input"
@@ -53,7 +53,7 @@ export function SuspendTenantModal({
             Confirm Suspension
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }
@@ -87,7 +87,7 @@ export function ArchiveTenantModal({
       description="Archives tenant records and prevents operational logins."
       size="sm"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         <div style={{ marginBottom: "var(--space-4)" }}>
           <TextField
             id="archive-reason-input"
@@ -106,7 +106,7 @@ export function ArchiveTenantModal({
             Confirm Archival
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

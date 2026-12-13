@@ -115,6 +115,12 @@ public class UserAccountService {
                 RbacTarget.NONE
         );
 
+        // 1a. SYSTEM accounts are reserved: exactly one per tenant, created only by
+        // TenantSystemActorProvisioner (which saves it directly, never through this path). 400.
+        if (request.userType() == UserType.SYSTEM) {
+            throw new IllegalArgumentException("A SYSTEM account is reserved and cannot be created.");
+        }
+
         // 2. Enforce Plan Limits (WF-14)
         enforcePlanUserLimit(tenantId);
 
@@ -391,7 +397,9 @@ public class UserAccountService {
     }
 
     public UserLimit currentUserLimit(UUID tenantId) {
-        long active = userAccountRepository.countByIdTenantIdAndStatusNot(tenantId, UserAccountStatus.DEACTIVATED);
+        // The reserved SYSTEM job actor (TenantSystemActorProvisioner) is not a person and never uses a seat.
+        long active = userAccountRepository.countByIdTenantIdAndStatusNotAndUserTypeNot(
+                tenantId, UserAccountStatus.DEACTIVATED, UserType.SYSTEM);
         Integer limit = tenantRepository.findById(tenantId)
                 // 0 or empty means "not set on the tenant": fall back to the plan's limit.
                 .map(tenant -> tenant.getUserLimit() != null && tenant.getUserLimit() > 0 ? tenant.getUserLimit()

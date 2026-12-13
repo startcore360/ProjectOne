@@ -123,7 +123,7 @@ class UserCreationControllerTest {
         );
 
         when(userAccountRepository.existsByIdTenantIdAndEmail(TENANT_ID, "anita.sharma@northbridge.edu.in")).thenReturn(false);
-        when(userAccountRepository.countByIdTenantIdAndStatusNot(TENANT_ID, UserAccountStatus.DEACTIVATED)).thenReturn(10L);
+        when(userAccountRepository.countByIdTenantIdAndStatusNotAndUserTypeNot(TENANT_ID, UserAccountStatus.DEACTIVATED, UserType.SYSTEM)).thenReturn(10L);
 
         Tenant tenant = Tenant.builder().tenantId(TENANT_ID).planId(PLAN_ID).keycloakRealm("northbridge-realm").build();
         Plan plan = Plan.builder().planId(PLAN_ID).planName("Standard Plan").userLimit(100).build();
@@ -246,7 +246,7 @@ class UserCreationControllerTest {
                 UserType.STAFF, "Anita Sharma", "new.user@northbridge.edu.in", null, null, null, ScopeType.TENANT, null, null
         );
 
-        when(userAccountRepository.countByIdTenantIdAndStatusNot(TENANT_ID, UserAccountStatus.DEACTIVATED)).thenReturn(50L);
+        when(userAccountRepository.countByIdTenantIdAndStatusNotAndUserTypeNot(TENANT_ID, UserAccountStatus.DEACTIVATED, UserType.SYSTEM)).thenReturn(50L);
 
         Tenant tenant = Tenant.builder().tenantId(TENANT_ID).planId(PLAN_ID).build();
         Plan plan = Plan.builder().planId(PLAN_ID).planName("Starter Plan").userLimit(50).build();
@@ -270,7 +270,7 @@ class UserCreationControllerTest {
         CreateUserRequest req = new CreateUserRequest(
                 UserType.STAFF, "Anita Sharma", "new.user@northbridge.edu.in", null, null, null, ScopeType.TENANT, null, null
         );
-        when(userAccountRepository.countByIdTenantIdAndStatusNot(TENANT_ID, UserAccountStatus.DEACTIVATED)).thenReturn(60L);
+        when(userAccountRepository.countByIdTenantIdAndStatusNotAndUserTypeNot(TENANT_ID, UserAccountStatus.DEACTIVATED, UserType.SYSTEM)).thenReturn(60L);
         Tenant tenant = Tenant.builder().tenantId(TENANT_ID).planId(PLAN_ID).userLimit(60).build();
         when(tenantRepository.findById(TENANT_ID)).thenReturn(Optional.of(tenant));
 

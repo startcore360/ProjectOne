@@ -116,6 +116,8 @@ public class UserDeactivationController {
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        // Reserved SYSTEM job actor: scheduled jobs need it ACTIVE, so it can never be deactivated (403).
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         if (account.getStatus() == UserAccountStatus.DEACTIVATED) {
             return ResponseEntity.ok(new CreateUserCheckResponse(

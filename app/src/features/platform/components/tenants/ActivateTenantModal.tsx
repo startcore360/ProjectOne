@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import type { TenantActivationPaymentOption, TenantActivationReadiness } from "../../api/platformTenantService";
 import type { Tenant } from "../common/types";
 
@@ -50,7 +50,7 @@ export function ActivateTenantModal({
       description="Verify payment and confirm readiness before activating the tenant."
       size="sm"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         {activateError && (
           <div style={{ marginBottom: "var(--space-4)" }}>
             <Notice tone="danger">{activateError}</Notice>
@@ -137,7 +137,7 @@ export function ActivateTenantModal({
             Confirm Activation
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

@@ -7,26 +7,26 @@ import { StudentDocumentsPanel } from "./StudentDocumentsPanel";
 import { StudentSensitiveDetailsPanel } from "./StudentSensitiveDetailsPanel";
 import { StudentStatusPanel } from "./StudentStatusPanel";
 import { GuardianManagementPanel } from "./GuardianManagementPanel";
+import { useLoadStatus } from "../../../../lib/useLoadStatus";
 
 export function StudentOnboardingSection({ tenantId, userAccountId }: { tenantId: string; userAccountId: string }) {
   const [student, setStudent] = useState<StudentReference | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
+  const loadKey = `${tenantId}/${userAccountId}#${attempt}`;
+  const { loading, error, finish } = useLoadStatus(loadKey);
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError("");
     studentOnboardingService.studentReference(tenantId, userAccountId)
       .then((result) => {
         if (!active) return;
         setStudent(result.data);
+        finish(loadKey);
       })
-      .catch((cause: unknown) => { if (active) setError(`${getApiErrorMessage(cause)} Ask your institution admin or EDU 360 support if this keeps happening.`); })
-      .finally(() => { if (active) setLoading(false); });
+      .catch((cause: unknown) => { if (active) finish(loadKey, `${getApiErrorMessage(cause)} Ask your institution admin or EDU 360 support if this keeps happening.`); });
     return () => { active = false; };
-  }, [tenantId, userAccountId, attempt]);
+  }, [tenantId, userAccountId, loadKey, finish]);
 
   if (loading) {
     return (

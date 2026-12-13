@@ -98,7 +98,8 @@ public class TeacherTeachingLookupController {
                 subjectRepository.findByTenantIdAndInstitutionId(tenantId, institutionId).stream()
                         .filter(s -> subjectIds.contains(s.getSubjectId()))
                         .map(s -> new SubjectResponse(s.getSubjectId(), s.getInstitutionId(), s.getSubjectCode(), s.getSubjectName(),
-                                s.getCredits(), s.isElective(), s.getCategory(), s.getStatus())).toList(),
+                                s.getCredits(), s.isElective(), s.getCategory(), s.getStatus(),
+                                s.getRowVersion() == null ? 1 : s.getRowVersion())).toList(),
                 offerings.stream().map(o -> new CourseOfferingResponse(o.getCourseOfferingId(), o.getInstitutionId(), o.getSubjectId(),
                         o.getAcademicSessionId(), o.getSemesterId(), o.getClassId(), o.getRowVersion() == null ? 1 : o.getRowVersion())).toList());
     }
@@ -124,7 +125,8 @@ public class TeacherTeachingLookupController {
                                 c.isStudentLoginEnabled(), c.getStatus(), c.getRowVersion() == null ? 1 : c.getRowVersion())).toList(),
                 subjectRepository.findByTenantIdAndInstitutionId(tenantId, institutionId).stream()
                         .map(s -> new SubjectResponse(s.getSubjectId(), s.getInstitutionId(), s.getSubjectCode(), s.getSubjectName(),
-                                s.getCredits(), s.isElective(), s.getCategory(), s.getStatus())).toList(),
+                                s.getCredits(), s.isElective(), s.getCategory(), s.getStatus(),
+                                s.getRowVersion() == null ? 1 : s.getRowVersion())).toList(),
                 offeringRepository.findByTenantIdAndInstitutionId(tenantId, institutionId).stream()
                         .map(o -> new CourseOfferingResponse(o.getCourseOfferingId(), o.getInstitutionId(), o.getSubjectId(),
                                 o.getAcademicSessionId(), o.getSemesterId(), o.getClassId(), o.getRowVersion() == null ? 1 : o.getRowVersion())).toList());

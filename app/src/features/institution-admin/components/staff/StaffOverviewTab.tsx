@@ -8,6 +8,7 @@ import {
   SkeletonTable,
 } from "../../../../design-system/components";
 import { PercentBars } from "../../../../components/common/PercentBars";
+import { useLoadStatus } from "../../../../lib/useLoadStatus";
 
 type Month = {
   month: string;
@@ -29,15 +30,16 @@ const sum = <T,>(rows: T[], pick: (row: T) => number) =>
 export function StaffOverviewTab({ tenantId, staffId }: { tenantId: string; staffId: string }) {
   const [months, setMonths] = useState<Month[] | null>(null);
   const [balances, setBalances] = useState<Balance[] | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const loadKey = `${tenantId}/${staffId}`;
+  const { loading, error: loadError, finish } = useLoadStatus(loadKey);
+  const failed = loadError !== "";
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setFailed(false);
+    // Either part may fail on its own; the other is still shown, with a note that some data is missing.
+    let anyFailed = false;
     const fail = () => {
-      if (active) setFailed(true);
+      anyFailed = true;
       return null;
     };
     void Promise.all([
@@ -53,12 +55,12 @@ export function StaffOverviewTab({ tenantId, staffId }: { tenantId: string; staf
       if (!active) return;
       setMonths(attendance);
       setBalances(leave);
-      setLoading(false);
+      finish(loadKey, anyFailed ? "failed" : "");
     });
     return () => {
       active = false;
     };
-  }, [tenantId, staffId]);
+  }, [tenantId, staffId, loadKey, finish]);
 
   if (loading) return <SkeletonTable rows={4} />;
 

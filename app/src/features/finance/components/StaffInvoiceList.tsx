@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
-import { Button, DataTable, ErrorState, Notice, Panel, TextField, humanizeStatus } from "../../../design-system/components";
+import { Form, Button, DataTable, ErrorState, Notice, Panel, TextField, humanizeStatus } from "../../../design-system/components";
 import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
@@ -60,14 +60,14 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
 
   return (
     <Panel title="Student invoices" description="Invoices are created when an approved fee structure is assigned to students on the Fee structures screen.">
-      <form className="app-filter-bar" onSubmit={submit}>
+      <Form className="app-filter-bar" onSubmit={submit}>
         {!activeInstitutionId && (
           <InstitutionPicker id="invoice-institution" institutions={institutions} value={chosenInstitutionId} onChange={setChosenInstitutionId} />
         )}
         <TextField id="invoice-search" label="Student name or ID" value={search} onChange={(e) => setSearch(e.target.value)} />
         <Button type="submit" busy={loading} disabled={!institutionId}>Search</Button>
         {!institutionId && <p className="eds-field__hint">Choose an institution to search.</p>}
-      </form>
+      </Form>
       {institutionsError ? (
         <div className="app-panel__body">
           <ErrorState title="Institutions did not load" message={getApiErrorMessage(institutionsError)}

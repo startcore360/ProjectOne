@@ -78,7 +78,7 @@ public class PeriodStructureService {
   """,String.class,tenant,institution,s.get("academic_session_id"),s.get("program_id"),s.get("program_year_id"),s.get("program_year_id"),s.get("semester_id"),s.get("semester_id"));
  }
 
- @Transactional(readOnly=true) public List<Map<String,Object>> rooms(RbacPrincipal actor,UUID institution){authorize(actor,institution);return jdbc.queryForList("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND institution_id=? ORDER BY name",actor.tenantId(),institution);}
+ @Transactional(readOnly=true) public List<Map<String,Object>> rooms(RbacPrincipal actor,UUID institution){authorize(actor,institution);return jdbc.queryForList("SELECT room_id,name,kind,capacity,status,row_version FROM app.room WHERE tenant_id=? AND institution_id=? ORDER BY name",actor.tenantId(),institution);}
  @Transactional public Map<String,Object> createRoom(RbacPrincipal actor,UUID institution,String name,String kind,Integer capacity){
   authorize(actor,institution); String k=kind==null?"":kind.trim().toUpperCase(Locale.ROOT);
   if(!Set.of("CLASSROOM","LAB","GROUND","HALL","OTHER").contains(k))throw rule("ROOM_KIND_INVALID","Choose Classroom, Lab, Ground, Hall or Other.");
@@ -86,7 +86,7 @@ public class PeriodStructureService {
   // ck_room_capacity: 1 to 10,000 (open item C7). Checked here so 0 gets a clear message, not a database error.
   if(capacity!=null&&(capacity<1||capacity>10000))throw rule("ROOM_CAPACITY_INVALID","Capacity must be from 1 to 10,000, or left blank.");
   UUID id=UUID.randomUUID();jdbc.update("INSERT INTO app.room(tenant_id,room_id,institution_id,name,kind,capacity,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?)",actor.tenantId(),id,institution,name.trim(),k,capacity,actor.userAccountId(),actor.userAccountId());
-  return jdbc.queryForMap("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id);
+  return jdbc.queryForMap("SELECT room_id,name,kind,capacity,status,row_version FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id);
  }
  /** Most rooms one bulk call may create. */
  public static final int MAX_BULK_ROOMS=500;
@@ -126,12 +126,58 @@ public class PeriodStructureService {
   }
   jdbc.batchUpdate("INSERT INTO app.room(tenant_id,room_id,institution_id,name,kind,capacity,created_by,updated_by) VALUES(?,?,?,?,?,?,?,?)",rows);
   List<Map<String,Object>> created=new ArrayList<>();
-  for(UUID id:ids)created.add(jdbc.queryForMap("SELECT room_id,name,kind,capacity,status FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id));
+  for(UUID id:ids)created.add(jdbc.queryForMap("SELECT room_id,name,kind,capacity,status,row_version FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),id));
   return created;
  }
- @Transactional public void roomStatus(RbacPrincipal actor,UUID institution,UUID room,String status){
+ @Transactional public void roomStatus(RbacPrincipal actor,UUID institution,UUID room,String status){roomStatus(actor,institution,room,status,null);}
+ /** Activate / deactivate. If-Match is optional here so older callers keep working; when sent, it is enforced. */
+ @Transactional public void roomStatus(RbacPrincipal actor,UUID institution,UUID room,String status,String ifMatch){
   authorize(actor,institution);if(status==null||!Set.of("ACTIVE","INACTIVE").contains(status))throw rule("ROOM_STATUS_INVALID","Choose Active or Inactive.");
-  if(jdbc.update("UPDATE app.room SET status=?,updated_by=? WHERE tenant_id=? AND institution_id=? AND room_id=?",status,actor.userAccountId(),actor.tenantId(),institution,room)!=1)throw new ResourceNotFoundException("The selected room was not found. Reload the room list and contact EDU 360 support if it continues.");
+  if(ifMatch==null||ifMatch.isBlank()){
+   if(jdbc.update("UPDATE app.room SET status=?,updated_by=? WHERE tenant_id=? AND institution_id=? AND room_id=?",status,actor.userAccountId(),actor.tenantId(),institution,room)!=1)throw roomNotFound();
+   return;
+  }
+  int version=parseIfMatch(ifMatch);
+  if(jdbc.update("UPDATE app.room SET status=?,updated_by=? WHERE tenant_id=? AND institution_id=? AND room_id=? AND row_version=?",status,actor.userAccountId(),actor.tenantId(),institution,room,version)!=1)throw missingOrChanged(actor,institution,room);
+ }
+
+ /**
+  * WHAT: edit a room's name, type and seats (PUT /rooms/{id}).
+  * HOW: STRUCTURE_MANAGE, If-Match row version (app.fn_touch bumps it), the same checks as Add room. A name another
+  * room in this institution already uses (ignoring case and extra spaces, like Add many rooms) is a 409
+  * DUPLICATE_ROOM_NAME keyed to "name"; uq_room_name is the database backstop.
+  * WHY: renaming is safe because timetable_slot keeps the room id and reads the name live.
+  */
+ @Transactional public Map<String,Object> updateRoom(RbacPrincipal actor,UUID institution,UUID room,String ifMatch,String name,String kind,Integer capacity){
+  authorize(actor,institution); int version=parseIfMatch(ifMatch);
+  String k=kind==null?"":kind.trim().toUpperCase(Locale.ROOT);
+  if(!ROOM_KINDS.contains(k))throw new BusinessRuleViolationException("ROOM_KIND_INVALID","Choose Classroom, Lab, Ground, Hall or Other.","kind");
+  String n=name==null?"":name.trim();
+  if(n.isEmpty())throw new BusinessRuleViolationException("ROOM_NAME_REQUIRED","Enter a room name before saving.","name");
+  if(n.length()>100)throw new BusinessRuleViolationException("ROOM_NAME_TOO_LONG","Room name must be 100 characters or fewer.","name");
+  if(capacity!=null&&(capacity<1||capacity>10000))throw new BusinessRuleViolationException("ROOM_CAPACITY_INVALID","Capacity must be from 1 to 10,000, or left blank.","capacity");
+  String key=roomKey(n);
+  for(String other:jdbc.queryForList("SELECT name FROM app.room WHERE tenant_id=? AND institution_id=? AND room_id<>? AND name IS NOT NULL",String.class,actor.tenantId(),institution,room))
+   if(roomKey(other).equals(key))throw duplicateRoomName();
+  int updated;
+  try{updated=jdbc.update("UPDATE app.room SET name=?,kind=?,capacity=?,updated_by=? WHERE tenant_id=? AND institution_id=? AND room_id=? AND row_version=?",n,k,capacity,actor.userAccountId(),actor.tenantId(),institution,room,version);}
+  catch(org.springframework.dao.DuplicateKeyException ex){throw duplicateRoomName();}
+  if(updated!=1)throw missingOrChanged(actor,institution,room);
+  return jdbc.queryForMap("SELECT room_id,name,kind,capacity,status,row_version FROM app.room WHERE tenant_id=? AND room_id=?",actor.tenantId(),room);
+ }
+ private static BusinessRuleViolationException duplicateRoomName(){return new BusinessRuleViolationException("DUPLICATE_ROOM_NAME","A room with this name already exists in this institution. Choose another name.","name");}
+ private static ResourceNotFoundException roomNotFound(){return new ResourceNotFoundException("The selected room was not found. Reload the room list and contact EDU 360 support if it continues.");}
+ private RuntimeException missingOrChanged(RbacPrincipal actor,UUID institution,UUID room){
+  Integer n=jdbc.queryForObject("SELECT count(*) FROM app.room WHERE tenant_id=? AND institution_id=? AND room_id=?",Integer.class,actor.tenantId(),institution,room);
+  if(n==null||n==0)return roomNotFound();
+  return new BusinessRuleViolationException("VERSION_CONFLICT","This room was changed by someone else. Reload the room list and try again.");
+ }
+ /** Same rules as StructureService: a quoted or W/ positive row version; anything else is 400 IF_MATCH_REQUIRED. */
+ static int parseIfMatch(String ifMatch){
+  if(ifMatch==null||ifMatch.isBlank())throw new BusinessRuleViolationException("IF_MATCH_REQUIRED","If-Match header is required.");
+  String v=ifMatch.trim(); if(v.startsWith("W/"))v=v.substring(2).trim(); v=v.replace("\"","");
+  try{int p=Integer.parseInt(v);if(p<1)throw new NumberFormatException();return p;}
+  catch(NumberFormatException ex){throw new BusinessRuleViolationException("IF_MATCH_REQUIRED","If-Match must contain a positive row version.");}
  }
 
  @Transactional(readOnly=true) public List<TemplateSlot> template(String key){

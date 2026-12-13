@@ -16,6 +16,7 @@ import {
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import "../institutionAdmin.css";
 import { staffReadinessService, type StaffReadiness } from "../api/staffReadinessService";
+import { useLoadStatus } from "../../../lib/useLoadStatus";
 
 export function StaffPeopleReadinessPage({
   tenantId,
@@ -27,33 +28,30 @@ export function StaffPeopleReadinessPage({
   institutionType: "SCHOOL" | "COLLEGE";
 }) {
   const [data, setData] = useState<StaffReadiness | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [denied, setDenied] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const loadKey = `${tenantId}|${institutionId}#${attempt}`;
+  const { loading, error, finish } = useLoadStatus(loadKey);
+  // Which load (if any) was refused, so "access denied" is never shown for a later one.
+  const [deniedKey, setDeniedKey] = useState<string | null>(null);
+  const denied = !loading && deniedKey === loadKey;
   useEffect(() => {
     let live = true;
-    setLoading(true);
-    setError("");
-    setDenied(false);
     staffReadinessService
       .get(tenantId, institutionId)
       .then((r) => {
-        if (live) setData(r.data);
+        if (!live) return;
+        setData(r.data);
+        finish(loadKey);
       })
       .catch((e) => {
-        if (live) {
-          setDenied((e as { response?: { status?: number } })?.response?.status === 403);
-          setError(getApiErrorMessage(e));
-        }
-      })
-      .finally(() => {
-        if (live) setLoading(false);
+        if (!live) return;
+        if ((e as { response?: { status?: number } })?.response?.status === 403) setDeniedKey(loadKey);
+        finish(loadKey, getApiErrorMessage(e));
       });
     return () => {
       live = false;
     };
-  }, [tenantId, institutionId, attempt]);
+  }, [tenantId, institutionId, loadKey, finish]);
   const readableCode = (code: string) =>
     code
       .replaceAll("_", " ")

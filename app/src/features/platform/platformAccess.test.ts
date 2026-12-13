@@ -4,7 +4,7 @@ import { loadPlatformPermissions, filterPlatformNavigation, platformLandingPath 
 
 vi.mock("../../services/axios", () => ({ default: { get: vi.fn() } }));
 
-const mockedApi = vi.mocked(api);
+const mockedApi = vi.mocked(api, true);
 
 describe("platform navigation permissions", () => {
   beforeEach(() => vi.clearAllMocks());

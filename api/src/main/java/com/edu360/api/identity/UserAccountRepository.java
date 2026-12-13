@@ -16,9 +16,15 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UserAc
 
     List<UserAccount> findByIdTenantId(UUID tenantId);
 
+    /** Tenant user-management list: every account except the given type. Called with
+     *  UserType.SYSTEM so the reserved per-tenant job actor (TenantSystemActorProvisioner) is never
+     *  shown to tenant admins. */
+    List<UserAccount> findByIdTenantIdAndUserTypeNot(UUID tenantId, UserType userType);
+
     @Query("""
         SELECT u FROM UserAccount u
         WHERE u.id.tenantId = :tenantId
+          AND u.userType <> com.edu360.api.identity.UserType.SYSTEM
           AND EXISTS (
               SELECT 1 FROM UserRoleAssignment ura
               WHERE ura.id.tenantId = :tenantId
@@ -53,5 +59,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UserAc
 
     Optional<UserAccount> findByIdTenantIdAndMobileAndUserType(UUID tenantId, String mobile, UserType userType);
 
-    long countByIdTenantIdAndStatusNot(UUID tenantId, UserAccountStatus status);
+    /** User-limit count (E1-S5 / WF-14): accounts not in the given status and not of the given
+     *  type. Called with DEACTIVATED and SYSTEM, so the reserved job actor never uses a seat. */
+    long countByIdTenantIdAndStatusNotAndUserTypeNot(UUID tenantId, UserAccountStatus status, UserType userType);
 }

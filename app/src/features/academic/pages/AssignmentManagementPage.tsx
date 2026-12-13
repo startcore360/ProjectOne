@@ -5,6 +5,7 @@ import { InstitutionPicker } from "../../institution-admin/components/Institutio
 import { useAppSelector } from "../../../store/hooks";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import {
+  Form,
   Button,
   CheckboxField,
   DataTable,
@@ -171,7 +172,7 @@ export default function AssignmentManagementPage() {
         title="New assignment"
         description="Save it as a draft first. Students see it only after you publish it."
       >
-        <form onSubmit={create} className="app-form" noValidate>
+        <Form onSubmit={create} className="app-form" noValidate>
           {formError && (
             <Notice tone="danger" onDismiss={() => setFormError("")}>
               {formError}
@@ -291,7 +292,7 @@ export default function AssignmentManagementPage() {
               Save assignment draft
             </Button>
           </div>
-        </form>
+        </Form>
       </Panel>
       <Panel
         title="Your assignments"

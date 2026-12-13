@@ -3,6 +3,7 @@ import { FormModal, SkeletonCard, SkeletonText } from "../../../../design-system
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { IdFormatField } from "../IdFormatField";
 import { institutionService, type InstitutionIdFormats } from "../../api/institutionService";
+import { useLoadStatus, useResetOnChange } from "../../../../lib/useLoadStatus";
 
 /** Lets the admin who manages staff choose how Staff IDs look for their institution. */
 export function StaffIdFormatModal({
@@ -24,33 +25,35 @@ export function StaffIdFormatModal({
 }) {
   const [formats, setFormats] = useState<InstitutionIdFormats | null>(null);
   const [value, setValue] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const loadKey = isOpen && institutionId ? `${tenantId}|${institutionId}` : null;
+  const { loading, error: loadError, finish } = useLoadStatus(loadKey);
+  const [saveError, setError] = useState("");
+  const error = saveError || loadError;
   const [fieldError, setFieldError] = useState("");
-
-  useEffect(() => {
-    if (!isOpen || !institutionId) return;
-    let active = true;
-    setLoading(true);
+  // Opening the form (or for another institution) starts without the last save's messages.
+  useResetOnChange(loadKey, () => {
     setError("");
     setFieldError("");
+  });
+
+  useEffect(() => {
+    if (!isOpen || !institutionId || !loadKey) return;
+    let active = true;
     institutionService
       .getStaffIdFormat(tenantId, institutionId)
       .then((result) => {
         if (!active) return;
         setFormats(result);
         setValue(result.staffIdFormat ?? "");
+        finish(loadKey);
       })
       .catch((cause: unknown) => {
-        if (active) setError(getApiErrorMessage(cause));
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (active) finish(loadKey, getApiErrorMessage(cause));
       });
     return () => {
       active = false;
     };
-  }, [isOpen, tenantId, institutionId]);
+  }, [isOpen, tenantId, institutionId, loadKey, finish]);
 
   const submit = async () => {
     setError("");

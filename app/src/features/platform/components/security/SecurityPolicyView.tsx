@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { readErrorMessage } from "../common/types";
-import { PageHeader, ErrorState,
+import { Form, PageHeader, ErrorState,
   Button,
   CheckboxField,
   DataTable,
@@ -337,7 +337,7 @@ export function SecurityPolicyView() {
               }
             />
           ) : (
-            <form onSubmit={handleSavePolicy}>
+            <Form onSubmit={handleSavePolicy}>
               <div style={{ display: "grid", gap: "var(--space-3)" }}>
                 <TextField
                   id="sec-min-pwd-len"
@@ -433,7 +433,7 @@ export function SecurityPolicyView() {
                   </Button>
                 </div>
               )}
-            </form>
+            </Form>
           )}
         </Panel>
 
@@ -508,7 +508,7 @@ export function SecurityPolicyView() {
         description="Report an anomaly, breach attempt, or suspicious platform activity."
         size="sm"
       >
-        <form onSubmit={handleCreateIncident}>
+        <Form onSubmit={handleCreateIncident}>
           {incidentModalError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger">{incidentModalError}</Notice>
@@ -550,7 +550,7 @@ export function SecurityPolicyView() {
               Submit Incident Report
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
     </div>
   );

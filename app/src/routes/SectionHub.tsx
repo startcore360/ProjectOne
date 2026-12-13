@@ -28,18 +28,20 @@ export default function SectionHub({ tabs, ariaLabel, allowSupportSession = true
   const active = visible.find((tab) => tab.id === requested) ?? visible[0];
 
   // The page inside claims the tab bar so it sits under its heading; with no heading, the hub shows it on top.
+  // The ref answers claim() at once; the state re-renders the hub and tells the header it owns the tabs.
   const owner = useRef<symbol | null>(null);
-  const [claimed, setClaimed] = useState(false);
+  const [claimedBy, setClaimedBy] = useState<symbol | null>(null);
+  const claimed = claimedBy !== null;
   const claim = useCallback((who: symbol) => {
     if (owner.current && owner.current !== who) return false;
     owner.current = who;
-    setClaimed(true);
+    setClaimedBy(who);
     return true;
   }, []);
   const release = useCallback((who: symbol) => {
     if (owner.current !== who) return;
     owner.current = null;
-    setClaimed(false);
+    setClaimedBy(null);
   }, []);
 
   const tabsNode = visible.length > 1 && active ? (
@@ -50,7 +52,7 @@ export default function SectionHub({ tabs, ariaLabel, allowSupportSession = true
       items={visible.map(({ id, label }) => ({ id, label }))}
     />
   ) : null;
-  const slot: HubTabsSlot = { tabs: tabsNode, claim, release };
+  const slot: HubTabsSlot = { tabs: tabsNode, owner: claimedBy, claim, release };
 
   if (!active) return null;
   const page = <Suspense fallback={null}>{active.element}</Suspense>;

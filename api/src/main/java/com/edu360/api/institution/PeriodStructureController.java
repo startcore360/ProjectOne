@@ -16,7 +16,11 @@ public class PeriodStructureController {
  @PostMapping("/rooms") public ResponseEntity<Map<String,Object>> createRoom(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@Valid @RequestBody RoomRequest r,Authentication a){return ResponseEntity.status(HttpStatus.CREATED).body(service.createRoom(principal(tenantId,a),institutionId,r.name(),r.kind(),r.capacity()));}
  /** Many rooms in one call and one transaction: all are saved, or none (the reply lists what to fix). */
  @PostMapping("/rooms/bulk") public ResponseEntity<List<Map<String,Object>>> createRooms(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@RequestBody BulkRoomRequest r,Authentication a){return ResponseEntity.status(HttpStatus.CREATED).body(service.createRooms(principal(tenantId,a),institutionId,r==null?null:r.rooms()));}
- @PatchMapping("/rooms/{id}/status") public ResponseEntity<Void> roomStatus(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID id,@RequestBody RoomStatusRequest r,Authentication a){service.roomStatus(principal(tenantId,a),institutionId,id,r.status());return ResponseEntity.noContent().build();}
+ @PatchMapping("/rooms/{id}/status") public ResponseEntity<Void> roomStatus(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID id,@RequestHeader(value="If-Match",required=false) String ifMatch,@RequestBody RoomStatusRequest r,Authentication a){service.roomStatus(principal(tenantId,a),institutionId,id,r.status(),ifMatch);return ResponseEntity.noContent().build();}
+ /** Edit a room's name, type and seats (STRUCTURE_MANAGE, If-Match). 409 DUPLICATE_ROOM_NAME / VERSION_CONFLICT. */
+ @PutMapping("/rooms/{id}") public ResponseEntity<Map<String,Object>> updateRoom(@PathVariable UUID tenantId,@PathVariable UUID institutionId,@PathVariable UUID id,@RequestHeader("If-Match") String ifMatch,@RequestBody RoomRequest r,Authentication a){
+  Map<String,Object> saved=service.updateRoom(principal(tenantId,a),institutionId,id,ifMatch,r==null?null:r.name(),r==null?null:r.kind(),r==null?null:r.capacity());
+  return ResponseEntity.ok().eTag("\""+saved.get("row_version")+"\"").body(saved);}
  private RbacPrincipal principal(UUID tenantId,Authentication a){return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId,a,"STRUCTURE_MANAGE");}
  public record RoomRequest(String name,String kind,Integer capacity){} public record BulkRoomRequest(List<RoomRequest> rooms){} public record RoomStatusRequest(String status){}
 }

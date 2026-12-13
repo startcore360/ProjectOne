@@ -15,6 +15,8 @@ export interface RoleSelectProps {
   disabled?: boolean;
   required?: boolean;
   emptyLabel?: string;
+  /** Inline error text; marks the select invalid. */
+  error?: string;
 }
 
 /**
@@ -32,16 +34,17 @@ export function RoleSelect({
   disabled,
   required,
   emptyLabel = "No role yet (assign later)",
+  error,
 }: RoleSelectProps) {
   const [roles, setRoles] = useState<RoleDefinitionItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  // The last finished lookup, keyed by tenant: loading and failure are worked out from it, not reset by hand.
+  const [settled, setSettled] = useState<{ tenantId: string; failed: boolean } | null>(null);
+  const loading = settled?.tenantId !== tenantId;
+  const failed = !loading && settled !== null && settled.failed;
 
   useEffect(() => {
     if (!tenantId) return undefined;
     let active = true;
-    setLoading(true);
-    setFailed(false);
     Promise.all([
       // Wrapped so a failing or missing lookup can only mean "no roles listed", never a broken form.
       Promise.resolve().then(() => roleAssignmentService.listRoles(tenantId)),
@@ -51,16 +54,15 @@ export function RoleSelect({
         .catch(() => null),
     ])
       .then(([list, tenantType]) => {
-        if (active) setRoles(selectableRoles(list ?? [], tenantType));
+        if (!active) return;
+        setRoles(selectableRoles(list ?? [], tenantType));
+        setSettled({ tenantId, failed: false });
       })
       .catch(() => {
         if (active) {
           setRoles([]);
-          setFailed(true);
+          setSettled({ tenantId, failed: true });
         }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -76,6 +78,7 @@ export function RoleSelect({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       hint={failed ? "Roles could not be loaded. You can assign a role afterwards." : hint}
+      error={error}
     >
       <option value="">{loading ? "Loading roles…" : emptyLabel}</option>
       {roles.map((role) => (

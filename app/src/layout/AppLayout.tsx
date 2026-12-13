@@ -30,6 +30,7 @@ import { useSupportSession } from "../features/support/useSupportSession";
 import { SupportSessionBanner } from "../features/support/SupportSessionBanner";
 import { useTenantBranding } from "../features/branding/useTenantBranding";
 import { TrialExpiredBanner } from "../features/branding/TrialExpiredBanner";
+import { SchoolIdentity } from "./SchoolIdentity";
 import {
   groupNavigation,
   personalNavigation,
@@ -86,7 +87,8 @@ export default function AppLayout() {
   const user = useAppSelector((s) => s.auth.user);
   const { isSupportSession, session } = useSupportSession();
   // E1-S4: tenant users see their tenant's logo and colours; the platform console never does.
-  const { logoUrl: tenantLogoUrl } = useTenantBranding(user?.platformRole ? null : user?.tenantId);
+  const { logoUrl: tenantLogoUrl, tenantName, loading: tenantBrandingLoading } =
+    useTenantBranding(user?.platformRole ? null : user?.tenantId);
   useLiveSocket(user?.tenantId ?? null, Boolean(user?.platformRole));
   const navigate = useNavigate();
   const location = useLocation();
@@ -364,6 +366,15 @@ export default function AppLayout() {
               ? "University admin"
               : "Workspace";
 
+  // Bug 1 (QA): every tenant user sees whose school they are in. Not in the platform console or a
+  // support session - those are EDU 360's own staff, not the school's.
+  const showSchoolIdentity = !isPlatformConsole && !isSupportSession && !user?.platformRole && Boolean(user?.tenantId)
+    && (tenantBrandingLoading || Boolean(tenantName));
+  const schoolRoleLabel = isStudent ? "Student space" : role;
+  const schoolIdentity = showSchoolIdentity
+    ? <SchoolIdentity name={tenantName} logoUrl={tenantLogoUrl} loading={tenantBrandingLoading} roleLabel={schoolRoleLabel} />
+    : null;
+
   // One menu definition for every role (navigationConfig.ts). Tenant items show only when the active role
   // holds one of the item's action codes, the same codes that gate the page itself.
   const navLevel: NavLevel = isUniversityLevel
@@ -557,14 +568,7 @@ export default function AppLayout() {
         </span>
         <NavLink className="app-brand__name" to={isPlatformConsole ? "/platform" : "/dashboard"}>EDU <strong>360</strong></NavLink>
       </div>
-      {tenantLogoUrl ? (
-        <div className="app-school-chip" title={scopeLabel}>
-          <span className="app-school-chip__logo"><img src={tenantLogoUrl} alt="Institution logo" decoding="async" /></span>
-          <span className="app-school-chip__text"><small>Signed in to</small><strong>{scopeLabel}</strong></span>
-        </div>
-      ) : (
-        <p className="app-sidebar__label">{scopeLabel}</p>
-      )}
+      {schoolIdentity ?? <p className="app-sidebar__label">{scopeLabel}</p>}
       <div className="app-nav-wrap">
         <nav
           ref={navRef}
@@ -677,14 +681,7 @@ export default function AppLayout() {
         {/* On mobile the top-bar role switcher is hidden (no room beside the breadcrumb), so it
             lives here instead - the one place every mobile user already goes for account actions. */}
         <div className="app-more-drawer__role"><RoleSwitcher layout="stacked" /></div>
-        {tenantLogoUrl ? (
-          <div className="app-school-chip" title={scopeLabel}>
-          <span className="app-school-chip__logo"><img src={tenantLogoUrl} alt="Institution logo" decoding="async" /></span>
-          <span className="app-school-chip__text"><small>Signed in to</small><strong>{scopeLabel}</strong></span>
-        </div>
-        ) : (
-          <p className="app-sidebar__label">{scopeLabel}</p>
-        )}
+        {schoolIdentity ?? <p className="app-sidebar__label">{scopeLabel}</p>}
         <div className="app-nav">
           {pinnedItems.length > 0 && (
             <div className="app-nav__group app-nav__group--pinned">
@@ -728,8 +725,14 @@ export default function AppLayout() {
 
     <div className={`app-main${sidebarCollapsed ? " app-main--collapsed" : ""}`}>
       {/* Breadcrumb context only - pages must not also render their own breadcrumb here. */}
-      <div className="app-topbar">
-        <div className="app-topbar__context"><span>EDU 360</span><span aria-hidden="true">/</span><strong>{contextLabel}</strong>{currentPageLabel && <><span aria-hidden="true">/</span><strong>{currentPageLabel}</strong></>}</div>
+      <div className={`app-topbar${showSchoolIdentity ? " app-topbar--has-school" : ""}`}>
+        {/* Phone only (CSS): the school replaces the breadcrumb, which does not fit there. */}
+        {showSchoolIdentity && (
+          <div className="app-topbar__school">
+            <SchoolIdentity name={tenantName} logoUrl={tenantLogoUrl} loading={tenantBrandingLoading} roleLabel={schoolRoleLabel} variant="compact" />
+          </div>
+        )}
+        <div className="app-topbar__context"><span title={tenantName ?? undefined}>{(showSchoolIdentity && tenantName) || "EDU 360"}</span><span aria-hidden="true">/</span><strong>{contextLabel}</strong>{currentPageLabel && <><span aria-hidden="true">/</span><strong>{currentPageLabel}</strong></>}</div>
         <NavSearch pages={navigation} features={isPlatformConsole || isSupportSession ? [] : TENANT_FEATURES} />
         <div className="app-topbar__tools">
           {isPlatformConsole ? <PlatformNotificationBell /> : <NotificationBell />}

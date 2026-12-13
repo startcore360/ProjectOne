@@ -14,6 +14,7 @@ import {
 } from "../../../../design-system/components";
 import { useConfirm, useFeedback } from "../../../../hooks";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
+import { useLoadStatus } from "../../../../lib/useLoadStatus";
 
 /** Mirrors StaffPersonalDetails on the server. Emergency contact is edited in its own panel but saved back unchanged. */
 export type StaffPersonalDetails = {
@@ -99,26 +100,30 @@ export function StaffPersonalDetailsPanel({
   const { confirm, dialog } = useConfirm();
   const [details, setDetails] = useState<StaffPersonalDetails | null>(null);
   const [draft, setDraft] = useState<StaffPersonalDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(() => api.get<StaffPersonalDetails>(url).then((response) => response.data), [url]);
+  // A retry or an outside refresh is a new load: it shows loading again until it finishes.
+  const loadKey = `${url}#${attempt}#${String(refreshKey ?? "")}`;
+  const { loading, error: loadError, finish } = useLoadStatus(loadKey);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError("");
     load()
-      .then((data) => active && setDetails(data))
-      .catch((cause) => active && setLoadError(getApiErrorMessage(cause)))
-      .finally(() => active && setLoading(false));
+      .then((data) => {
+        if (!active) return;
+        setDetails(data);
+        finish(loadKey);
+      })
+      .catch((cause) => {
+        if (active) finish(loadKey, getApiErrorMessage(cause));
+      });
     return () => {
       active = false;
     };
-  }, [load, attempt, refreshKey]);
+  }, [load, loadKey, finish]);
 
   const openEdit = async () => {
     setSaveError(null);

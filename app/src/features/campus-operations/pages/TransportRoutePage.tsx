@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  Form,
   Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, Tabs, TextField,
 } from "../../../design-system/components";
 import { feedback, useConfirm } from "../../../hooks";
@@ -182,7 +183,7 @@ export default function TransportRoutePage() {
     </Panel>}
 
     {activeTab === "create" && canManage && <Panel title="Create route" description="Add the vehicle, the driver and the stops in the order the bus visits them.">
-      <form className="app-form" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.createRoute(tenant, {
+      <Form className="app-form" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.createRoute(tenant, {
         institutionId: institution, routeName, vehicleNumber, driverName, driverPhone,
         capacity: Number(capacity), transportFeeCode: feeCode,
         stops: stopDrafts.map((stop) => ({
@@ -216,11 +217,11 @@ export default function TransportRoutePage() {
           <Button type="submit" busy={busy} disabled={Boolean(createBlocker)}>Create route</Button>
           {createBlocker && <p className="eds-field__hint">{createBlocker}</p>}
         </div>
-      </form>
+      </Form>
     </Panel>}
 
     {activeTab === "allocate" && canManage && <Panel title="Allocate passenger" description="Give a student or staff member a seat on a route. A full route does not accept more passengers.">
-      <form className="app-form" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
+      <Form className="app-form" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
         institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, ...personBody(passengerId, "passengerUserId", "passengerStudentId"),
       }), "Passenger allocated to the route.")}>
         <div className="app-form-grid">
@@ -241,7 +242,7 @@ export default function TransportRoutePage() {
           <Button type="submit" busy={busy} disabled={Boolean(allocateBlocker)}>Allocate seat</Button>
           {allocateBlocker && <p className="eds-field__hint">{allocateBlocker}</p>}
         </div>
-      </form>
+      </Form>
     </Panel>}
 
     {manifest.length > 0 && <>

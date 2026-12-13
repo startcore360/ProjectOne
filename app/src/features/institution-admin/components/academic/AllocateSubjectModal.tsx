@@ -52,22 +52,35 @@ export function AllocateSubjectModal({
   const [courseOfferingId, setCourseOfferingId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [staffAssignmentId, setStaffAssignmentId] = useState("");
-  const [lookupsLoading, setLookupsLoading] = useState(false);
-  const [lookupError, setLookupError] = useState("");
+  // Each time the form opens (or its institution or preset changes) is one "load": the choices are reset
+  // while rendering, and loading/error are worked out from the last finished lookup for that load.
+  const [opened, setOpened] = useState<{
+    isOpen: boolean;
+    institutionId: string;
+    preset: typeof preset;
+    generation: number;
+  }>({ isOpen: false, institutionId: "", preset: null, generation: 0 });
+  if (isOpen && institutionId && (!opened.isOpen || opened.institutionId !== institutionId || opened.preset !== preset)) {
+    const presetHere = preset && preset.institutionId === institutionId ? preset : null;
+    setOpened({ isOpen: true, institutionId, preset, generation: opened.generation + 1 });
+    setCourseOfferingId(presetHere?.courseOfferingId ?? "");
+    setSectionId(presetHere?.sectionId ?? "");
+    setStaffAssignmentId("");
+  } else if (!isOpen && opened.isOpen) {
+    setOpened({ ...opened, isOpen: false });
+  }
+  const lookupKey = isOpen && institutionId ? `${tenantId}|${institutionId}|${opened.generation}` : null;
+  const [lookupSettled, setLookupSettled] = useState<{ key: string; error: string } | null>(null);
+  const lookupsLoading = lookupKey !== null && lookupSettled?.key !== lookupKey;
+  const lookupError = lookupKey !== null && lookupSettled?.key === lookupKey ? lookupSettled.error : "";
   const [modalError, setModalError] = useState("");
   const loading = institutionsLoading || lookupsLoading;
   const lookupMessage =
     lookupError || (institutionsError ? getApiErrorMessage(institutionsError) : "");
 
   useEffect(() => {
-    if (!isOpen || !institutionId) return undefined;
+    if (!isOpen || !institutionId || !lookupKey) return undefined;
     let cancelled = false;
-    setLookupsLoading(true);
-    setLookupError("");
-    const presetHere = preset && preset.institutionId === institutionId ? preset : null;
-    setCourseOfferingId(presetHere?.courseOfferingId ?? "");
-    setSectionId(presetHere?.sectionId ?? "");
-    setStaffAssignmentId("");
     Promise.all([
       institutionService.listAcademicSessions(tenantId, institutionId),
       institutionService.listSubjects(tenantId, institutionId),
@@ -82,6 +95,7 @@ export function AllocateSubjectModal({
         setOfferings(offeringRows);
         setSections(sectionRows.filter((section) => section.status === "ACTIVE"));
         setTeachers(teacherRows);
+        setLookupSettled({ key: lookupKey, error: "" });
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -90,15 +104,12 @@ export function AllocateSubjectModal({
         setOfferings([]);
         setSections([]);
         setTeachers([]);
-        setLookupError(getApiErrorMessage(error));
-      })
-      .finally(() => {
-        if (!cancelled) setLookupsLoading(false);
+        setLookupSettled({ key: lookupKey, error: getApiErrorMessage(error) });
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, isOpen, institutionId, preset]);
+  }, [tenantId, isOpen, institutionId, lookupKey]);
 
   const offeringOptions = useMemo(
     () =>

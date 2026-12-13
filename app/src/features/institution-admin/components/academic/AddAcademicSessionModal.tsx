@@ -1,5 +1,13 @@
 ﻿import { useState } from "react";
 import { DateField, FormModal, SelectField, TextField } from "../../../../design-system/components";
+import { getLocalDateString } from "../../../../utils/dateUtils";
+
+/** The session must end after it starts (the database refuses an end date on or before the start date). */
+function dayAfter(isoDate: string): string | undefined {
+  if (!isoDate) return undefined;
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return getLocalDateString(new Date(y, m - 1, d + 1));
+}
 
 export interface AddAcademicSessionModalProps {
   isOpen: boolean;
@@ -54,6 +62,8 @@ export function AddAcademicSessionModal({
         id="session-label-input"
         label="Session label"
         required
+        minLength={4}
+        maxLength={20}
         value={sessionLabel}
         onChange={(e) => setSessionLabel(e.target.value)}
         placeholder="e.g. 2026-27"
@@ -92,6 +102,7 @@ export function AddAcademicSessionModal({
         <DateField
           id="session-end-date"
           label="End date"
+          min={dayAfter(startDate)}
           value={endDate}
           onChange={(e) => setEndDate(e.target.value)}
           required

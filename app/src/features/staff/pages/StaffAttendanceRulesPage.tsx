@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Button, Notice, PageHeader, Panel, SkeletonPage, TextField } from "../../../design-system/components";
+import { Form, Button, Notice, PageHeader, Panel, SkeletonPage, TextField } from "../../../design-system/components";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
@@ -104,7 +104,7 @@ export function StaffAttendanceRulesPage() {
       {Boolean(error) && errorState(error, () => void load())}
       {feedback && <Notice tone="success" inline>{feedback}</Notice>}
       {loading ? <SkeletonPage title="Loading attendance rules" /> : policy ? <Panel title="Institution attendance policy">
-        <form className="staff-attendance-policy-grid" onSubmit={(event) => void save(event)}>
+        <Form className="staff-attendance-policy-grid" onSubmit={(event) => void save(event)}>
           <TextField id="shiftStart" label="Shift starts" type="time" value={policy.shiftStart ?? ""} onChange={(e) => update("shiftStart",e.target.value)} required />
           <TextField id="shiftEnd" label="Shift ends" type="time" value={policy.shiftEnd ?? ""} onChange={(e) => update("shiftEnd",e.target.value)} required />
           <TextField id="timezone" label="Institution time zone (from attendance location)" value={policy.timezone ?? ""} disabled />
@@ -116,7 +116,7 @@ export function StaffAttendanceRulesPage() {
           <TextField id="alternateSaturdayAnchor" label="Alternate Saturday anchor" type="date" value={policy.alternateSaturdayAnchor ?? ""} onChange={(e) => update("alternateSaturdayAnchor",e.target.value || null)} />
           <label className="staff-attendance-check"><input type="checkbox" checked={policy.alternateSaturdayOff} onChange={(e) => update("alternateSaturdayOff",e.target.checked)} /> Alternate Saturdays off</label>
           <div className="staff-attendance-form-actions"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save attendance rules"}</Button></div>
-        </form>
+        </Form>
         <Notice tone="info" inline>Holidays are read from the academic calendar. Do not add a separate holiday list here. School terminology uses Staff and Class; College terminology uses Faculty and Department.</Notice>
       </Panel> : null}
       {!loading && location && (
@@ -128,7 +128,7 @@ export function StaffAttendanceRulesPage() {
               {locationAccessDenied ? "Your role cannot view or change this setting. Contact your Admin." : locationConfigured ? "Attendance location is configured." : "Attendance location is not set. Complete this before enabling staff GPS check-in."}
             </Notice>
           )}
-          <form className="staff-attendance-policy-grid" onSubmit={(event) => void saveLocation(event)}>
+          <Form className="staff-attendance-policy-grid" onSubmit={(event) => void saveLocation(event)}>
             <TextField id="locationLatitude" label="Latitude" type="number" disabled={locationAccessDenied} value={location.latitude == null ? "" : String(location.latitude)} onChange={(e) => setLocation((current) => current ? { ...current, latitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
             <TextField id="locationLongitude" label="Longitude" type="number" disabled={locationAccessDenied} value={location.longitude == null ? "" : String(location.longitude)} onChange={(e) => setLocation((current) => current ? { ...current, longitude: e.target.value === "" ? null : Number(e.target.value) } : current)} required />
             <TextField id="locationRadius" label="Geofence radius (metres)" type="number" min="1" disabled={locationAccessDenied} value={String(location.radiusMeters)} onChange={(e) => setLocation((current) => current ? { ...current, radiusMeters: Number(e.target.value) } : current)} required />
@@ -136,7 +136,7 @@ export function StaffAttendanceRulesPage() {
             <TextField id="locationTimezone" label="Institution time zone" disabled={locationAccessDenied} value={location.timezone} onChange={(e) => setLocation((current) => current ? { ...current, timezone: e.target.value } : current)} required />
             <TextField id="locationRetention" label="Location evidence retention (days)" type="number" min="1" disabled={locationAccessDenied} value={String(location.retentionDays)} onChange={(e) => setLocation((current) => current ? { ...current, retentionDays: Number(e.target.value) } : current)} required />
             <div className="staff-attendance-form-actions"><Button type="submit" disabled={locationSaving || locationAccessDenied}>{locationSaving ? "Saving…" : "Save attendance location"}</Button></div>
-          </form>
+          </Form>
         </Panel>
       )}
       <Panel title="Principal leave approver" description="C7 provides a separate institution-level setting for who approves the Principal’s own leave.">

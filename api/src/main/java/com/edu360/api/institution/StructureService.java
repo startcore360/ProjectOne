@@ -757,7 +757,7 @@ public class StructureService {
                 "0.0.0.0",
                 "Subject '" + code + "' (" + subjId + ") created in institution " + institutionId);
 
-        return new SubjectResponse(subj.getSubjectId(), subj.getInstitutionId(), subj.getSubjectCode(), subj.getSubjectName(), subj.getCredits(), subj.isElective(), subj.getCategory(), subj.getStatus());
+        return toSubjectResponse(subj);
     }
 
     @Transactional(readOnly = true)
@@ -766,8 +766,111 @@ public class StructureService {
         if (subjectRepository == null) return List.of();
         return subjectRepository.findByTenantIdAndInstitutionId(principal.tenantId(), institutionId)
                 .stream()
-                .map(s -> new SubjectResponse(s.getSubjectId(), s.getInstitutionId(), s.getSubjectCode(), s.getSubjectName(), s.getCredits(), s.isElective(), s.getCategory(), s.getStatus()))
+                .map(StructureService::toSubjectResponse)
                 .toList();
+    }
+
+    /**
+     * WHAT: edit a subject's code, name, category and credits (D5 updateSubject).
+     * HOW: STRUCTURE_MANAGE, If-Match row version, the same checks as create; a code or name another subject already
+     * uses is a 409 keyed to that field. Archived subjects must be restored before they can be edited.
+     * WHY: a typo in a subject must be fixable without deleting it; offerings, marks and timetable read it by id.
+     */
+    @Transactional
+    public SubjectResponse updateSubject(RbacPrincipal principal, UUID institutionId, UUID subjectId,
+            String ifMatch, CreateSubjectRequest request) {
+        permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
+        Subject current = findSubject(principal, institutionId, subjectId);
+        int version = parseIfMatchVersion(ifMatch);
+        checkVersion(version, current.getRowVersion());
+        if ("ARCHIVED".equals(current.getStatus())) {
+            throw new BusinessRuleViolationException("SUBJECT_ARCHIVED", "Archived subjects cannot be edited. Restore the subject first.");
+        }
+        String code = request.subjectCode().trim().toUpperCase();
+        String name = request.subjectName().trim();
+        if (subjectRepository.existsByTenantIdAndInstitutionIdAndSubjectCodeAndSubjectIdNot(principal.tenantId(), institutionId, code, subjectId)) {
+            throw new BusinessRuleViolationException("DUPLICATE_SUBJECT_CODE",
+                    "Subject code '" + code + "' already exists in this institution.", "subjectCode");
+        }
+        if (subjectRepository.existsByTenantIdAndInstitutionIdAndSubjectNameIgnoreCaseAndStatusAndSubjectIdNot(
+                principal.tenantId(), institutionId, name, "ACTIVE", subjectId)) {
+            throw new BusinessRuleViolationException("DUPLICATE_SUBJECT_NAME",
+                    "A subject named '" + name + "' already exists in this institution.", "subjectName");
+        }
+        int updated = subjectRepository.updateProfile(principal.tenantId(), institutionId, subjectId, version, code, name,
+                request.credits(), request.effectiveCategory(), request.effectiveIsElective(), principal.userAccountId());
+        if (updated != 1) throw versionConflict();
+        Subject saved = subjectRepository.findByTenantIdAndSubjectId(principal.tenantId(), subjectId).orElseThrow();
+        auditLogService.record(AuditEventType.SUBJECT_UPDATED, null, code, "0.0.0.0",
+                "Subject " + subjectId + " updated; row version " + version + " -> " + saved.getRowVersion());
+        return toSubjectResponse(saved);
+    }
+
+    /**
+     * WHAT: archive a subject (the screen's "Archive"); there is no hard delete (D4 §11.4).
+     * HOW: STRUCTURE_MANAGE + If-Match. Refused with 409 SUBJECT_IN_USE while any class (or semester) still teaches it
+     * in a current or ACTIVE academic session, i.e. while an app.course_offering row exists for it in that session.
+     * WHY: archiving a subject a class is still being taught would hide it from pickers mid-year; the admin removes
+     * it from those classes first. Past years keep their offerings, marks and results untouched.
+     */
+    @Transactional
+    public SubjectResponse archiveSubject(RbacPrincipal principal, UUID institutionId, UUID subjectId, String ifMatch) {
+        permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
+        Subject current = findSubject(principal, institutionId, subjectId);
+        int version = parseIfMatchVersion(ifMatch);
+        checkVersion(version, current.getRowVersion());
+        if ("ARCHIVED".equals(current.getStatus())) return toSubjectResponse(current);
+        List<String> taughtIn = subjectRepository.findActiveSessionUsage(principal.tenantId(), institutionId, subjectId);
+        if (taughtIn != null && !taughtIn.isEmpty()) {
+            String shown = String.join(", ", taughtIn.subList(0, Math.min(10, taughtIn.size())))
+                    + (taughtIn.size() > 10 ? " and " + (taughtIn.size() - 10) + " more" : "");
+            throw new BusinessRuleViolationException("SUBJECT_IN_USE",
+                    "This subject is still taught this year in: " + shown
+                            + ". Remove it from those classes first, then archive it.");
+        }
+        Subject saved = changeSubjectStatus(principal, institutionId, subjectId, version, "ARCHIVED");
+        auditLogService.record(AuditEventType.SUBJECT_ARCHIVED, null, subjectId.toString(), "0.0.0.0",
+                "Subject " + subjectId + " archived.");
+        return toSubjectResponse(saved);
+    }
+
+    /** Restore an archived subject. Refused if another ACTIVE subject took its name meanwhile (same rule as create). */
+    @Transactional
+    public SubjectResponse restoreSubject(RbacPrincipal principal, UUID institutionId, UUID subjectId, String ifMatch) {
+        permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
+        Subject current = findSubject(principal, institutionId, subjectId);
+        int version = parseIfMatchVersion(ifMatch);
+        checkVersion(version, current.getRowVersion());
+        if ("ACTIVE".equals(current.getStatus())) return toSubjectResponse(current);
+        if (subjectRepository.existsByTenantIdAndInstitutionIdAndSubjectNameIgnoreCaseAndStatusAndSubjectIdNot(
+                principal.tenantId(), institutionId, current.getSubjectName(), "ACTIVE", subjectId)) {
+            throw new BusinessRuleViolationException("DUPLICATE_SUBJECT_NAME",
+                    "Another active subject is already named '" + current.getSubjectName()
+                            + "'. Rename or archive that subject first.", "subjectName");
+        }
+        Subject saved = changeSubjectStatus(principal, institutionId, subjectId, version, "ACTIVE");
+        auditLogService.record(AuditEventType.SUBJECT_RESTORED, null, subjectId.toString(), "0.0.0.0",
+                "Subject " + subjectId + " restored.");
+        return toSubjectResponse(saved);
+    }
+
+    private Subject findSubject(RbacPrincipal principal, UUID institutionId, UUID subjectId) {
+        if (subjectRepository == null) throw new ResourceNotFoundException("Subject " + subjectId + " was not found");
+        return subjectRepository.findByTenantIdAndSubjectId(principal.tenantId(), subjectId)
+                .filter(s -> institutionId.equals(s.getInstitutionId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Subject " + subjectId + " was not found"));
+    }
+
+    private Subject changeSubjectStatus(RbacPrincipal principal, UUID institutionId, UUID subjectId, int version, String status) {
+        if (subjectRepository.updateStatus(principal.tenantId(), institutionId, subjectId, version, status,
+                principal.userAccountId()) != 1) throw versionConflict();
+        return subjectRepository.findByTenantIdAndSubjectId(principal.tenantId(), subjectId).orElseThrow();
+    }
+
+    private static SubjectResponse toSubjectResponse(Subject s) {
+        return new SubjectResponse(s.getSubjectId(), s.getInstitutionId(), s.getSubjectCode(), s.getSubjectName(),
+                s.getCredits(), s.isElective(), s.getCategory(), s.getStatus(),
+                s.getRowVersion() == null ? 1 : s.getRowVersion());
     }
 
     @Transactional

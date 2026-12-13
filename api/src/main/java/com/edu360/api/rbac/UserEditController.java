@@ -91,6 +91,8 @@ public class UserEditController {
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        // Reserved SYSTEM job actor: never renamed or edited by a tenant admin (403).
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         if (account.getStatus() == UserAccountStatus.DEACTIVATED) {
             throw new UnauthorizedException(

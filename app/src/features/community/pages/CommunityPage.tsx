@@ -87,6 +87,10 @@ export default function CommunityPage() {
   const isParent = activeRole === "PARENT_SCHOOL" || activeRole === "PARENT_COLLEGE";
   const school = institutionType === "SCHOOL" || activeRole.includes("SCHOOL");
   const currentEvent=events.find((event)=>event.community_event_id===selectedEvent);
+  // The effects below depend only on which event is open and its status, not on the whole object
+  // (which is replaced on every list refresh), so they read these two values.
+  const currentEventId=currentEvent?.community_event_id;
+  const currentEventStatus=currentEvent?.status;
 
   const audienceOptions = useMemo(() => audiences.map((a, index) => ({
     value: `${a.kind}|${a.targetId ?? ""}`,
@@ -224,9 +228,9 @@ export default function CommunityPage() {
   };
   useEffect(()=>{
     let active=true;
-    if(!tenant||!institution||!currentEvent||currentEvent.status!=="COMPLETED"){setGalleryItems([]);return ()=>{active=false;};}
+    if(!tenant||!institution||!currentEventId||currentEventStatus!=="COMPLETED"){setGalleryItems([]);return ()=>{active=false;};}
     const previewUrls:string[]=[];
-    communityApi.gallery(tenant,institution,currentEvent.community_event_id)
+    communityApi.gallery(tenant,institution,currentEventId)
       .then(async(rows)=>{
         const enriched=await Promise.all(rows.map(async(item)=>{
           if(!item.content_type?.startsWith("image/"))return {...item,previewUrl:null};
@@ -237,7 +241,7 @@ export default function CommunityPage() {
       })
       .catch(()=>{if(active)setError("The event gallery was not loaded because the request failed or the event is not available to your audience. Next: refresh the completed event details. Contact your institution Admin if the gallery should be visible.");});
     return ()=>{active=false;previewUrls.forEach((url)=>URL.revokeObjectURL(url));};
-  },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status]);
+  },[tenant,institution,currentEventId,currentEventStatus]);
 
   const saveAttendance = async () => {
     if(!tenant||!institution||!currentEvent||!selectedAttendee)return;
@@ -319,24 +323,24 @@ export default function CommunityPage() {
   const currentEventManager=Boolean(currentEvent&&((canProposeEvent&&currentEvent.proposed_by_user_id===signedInUserId)||(canApproveEvent&&currentEvent.proposed_by_user_id!==signedInUserId)));
   useEffect(()=>{
     let active=true;
-    if(!tenant||!institution||!currentEvent||!currentEventManager){setAttendees([]);return ()=>{active=false;};}
-    communityApi.attendees(tenant,institution,currentEvent.community_event_id)
+    if(!tenant||!institution||!currentEventId||!currentEventManager){setAttendees([]);return ()=>{active=false;};}
+    communityApi.attendees(tenant,institution,currentEventId)
       .then((rows)=>{if(active){setAttendees(rows);setSelectedAttendee(rows[0]?.user_account_id??"");}})
       .catch(()=>{if(active)setError("The attendee list could not be loaded because the request failed or your event-management access is unavailable. Next: refresh the event details. Contact your institution Admin if the list remains unavailable.");});
     return ()=>{active=false;};
-  },[tenant,institution,currentEvent?.community_event_id,currentEventManager]);
+  },[tenant,institution,currentEventId,currentEventManager]);
   useEffect(()=>{
     let active=true;
-    if(!tenant||!institution||!currentEvent||!currentEventManager||currentEvent.status!=="COMPLETED"){
+    if(!tenant||!institution||!currentEventId||!currentEventManager||currentEventStatus!=="COMPLETED"){
       setGalleryTagCandidates([]);setGalleryStudentTags([]);return ()=>{active=false;};
     }
     setGalleryTagsLoading(true);setGalleryStudentTags([]);
-    communityApi.eventStudentTagCandidates(tenant,institution,currentEvent.community_event_id)
+    communityApi.eventStudentTagCandidates(tenant,institution,currentEventId)
       .then((rows)=>{if(active)setGalleryTagCandidates(rows);})
       .catch(()=>{if(active){setGalleryTagCandidates([]);setError("Gallery student tags were not loaded because the event audience or photo-consent status is unavailable. Next: refresh the event and retry. Contact your institution Admin if the list remains unavailable.");}})
       .finally(()=>{if(active)setGalleryTagsLoading(false);});
     return ()=>{active=false;};
-  },[tenant,institution,currentEvent?.community_event_id,currentEvent?.status,currentEventManager]);
+  },[tenant,institution,currentEventId,currentEventStatus,currentEventManager]);
   const confirmThen = async (options:{title:string;message:string;confirmLabel:string},action:()=>Promise<unknown>) => {
     if(!(await confirm({...options,confirmTone:"danger"})))return new Promise<never>(()=>{}); // cancelled: never settle, so the success and error handlers chained after this call do not run
     return action();

@@ -1,5 +1,5 @@
 ﻿import type { FormEvent } from "react";
-import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 
 const BLANK_MESSAGE = "Enter a value. Spaces alone are not allowed.";
 
@@ -58,7 +58,7 @@ export function EditIntegrationTypeModal({
       description="Updates apply immediately to the platform catalogue."
       size="sm"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         <TextField
           id="integration-edit-description"
           label="Description"
@@ -96,7 +96,7 @@ export function EditIntegrationTypeModal({
             Save changes
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

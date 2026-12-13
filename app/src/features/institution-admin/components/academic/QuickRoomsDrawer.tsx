@@ -198,7 +198,7 @@ export function QuickRoomsDrawer({ tenantId, institutionId, rooms, onClose, onDo
                         <TextField id={`${line.id}-name`} label="Name" value={line.name} onChange={(e) => update(line.id, { name: e.target.value })} />
                         <TextField id={`${line.id}-first`} label="First number" value={line.first} onChange={(e) => update(line.id, { first: e.target.value })} />
                         <TextField id={`${line.id}-count`} label="How many" type="number" min={1} max={100} value={line.count} onChange={(e) => update(line.id, { count: e.target.value })} />
-                        <TextField id={`${line.id}-capacity`} label="Seats (optional)" type="number" min={1} value={line.capacity} onChange={(e) => update(line.id, { capacity: e.target.value })} />
+                        <TextField id={`${line.id}-capacity`} label="Seats (optional)" type="number" min={1} max={10000} value={line.capacity} onChange={(e) => update(line.id, { capacity: e.target.value })} />
                       </div>
                       {lines.length > 1 && (
                         <button

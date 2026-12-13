@@ -215,8 +215,14 @@ public class InstitutionIdFormatService {
     public String resolveStaffCode(UUID tenantId, UUID institutionId, String suppliedCode, int joiningYear) {
         if (suppliedCode != null && !suppliedCode.isBlank()) {
             String code = suppliedCode.trim().toUpperCase(java.util.Locale.ROOT);
-            if (code.length() > 30 || staff.existsByIdTenantIdAndStaffCode(tenantId, code)) {
-                throw new DuplicateResourceException("Staff code is invalid or already used in this tenant.", "staffCode");
+            // QA S4d (2026-12-13): a typed ID is letters, digits and - / _ only, up to 30 characters.
+            if (code.length() > 30 || !code.matches("[A-Z0-9][A-Z0-9/_-]*")) {
+                throw new BusinessRuleViolationException("VALIDATION_FAILED",
+                        "Use letters, digits and - / _ only, up to 30 characters. Or leave it empty to have one made for you.",
+                        "staffCode");
+            }
+            if (staff.existsByIdTenantIdAndStaffCode(tenantId, code)) {
+                throw new DuplicateResourceException("This staff ID is already used. Enter another, or leave it empty to have one made for you.", "staffCode");
             }
             return code;
         }

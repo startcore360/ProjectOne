@@ -54,25 +54,30 @@ export function StudentFeesTab({
 }) {
   const [rows, setRows] = useState<Invoice[] | null>(null);
   const [error, setError] = useState("");
-  const load = useCallback(() => {
-    setError("");
+  const fetchRows = useCallback(() => {
     api
       .get<Invoice[]>(`/tenants/${tenantId}/fee-invoices`, {
         params: { institutionId, q: studentCode },
       })
       // The search also matches names, so keep only this student's own invoices.
-      .then((response) =>
+      .then((response) => {
         setRows(
           (Array.isArray(response.data) ? response.data : []).filter(
             (row) => row.studentCode === studentCode,
           ),
-        ),
-      )
+        );
+        setError("");
+      })
       .catch((cause) => setError(getApiErrorMessage(cause)));
   }, [tenantId, institutionId, studentCode]);
+  // A retry clears the error first, so the loading state shows while it runs.
+  const load = useCallback(() => {
+    setError("");
+    fetchRows();
+  }, [fetchRows]);
   useEffect(() => {
-    load();
-  }, [load]);
+    fetchRows();
+  }, [fetchRows]);
 
   if (error)
     return (

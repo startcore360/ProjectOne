@@ -17,6 +17,7 @@ import loginDarkImg from "../../assets/platform-previews/login-dark.png";
 import { ThemeToggle } from "../../components/ui";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import {
+  Form,
   Button,
   Kicker,
   Modal,
@@ -1315,7 +1316,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                 </div>
               </aside>
 
-              <form className="landing-quote-form" onSubmit={handleQuotationSubmit} noValidate>
+              <Form className="landing-quote-form" onSubmit={handleQuotationSubmit} noValidate>
                 <div className="landing-form-heading">
                   <div><span className="landing-form-kicker">YOUR PROJECT BRIEF</span><h3>Tell us what your institution needs.</h3><p>Complete the essentials below. You can add detail as you go.</p></div>
                   <div className="landing-form-progress"><strong>{quoteProgressPercent}%</strong><span>complete</span></div>
@@ -1472,7 +1473,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
                   </Button>
                   <small>Submitting this form does not commit your institution to a purchase.</small>
                 </div>
-              </form>
+              </Form>
             </div>
           </div>
         </section>
@@ -1670,7 +1671,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
         description="Share your contact details and our team will arrange a tailored platform walkthrough."
         size="md"
       >
-        <form className="selector-form" onSubmit={handleDemoSubmit} noValidate>
+        <Form className="selector-form" onSubmit={handleDemoSubmit} noValidate>
           {demoError && <Notice tone="danger">{demoError}</Notice>}
           {demoSuccess && <Notice tone="success">{demoSuccess}</Notice>}
           <TextField
@@ -1717,7 +1718,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
           <Button type="submit" size="lg" block busy={demoBusy}>
             {demoBusy ? "Sending request…" : "Submit demo request"}
           </Button>
-        </form>
+        </Form>
       </Modal>
     </div>
   );

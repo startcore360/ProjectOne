@@ -55,6 +55,8 @@ export function UserProfilePanel({ tenantId, userId, scope, user, onSaved }: Use
         <TextField
           id="edit-display-name"
           label="Display name"
+          required
+          maxLength={150}
           value={fields.displayName}
           disabled={deactivated}
           error={fieldErrors.displayName}
@@ -64,6 +66,7 @@ export function UserProfilePanel({ tenantId, userId, scope, user, onSaved }: Use
           id="edit-email"
           label="Email"
           type="email"
+          required
           value={fields.email}
           disabled={deactivated}
           error={fieldErrors.email}

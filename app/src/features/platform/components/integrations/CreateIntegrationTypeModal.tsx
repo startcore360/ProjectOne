@@ -1,5 +1,5 @@
 import type { FormEvent } from "react";
-import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, TextField } from "../../../../design-system/components";
 
 const BLANK_MESSAGE = "Enter a value. Spaces alone are not allowed.";
 
@@ -43,7 +43,7 @@ export function CreateIntegrationTypeModal({
       description="Adds a new allowed category to the platform catalogue."
       size="sm"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         <TextField
           id="integration-code"
           label="Integration type code"
@@ -78,7 +78,7 @@ export function CreateIntegrationTypeModal({
             Create integration type
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

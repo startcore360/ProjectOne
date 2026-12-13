@@ -65,6 +65,7 @@ export function AddProgramModal({
       <SelectField
         id="prog-dept-select"
         label="Owning department"
+        required
         value={deptId || departments[0]?.departmentId || ""}
         onChange={(e) => setDeptId(e.target.value)}
       >
@@ -78,6 +79,8 @@ export function AddProgramModal({
         id="prog-name-input"
         label="Programme name"
         required
+        minLength={2}
+        maxLength={200}
         value={progName}
         onChange={(e) => {
           setProgName(e.target.value);
@@ -89,6 +92,9 @@ export function AddProgramModal({
         id="prog-code-input"
         label="Short code"
         required
+        maxLength={20}
+        pattern="[A-Z0-9_.\-]{2,20}"
+        patternMessage="Use 2 to 20 capital letters, digits, dots, dashes or underscores."
         value={progCode}
         onChange={(e) => {
           setProgCode(e.target.value.toUpperCase());

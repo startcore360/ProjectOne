@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PercentBars } from "../../../components/common/PercentBars";
 import { EmptyState, Kpi, Notice, Panel, SkeletonTable } from "../../../design-system/components";
 import { studentApi, type StudentAttendance, type StudentResults } from "../api/studentApi";
+import { useLoadStatus } from "../../../lib/useLoadStatus";
 
 type Props = {
   tenantId: string;
@@ -24,19 +25,20 @@ export function StudentOverviewTab({
 }: Props) {
   const [attendance, setAttendance] = useState<StudentAttendance | null>(null);
   const [results, setResults] = useState<StudentResults | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const loadKey = `${tenantId}/${studentId}/${canViewAttendance}/${canViewResults}`;
+  const { loading, error: loadError, finish } = useLoadStatus(loadKey);
+  const failed = loadError !== "";
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setFailed(false);
+    // Either part may fail on its own; the other is still shown, with a note that some data is missing.
+    let anyFailed = false;
     const read = <T,>(allowed: boolean, task: () => Promise<{ data: T }>) =>
       allowed
         ? task()
             .then((response) => response.data)
             .catch(() => {
-              if (active) setFailed(true);
+              anyFailed = true;
               return null;
             })
         : Promise.resolve(null);
@@ -47,12 +49,12 @@ export function StudentOverviewTab({
       if (!active) return;
       setAttendance(attendanceData);
       setResults(resultData);
-      setLoading(false);
+      finish(loadKey, anyFailed ? "failed" : "");
     });
     return () => {
       active = false;
     };
-  }, [tenantId, studentId, canViewAttendance, canViewResults]);
+  }, [tenantId, studentId, canViewAttendance, canViewResults, loadKey, finish]);
 
   if (loading) return <SkeletonTable rows={4} />;
 

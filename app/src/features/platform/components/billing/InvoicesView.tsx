@@ -1,7 +1,7 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../../../services/axios";
-import { PageHeader, ErrorState,
+import { Form, PageHeader, ErrorState,
   Button,
   ConfirmDialog,
   DataTable,
@@ -869,7 +869,7 @@ export function InvoicesView() {
         description="Create draft invoices for active tenants whose renewal dates fall within this period. Only recorded usage rows are billed."
         size="sm"
       >
-        <form onSubmit={handleRunBillingCycle} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <Form onSubmit={handleRunBillingCycle} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
           {cycleError && (
             <div>
               <Notice tone="danger">{cycleError}</Notice>
@@ -901,7 +901,7 @@ export function InvoicesView() {
               Generate draft invoices
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       {/* Create Invoice Modal */}
@@ -914,7 +914,7 @@ export function InvoicesView() {
         description="Issue a new billing statement for an enrolled tenant institution."
         size="sm"
       >
-        <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <Form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
           {createError && (
             <div>
               <Notice tone="danger">{createError}</Notice>
@@ -967,7 +967,7 @@ export function InvoicesView() {
               Save Draft Invoice
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       {/* Invoice lines drawer */}
@@ -1025,7 +1025,7 @@ export function InvoicesView() {
           </DataTable>
         )}
         {lineInvoice?.status === "DRAFT" && canManageInvoice && (
-          <form
+          <Form
             onSubmit={handleAddOtherLine}
             style={{
               display: "grid",
@@ -1066,7 +1066,7 @@ export function InvoicesView() {
                 Add line
               </Button>
             </div>
-          </form>
+          </Form>
         )}
         {lineInvoice && lineInvoice.status !== "DRAFT" && (
           <Notice tone="info">This invoice is read-only. Lines can only be changed while the invoice is DRAFT.</Notice>
@@ -1097,7 +1097,7 @@ export function InvoicesView() {
         description={payInvoice ? `Amount due: ₹${Number(payInvoice.totalAmount).toLocaleString("en-IN")}` : undefined}
         size="sm"
       >
-        <form onSubmit={handleRecordPayment} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <Form onSubmit={handleRecordPayment} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
           {payError && (
             <div>
               <Notice tone="danger">{payError}</Notice>
@@ -1131,7 +1131,7 @@ export function InvoicesView() {
               Confirm Payment
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       {/* Apply Discount Modal */}
@@ -1148,7 +1148,7 @@ export function InvoicesView() {
         }
         size="sm"
       >
-        <form onSubmit={handleApplyDiscount} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+        <Form onSubmit={handleApplyDiscount} style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
           {discountError && (
             <div>
               <Notice tone="danger">{discountError}</Notice>
@@ -1179,7 +1179,7 @@ export function InvoicesView() {
               Apply Discount
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       <BillingEstimateShareModal

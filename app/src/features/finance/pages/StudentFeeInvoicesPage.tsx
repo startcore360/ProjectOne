@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
-import { Button, DataTable, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField } from "../../../design-system/components";
+import { Form, Button, DataTable, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import StaffInvoiceList from "../components/StaffInvoiceList";
 import { formatDay } from "../../../utils/dateUtils";
@@ -89,7 +89,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
   return (
     <div className="app-page">
       <PageHeader title="Fee invoices" description="See your fee invoices and instalments, along with any concessions, scholarships and late fees. Check what has been paid and how much is still due." />
-      <form onSubmit={loadInvoices} className="app-form app-panel" style={{ padding: "var(--space-5)" }}>
+      <Form onSubmit={loadInvoices} className="app-form app-panel" style={{ padding: "var(--space-5)" }}>
         <div className="app-form-grid">
           {accounts.length > 0 ? (
             <SelectField id="fee-account" label="Student" required value={accountId}
@@ -107,7 +107,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
             <Button type="submit" busy={busy} disabled={busy || !accountId.trim()}>Show invoices</Button>
           </div>
         </div>
-      </form>
+      </Form>
       {accountsLoading && <div role="status" aria-label="Loading your fee accounts"><SkeletonCard><SkeletonText height="1rem" width="50%" /></SkeletonCard></div>}
       {accountsError && <Notice tone="danger">{accountsError}</Notice>}
       {!accountsLoading && !accountsError && accounts.length === 0 && (

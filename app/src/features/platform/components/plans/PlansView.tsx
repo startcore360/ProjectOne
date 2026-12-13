@@ -1,5 +1,5 @@
 ﻿import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { PageHeader, ErrorState,
+import { Form, PageHeader, ErrorState,
   Button,
   CheckboxField,
   ConfirmDialog,
@@ -1047,7 +1047,7 @@ export function PlansView() {
               <p>Enter the institution’s expected size and modules to compare eligible plans and packages.</p>
             </div>
           </div>
-          <form className="app-customer-quote__form" onSubmit={submitCustomerQuote}>
+          <Form className="app-customer-quote__form" onSubmit={submitCustomerQuote}>
             <div className="app-form-grid">
               <SelectField
                 id="quote-tenant-type"
@@ -1157,7 +1157,7 @@ export function PlansView() {
                 Compare plans
               </Button>
             </div>
-          </form>
+          </Form>
           {quoteError && <Notice tone="danger">{quoteError}</Notice>}
           {quoteResult && (
             <div className="app-customer-quote__results" aria-live="polite">

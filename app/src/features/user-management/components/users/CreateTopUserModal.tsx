@@ -118,6 +118,7 @@ export function CreateTopUserModal({
         id="top-user-name"
         label="Full name"
         required
+        maxLength={150}
         value={displayName}
         onChange={(e) => setDisplayName(e.target.value)}
         placeholder="e.g. Prof. Suresh Chandra"
@@ -132,6 +133,7 @@ export function CreateTopUserModal({
         label="Email address"
         type="email"
         required
+        maxLength={254}
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         placeholder="e.g. vc@northbridge.edu.in"

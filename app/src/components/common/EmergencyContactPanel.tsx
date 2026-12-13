@@ -13,23 +13,29 @@ export function EmergencyContactPanel({ url, canEdit }: { url: string; canEdit: 
   const [contact, setContact] = useState<Contact>(EMPTY);
   const [draft, setDraft] = useState<Contact>(EMPTY);
   const [open, setOpen] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [mobileError, setMobileError] = useState<string | undefined>();
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
+  // Each load is keyed by url + attempt; loading and the error are worked out from the last finished load,
+  // so nothing has to be reset by hand when the url changes or the user retries.
+  const requestKey = `${url}#${attempt}`;
+  const [settled, setSettled] = useState<{ key: string; error: string } | null>(null);
+  const loading = settled?.key !== requestKey;
+  const loadError = settled && !loading ? settled.error : "";
+
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setLoadError("");
     api.get<Contact>(url)
-      .then((response) => { if (active) setContact(response.data ?? EMPTY); })
-      .catch((cause) => { if (active) setLoadError(getApiErrorMessage(cause)); })
-      .finally(() => { if (active) setLoading(false); });
+      .then((response) => {
+        if (!active) return;
+        setContact(response.data ?? EMPTY);
+        setSettled({ key: requestKey, error: "" });
+      })
+      .catch((cause) => { if (active) setSettled({ key: requestKey, error: getApiErrorMessage(cause) }); });
     return () => { active = false; };
-  }, [url, attempt]);
+  }, [url, requestKey]);
 
   const close = () => { setOpen(false); setSaveError(null); setMobileError(undefined); };
 
@@ -64,8 +70,8 @@ export function EmergencyContactPanel({ url, canEdit }: { url: string; canEdit: 
       <FormModal isOpen={open} onClose={close} title="Emergency contact" description="Who to call if there is an emergency. Only people who need it can see this."
         submitLabel="Save contact" onSubmit={save} error={saveError}>
         <div className="app-form-grid">
-          <TextField id="emergency-name" label="Name" maxLength={150} value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-          <TextField id="emergency-relationship" label="Relationship" maxLength={60} value={draft.relationship ?? ""} onChange={(e) => setDraft({ ...draft, relationship: e.target.value })} placeholder="For example, Spouse" />
+          <TextField id="emergency-name" label="Name" rule="personName" maxLength={150} value={draft.name ?? ""} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+          <TextField id="emergency-relationship" label="Relationship" rule="personName" maxLength={60} value={draft.relationship ?? ""} onChange={(e) => setDraft({ ...draft, relationship: e.target.value })} placeholder="For example, Spouse" />
           <PhoneField id="emergency-mobile" label="Emergency mobile number" value={draft.mobile ?? ""} error={mobileError} onChange={(e) => { setDraft({ ...draft, mobile: e.target.value }); setMobileError(undefined); }} />
         </div>
       </FormModal>

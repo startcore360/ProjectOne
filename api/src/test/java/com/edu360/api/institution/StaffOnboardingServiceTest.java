@@ -92,4 +92,28 @@ class StaffOnboardingServiceTest {
         assertThat(StaffOnboardingService.categoryFor("CONTRACT", "SUBJECT_TEACHER")).isEqualTo("CONTRACT");
         assertThat(StaffOnboardingService.categoryFor(null, null)).isNull();
     }
+
+    @Test
+    void aDuplicateLoginEmailIsReportedOnTheOfficialEmailField() {
+        UUID tenantId = UUID.randomUUID();
+        RbacPrincipal actor = new RbacPrincipal(tenantId, UUID.randomUUID());
+        UserAccountService accounts = mock(UserAccountService.class);
+        PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+        UserRoleAssignment active = mock(UserRoleAssignment.class);
+        when(permissions.activeAssignment(actor)).thenReturn(Optional.of(active));
+        when(active.getScopeType()).thenReturn(ScopeType.INSTITUTION);
+        when(active.getInstitutionId()).thenReturn(UUID.randomUUID());
+        when(accounts.createUser(eq(actor), any())).thenThrow(new com.edu360.api.exception.DuplicateResourceException(
+                "A user with email 'raju@edu.com' already exists in this tenant.", "email"));
+
+        StaffProfileRequest request = new StaffProfileRequest(null, "Raju", null, "raju@edu.com", null,
+                null, null, null, null, "ACTIVE", null, LocalDate.of(2026, 11, 1), null);
+        StaffOnboardingService service = new StaffOnboardingService(accounts, mock(StaffDirectoryService.class),
+                mock(RoleAssignmentService.class), permissions, mock(JdbcTemplate.class));
+
+        assertThatThrownBy(() -> service.onboard(actor, request))
+                .isInstanceOf(com.edu360.api.exception.DuplicateResourceException.class)
+                .extracting(e -> ((com.edu360.api.exception.DuplicateResourceException) e).getFieldName())
+                .isEqualTo("officialEmail");
+    }
 }

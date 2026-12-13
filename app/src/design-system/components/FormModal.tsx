@@ -2,6 +2,8 @@ import { useCallback, useId, useState, type FormEvent, type ReactNode } from "re
 import Button from "./Button";
 import { Modal, type ModalSize } from "./Modal";
 import { Notice } from "./Notice";
+import { ErrorSummary } from "./ErrorSummary";
+import { useFormSubmitGuard } from "./useFormSubmitGuard";
 
 export interface FormModalProps {
   isOpen: boolean;
@@ -54,6 +56,7 @@ export function FormModal({
   const formId = `form-modal-${useId()}`;
   const [pending, setPending] = useState(false);
   const working = busy || pending;
+  const { summary, check, refresh, formRef } = useFormSubmitGuard();
 
   const handleClose = useCallback(() => {
     if (!working) onClose();
@@ -62,6 +65,7 @@ export function FormModal({
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (working) return;
+    if (!check(event.currentTarget)) return;
     const result = onSubmit(event);
     if (result && typeof (result as Promise<unknown>).then === "function") {
       setPending(true);
@@ -102,7 +106,19 @@ export function FormModal({
         </>
       }
     >
-      <form id={formId} className="app-form eds-form-modal__form" onSubmit={handleSubmit} aria-busy={working || undefined}>
+      <form
+        id={formId}
+        ref={(node) => {
+          formRef.current = node;
+        }}
+        className="app-form eds-form-modal__form"
+        onSubmit={handleSubmit}
+        onChange={refresh}
+        onBlur={refresh}
+        noValidate
+        aria-busy={working || undefined}
+      >
+        <ErrorSummary items={summary} />
         {error ? (
           <Notice tone="danger" inline className="eds-form-modal__error">
             {error}

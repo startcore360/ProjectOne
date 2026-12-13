@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import {
+  Form,
   Badge,
   Button,
   DataTable,
@@ -1189,7 +1190,7 @@ export function TimetableGenerationPanel(props: {
           </div>
         }
       >
-        <form id="tg-teacher-form" onSubmit={saveAvailability} className="tg-drawer">
+        <Form id="tg-teacher-form" onSubmit={saveAvailability} className="tg-drawer">
           {drawerError && <Notice tone="danger">{drawerError}</Notice>}
           <fieldset className="tg-drawer__group">
             <legend>Working days</legend>
@@ -1298,7 +1299,7 @@ export function TimetableGenerationPanel(props: {
               </ul>
             )}
           </fieldset>
-        </form>
+        </Form>
       </Drawer>
       <Drawer
         isOpen={pinOpen}
@@ -1321,7 +1322,7 @@ export function TimetableGenerationPanel(props: {
           </div>
         }
       >
-        <form id="tg-pin-form" onSubmit={addPin} className="tg-drawer">
+        <Form id="tg-pin-form" onSubmit={addPin} className="tg-drawer">
           {drawerError && <Notice tone="danger">{drawerError}</Notice>}
           <div className="tg-drawer__pair">
             <SelectField
@@ -1405,14 +1406,14 @@ export function TimetableGenerationPanel(props: {
                 </option>
               ))}
           </SelectField>
-        </form>
+        </Form>
       </Drawer>
       {showMake && (
         <Panel
           title="Make the timetable"
           description="Press Make timetable. Nobody is booked twice and teacher days off are kept. Nothing changes for students until you publish."
         >
-          <form onSubmit={generate} className="app-form">
+          <Form onSubmit={generate} className="app-form">
             <div className="app-form-grid">
               <TextField
                 id="c7-valid-from"
@@ -1494,7 +1495,7 @@ export function TimetableGenerationPanel(props: {
                 {busy ? "Making the timetable…" : run ? "Make it again" : "Make timetable"}
               </Button>
             </div>
-          </form>
+          </Form>
           {run && report && (
             <section className="tg-result" aria-label="Result">
               <div className="tg-result__head">
@@ -1564,7 +1565,7 @@ export function TimetableGenerationPanel(props: {
               {run.status === "DRAFT" && (run.slots ?? []).length > 1 && (
                 <details className="tg-more">
                   <summary>Swap two periods</summary>
-                  <form onSubmit={swapPeriods} className="tg-swap">
+                  <Form onSubmit={swapPeriods} className="tg-swap">
                     <SelectField
                       id="c7-swap-first"
                       label="First period"
@@ -1603,7 +1604,7 @@ export function TimetableGenerationPanel(props: {
                     >
                       Swap
                     </Button>
-                  </form>
+                  </Form>
                 </details>
               )}
               {run.status === "DRAFT" && (
@@ -1833,7 +1834,7 @@ export function TimetableGenerationPanel(props: {
           title="Plan a substitute for an absent teacher"
           description="Suggestions use existing same-subject allocations, C5 approved leave, C13 daily attendance, teacher availability and current timetable load."
         >
-          <form onSubmit={findSubstitutes} className="app-form">
+          <Form onSubmit={findSubstitutes} className="app-form">
             <div className="app-form-grid">
               <SelectField
                 id="c7-subject-allocation"
@@ -1879,7 +1880,7 @@ export function TimetableGenerationPanel(props: {
                 Find available substitutes
               </Button>
             </div>
-          </form>
+          </Form>
           {substituteResults.length > 0 && (
             <DataTable headers={["Teacher", "Role", "Availability"]}>
               {substituteResults.map((t) => (

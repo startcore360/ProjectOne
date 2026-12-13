@@ -4,6 +4,7 @@ import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
 import {
+  Form,
   Button,
   DataTable,
   EmptyState,
@@ -331,7 +332,7 @@ export default function ExamSchedulePage() {
       )}
 
       <Panel title="1. Exam cycle" description="The period in which a set of exams is held.">
-        <form onSubmit={createCycle} className="app-form">
+        <Form onSubmit={createCycle} className="app-form">
           <div className="app-form-grid">
             <InstitutionPicker
               id="exam-institution"
@@ -426,7 +427,7 @@ export default function ExamSchedulePage() {
               Create cycle
             </Button>
           </div>
-        </form>
+        </Form>
       </Panel>
 
       {cycles.length > 0 && (
@@ -485,7 +486,7 @@ export default function ExamSchedulePage() {
           title="2. Add a paper"
           description="Pick the subject, the day and the time. Choose a room if you have one."
         >
-          <form onSubmit={addSchedule} className="app-form">
+          <Form onSubmit={addSchedule} className="app-form">
             <div className="app-form-grid">
               <SelectField
                 id="exam-course"
@@ -573,7 +574,7 @@ export default function ExamSchedulePage() {
                 Add paper
               </Button>
             </div>
-          </form>
+          </Form>
         </Panel>
       )}
 

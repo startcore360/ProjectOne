@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "../../../components/ui/Icon";
 import {
+  Form,
   Button,
   ErrorState,
   Notice,
@@ -270,7 +271,7 @@ export default function CheckInLocationSettingsPage() {
       return <ErrorState title="Could not load check-in settings" message={loadError} action={<Button variant="secondary" onClick={() => void load()}>Retry</Button>} />;
     }
     return (
-      <form className="checkin-stack" onSubmit={(event) => void submit(event)} noValidate>
+      <Form className="checkin-stack" onSubmit={(event) => void submit(event)} noValidate>
         {loadState === "not-configured" && (
           <Notice tone="info" inline>
             Check-in is not set up for this institution yet. Staff cannot check in until you save a location.
@@ -392,7 +393,7 @@ export default function CheckInLocationSettingsPage() {
             </Button>
           )}
         </div>
-      </form>
+      </Form>
     );
   };
 

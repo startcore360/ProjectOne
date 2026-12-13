@@ -50,7 +50,13 @@ public class TenantBrandingService {
             Pattern.CASE_INSENSITIVE);
     private static final Pattern COLOR_KEY = Pattern.compile("\"(primary|accent)\"\\s*:\\s*\"(#[0-9A-Fa-f]{6})\"");
 
-    public record Branding(boolean hasLogo, UUID logoVersion, String primary, String accent, boolean colorsAllowed) {
+    /**
+     * tenantName is platform.tenant.tenant_name, so the app shell can tell every signed-in user
+     * (admin, staff, student) whose school they are in. It is already on the row this endpoint
+     * reads and needs no wider access than the logo and colours do.
+     */
+    public record Branding(boolean hasLogo, UUID logoVersion, String primary, String accent, boolean colorsAllowed,
+                           String tenantName) {
     }
 
     public record Logo(byte[] content, String contentType) {
@@ -73,7 +79,7 @@ public class TenantBrandingService {
         Tenant tenant = tenant(tenantId);
         Map<String, String> colors = parseColors(tenant.getBrandingColors());
         return new Branding(tenant.getBrandingLogoStorageKey() != null, tenant.getBrandingLogoFileRef(),
-                colors.get("primary"), colors.get("accent"), colorsAllowed(tenant));
+                colors.get("primary"), colors.get("accent"), colorsAllowed(tenant), tenant.getTenantName());
     }
 
     public Logo logo(UUID tenantId) {

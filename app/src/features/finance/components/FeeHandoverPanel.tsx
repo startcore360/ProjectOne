@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
-import { Badge, Button, Modal, Notice, Panel, TextAreaField } from "../../../design-system/components";
+import { Form, Badge, Button, Modal, Notice, Panel, TextAreaField } from "../../../design-system/components";
 
 type RoleOption = { roleDefinitionId: string; roleName: string; people: number; mode: "SHARED" | "HANDED_OVER" };
 type GroupState = { group: string; label: string; ownerMustStepIn: boolean; stepInUntil: string | null; roles: RoleOption[] };
@@ -145,7 +145,7 @@ export function FeeHandoverPanel({ tenantId, onChanged }: { tenantId: string; on
         description="You will be able to act on fees for about 30 minutes. Your reason is saved and your accountant can see it."
         size="sm"
       >
-        <form onSubmit={stepIn} className="app-form-grid">
+        <Form onSubmit={stepIn} className="app-form-grid">
           <TextAreaField
             id="fee-step-in-reason"
             label="Why are you stepping in?"
@@ -159,7 +159,7 @@ export function FeeHandoverPanel({ tenantId, onChanged }: { tenantId: string; on
             <Button type="button" variant="secondary" onClick={() => setStepInOpen(false)} disabled={stepInBusy}>Cancel</Button>
             <Button type="submit" busy={stepInBusy} disabled={reason.trim().length < 5}>Step in</Button>
           </div>
-        </form>
+        </Form>
       </Modal>
     </Panel>
   );

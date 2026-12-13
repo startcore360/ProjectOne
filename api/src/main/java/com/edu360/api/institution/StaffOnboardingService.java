@@ -6,6 +6,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.identity.UserAccountService;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
@@ -56,7 +57,7 @@ public class StaffOnboardingService {
             throw new IllegalArgumentException("Official and personal email addresses must be different.");
         }
         // Check the date before the sign-in account is created: a refusal after it would leave a login with no staff record.
-        StaffDirectoryService.validateJoiningDate(request.joinedOn(), existingStaff);
+        StaffDirectoryService.validateJoiningDate(request.joinedOn());
 
         var active = permissions.activeAssignment(actor)
                 .orElseThrow(() -> new com.edu360.api.exception.UnauthorizedException(
@@ -81,7 +82,19 @@ public class StaffOnboardingService {
                 scopeType,
                 institutionId,
                 departmentId);
-        CreateUserResponse login = userAccounts.createUser(actor, accountRequest);
+        CreateUserResponse login;
+        try {
+            login = userAccounts.createUser(actor, accountRequest);
+        } catch (DuplicateResourceException duplicate) {
+            // QA bug 4: the account layer names this field "email"; the staff form's field is
+            // "officialEmail". Answer in the form's own terms so the right field is marked.
+            if ("email".equals(duplicate.getFieldName())) {
+                throw new DuplicateResourceException(
+                        "This email is already used by another account. Use a different official email.",
+                        "officialEmail");
+            }
+            throw duplicate;
+        }
 
         StaffProfileRequest profileRequest = new StaffProfileRequest(
                 request.staffCode(), request.fullName(), request.dateOfBirth(),

@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Button from "./Button";
 import Modal from "./Modal";

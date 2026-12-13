@@ -6,6 +6,12 @@ import type { ReactNode } from "react";
  * page's heading. The first PageHeader that claims the tabs draws them; if no page header does, the
  * hub draws them itself at the top.
  */
-export type HubTabsSlot = { tabs: ReactNode; claim: (owner: symbol) => boolean; release: (owner: symbol) => void };
+export type HubTabsSlot = {
+  tabs: ReactNode;
+  /** The page header that currently draws the tabs, if any. */
+  owner: symbol | null;
+  claim: (owner: symbol) => boolean;
+  release: (owner: symbol) => void;
+};
 
 export const HubTabsContext = createContext<HubTabsSlot | null>(null);

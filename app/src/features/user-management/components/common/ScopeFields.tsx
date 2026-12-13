@@ -3,6 +3,7 @@ import { Button, SelectField } from "../../../../design-system/components";
 import { useInstitutions } from "../../../../hooks";
 import { institutionService, type DepartmentItem } from "../../../institution-admin/api/institutionService";
 import type { ActingScope, ScopeType } from "../../api/userManagementService";
+import { useLoadStatus } from "../../../../lib/useLoadStatus";
 
 export interface ScopeFieldsProps {
   tenantId: string;
@@ -12,9 +13,20 @@ export interface ScopeFieldsProps {
 }
 
 export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFieldsProps) {
-  const [departments, setDepartments] = useState<DepartmentItem[]>([]);
-  const [departmentsLoading, setDepartmentsLoading] = useState(false);
-  const [departmentsError, setDepartmentsError] = useState("");
+  // Departments are only looked up for a DEPARTMENT scope with an institution chosen. The list, loading
+  // and error are all tied to that institution, so changing it needs no manual clearing.
+  const departmentsKey =
+    tenantId && scope.scopeType === "DEPARTMENT" && scope.institutionId ? `${tenantId}|${scope.institutionId}` : null;
+  const [departmentList, setDepartmentList] = useState<{ key: string; rows: DepartmentItem[] } | null>(null);
+  const departments = departmentsKey !== null && departmentList?.key === departmentsKey ? departmentList.rows : [];
+  const {
+    loading: departmentsLoading,
+    error: departmentsLoadError,
+    finish: finishDepartments,
+  } = useLoadStatus(departmentsKey);
+  const departmentsError = departmentsLoadError
+    ? "Departments could not be loaded for this institution. Check your access and try again."
+    : "";
   // The institution list is shared and cached for the whole tab, so several pickers on one screen make one request.
   const {
     institutions,
@@ -27,37 +39,27 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
     : departmentsError;
 
   useEffect(() => {
-    if (!tenantId || scope.scopeType !== "DEPARTMENT" || !scope.institutionId) {
-      setDepartments([]);
-      return;
-    }
+    if (!tenantId || !scope.institutionId || !departmentsKey) return;
     let active = true;
-    setDepartmentsLoading(true);
-    setDepartmentsError("");
     institutionService.listDepartments(tenantId, scope.institutionId)
       .then((rows) => {
-        if (active) setDepartments(Array.isArray(rows) ? rows : []);
+        if (!active) return;
+        setDepartmentList({ key: departmentsKey, rows: Array.isArray(rows) ? rows : [] });
+        finishDepartments(departmentsKey);
       })
       .catch(() => {
-        if (active) {
-          setDepartments([]);
-          setDepartmentsError("Departments could not be loaded for this institution. Check your access and try again.");
-        }
-      })
-      .finally(() => {
-        if (active) setDepartmentsLoading(false);
+        if (!active) return;
+        setDepartmentList({ key: departmentsKey, rows: [] });
+        finishDepartments(departmentsKey, "failed");
       });
     return () => { active = false; };
-  }, [tenantId, scope.scopeType, scope.institutionId]);
+  }, [tenantId, scope.institutionId, departmentsKey, finishDepartments]);
 
   const handleScopeTypeChange = (scopeType: ScopeType) => {
-    setDepartmentsError("");
     onChange({ scopeType });
   };
 
   const handleInstitutionChange = (institutionId: string) => {
-    setDepartmentsError("");
-    setDepartments([]);
     onChange({ ...scope, institutionId, departmentId: undefined });
   };
 

@@ -359,14 +359,14 @@ export default function FeeStructureManagementPage() {
               : <Button type="button" variant="secondary" onClick={() => setShowNewPolicy((v) => !v)}>Create a policy by name</Button>}
           </div>
           {showNewPolicy && <div className="app-fee-toolbar">
-            <TextField id="new-policy-name" label="New policy name" value={policyName} onChange={(e) => setPolicyName(e.target.value)} />
-            <TextField id="new-policy-note" label="Policy note (optional)" value={policyNote} onChange={(e) => setPolicyNote(e.target.value)} />
+            <TextField id="new-policy-name" label="New policy name" required minLength={2} maxLength={100} value={policyName} onChange={(e) => setPolicyName(e.target.value)} />
+            <TextField id="new-policy-note" label="Policy note (optional)" maxLength={2000} value={policyNote} onChange={(e) => setPolicyNote(e.target.value)} />
             <Button type="button" busy={saving} disabled={!policyName.trim()} onClick={() => void createPolicy()}>Create policy</Button>
           </div>}
           {selectedPolicy && <>
             <div className="app-fee-toolbar">
-              <TextField id="edit-policy-name" label="Policy name" value={editPolicyName} onChange={(e) => setEditPolicyName(e.target.value)} />
-              <TextField id="edit-policy-note" label="Policy note" value={editPolicyNote} onChange={(e) => setEditPolicyNote(e.target.value)} />
+              <TextField id="edit-policy-name" label="Policy name" required minLength={2} maxLength={100} value={editPolicyName} onChange={(e) => setEditPolicyName(e.target.value)} />
+              <TextField id="edit-policy-note" label="Policy note" maxLength={2000} value={editPolicyNote} onChange={(e) => setEditPolicyNote(e.target.value)} />
             </div>
             <h3 className="app-fee-heading">Allowed amount for each fee head</h3>
             {!policyRules.length && <EmptyState icon="file-text" title="No fee heads in this policy yet" description="Add a fee head when you create a structure. It will be included here." />}
@@ -374,9 +374,9 @@ export default function FeeStructureManagementPage() {
               <div className="app-fee-row app-fee-row--rule app-fee-row--head" aria-hidden="true"><span>Fee head</span><span>Lowest amount (₹)</span><span>Highest amount (₹)</span><span>Proration</span></div>
               {policyRules.map((rule, i) => <div key={rule.feeHeadId} className="app-fee-row app-fee-row--rule">
                 <strong>{rule.feeHeadName}</strong>
-                <TextField id={"policy-min-" + i} label="Minimum amount" type="number" value={String(rule.minAmount)}
+                <TextField id={"policy-min-" + i} label="Minimum amount" type="number" required min={0} value={String(rule.minAmount)}
                   onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, minAmount: e.target.value } : item))} />
-                <TextField id={"policy-max-" + i} label="Maximum amount" type="number" value={String(rule.maxAmount)}
+                <TextField id={"policy-max-" + i} label="Maximum amount" type="number" required min={Number(rule.minAmount) || 0} value={String(rule.maxAmount)}
                   onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, maxAmount: e.target.value } : item))} />
                 <SelectField id={"policy-proration-" + i} label="Proration" value={rule.prorationMode}
                   onChange={(e) => setPolicyRules((old) => old.map((item, n) => n === i ? { ...item, prorationMode: e.target.value } : item))}>

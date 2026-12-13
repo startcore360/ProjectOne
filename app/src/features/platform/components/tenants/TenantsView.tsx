@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import "./TenantsView.css";
 import { TenantDetailBody } from "../../pages/PlatformDetailPages";
-import { PageHeader, ErrorState,
+import { Form, PageHeader, ErrorState,
   Button,
   ConfirmDialog,
   MetricCard,
@@ -1060,7 +1060,7 @@ export function TenantsView() {
           ? "V2 subscription changes are scheduled for renewal so the new pricing and active-enrolment snapshot apply to the full term."
           : "Immediate legacy upgrades create a pro-rata draft invoice. Downgrades should be scheduled for renewal."}
         size="md">
-        <form onSubmit={handlePlanChangeSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+        <Form onSubmit={handlePlanChangeSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)", padding: "var(--space-3)", background: "var(--color-bg-subtle)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border-divider)" }}>
             <div>
               <span style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--color-text-muted)" }}>Current Plan</span>
@@ -1126,7 +1126,7 @@ export function TenantsView() {
             <Button variant="secondary" type="button" onClick={() => setShowPlanChange(false)}>Cancel</Button>
             <Button type="submit" busy={changingPlan} disabled={!planChangePlanId}>Save plan change</Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       <TenantSettingsModal

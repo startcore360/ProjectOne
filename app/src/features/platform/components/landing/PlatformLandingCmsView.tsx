@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { usePlatformAccess } from "../../platformAccess";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  Form,
   Badge,
   Button,
   ConfirmDialog,
@@ -691,7 +692,7 @@ export function PlatformLandingCmsPage() {
           title="Public Marketing Copy & Platform Media Assets"
           description="Update hero copy, taglines, trust labels, and upload official platform screenshots with automatic malware scanning."
         >
-          <form onSubmit={handleSaveConfig} style={{ display: "grid", gap: "var(--space-5)" }}>
+          <Form onSubmit={handleSaveConfig} style={{ display: "grid", gap: "var(--space-5)" }}>
             {/* Core Text Content */}
             <div style={{ display: "grid", gap: "var(--space-4)" }}>
               <div className="app-form-grid">
@@ -983,7 +984,7 @@ export function PlatformLandingCmsPage() {
                 {savingConfig ? "Saving…" : "Save page content"}
               </Button>
             </div>
-          </form>
+          </Form>
         </Panel>
       )}
 
@@ -1425,7 +1426,7 @@ export function PlatformLandingCmsPage() {
           </div>
         }
       >
-        <form id="testimonial-modal-form" onSubmit={handleSaveTestimonial} style={{ display: "grid", gap: "var(--space-3)" }}>
+        <Form id="testimonial-modal-form" onSubmit={handleSaveTestimonial} style={{ display: "grid", gap: "var(--space-3)" }}>
           <SelectField
             id="t-kind"
             label="Testimonial type"
@@ -1507,7 +1508,7 @@ export function PlatformLandingCmsPage() {
             />
             <span>Publish on public landing page</span>
           </label>
-        </form>
+        </Form>
       </Modal>
 
       {/* ────────────────────────────────────────────────────────────────────── */}
@@ -1695,7 +1696,7 @@ export function PlatformLandingCmsPage() {
               </div>
 
               {/* Status Update Form */}
-              <form
+              <Form
                 id="enquiry-update-modal-form"
                 onSubmit={handleSaveEnquiryStatus}
                 style={{
@@ -1729,7 +1730,7 @@ export function PlatformLandingCmsPage() {
                   value={enquiryNotesInput}
                   onChange={(e) => setEnquiryNotesInput(e.target.value)}
                 />
-              </form>
+              </Form>
             </div>
 
             {/* ── Right Column: Commercial Quote Snapshot ── */}

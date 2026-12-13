@@ -29,15 +29,22 @@ const showDate = (value: string) =>
 function useLoad<T>(task: () => Promise<{ data: T }>) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState("");
-  const load = useCallback(() => {
-    setError("");
+  const fetchData = useCallback(() => {
     task()
-      .then((response) => setData(response.data))
+      .then((response) => {
+        setData(response.data);
+        setError("");
+      })
       .catch((cause) => setError(getApiErrorMessage(cause)));
   }, [task]);
+  // A retry clears the error first, so the loading state shows while it runs.
+  const load = useCallback(() => {
+    setError("");
+    fetchData();
+  }, [fetchData]);
   useEffect(() => {
-    load();
-  }, [load]);
+    fetchData();
+  }, [fetchData]);
   return { data, error, load };
 }
 

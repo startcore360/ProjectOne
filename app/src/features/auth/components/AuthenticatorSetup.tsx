@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from "react";
-import { Button, LinkButton, TextField } from "../../../design-system/components";
+import { Form, Button, LinkButton, TextField } from "../../../design-system/components";
 import { authenticatorLink } from "./authenticatorLink";
 import "./AuthenticatorSetup.css";
 
@@ -99,13 +99,15 @@ export function AuthenticatorSetup({ enrolment, accountName, busy, onConfirm, on
         </div>
       </div>
 
-      <form onSubmit={submit} noValidate>
+      <Form onSubmit={submit} noValidate>
         <TextField
           id="mfa-setup-code"
           label="3. Enter the 6-digit code from the app"
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
+          pattern="[0-9]{6}"
+          patternMessage="Enter the 6-digit code shown in your authenticator app."
           value={code}
           onChange={(e) => {
             setCode(e.target.value.replace(/\D/g, ""));
@@ -125,7 +127,7 @@ export function AuthenticatorSetup({ enrolment, accountName, busy, onConfirm, on
         <Button type="submit" size="lg" block busy={busy} className="auth-submit">
           {busy ? "Checking…" : "Confirm and continue"}
         </Button>
-      </form>
+      </Form>
       <div className="mfa-setup__cancel">
         <LinkButton onClick={onCancel}>Back to sign-in</LinkButton>
       </div>

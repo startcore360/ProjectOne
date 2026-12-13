@@ -19,6 +19,7 @@ import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.identity.UserAccount;
 import com.edu360.api.identity.UserAccountId;
 import com.edu360.api.identity.UserAccountRepository;
+import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.dto.UserListResponse;
 import com.edu360.api.rbac.dto.UserSummaryResponse;
 
@@ -28,6 +29,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 /**
  * Controller for USER_VIEW - listing and inspecting user accounts in scope.
  * Enforces T01 boundary so institution-scoped callers cannot see users outside their institution.
+ * The reserved SYSTEM job actor (TenantSystemActorProvisioner) is never listed, and reading it
+ * directly is refused with 403 (UserGovernanceGuard.SYSTEM_ACCOUNT_MESSAGE).
  */
 @RestController
 @RequestMapping("/api/tenants/{tenantId}/users")
@@ -78,10 +81,12 @@ public class UserViewController {
             users = userAccountRepository
                     .findByTenantIdAndInstitutionIdAndAssignmentStatus(tenantId, institutionId, AssignmentStatus.ACTIVE)
                     .stream()
+                    // The query already excludes SYSTEM; kept here so the list never depends on one place.
+                    .filter(account -> account.getUserType() != UserType.SYSTEM)
                     .map(this::toSummary)
                     .toList();
         } else {
-            users = userAccountRepository.findByIdTenantId(tenantId)
+            users = userAccountRepository.findByIdTenantIdAndUserTypeNot(tenantId, UserType.SYSTEM)
                     .stream()
                     .map(this::toSummary)
                     .toList();
@@ -113,6 +118,7 @@ public class UserViewController {
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         return ResponseEntity.ok(toSummary(account));
     }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Button, Modal, MultiSelectField, Notice } from "../../../../design-system/components";
+import { Form, Button, Modal, MultiSelectField, Notice } from "../../../../design-system/components";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { institutionService, type CourseOfferingItem, type SubjectItem } from "../../api/institutionService";
 
@@ -87,7 +87,7 @@ export function ClassSubjectsModal({
       description={`What ${className} learns in ${yearLabel}.`}
       size="md"
     >
-      <form onSubmit={review} className="app-stack">
+      <Form onSubmit={review} className="app-stack">
         {problems.length > 0 && (
           <Notice tone="danger">
             Some changes were not saved:
@@ -102,7 +102,10 @@ export function ClassSubjectsModal({
           id="class-subjects"
           label="Subjects"
           placeholder="Type to search subjects"
-          options={subjects.map((item) => ({ value: item.subjectId, label: item.subjectName }))}
+          // Archived subjects are not offered; one this class already has stays listed so it can be removed.
+          options={subjects
+            .filter((item) => item.status === "ACTIVE" || chosen.includes(item.subjectId))
+            .map((item) => ({ value: item.subjectId, label: item.subjectName }))}
           selected={chosen}
           onChange={(next) => {
             setChosen(next);
@@ -135,7 +138,7 @@ export function ClassSubjectsModal({
             <Button type="submit">Save changes</Button>
           </div>
         )}
-      </form>
+      </Form>
     </Modal>
   );
 }

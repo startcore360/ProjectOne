@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useMemo, useState } from "react";
-import { Button, Modal, TextField } from "../../../design-system/components";
+import { Form, Button, Modal, TextField } from "../../../design-system/components";
 import { Icon } from "../../../components/ui/Icon";
 import {
   buildTargetLoginUrl,
@@ -158,7 +158,7 @@ export function InstitutionSelectorModal({
         </div>
 
         {showManual && (
-          <form className="selector-form" onSubmit={handleManualSubmit} noValidate>
+          <Form className="selector-form" onSubmit={handleManualSubmit} noValidate>
             <TextField
               id="institution-code-input"
               label="Institution code"
@@ -176,7 +176,7 @@ export function InstitutionSelectorModal({
             <Button type="submit" block>
               Continue to institution login
             </Button>
-          </form>
+          </Form>
         )}
 
         <div className="selector-divider">or</div>

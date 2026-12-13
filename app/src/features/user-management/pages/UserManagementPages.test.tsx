@@ -155,6 +155,27 @@ describe("UserListPage", () => {
     await waitFor(() => expect(screen.getByText("Permission denied")).toBeInTheDocument());
   });
 
+  it("never shows the reserved SYSTEM account as a row or offers System as a Type filter", async () => {
+    vi.mocked(userManagementService.listUsers).mockResolvedValueOnce({
+      data: {
+        users: [
+          sampleUser,
+          { ...sampleUser, userAccountId: "sys-1", userType: "SYSTEM", displayName: "EDU 360 System", email: null },
+        ],
+      },
+    } as never);
+    renderList();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Search$/i }));
+
+    await waitFor(() => expect(screen.getByText("Avery Admin")).toBeInTheDocument());
+    expect(screen.queryByText("EDU 360 System")).not.toBeInTheDocument();
+    const typeFilter = screen.getByLabelText("Type") as HTMLSelectElement;
+    const optionValues = Array.from(typeFilter.options).map((option) => option.value);
+    expect(optionValues).not.toContain("SYSTEM");
+    expect(optionValues).toContain("STAFF");
+  });
+
   // Secondary user actions live in the page's "More" menu.
   const openMoreAction = (name: RegExp) => {
     fireEvent.click(screen.getByRole("button", { name: /More/i }));
@@ -350,6 +371,17 @@ describe("UserDetailPage", () => {
     renderDetail("/admin/users/ua-1");
     expect(screen.getByText(/Choose a scope/i)).toBeInTheDocument();
     expect(userManagementService.getUser).not.toHaveBeenCalled();
+  });
+
+  it("shows the permission-denied state, not a crash, when the server refuses a reserved account (403)", async () => {
+    vi.mocked(userManagementService.getUser).mockRejectedValueOnce({
+      isAxiosError: true,
+      response: { status: 403, data: { error: "This is a reserved system account and cannot be changed." } },
+    });
+    renderDetail("/admin/users/sys-1?scopeType=TENANT");
+
+    await waitFor(() => expect(screen.getByText("Permission denied")).toBeInTheDocument());
+    expect(screen.queryByLabelText(/Display name/i)).not.toBeInTheDocument();
   });
 
   it("disables editing and the deactivate action for an already-deactivated user", async () => {

@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useMemo, useState, type FormEvent } from "react";
-import { Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import type { CommercialCatalogItemDto, PlanComponentDraft } from "../../api/platformTenantService";
 
 export interface CreatePlanDraft {
@@ -194,7 +194,7 @@ export function CreatePlanModal({
       description="Configure plan pricing, limits, billing cycle and commercial allowances. Pricing is controlled by the Product Owner."
       size="lg"
     >
-      <form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+      <Form onSubmit={onSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         {canConfigurePricing && (activeTab === "all" || activeTab === "pricing") && (
           <section
             className="app-plan-estimate"
@@ -917,7 +917,7 @@ export function CreatePlanModal({
             </Button>
           </div>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

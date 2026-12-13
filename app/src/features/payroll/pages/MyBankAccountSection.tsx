@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, DateField, EmptyState, ErrorState, Notice, Panel, SelectField, SkeletonPage, StatusBadge, TextField } from "../../../design-system/components";
+import { Form, Button, DateField, EmptyState, ErrorState, Notice, Panel, SelectField, SkeletonPage, StatusBadge, TextField } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type OwnBankAccount } from "../api/payrollService";
 import { isNoStaffProfileError } from "../../../components/feedback/noStaffProfile";
@@ -66,7 +66,7 @@ export default function MyBankAccountSection({ tenantId }: Props) {
           <Button size="sm" variant="secondary" onClick={()=>setSelectedInstitution(row.institutionId)}>Request a change for this institution</Button>
         </section>)}
       </div>}
-    {rows.length>0&&<form className="payroll-self-bank-form" onSubmit={(event)=>void submit(event)}>
+    {rows.length>0&&<Form className="payroll-self-bank-form" onSubmit={(event)=>void submit(event)}>
       <h3>Request bank account change</h3>
       <Notice tone="info" inline>Do not share these details outside your institution. Your request is reviewed through the existing approval inbox; you cannot approve your own request.</Notice>
       <SelectField id="bank-institution" label="Institution" required value={selectedInstitution} onChange={(event)=>setSelectedInstitution(event.target.value)} options={rows.map((row)=>({value:row.institutionId,label:row.institutionName}))}/>
@@ -76,6 +76,6 @@ export default function MyBankAccountSection({ tenantId }: Props) {
       <TextField id="bank-ifsc" label="IFSC code" required value={draft.ifscCode} onChange={(event)=>setDraft((current)=>({...current,ifscCode:event.target.value.toUpperCase()}))}/>
       <DateField id="bank-effective-from" label="Effective from" required value={draft.effectiveFrom} onChange={(event)=>setDraft((current)=>({...current,effectiveFrom:event.target.value}))}/>
       <Button type="submit" busy={saving} disabled={saving||rows.some((row)=>row.institutionId===selectedInstitution&&row.changePending)}>Send for approval</Button>
-    </form>}
+    </Form>}
   </Panel>;
 }

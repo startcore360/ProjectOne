@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState, type FormEvent } from "react";
 import axios from "axios";
-import { PageHeader, ErrorState,
+import { Form, PageHeader, ErrorState,
   Button,
   CheckboxField,
   DataTable,
@@ -401,7 +401,7 @@ export function ReleasesView() {
         description="Register a new version and the database update it brings."
         size="sm"
       >
-        <form onSubmit={handleCreate} noValidate>
+        <Form onSubmit={handleCreate} noValidate>
           {createError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger">{createError}</Notice>
@@ -450,7 +450,7 @@ export function ReleasesView() {
               Save Release
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       {/* Edit Release Modal */}
@@ -463,7 +463,7 @@ export function ReleasesView() {
         description="Update the release notes, database update, or hotfix flag."
         size="sm"
       >
-        <form onSubmit={handleSaveEdit} noValidate>
+        <Form onSubmit={handleSaveEdit} noValidate>
           {editError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger">{editError}</Notice>
@@ -502,7 +502,7 @@ export function ReleasesView() {
               Update Release
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
 
       {/* Deploy Release Modal */}
@@ -519,7 +519,7 @@ export function ReleasesView() {
         }
         size="sm"
       >
-        <form onSubmit={handleDeploy} noValidate>
+        <Form onSubmit={handleDeploy} noValidate>
           {deployError && (
             <div style={{ marginBottom: "var(--space-3)" }}>
               <Notice tone="danger">{deployError}</Notice>
@@ -582,7 +582,7 @@ export function ReleasesView() {
               {deployMode === "schedule" ? "Save schedule" : "Deploy now"}
             </Button>
           </div>
-        </form>
+        </Form>
       </Modal>
     </div>
   );

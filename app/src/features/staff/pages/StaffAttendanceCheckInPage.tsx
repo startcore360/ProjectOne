@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useParams } from "react-router-dom";
-import { Button, EmptyState, Notice, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
+import { Form, Button, EmptyState, Notice, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
@@ -188,13 +188,13 @@ export function StaffAttendanceCheckInPage() {
         </Panel>
       </div>
       <Panel title="Request an attendance correction" description={`If a ${facultyWord === "Faculty" ? "College" : "School"} day check-in or check-out is missing or incorrect, submit the corrected time and reason. The Principal or configured higher authority reviews it in the shared approval inbox.`}>
-        <form className="staff-attendance-policy-grid" onSubmit={(event) => void requestCorrection(event)}>
+        <Form className="staff-attendance-policy-grid" onSubmit={(event) => void requestCorrection(event)}>
           <TextField id="correctionDate" label="Attendance date" type="date" value={correctionDate} onChange={(e) => setCorrectionDate(e.target.value)} required />
           <TextField id="correctionCheckIn" label="Correct check-in time" type="time" value={correctionIn} onChange={(e) => setCorrectionIn(e.target.value)} />
           <TextField id="correctionCheckOut" label="Correct check-out time" type="time" value={correctionOut} onChange={(e) => setCorrectionOut(e.target.value)} />
           <TextAreaField id="correctionReason" label="Reason for correction" rows={3} value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} required />
           <div className="staff-attendance-form-actions"><Button type="submit" disabled={busy || !correctionIn || correctionReason.trim().length < 10}>{busy ? "Submitting…" : "Submit correction request"}</Button></div>
-        </form>
+        </Form>
       </Panel>
       <p className="muted">If you are denied access, cannot use location services, or your institution area appears incorrect, contact your School Admin or College Admin.</p>
     </div>

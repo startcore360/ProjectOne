@@ -1,6 +1,6 @@
 /* eslint-disable react-refresh/only-export-components */
 import type { FormEvent } from "react";
-import { Button, Modal, Notice, PhoneField, SelectField, TextField, validateNationalIdLast4 } from "../../../../design-system/components";
+import { Form, Button, Modal, Notice, PhoneField, SelectField, TextField, validateNationalIdLast4 } from "../../../../design-system/components";
 import { useFormErrors } from "../../../../hooks";
 import type { PlanItem, TenantType, IsolationMode, FirstUserRole } from "../../api/platformTenantService";
 
@@ -65,7 +65,7 @@ export function CreateTenantModal({
       description="New tenants begin in Trial state with a 30-day evaluation period. Activation occurs upon plan payment."
       size="lg"
     >
-      <form onSubmit={onSubmit}>
+      <Form onSubmit={onSubmit}>
         <TextField
           id="tenant-name"
           label="Institution name"
@@ -223,7 +223,7 @@ export function CreateTenantModal({
             Submit & create tenant
           </Button>
         </footer>
-      </form>
+      </Form>
     </Modal>
   );
 }

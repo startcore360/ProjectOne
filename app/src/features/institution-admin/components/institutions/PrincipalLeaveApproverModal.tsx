@@ -7,6 +7,7 @@ import {
   type LeaveApproverCandidate,
 } from "../../api/leaveApproverService";
 import type { InstitutionItem } from "../../api/institutionService";
+import { useLoadStatus, useResetOnChange } from "../../../../lib/useLoadStatus";
 
 export interface PrincipalLeaveApproverModalProps {
   tenantId: string;
@@ -24,37 +25,36 @@ export function PrincipalLeaveApproverModal({
   const [approverKind, setApproverKind] = useState<ApproverKind>("MANAGEMENT");
   const [approverUserId, setApproverUserId] = useState("");
   const [candidates, setCandidates] = useState<LeaveApproverCandidate[]>([]);
-  const [loadingCandidates, setLoadingCandidates] = useState(false);
-  const [candidateError, setCandidateError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const institutionId = institution?.institutionId;
-
-  useEffect(() => {
-    if (!institutionId) return;
-    let cancelled = false;
-    // Reset the list whenever the institution or approver kind changes, then reload it.
-    setLoadingCandidates(true);
-    setCandidateError(null);
+  // One candidate list per institution + approver kind; a change resets the choice while rendering.
+  const candidateKey = institutionId ? `${tenantId}|${institutionId}|${approverKind}` : null;
+  const { loading: loadingCandidates, error: candidateLoadError, finish: finishCandidates } = useLoadStatus(candidateKey);
+  const candidateError = candidateLoadError || null;
+  useResetOnChange(candidateKey, () => {
     setCandidates([]);
     setApproverUserId("");
+  });
+
+  useEffect(() => {
+    if (!institutionId || !candidateKey) return;
+    let cancelled = false;
     leaveApproverService
       .listPrincipalApproverCandidates(tenantId, institutionId, approverKind)
       .then((items) => {
-        if (!cancelled) setCandidates(items);
+        if (cancelled) return;
+        setCandidates(items);
+        finishCandidates(candidateKey);
       })
       .catch((err: unknown) => {
-        if (!cancelled) {
-          setCandidates([]);
-          setCandidateError(getApiErrorMessage(err));
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCandidates(false);
+        if (cancelled) return;
+        setCandidates([]);
+        finishCandidates(candidateKey, getApiErrorMessage(err));
       });
     return () => {
       cancelled = true;
     };
-  }, [tenantId, institutionId, approverKind]);
+  }, [tenantId, institutionId, approverKind, candidateKey, finishCandidates]);
 
   if (!institution) return null;
 

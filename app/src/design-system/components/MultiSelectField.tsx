@@ -5,13 +5,19 @@ import { useFloatingPlacement } from "./useFloatingPlacement";
 
 export type MultiSelectOption = { value: string; label: string };
 
+/** Chips shown while the field is at rest; the rest fold into "+N more". All show while it is in use. */
+const RESTING_CHIPS = 3;
+
 /**
- * A field for picking several items, such as subjects or classes.
- * Chosen items show as chips inside the field and leave the list, so the list only shows what is left.
- * Type in the field to search.
- * Enter ticks the first match, Backspace in an empty field removes the last chip, Esc closes the list.
- * `max` caps how many can be chosen: the list closes when the cap is reached, and trying to add more turns the
- * field red with "Only N allowed". The arrow opens and closes the list.
+ * A field for picking several items, such as subjects or classes (WAI-ARIA combobox with a multi-select listbox).
+ * Chosen items show as chips inside the field and stay in the list with a tick, so clicking an item ticks or unticks it
+ * and the list stays open. Type in the field to search.
+ * Keys: Up/Down move through the list (wrapping), Home/End jump to the ends, Enter (or Space while the search is empty)
+ * ticks or unticks the highlighted item, Esc closes the list, Tab closes it and moves on, Backspace in an empty field
+ * removes the last chip.
+ * At rest (not focused, list closed) only the first 3 chips show, then "+N more"; in use, all chips show and wrap.
+ * `max` caps how many can be chosen: the list closes when the cap is reached, other items are disabled while full,
+ * and trying to add more turns the field red with "Only N allowed". The arrow opens and closes the list.
  * The list is drawn on top of the page (useFloatingPlacement), so a modal or table never cuts it off.
  */
 export default function MultiSelectField({
@@ -26,6 +32,7 @@ export default function MultiSelectField({
   disabled,
   hint,
   max,
+  className,
 }: {
   id: string;
   label: string;
@@ -39,22 +46,36 @@ export default function MultiSelectField({
   hint?: string;
   /** Most items that may be chosen. */
   max?: number;
+  /** Extra class on the outer field, e.g. `app-form-grid__full` to take a whole form-grid row. */
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // True while focus is anywhere in the field or its list: all chips show.
+  const [inUse, setInUse] = useState(false);
   // Set when the person tries to add past `max`; cleared once they remove one.
   const [overLimit, setOverLimit] = useState(false);
   const full = max !== undefined && selected.length >= max;
   const limitError = overLimit && full ? `Only ${max} allowed. Remove one to add another.` : "";
   const [query, setQuery] = useState("");
+  // The highlighted option (keyboard), by value so it survives filtering.
+  const [activeValue, setActiveValue] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const control = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const place = useFloatingPlacement(control, open && !disabled, { maxHeight: 320 });
   const chosen = useMemo(() => new Set(selected), [selected]);
-  const shown = options.filter((o) => !chosen.has(o.value) && o.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const needle = query.trim().toLowerCase();
+  const shown = options.filter((o) => o.label.toLowerCase().includes(needle));
   const chips = options.filter((o) => chosen.has(o.value));
+  const collapsed = !open && !inUse && chips.length > RESTING_CHIPS;
+  const visibleChips = collapsed ? chips.slice(0, RESTING_CHIPS) : chips;
+  const hiddenCount = chips.length - visibleChips.length;
   const listId = `${id}-list`;
+  const optionId = (value: string) => `${id}-opt-${options.findIndex((o) => o.value === value)}`;
+  const activeIndex = shown.findIndex((o) => o.value === activeValue);
+  const activeId = open && activeIndex >= 0 ? optionId(shown[activeIndex].value) : undefined;
+  const unchosenShown = shown.filter((o) => !chosen.has(o.value));
   const fullNote = full && !limitError ? `${max} of ${max} chosen, the most allowed.` : "";
   const hintText = limitError || hint || fullNote;
   const hintId = hintText ? `${id}-hint` : undefined;
@@ -84,9 +105,10 @@ export default function MultiSelectField({
   const openList = () => {
     if (full) {
       setOverLimit(true);
-      return;
+      return false;
     }
     setOpen(true);
+    return true;
   };
 
   useEffect(() => {
@@ -100,20 +122,60 @@ export default function MultiSelectField({
     return () => document.removeEventListener("pointerdown", onPointer, true);
   }, [open]);
 
+  // Keep the highlighted option in view while moving with the keys.
+  useEffect(() => {
+    if (!activeId) return;
+    document.getElementById(activeId)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeId]);
+
   const toggle = (value: string) =>
     chosen.has(value) ? remove(selected.filter((v) => v !== value)) : add([value]);
 
+  // Ticks or unticks an option from the list. An unticked option cannot be added while the field is full.
+  // Returns true while the list stays open (false once the cap is reached).
+  const pick = (value: string): boolean => {
+    if (!chosen.has(value) && full) {
+      setOverLimit(true);
+      return false;
+    }
+    setQuery("");
+    setActiveValue(value);
+    if (chosen.has(value)) {
+      remove(selected.filter((v) => v !== value));
+      return true;
+    }
+    return add([value]);
+  };
+
+  // Moves the highlight by `step` (wrapping), or to an end with "first"/"last". Opens the list if closed.
+  const moveActive = (to: number | "first" | "last") => {
+    if (!open) {
+      if (!openList()) return;
+    }
+    if (shown.length === 0) return;
+    let next: number;
+    if (to === "first") next = 0;
+    else if (to === "last") next = shown.length - 1;
+    else if (!open || activeIndex < 0) next = to > 0 ? 0 : shown.length - 1;
+    else next = (activeIndex + to + shown.length) % shown.length;
+    setActiveValue(shown[next].value);
+  };
+
   return (
-    <div className="eds-field">
+    <div className={className ? `eds-field ${className}` : "eds-field"}>
       <label htmlFor={id}>
         {label} {required && <span>(Required)</span>}
       </label>
       <div
         className="eds-multiselect"
         ref={box}
+        onFocus={() => setInUse(true)}
         onBlur={(event) => {
           const next = event.relatedTarget as Node | null;
-          if (!box.current?.contains(next) && !panel.current?.contains(next)) setOpen(false);
+          if (!box.current?.contains(next) && !panel.current?.contains(next)) {
+            setOpen(false);
+            setInUse(false);
+          }
         }}
       >
         <div
@@ -133,11 +195,12 @@ export default function MultiSelectField({
             openList();
           }}
         >
-          {chips.map((chip) => (
+          {visibleChips.map((chip) => (
             <span key={chip.value} className="eds-multiselect__chip">
               {chip.label}
               <button
                 type="button"
+                className="eds-multiselect__chip-remove"
                 aria-label={`Remove ${chip.label}`}
                 disabled={disabled}
                 onClick={(event) => {
@@ -149,6 +212,12 @@ export default function MultiSelectField({
               </button>
             </span>
           ))}
+          {hiddenCount > 0 && (
+            <span className="eds-multiselect__chip eds-multiselect__more">
+              <span aria-hidden="true">+{hiddenCount} more</span>
+              <span className="visually-hidden">and {hiddenCount} more selected</span>
+            </span>
+          )}
           <input
             ref={input}
             id={id}
@@ -157,6 +226,7 @@ export default function MultiSelectField({
             aria-expanded={open}
             aria-controls={listId}
             aria-autocomplete="list"
+            aria-activedescendant={activeId}
             aria-describedby={hintId}
             aria-invalid={limitError ? true : undefined}
             autoComplete="off"
@@ -165,19 +235,34 @@ export default function MultiSelectField({
             value={query}
             onFocus={() => !full && setOpen(true)}
             onChange={(event) => {
-              setQuery(event.target.value);
+              const value = event.target.value;
+              setQuery(value);
+              // Typing highlights the first match, so Enter picks it.
+              const first = options.find((o) => o.label.toLowerCase().includes(value.trim().toLowerCase()));
+              setActiveValue(first ? first.value : null);
               openList();
             }}
             onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setOpen(false);
-              } else if (event.key === "Enter") {
+              const key = event.key;
+              if (key === "ArrowDown" || key === "ArrowUp") {
                 event.preventDefault();
-                if (shown[0]) {
-                  add([shown[0].value]);
-                  setQuery("");
+                moveActive(key === "ArrowDown" ? 1 : -1);
+              } else if ((key === "Home" || key === "End") && open) {
+                event.preventDefault();
+                moveActive(key === "Home" ? "first" : "last");
+              } else if (key === "Escape") {
+                setOpen(false);
+              } else if (key === "Tab") {
+                setOpen(false);
+              } else if (key === "Enter" || (key === " " && query === "" && open)) {
+                event.preventDefault();
+                if (!open) {
+                  openList();
+                  return;
                 }
-              } else if (event.key === "Backspace" && query === "" && selected.length > 0) {
+                const target = activeIndex >= 0 ? shown[activeIndex] : query.trim() ? shown[0] : undefined;
+                if (target) pick(target.value);
+              } else if (key === "Backspace" && query === "" && selected.length > 0) {
                 remove(selected.slice(0, -1));
               }
             }}
@@ -195,38 +280,43 @@ export default function MultiSelectField({
             <div className="eds-multiselect__actions">
               <button
                 type="button"
-                onClick={() => add(shown.map((o) => o.value))}
-                disabled={shown.length === 0}
+                onClick={() => add(unchosenShown.map((o) => o.value))}
+                disabled={unchosenShown.length === 0 || full}
               >
-                {query.trim() ? "Select shown" : "Select all"}
+                {needle ? "Select shown" : "Select all"}
               </button>
               <button type="button" onClick={() => remove([])} disabled={selected.length === 0}>
-                Clear
+                Clear all
               </button>
               <span>{max !== undefined ? `${selected.length} of ${max} chosen` : `${selected.length} chosen`}</span>
             </div>
             <ul className="eds-multiselect__list" id={listId} role="listbox" aria-multiselectable="true" aria-label={label}>
               {options.length === 0 && <li className="eds-multiselect__empty">{emptyText}</li>}
               {options.length > 0 && shown.length === 0 && (
-                <li className="eds-multiselect__empty">
-                  {query.trim() ? `No match for “${query}”.` : "Everything is chosen."}
-                </li>
+                <li className="eds-multiselect__empty">{`No match for “${query}”.`}</li>
               )}
-              {shown.map((o) => (
-                <li
-                  key={o.value}
-                  role="option"
-                  aria-selected={false}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => {
-                    setQuery("");
-                    // Back to typing only while more can be added; at the limit the list stays closed.
-                    if (add([o.value])) input.current?.focus();
-                  }}
-                >
-                  {o.label}
-                </li>
-              ))}
+              {shown.map((o) => {
+                const isChosen = chosen.has(o.value);
+                const blocked = full && !isChosen;
+                return (
+                  <li
+                    key={o.value}
+                    id={optionId(o.value)}
+                    role="option"
+                    aria-selected={isChosen}
+                    aria-disabled={blocked || undefined}
+                    data-active={o.value === activeValue || undefined}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      // Back to typing only while the list stays open; at the limit it stays closed.
+                      if (!blocked && pick(o.value)) input.current?.focus();
+                    }}
+                  >
+                    <span className="eds-multiselect__tick" aria-hidden="true" />
+                    <span className="eds-multiselect__option-label">{o.label}</span>
+                  </li>
+                );
+              })}
             </ul>
           </div>,
           document.body,

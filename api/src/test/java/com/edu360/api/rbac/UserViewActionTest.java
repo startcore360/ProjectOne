@@ -184,7 +184,7 @@ class UserViewActionTest {
 
         UserAccount user1 = sampleUser(TENANT_ID, UUID.randomUUID(), "Alice");
         UserAccount user2 = sampleUser(TENANT_ID, UUID.randomUUID(), "Bob");
-        when(userAccountRepository.findByIdTenantId(TENANT_ID)).thenReturn(List.of(user1, user2));
+        when(userAccountRepository.findByIdTenantIdAndUserTypeNot(TENANT_ID, UserType.SYSTEM)).thenReturn(List.of(user1, user2));
 
         ResponseEntity<UserListResponse> response = controller.listUsers(TENANT_ID, ScopeType.TENANT, null, null, authentication);
 
@@ -193,7 +193,7 @@ class UserViewActionTest {
         assertThat(response.getBody().users().get(0).displayName()).isEqualTo("Alice");
         assertThat(response.getBody().users().get(1).displayName()).isEqualTo("Bob");
 
-        verify(userAccountRepository).findByIdTenantId(TENANT_ID);
+        verify(userAccountRepository).findByIdTenantIdAndUserTypeNot(TENANT_ID, UserType.SYSTEM);
         verify(userAccountRepository, never()).findAll();
     }
 

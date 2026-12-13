@@ -3,6 +3,7 @@ import { Children, isValidElement, useEffect, useRef, useState, type ChangeEvent
 import type { ReactNode, SelectHTMLAttributes } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { useFloatingPlacement } from "./useFloatingPlacement";
+import { useFieldValidation } from "./useFieldValidation";
 
 export type SelectOption = {
   value: string | number;
@@ -15,6 +16,9 @@ export type SelectFieldProps = SelectHTMLAttributes<HTMLSelectElement> & {
   id: string;
   hint?: string;
   error?: string;
+  fieldName?: string;
+  setFieldError?: (field: string, message: string) => void;
+  clearFieldError?: (field: string) => void;
   options?: SelectOption[];
   /** When there is only one real choice, select it and hide the field (for example, the only school). */
   autoSingle?: boolean;
@@ -124,10 +128,42 @@ export default function SelectField({
   options,
   children,
   autoSingle,
+  fieldName,
+  setFieldError,
+  clearFieldError,
+  onBlur: callerOnBlur,
+  onInvalid: callerOnInvalid,
   "aria-describedby": callerDescribedBy,
   "aria-invalid": callerInvalid,
-  ...rest
+  ...props
 }: SelectFieldProps) {
+  const { wrapRef, shownError, onValueChange, onValueBlur, onInvalid: handleInvalid } = useFieldValidation({
+    id,
+    targetField: fieldName || props.name || id,
+    label,
+    required,
+    value: props.value,
+    error,
+    setFieldError,
+    clearFieldError,
+    constraints: {},
+  });
+  const callerOnChange = props.onChange;
+  const rest: SelectHTMLAttributes<HTMLSelectElement> = {
+    ...props,
+    onChange: (e: ChangeEvent<HTMLSelectElement>) => {
+      onValueChange(e.target.value);
+      callerOnChange?.(e);
+    },
+    onBlur: (e) => {
+      onValueBlur(typeof props.value === "string" ? props.value : e.target.value);
+      callerOnBlur?.(e);
+    },
+    onInvalid: (e) => {
+      handleInvalid(e);
+      callerOnInvalid?.(e);
+    },
+  };
   const choices = autoSingle
     ? (options ? options.map((o) => ({ value: String(o.value), disabled: o.disabled }))
         : Children.toArray(children).filter((c): c is ReactElement<{ value?: unknown; disabled?: boolean }> => isValidElement(c))
@@ -135,7 +171,8 @@ export default function SelectField({
       .filter((choice) => choice.value !== "" && !choice.disabled)
     : [];
   const only = choices.length === 1 ? choices[0].value : null;
-  const { value, onChange } = rest;
+  const { value } = props;
+  const onChange = callerOnChange;
   useEffect(() => {
     if (only !== null && String(value ?? "") !== only) {
       onChange?.({ target: { value: only }, currentTarget: { value: only } } as unknown as ChangeEvent<HTMLSelectElement>);
@@ -145,19 +182,19 @@ export default function SelectField({
   }, [only, value]);
   const hasAsterisk = label.includes("*");
   const hintId = hint ? `${id}-hint` : undefined;
-  const errorId = error ? `${id}-error` : undefined;
+  const errorId = shownError ? `${id}-error` : undefined;
   const describedBy = [errorId, hintId, callerDescribedBy].filter(Boolean).join(" ") || undefined;
 
   const compact = useCompactScreen();
   const menuChoices = compact ? readChoices(options, children) : null;
   return (
-    <div className="eds-field" hidden={only !== null}>
+    <div className="eds-field" ref={wrapRef} hidden={only !== null}>
       <label htmlFor={id}>
         {label} {required && !hasAsterisk && <span>(Required)</span>}
       </label>
       {menuChoices && (
         <MenuSelect id={id} choices={menuChoices} value={String(rest.value ?? rest.defaultValue ?? menuChoices[0]?.value ?? "")}
-          disabled={rest.disabled} onChange={rest.onChange} describedBy={describedBy} invalid={Boolean(error) || Boolean(callerInvalid)} />
+          disabled={rest.disabled} onChange={rest.onChange} describedBy={describedBy} invalid={Boolean(shownError) || Boolean(callerInvalid)} />
       )}
       <select
         id={menuChoices ? undefined : id}
@@ -165,7 +202,7 @@ export default function SelectField({
         hidden={Boolean(menuChoices)}
         {...rest}
         aria-describedby={describedBy}
-        aria-invalid={Boolean(error) || Boolean(callerInvalid)}
+        aria-invalid={Boolean(shownError) || Boolean(callerInvalid)}
       >
         {options
           ? options.map((opt) => (
@@ -180,8 +217,8 @@ export default function SelectField({
           <Icon name="info" size={14} /> {hint}
         </p>
       )}
-      {error ? (
-        <p id={errorId} className="eds-field__error" role="alert">{error}</p>
+      {shownError ? (
+        <p id={errorId} className="eds-field__error" role="alert">{shownError}</p>
       ) : (
         <p className="eds-field__error-placeholder" aria-hidden="true">&nbsp;</p>
       )}

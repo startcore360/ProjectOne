@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
+  Form,
   Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge,
   Tabs, TextAreaField, TextField, useReasonDialog,
 } from "../../../design-system/components";
@@ -308,7 +309,7 @@ export default function IdCardManagementPage() {
       <Tabs ariaLabel="ID card sections" activeId={activeTab} onChange={setTab} items={tabItems} />
 
       {activeTab === "templates" && canManageTemplate && <Panel title="Card designs" description="Choose portrait or landscape, which details show on the card, and the card colours.">
-        <form className="app-form-grid" onSubmit={createTemplate} noValidate>
+        <Form className="app-form-grid" onSubmit={createTemplate} noValidate>
           <TextField id="id-template-name" label="Design name" required value={templateName} error={fieldErrors.name}
             onChange={(e) => { setTemplateName(e.target.value); clearField("name"); }} />
           <SelectField id="id-template-layout" label="Layout" value={layout} error={fieldErrors.layout} onChange={(e) => setLayout(e.target.value as "PORTRAIT" | "LANDSCAPE")}>
@@ -320,7 +321,7 @@ export default function IdCardManagementPage() {
               onChange={(e) => { setFieldsConfigJson(e.target.value); clearField("fieldsConfigJson"); }} />
           </div>
           <div className="docs-form-actions"><Button type="submit" busy={busy}>Create design</Button></div>
-        </form>
+        </Form>
         <div className="app-panel__body">
           {templates.length === 0 ? (
             <EmptyState icon="file-text" title="No card designs yet" description="Create a design above, then use it to issue cards." />
@@ -336,7 +337,7 @@ export default function IdCardManagementPage() {
       </Panel>}
 
       {activeTab === "bulk" && canIssue && <Panel title="Issue cards in bulk" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
-        <form className="app-form-grid" onSubmit={issueBatch} noValidate>
+        <Form className="app-form-grid" onSubmit={issueBatch} noValidate>
           <SelectField id="id-batch-scope-type" label="Academic scope" value={batchScopeType} onChange={(e) => setBatchScopeType(e.target.value as typeof batchScopeType)}>
             {!isCollege && <><option value="CLASS">Class</option><option value="SECTION">Section</option></>}
             {isCollege && <><option value="PROGRAM">Program</option><option value="SEMESTER">Semester</option></>}
@@ -354,11 +355,11 @@ export default function IdCardManagementPage() {
             <Button type="submit" busy={busy} disabled={Boolean(batchBlocker)}>Issue cards</Button>
             {batchBlocker && <p className="eds-field__hint">{batchBlocker}</p>}
           </div>
-        </form>
+        </Form>
       </Panel>}
 
       {activeTab === "issue" && canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
-        <form className="app-form-grid" onSubmit={issueCard} noValidate>
+        <Form className="app-form-grid" onSubmit={issueCard} noValidate>
           <SelectField id="id-subject-type" label="Card is for" value={subjectType} onChange={(e) => { setSubjectType(e.target.value as "STUDENT" | "STAFF"); setProfileId(""); }}>
             <option value="STUDENT">Student</option><option value="STAFF">Staff</option>
           </SelectField>
@@ -374,7 +375,7 @@ export default function IdCardManagementPage() {
             <Button type="submit" busy={busy} disabled={Boolean(issueBlocker)}>Issue card</Button>
             {issueBlocker && <p className="eds-field__hint">{issueBlocker}</p>}
           </div>
-        </form>
+        </Form>
       </Panel>}
 
       {activeTab === "issued" && previewSvg && <Panel title="Card preview" description={previewTitle} action={<Button size="sm" onClick={printPreview}>Open print preview</Button>}><div className="app-panel__body"><PrintableIdCard svg={previewSvg} title={previewTitle} /></div></Panel>}

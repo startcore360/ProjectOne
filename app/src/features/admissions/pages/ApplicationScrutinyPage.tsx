@@ -276,6 +276,7 @@ export default function ApplicationScrutinyPage() {
                     <TextField
                       id={`fee-reference-${a.id}`}
                       label="Verified payment reference"
+                      required
                       value={feeReferences[a.id] ?? ""}
                       onChange={(e) => setFeeReferences((v) => ({ ...v, [a.id]: e.target.value }))}
                     />
