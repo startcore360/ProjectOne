@@ -190,6 +190,50 @@ class RoleAssignmentControllerTest {
     }
 
     @Test
+    @DisplayName("PDF-SA-3: re-assigning the SAME role at the SAME scope is refused with a clear message, not a 500")
+    void actRoleAssign_sameRoleAlreadyActive_isFriendlyConflict() {
+        Authentication auth = authenticatedTenantUser(TENANT_ID, ADMIN_USER_ID);
+        AssignRoleRequest request = new AssignRoleRequest(
+                ROLE_DEF_ID, null, ScopeType.INSTITUTION, INSTITUTION_ID, null, null, null
+        );
+
+        when(userAccountRepository.findById(new UserAccountId(TENANT_ID, TARGET_USER_ID)))
+                .thenReturn(Optional.of(mock(UserAccount.class)));
+
+        RoleDefinition roleDefinition = RoleDefinition.builder()
+                .id(new RoleDefinitionId(TENANT_ID, ROLE_DEF_ID))
+                .roleCode("TEACHER")
+                .roleName("Teacher")
+                .roleOrigin(RoleOrigin.STANDARD)
+                .roleLevel(RoleLevel.COLLEGE)
+                .status(RoleDefinitionStatus.ACTIVE)
+                .build();
+        when(roleDefinitionRepository.findById(new RoleDefinitionId(TENANT_ID, ROLE_DEF_ID)))
+                .thenReturn(Optional.of(roleDefinition));
+
+        // The person already holds THIS exact role at THIS exact scope.
+        UserRoleAssignment sameRole = UserRoleAssignment.builder()
+                .id(new UserRoleAssignmentId(TENANT_ID, UUID.randomUUID()))
+                .userAccountId(TARGET_USER_ID)
+                .roleDefinitionId(ROLE_DEF_ID)
+                .scopeType(ScopeType.INSTITUTION)
+                .institutionId(INSTITUTION_ID)
+                .status(AssignmentStatus.ACTIVE)
+                .build();
+        when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndScopeTypeAndInstitutionIdAndDepartmentIdAndStatus(
+                TENANT_ID, TARGET_USER_ID, ScopeType.INSTITUTION, INSTITUTION_ID, null, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(sameRole));
+
+        assertThatThrownBy(() -> controller.assignRole(TENANT_ID, TARGET_USER_ID, request, auth))
+                .isInstanceOf(com.edu360.api.exception.DuplicateResourceException.class)
+                .hasMessageContaining("already assigned");
+
+        // The existing row is untouched and nothing new was written.
+        assertThat(sameRole.getStatus()).isEqualTo(AssignmentStatus.ACTIVE);
+        verify(userRoleAssignmentRepository, org.mockito.Mockito.never()).save(any(UserRoleAssignment.class));
+    }
+
+    @Test
     @DisplayName("ACT-ROLE_ASSIGN-DENY: Unauthorized role is rejected with 403")
     void actRoleAssign_deny() {
         Authentication auth = authenticatedTenantUser(TENANT_ID, ADMIN_USER_ID);

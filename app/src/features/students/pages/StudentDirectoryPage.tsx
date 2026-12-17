@@ -36,7 +36,9 @@ import {
   type StudentRow,
   type GuardianLink,
   type LegalHold,
+  type SignInEligibility,
 } from "../api/studentApi";
+import { CreatedCredentialsModal } from "../../user-management/components/users/CreatedCredentialsModal";
 import { GuardianManagerModal } from "../components/GuardianManagerModal";
 import { StudentImportModal } from "../components/StudentImportModal";
 import { AddStudentModal } from "../components/AddStudentModal";
@@ -147,6 +149,11 @@ export function StudentDirectoryPage() {
   const [next, setNext] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // PDF-AG-1: set or change a student's roll number from the list.
+  const [rollEdit, setRollEdit] = useState<StudentRow | null>(null);
+  const [rollValue, setRollValue] = useState("");
+  const [rollBusy, setRollBusy] = useState(false);
+  const [rollError, setRollError] = useState("");
   const [showImport, setShowImport] = useState(
     () => new URLSearchParams(window.location.search).get("import") === "1",
   );
@@ -219,6 +226,36 @@ export function StudentDirectoryPage() {
   );
   const classOf = (row: StudentRow) => classLabelBySection.get(row.sectionId ?? "") ?? "—";
   const open = (id: string) => navigate(`/admin/students/${id}`);
+
+  const startRollEdit = (row: StudentRow) => {
+    setRollEdit(row);
+    setRollValue(row.rollNumber ?? "");
+    setRollError("");
+  };
+  const saveRoll = async () => {
+    if (!tenantId || !rollEdit) return;
+    setRollBusy(true);
+    setRollError("");
+    try {
+      const { data } = await studentApi.updateRollNumber(
+        tenantId,
+        rollEdit.studentProfileId,
+        rollValue.trim(),
+      );
+      setRows((old) =>
+        old.map((r) =>
+          r.studentProfileId === rollEdit.studentProfileId
+            ? { ...r, rollNumber: data.rollNumber || undefined }
+            : r,
+        ),
+      );
+      setRollEdit(null);
+    } catch (e) {
+      setRollError(getApiErrorMessage(e));
+    } finally {
+      setRollBusy(false);
+    }
+  };
 
   return (
     <div className="app-page">
@@ -388,7 +425,21 @@ export function StudentDirectoryPage() {
               </td>
               <td>{row.studentCode}</td>
               <td>{classOf(row)}</td>
-              <td>{row.rollNumber ?? "—"}</td>
+              <td>
+                <span className="app-inline-actions">
+                  {row.rollNumber ?? "—"}
+                  {can("USER_CREATE") && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => startRollEdit(row)}
+                      aria-label={`Edit roll number for ${row.fullName}`}
+                    >
+                      Edit
+                    </Button>
+                  )}
+                </span>
+              </td>
               <td>
                 <StatusBadge status={row.status} />
               </td>
@@ -414,6 +465,36 @@ export function StudentDirectoryPage() {
           }}
         />
       )}
+      <Modal
+        isOpen={rollEdit !== null}
+        onClose={() => setRollEdit(null)}
+        title="Set roll number"
+        description={rollEdit ? `Roll number for ${rollEdit.fullName} in their current class.` : undefined}
+        footer={
+          <div className="app-inline-actions">
+            <Button variant="secondary" onClick={() => setRollEdit(null)} disabled={rollBusy}>
+              Cancel
+            </Button>
+            <Button onClick={() => void saveRoll()} busy={rollBusy} disabled={rollBusy}>
+              Save roll number
+            </Button>
+          </div>
+        }
+      >
+        {rollError && (
+          <Notice tone="danger" inline>
+            {rollError}
+          </Notice>
+        )}
+        <TextField
+          id="roll-number-edit"
+          label="Roll number"
+          value={rollValue}
+          maxLength={20}
+          onChange={(e) => setRollValue(e.target.value)}
+          hint="Up to 20 characters, unique within the class. Leave empty to remove it."
+        />
+      </Modal>
       {tenantId && (
         <StudentImportModal
           tenantId={tenantId}
@@ -525,6 +606,10 @@ export function StudentDetailPage() {
     );
     setStatus(String(data.status ?? "ACTIVE"));
   }, []);
+  const reloadProfile = useCallback(async () => {
+    if (!tenantId || !studentId) return;
+    applyProfile((await studentApi.get(tenantId, studentId)).data);
+  }, [tenantId, studentId, applyProfile]);
   const loadGuardians = useCallback(async () => {
     if (!tenantId || !studentId) return;
     const [links, preferences] = await Promise.all([
@@ -889,11 +974,20 @@ export function StudentDetailPage() {
             <PersonRolesCard
               userAccountId={profile?.user_account_id ? String(profile.user_account_id) : null}
             />
-            <SignInAccountCard
-              userAccountId={profile?.user_account_id ? String(profile.user_account_id) : null}
-              noAccountText="This student has no sign-in account yet."
-              name={name}
-            />
+            {profile?.user_account_id ? (
+              <SignInAccountCard
+                userAccountId={String(profile.user_account_id)}
+                noAccountText="This student has no sign-in account yet."
+                name={name}
+              />
+            ) : (
+              <CreateStudentSignIn
+                tenantId={tenantId!}
+                studentId={studentId!}
+                studentName={name}
+                onCreated={() => void reloadProfile()}
+              />
+            )}
           </section>
           {guardians
             .filter((g) => g.status !== "BLOCKED" && g.hasLogin && g.guardianUserAccountId)
@@ -1070,6 +1164,115 @@ export function StudentDetailPage() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * BLK-01: lets an admin give an existing student a sign-in account from the Sign-in & roles tab.
+ * The button is enabled only when the server says a login is allowed yet (for a school student,
+ * the class's view-only student login must be on); otherwise it is disabled with the reason.
+ * The one-time password is shown once in the shared credentials dialog, like staff and guardians.
+ */
+function CreateStudentSignIn({
+  tenantId,
+  studentId,
+  studentName,
+  onCreated,
+}: {
+  tenantId: string;
+  studentId: string;
+  studentName: string;
+  onCreated: () => void;
+}) {
+  const [eligibility, setEligibility] = useState<SignInEligibility | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState<{ signInName: string; temporaryPassword: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoadError("");
+    studentApi
+      .signInEligibility(tenantId, studentId)
+      .then((r) => {
+        if (active) setEligibility(r.data);
+      })
+      .catch((e) => {
+        if (active) setLoadError(failure(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId, studentId]);
+
+  const create = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const { data } = await studentApi.createSignInAccount(tenantId, studentId);
+      setCreated({ signInName: data.signInName, temporaryPassword: data.temporaryPassword });
+    } catch (e) {
+      setError(failure(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel
+      title="Sign-in account"
+      description="Give this student their own sign-in. They can only view their information."
+    >
+      {loadError && (
+        <Notice tone="danger" inline>
+          {loadError}
+        </Notice>
+      )}
+      {error && (
+        <Notice tone="danger" inline>
+          {error}
+        </Notice>
+      )}
+      <p className="app-note">This student has no sign-in account yet.</p>
+      {eligibility && !eligibility.eligible && eligibility.reason && (
+        <Notice tone="warning" inline>
+          {eligibility.reason}
+        </Notice>
+      )}
+      <div className="app-inline-actions">
+        <Button
+          onClick={() => void create()}
+          busy={busy}
+          disabled={!eligibility || !eligibility.eligible || busy}
+        >
+          Create sign-in account
+        </Button>
+      </div>
+      {created && (
+        <CreatedCredentialsModal
+          isOpen
+          user={{
+            displayName: studentName,
+            identifier: { label: "Sign-in name", value: created.signInName },
+            temporaryPassword: created.temporaryPassword,
+          }}
+          kicker="STUDENT SIGN-IN CREATED"
+          title="Student can now sign in"
+          description="Give this temporary password to the student. It is shown once here, and you can see it again on this tab until they set their own."
+          summary={
+            <>
+              Student <strong>{studentName}</strong> can now sign in with sign-in name{" "}
+              <strong>{created.signInName}</strong>.
+            </>
+          }
+          onClose={() => {
+            setCreated(null);
+            onCreated();
+          }}
+        />
+      )}
+    </Panel>
   );
 }
 

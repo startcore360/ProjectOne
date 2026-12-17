@@ -68,6 +68,10 @@ export const setupService = {
     );
   },
 
+  createClassSignIns<T = unknown>(tenantId: TenantId, classId: string) {
+    return api.post<T>(`/tenants/${tenantId}/classes/${classId}/sign-in-accounts`, {});
+  },
+
   listCalendarEvents<T = unknown>(tenantId: TenantId, institutionId: string) {
     return api.get<T[]>(`/tenants/${tenantId}/calendar-events`, {
       params: { institutionId },

@@ -25,6 +25,8 @@ vi.mock("../api/studentApi", () => ({
     attendance: vi.fn(),
     results: vi.fn(),
     reportCardPdf: vi.fn(),
+    signInEligibility: vi.fn(),
+    createSignInAccount: vi.fn(),
   },
 }));
 
@@ -66,6 +68,59 @@ describe("StudentDirectoryPage", () => {
       data: { studentGuardianLinkId: "link-1" },
     } as never);
     vi.mocked(studentApi.guardianPreferences).mockResolvedValue({ data: {} } as never);
+    vi.mocked(studentApi.signInEligibility).mockResolvedValue({
+      data: { hasAccount: false, eligible: true, reason: null },
+    } as never);
+    vi.mocked(studentApi.createSignInAccount).mockResolvedValue({
+      data: { name: "Asha Rao", role: "STUDENT", signInName: "S-001", temporaryPassword: "Temp-1" },
+    } as never);
+  });
+
+  it("creates a sign-in account for a student who has none and shows the one-time password", async () => {
+    const user = userEvent.setup();
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={["/admin/students/student-1"]}>
+          <Routes>
+            <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+    await screen.findByRole("heading", { name: "Asha Rao" });
+    await user.click(screen.getByRole("tab", { name: "Sign-in & roles" }));
+    const button = await screen.findByRole("button", { name: "Create sign-in account" });
+    await waitFor(() => expect(button).not.toBeDisabled());
+    await user.click(button);
+    await waitFor(() =>
+      expect(studentApi.createSignInAccount).toHaveBeenCalledWith("tenant-1", "student-1"),
+    );
+    expect(await screen.findByDisplayValue("Temp-1")).toBeTruthy();
+  });
+
+  it("disables the create button and shows the reason when sign-in is not allowed yet", async () => {
+    const user = userEvent.setup();
+    vi.mocked(studentApi.signInEligibility).mockResolvedValue({
+      data: {
+        hasAccount: false,
+        eligible: false,
+        reason: "Student sign-in is turned off for this class. Turn it on first in Setup, Student login.",
+      },
+    } as never);
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={["/admin/students/student-1"]}>
+          <Routes>
+            <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+    await screen.findByRole("heading", { name: "Asha Rao" });
+    await user.click(screen.getByRole("tab", { name: "Sign-in & roles" }));
+    expect(await screen.findByText(/turned off for this class/i)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Create sign-in account" })).toBeDisabled();
+    expect(studentApi.createSignInAccount).not.toHaveBeenCalled();
   });
 
   it("renders the directory and navigates from a student row", async () => {

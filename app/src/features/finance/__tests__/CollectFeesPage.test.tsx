@@ -1,0 +1,116 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import CollectFeesPage from "../pages/CollectFeesPage";
+
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
+
+vi.mock("../../../services/axios", () => ({ default: { get: mocks.get, post: mocks.post } }));
+vi.mock("../../../store/hooks", () => ({ useAppSelector: () => "tenant-1" }));
+vi.mock("../../institution-admin/hooks/useActiveInstitutionId", () => ({
+  useActiveInstitutionId: () => "inst-1",
+}));
+vi.mock("../../../hooks", () => ({ useInstitutions: () => ({ institutions: [] }) }));
+
+const invoices = [
+  {
+    invoiceId: "inst-1-a",
+    studentFeeAccountId: "acct-1",
+    studentName: "Asha Rao",
+    studentCode: "S-001",
+    installmentNumber: 1,
+    dueDate: "2026-04-01",
+    netDue: 1200,
+    paidAmount: 0,
+    outstandingAmount: 1200,
+    status: "OVERDUE",
+  },
+  {
+    invoiceId: "inst-1-b",
+    studentFeeAccountId: "acct-1",
+    studentName: "Asha Rao",
+    studentCode: "S-001",
+    installmentNumber: 2,
+    dueDate: "2026-07-01",
+    netDue: 1000,
+    paidAmount: 1000,
+    outstandingAmount: 0,
+    status: "PAID",
+  },
+];
+
+const receipt = {
+  receiptLabel: "RC-2026-0001",
+  studentName: "Asha Rao",
+  institutionName: "Green Valley School",
+  paidAt: "2026-12-15T10:00:00Z",
+  paymentMethod: "CASH",
+  amount: 1200,
+  currency: "INR",
+  allocations: [{ installmentNumber: 1, dueDate: "2026-04-01", amount: 1200 }],
+};
+
+describe("CollectFeesPage", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.get.mockImplementation((url: string) => {
+      if (url.includes("/receipt")) return Promise.resolve({ data: receipt });
+      return Promise.resolve({ data: invoices });
+    });
+    mocks.post.mockResolvedValue({ data: { paymentId: "pay-1" } });
+  });
+
+  it("records a cash payment for the chosen full instalments and shows the receipt", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CollectFeesPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.selectOptions(await screen.findByLabelText("Student"), "acct-1");
+
+    // The paid instalment cannot be selected; the overdue one can.
+    const checkboxes = await screen.findAllByRole("checkbox");
+    expect(checkboxes[1]).toBeDisabled();
+    await user.click(checkboxes[0]);
+
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    await waitFor(() =>
+      expect(mocks.post).toHaveBeenCalledWith(
+        "/tenants/tenant-1/payments/offline",
+        expect.objectContaining({
+          studentFeeAccountId: "acct-1",
+          installmentIds: ["inst-1-a"],
+          amount: 1200,
+          method: "CASH",
+          requestKey: expect.any(String),
+        }),
+      ),
+    );
+    expect(await screen.findByText("Payment recorded")).toBeInTheDocument();
+    expect(screen.getByText("RC-2026-0001")).toBeInTheDocument();
+  });
+
+  it("requires cheque details before a cheque payment can be recorded", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CollectFeesPage />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.selectOptions(await screen.findByLabelText("Student"), "acct-1");
+    const checkboxes = await screen.findAllByRole("checkbox");
+    await user.click(checkboxes[0]);
+    await user.selectOptions(screen.getByLabelText("How was it paid?"), "CHEQUE");
+
+    // Record stays disabled until cheque number, date and bank are filled in.
+    expect(screen.getByRole("button", { name: "Record payment" })).toBeDisabled();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+});

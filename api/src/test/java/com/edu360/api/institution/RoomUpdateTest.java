@@ -50,7 +50,7 @@ class RoomUpdateTest {
     @Test
     void savesAndReturnsTheNewRowVersion() {
         when(jdbc.update(anyString(), any(Object[].class))).thenReturn(1);
-        when(jdbc.queryForMap(anyString(), any(), any())).thenReturn(Map.of("room_id", room, "name", "Room 102", "row_version", 4));
+        when(jdbc.queryForMap(anyString(), any(Object[].class))).thenReturn(Map.of("room_id", room, "name", "Room 102", "row_version", 4));
 
         Map<String, Object> saved = service.updateRoom(actor, school, room, "\"3\"", "  Room 102 ", "classroom", 40);
 

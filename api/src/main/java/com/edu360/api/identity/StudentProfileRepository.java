@@ -12,6 +12,8 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
 
     Optional<StudentProfile> findByTenantIdAndUserAccountId(UUID tenantId, UUID userAccountId);
 
+    Optional<StudentProfile> findByTenantIdAndStudentProfileId(UUID tenantId, UUID studentProfileId);
+
     List<StudentProfile> findByTenantIdAndInstitutionIdOrderByStudentCodeAsc(UUID tenantId, UUID institutionId);
 
     boolean existsByTenantIdAndStudentCode(UUID tenantId, String studentCode);

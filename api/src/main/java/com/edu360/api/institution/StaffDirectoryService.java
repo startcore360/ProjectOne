@@ -436,6 +436,39 @@ public class StaffDirectoryService {
                 .map(StaffAssignmentResponse::from).toList();
     }
 
+    /**
+     * PDF-SA-1/2: the staff member's current roles (name + scope) and the subjects they teach, so the
+     * staff profile can show the role under the name and the subjects handled. Read-only; gated on
+     * STAFF_RECORD_VIEW through findScopedProfile, so a caller sees it only for a staff record their own
+     * scope already lets them open. Subjects come from the staff member's ACTIVE subject allocations.
+     */
+    @Transactional
+    public StaffProfileSummary profileSummary(RbacPrincipal actor, UUID staffProfileId) {
+        StaffProfile profile = findScopedProfile(actor, staffProfileId, "STAFF_RECORD_VIEW");
+        List<Map<String, Object>> roles = profile.getUserAccountId() == null ? List.of() : jdbc.queryForList("""
+                SELECT rd.role_code AS code, rd.role_name AS name, ura.scope_type AS scope
+                  FROM app.user_role_assignment ura
+                  JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                 WHERE ura.tenant_id=? AND ura.user_account_id=? AND ura.status='ACTIVE'
+                       AND (ura.effective_to IS NULL OR ura.effective_to > now())
+                 ORDER BY rd.role_name
+                """, actor.tenantId(), profile.getUserAccountId());
+        List<Map<String, Object>> subjects = jdbc.queryForList("""
+                SELECT DISTINCT s.subject_name AS subject, c.class_name AS class
+                  FROM app.subject_allocation al
+                  JOIN app.staff_assignment sa ON sa.tenant_id=al.tenant_id AND sa.staff_assignment_id=al.staff_assignment_id
+                       AND sa.status='ACTIVE'
+                  JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id
+                  JOIN app.subject s ON s.tenant_id=co.tenant_id AND s.subject_id=co.subject_id
+                  LEFT JOIN app.school_class c ON c.tenant_id=co.tenant_id AND c.class_id=co.class_id
+                 WHERE al.tenant_id=? AND sa.staff_profile_id=? AND al.status='ACTIVE'
+                 ORDER BY s.subject_name, c.class_name
+                """, actor.tenantId(), staffProfileId);
+        return new StaffProfileSummary(roles, subjects);
+    }
+
+    public record StaffProfileSummary(List<Map<String, Object>> roles, List<Map<String, Object>> subjects) {}
+
     @Transactional
     public StaffAssignmentResponse addAssignment(RbacPrincipal actor, UUID staffProfileId,
             StaffAssignmentRequest request) {
@@ -834,12 +867,12 @@ public class StaffDirectoryService {
 
     private static int parseIfMatch(String ifMatch) {
         if (ifMatch == null || ifMatch.isBlank()) {
-            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "If-Match is required.");
+            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "This record may have changed since you opened it. Reload the page and try the change again.");
         }
         String value = ifMatch.trim().replace("W/", "").replace("\"", "");
         try { return Integer.parseInt(value); }
         catch (NumberFormatException ex) {
-            throw new BusinessRuleViolationException("VALIDATION_FAILED", "If-Match must contain the current numeric ETag.");
+            throw new BusinessRuleViolationException("VALIDATION_FAILED", "This record could not be saved because its version could not be read. Reload the page and try again.");
         }
     }
 

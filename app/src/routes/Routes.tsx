@@ -49,6 +49,7 @@ const ExecutiveDashboardPage = lazy(() => import("../features/campus-operations/
 const SessionsPage = lazy(() => import("../features/sessions/pages/SessionsPage"));
 const FeeStructureManagementPage = lazy(() => import("../features/finance/pages/FeeStructureManagementPage"));
 const StudentFeeInvoicesPage = lazy(() => import("../features/finance/pages/StudentFeeInvoicesPage"));
+const CollectFeesPage = lazy(() => import("../features/finance/pages/CollectFeesPage"));
 const FeePaymentPortalPage = lazy(() => import("../features/finance/pages/FeePaymentPortalPage"));
 const IdCardManagementPage = lazy(() => import("../features/documents/pages/IdCardManagementPage"));
 const CertificateRequestPage = lazy(() => import("../features/documents/pages/CertificateRequestPage"));
@@ -407,6 +408,7 @@ export default function AppRoutes() {
             <Route path="/sessions" element={<SessionsPage />} />
             <Route path="/finance/structures" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.financeConfiguration}><FeeStructureManagementPage /></ActionGate>} />
             <Route path="/finance/invoices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feeInvoices}><StudentFeeInvoicesPage /></ActionGate>} />
+            <Route path="/finance/collect" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feeCollection}><CollectFeesPage /></ActionGate>} />
             <Route path="/finance/payments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feePayments}><FeePaymentPortalPage /></ActionGate>} />
             <Route path="/documents/id-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.identityCards} allowSupportSession={false}><IdCardManagementPage /></ActionGate>} />
             <Route path="/documents/certificates" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.certificates} allowSupportSession={false}><CertificateRequestPage /></ActionGate>} />

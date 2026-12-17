@@ -13,6 +13,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
  @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
  public AttendanceService(JdbcTemplate jdbc,PermissionEvaluatorService permissions,AttendancePercentageCalculator calculator){this.jdbc=jdbc;this.permissions=permissions;this.calculator=calculator;}
  @Transactional public Map<String,Object> createSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,UUID group,UUID slot,UUID allocation,LocalDate date,String kind,boolean notHeld,List<AttendanceItem> entries){
+  assertRecordableDate(tenant,institution,date);
   UUID session=academicSessionForScope(tenant,institution,section,group);if(session==null)throw new ResourceNotFoundException("Active section or subject group not found.");
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
   authorize(tenant,actor,notHeld?"ATTENDANCE_NOT_HELD":"ATTENDANCE_MARK",institution,dept);
@@ -49,6 +50,31 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   if(entries!=null&&!entries.isEmpty())jdbc.update("UPDATE app.attendance_session SET submitted_at=now(),updated_by=?,row_version=row_version+1 WHERE tenant_id=? AND attendance_session_id=? AND submitted_at IS NULL",actor.userAccountId(),tenant,id);
   if(!notHeld&&entries!=null&&!entries.isEmpty())messagePort.attendanceRecorded(tenant,institution,id,entries.stream().map(AttendanceItem::enrollmentId).filter(java.util.Objects::nonNull).distinct().toList());
   return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,id);
+ }
+ /**
+  * BLK-02: a register may not be opened for a future date, a weekly off day, or a holiday. The register
+  * carries the date, so blocking it here also blocks the bulk upload, which can only fill a register that
+  * already exists. Weekly-off reads app.weekly_off_rule (full OFF days, not half-days); holidays read
+  * app.academic_calendar_event (institution and tenant-wide), the same sources the calendar feed uses.
+  */
+ private void assertRecordableDate(UUID tenant,UUID institution,LocalDate date){
+  if(date==null)throw new IllegalArgumentException("Attendance date is required.");
+  if(date.isAfter(LocalDate.now()))throw new BusinessRuleViolationException("ATTENDANCE_FUTURE_DATE",
+   "Attendance cannot be recorded for a date in the future. Choose today or an earlier date.");
+  Integer off=jdbc.queryForObject("""
+   SELECT count(*) FROM app.weekly_off_rule
+    WHERE tenant_id=? AND institution_id=? AND day_type='OFF' AND occurrence='ALL'
+      AND day_of_week=? AND effective_from<=? AND (effective_to IS NULL OR effective_to>=?)
+   """,Integer.class,tenant,institution,date.getDayOfWeek().getValue(),date,date);
+  if(off!=null&&off>0)throw new BusinessRuleViolationException("ATTENDANCE_WEEKLY_OFF",
+   "Attendance cannot be recorded on a weekly off day. Pick a working day.");
+  Integer holiday=jdbc.queryForObject("""
+   SELECT count(*) FROM app.academic_calendar_event
+    WHERE tenant_id=? AND (institution_id=? OR institution_id IS NULL)
+      AND event_type LIKE '%HOLIDAY' AND start_date<=? AND end_date>=?
+   """,Integer.class,tenant,institution,date,date);
+  if(holiday!=null&&holiday>0)throw new BusinessRuleViolationException("ATTENDANCE_HOLIDAY",
+   "Attendance cannot be recorded on a holiday. Pick a working day.");
  }
  @Transactional
  public int recordEntries(UUID tenant,TenantPrincipal actor,UUID institution,UUID sessionId,List<AttendanceItem> entries){

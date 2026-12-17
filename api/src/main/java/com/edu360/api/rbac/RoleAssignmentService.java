@@ -17,6 +17,7 @@ import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.identity.IdentityLinkStatus;
@@ -178,6 +179,18 @@ public class RoleAssignmentService {
                         request.departmentId(),
                         AssignmentStatus.ACTIVE
                 );
+
+        // PDF-SA-3: giving a person the very same role they already hold at this exact scope used to end the
+        // old row and insert an identical new one; Hibernate flushes the insert before the update, so two
+        // ACTIVE rows briefly exist and the partial unique index ux_user_role_assignment_1 rejected it as a
+        // 500. Re-assigning the same role is a no-op, so say so plainly instead of recreating it.
+        UUID newRoleDefinitionId = roleDefinition.getId().getRoleDefinitionId();
+        boolean sameRoleAlreadyActive = existingActive.stream()
+                .anyMatch(a -> newRoleDefinitionId.equals(a.getRoleDefinitionId()));
+        if (sameRoleAlreadyActive) {
+            throw new DuplicateResourceException(
+                    roleDefinition.getRoleName() + " is already assigned to this person at this scope.");
+        }
 
         Instant now = Instant.now();
         for (UserRoleAssignment existing : existingActive) {

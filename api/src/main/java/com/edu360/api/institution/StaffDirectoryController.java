@@ -98,6 +98,13 @@ public class StaffDirectoryController {
         return ResponseEntity.ok(service.listAssignments(principal(authentication, tenantId), id));
     }
 
+    /** PDF-SA-1/2: the staff member's current roles and the subjects they teach, for the profile header. */
+    @GetMapping("/{id}/profile-summary")
+    public ResponseEntity<StaffDirectoryService.StaffProfileSummary> profileSummary(@PathVariable UUID tenantId,
+            @PathVariable UUID id, Authentication authentication) {
+        return ResponseEntity.ok(service.profileSummary(principal(authentication, tenantId), id));
+    }
+
     @PostMapping("/{id}/assignments")
     public ResponseEntity<StaffAssignmentResponse> addAssignment(@PathVariable UUID tenantId,
             @PathVariable UUID id, @Valid @RequestBody StaffAssignmentRequest request,

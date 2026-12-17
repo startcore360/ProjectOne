@@ -81,6 +81,11 @@ public class ExaminationController {
         return service.overrideHallTicket(tenantId,principal(auth,tenantId),ticketId,request.reason());
     }
 
+    @GetMapping("/schedules/{scheduleId}/marks-sheet")
+    public Map<String, Object> marksSheet(@PathVariable UUID tenantId, @PathVariable UUID scheduleId, Authentication auth) {
+        return service.marksSheet(tenantId, principal(auth, tenantId), scheduleId);
+    }
+
     @PostMapping("/marks")
     public ResponseEntity<Map<String, Object>> enterMarks(@PathVariable UUID tenantId,
             @RequestBody ExaminationService.MarksEntryRequest request, Authentication auth) {
@@ -100,12 +105,26 @@ public class ExaminationController {
                 request.moderatedMarks(), request.decision(), request.comment());
     }
 
+    @GetMapping("/marks/awaiting-approval")
+    public List<Map<String, Object>> marksAwaitingApproval(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, Authentication auth) {
+        return service.marksAwaitingApproval(tenantId, principal(auth, tenantId), institutionId);
+    }
+
+    @PostMapping("/marks/{markId}/principal-approve")
+    public Map<String, Object> principalApproveMarks(@PathVariable UUID tenantId, @PathVariable UUID markId,
+            @RequestBody PrincipalApprovalRequest request, Authentication auth) {
+        return service.principalApproveMarks(tenantId, principal(auth, tenantId), markId,
+                request.decision(), request.comment());
+    }
+
     private static TenantPrincipal principal(Authentication auth, UUID tenantId) {
         if (auth == null || !(auth.getPrincipal() instanceof TenantPrincipal p)) throw new UnauthorizedException("Tenant authentication is required.");
         if (!tenantId.equals(p.tenantId())) throw new ResourceNotFoundException("Exam resource not found.");
         return p;
     }
     public record ExternalModerationRequest(BigDecimal moderatedMarks, String decision, String comment) {}
+    public record PrincipalApprovalRequest(String decision, String comment) {}
     public record HallTicketPolicyRequest(UUID institutionId, boolean attendanceCheckEnabled, boolean feeCheckEnabled) {}
     public record HallTicketOverrideRequest(@jakarta.validation.constraints.NotBlank String reason) {}
 }

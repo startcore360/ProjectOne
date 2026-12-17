@@ -48,6 +48,7 @@ import {
   type StaffDocument,
   type StaffProfile,
   type StaffProfilePayload,
+  type StaffProfileSummary,
   type StaffServiceRecord,
 } from "../api/staffService";
 import { institutionService, type DepartmentItem } from "../api/institutionService";
@@ -234,6 +235,7 @@ export default function StaffRecordsPage() {
   );
   const [etag, setEtag] = useState("");
   const [assignments, setAssignments] = useState<StaffAssignment[]>([]);
+  const [summary, setSummary] = useState<StaffProfileSummary | null>(null);
   const [documents, setDocuments] = useState<StaffDocument[]>([]);
   const [records, setRecords] = useState<StaffServiceRecord[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -425,6 +427,16 @@ export default function StaffRecordsPage() {
         setAssignments(assignmentRows);
         setDocuments(documentRows);
         setRecords(serviceRows);
+        // PDF-SA-1/2: role + subjects for the header. Best-effort — a failure here must not hide the profile.
+        setSummary(null);
+        staffService
+          .profileSummary(tenantId, id)
+          .then((result) => {
+            if (latestStaffIdRef.current === id) setSummary(result);
+          })
+          .catch(() => {
+            /* leave the header without the role/subjects line */
+          });
       } catch (error) {
         if (latestStaffIdRef.current !== id) return;
         setDetailError(getApiErrorMessage(error));
@@ -849,11 +861,14 @@ export default function StaffRecordsPage() {
       ? (institutions.find((item) => item.institutionId === id)?.institutionName ??
         "Another institution")
       : "All institutions";
+  const roleLine = (summary?.roles ?? []).map((r) => r.name).join(" · ");
   const header = staffId ? (
     <PageHeader
       title={selected?.fullName ?? "Staff member"}
       description={
-        selected ? `${selected.staffCode} · ${humanize(selected.employmentStatus)}` : "Staff record"
+        selected
+          ? `${selected.staffCode} · ${humanize(selected.employmentStatus)}${roleLine ? ` · ${roleLine}` : ""}`
+          : "Staff record"
       }
       actions={
         <>
@@ -960,6 +975,14 @@ export default function StaffRecordsPage() {
   return (
     <div className="app-page">
       {header}
+      {staffId && summary && summary.subjects.length > 0 && (
+        <p className="app-note" aria-label="Subjects handled">
+          Subjects handled:{" "}
+          {summary.subjects
+            .map((s) => (s.class ? `${s.subject} (${s.class})` : s.subject))
+            .join(", ")}
+        </p>
+      )}
       {feedback && <Notice tone={feedback.tone}>{feedback.message}</Notice>}
       {!staffId && (
         <Tabs

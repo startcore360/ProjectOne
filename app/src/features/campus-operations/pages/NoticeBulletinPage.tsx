@@ -132,7 +132,8 @@ export default function NoticeBulletinPage() {
     if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before publishing."); return; }
     setBusy(true); setError(""); setSuccessMsg("");
     try { const draft = await campusOperationsApi.saveNoticeDraft(tenant, payload()); const result = await campusOperationsApi.publishNoticeDraft(tenant, effectiveInstitution, draft.noticeId); resetForm(); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The notice was submitted for approval. It will go out once another person with notice-publishing access (not you) approves it under “Waiting for approval”." : "The notice was published to its selected audience."); await load(); }
-    catch (err) { setError(feedback.formError(err, "The notice could not be published. It may still be saved as a draft. Check the audience, then try again.")); await load(); }
+    // PDF-SA-4: load() clears the error banner on entry, so set the message AFTER reloading, or the failure would flash and vanish.
+    catch (err) { const msg = feedback.formError(err, "The notice could not be published. It may still be saved as a draft. Check the audience, then try again."); await load(); setError(msg); }
     finally { setBusy(false); }
   };
   const approve = async (notice: NoticeType, reasonText: string) => {
@@ -173,7 +174,7 @@ export default function NoticeBulletinPage() {
                 options={institutions.map((i) => ({ value: i.institutionId, label: i.institutionName }))} />
             )}
             <Button variant="tertiary" size="sm" onClick={() => void load()} disabled={loading || !effectiveInstitution}>Refresh notices</Button>
-            {canWrite && <Button onClick={() => setComposeOpen(true)} disabled={!effectiveInstitution}>New notice</Button>}
+            {canWrite && <Button onClick={() => { setError(""); setComposeOpen(true); }} disabled={!effectiveInstitution}>New notice</Button>}
           </>
         }
       />
@@ -212,7 +213,7 @@ export default function NoticeBulletinPage() {
               title={items.length === 0 ? "No notices yet" : "No notices match"}
               description={items.length === 0 ? (canWrite ? "Create the first notice with New notice." : "Published notices will appear here.") : "Clear the search or choose another tab."}
               icon="file-text"
-              action={items.length === 0 && canWrite ? <Button onClick={() => setComposeOpen(true)}>New notice</Button> : undefined}
+              action={items.length === 0 && canWrite ? <Button onClick={() => { setError(""); setComposeOpen(true); }}>New notice</Button> : undefined}
             />
           ) : (
             <ul className="notice-list" aria-label="Notices and circulars">
@@ -254,9 +255,11 @@ export default function NoticeBulletinPage() {
         </>
       )}
 
-      <Modal isOpen={composeOpen} onClose={() => setComposeOpen(false)} size="lg" title="New notice or circular"
+      <Modal isOpen={composeOpen} onClose={() => { setError(""); setComposeOpen(false); }} size="lg" title="New notice or circular"
         description={submitOnly ? "Write the notice, then send it to the Principal. Nobody sees it until it is approved." : "Save a draft, publish it, or send it for a second person's approval."}>
         <Form className="app-form" onSubmit={(e) => { e.preventDefault(); void publish(); }}>
+          {/* PDF-SA-4: show validation and submit errors inside the modal, not only on the page behind it. */}
+          {error && <Notice tone="danger" inline>{error}</Notice>}
           <TextField id="notice-title" label="Title" value={title} onChange={(event) => setTitle(event.target.value)} maxLength={160} required
             placeholder="e.g. End-of-term examinations schedule announcement" />
           <TextAreaField id="notice-body" label="Message" value={body} onChange={(event) => setBody(event.target.value)} maxLength={4000} rows={5} required
@@ -279,7 +282,7 @@ export default function NoticeBulletinPage() {
             {canPublishUrgent && <CheckboxField id="notice-urgent" label="Urgent alert" checked={urgent} onChange={(event) => setUrgent(event.target.checked)} />}
           </div>
           <footer className="app-modal__footer">
-            <Button type="button" variant="tertiary" onClick={() => setComposeOpen(false)} disabled={busy}>Cancel</Button>
+            <Button type="button" variant="tertiary" onClick={() => { setError(""); setComposeOpen(false); }} disabled={busy}>Cancel</Button>
             <Button type="button" variant="secondary" disabled={busy || !title.trim() || !body.trim()} busy={busy} onClick={() => void saveDraft()}>Save draft</Button>
             <Button type="submit" disabled={busy || !title.trim() || !body.trim() || !effectiveInstitution} busy={busy}>{submitOnly ? "Send to Principal for approval" : approvalRequired || (classOnlyPublisher && !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) ? "Send for approval" : "Publish notice"}</Button>
           </footer>

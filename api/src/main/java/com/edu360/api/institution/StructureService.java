@@ -325,7 +325,7 @@ public class StructureService {
         checkVersion(version, current.getRowVersion());
         if ("ARCHIVED".equals(current.getStatus())) throw new BusinessRuleViolationException("CLASS_ARCHIVED", "Archived classes cannot be edited.");
         String name = request.className().trim();
-        if (schoolClassRepository.existsByTenantIdAndInstitutionIdAndClassNameAndClassIdNot(
+        if (schoolClassRepository.existsByTenantIdAndInstitutionIdAndClassNameIgnoreCaseAndClassIdNot(
                 principal.tenantId(), institutionId, name, classId)) {
             throw new BusinessRuleViolationException("DUPLICATE_CLASS_NAME", "Class name already exists in this school.");
         }
@@ -448,7 +448,7 @@ public class StructureService {
     }
 
     private int parseIfMatchVersion(String ifMatch) {
-        if (ifMatch == null || ifMatch.isBlank()) throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "If-Match header is required.");
+        if (ifMatch == null || ifMatch.isBlank()) throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "This record may have changed since you opened it. Reload the page and try the change again.");
         String value = ifMatch.trim();
         if (value.startsWith("W/")) value = value.substring(2).trim();
         value = value.replace("\"", "");
@@ -457,7 +457,7 @@ public class StructureService {
             if (parsed < 1) throw new NumberFormatException();
             return parsed;
         } catch (NumberFormatException ex) {
-            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "If-Match must contain a positive row version.");
+            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "This record could not be saved because its version could not be read. Reload the page and try again.");
         }
     }
 
@@ -602,7 +602,7 @@ public class StructureService {
         }
 
         String name = request.className().trim();
-        if (schoolClassRepository != null && schoolClassRepository.existsByTenantIdAndInstitutionIdAndClassName(principal.tenantId(), institutionId, name)) {
+        if (schoolClassRepository != null && schoolClassRepository.existsByTenantIdAndInstitutionIdAndClassNameIgnoreCase(principal.tenantId(), institutionId, name)) {
             throw new BusinessRuleViolationException("DUPLICATE_CLASS_NAME", "Class '" + name + "' already exists in this school.");
         }
 

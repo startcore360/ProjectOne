@@ -257,6 +257,91 @@ public class RolePortalReadController {
             """,tenantId,p.userAccountId()),authorizedInstitutions));
     }
 
+    /**
+     * PDF-ST-1c: the staff member's own school leadership - who the Principal is, and the Head of
+     * Department for each department they belong to. Directory information every staff member needs
+     * to know who to escalate to. Scoped by the caller's own active staff assignment and RLS, so it
+     * only ever returns leadership for institutions/departments the staff member actually belongs to.
+     */
+    @GetMapping("/teacher/leadership")
+    public ResponseEntity<Map<String,Object>> teacherLeadership(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p = principal(auth, tenantId);
+        if (p.userType() != UserType.STAFF) throw new UnauthorizedException("Staff account required.");
+        List<Map<String,Object>> principals = jdbc.queryForList("""
+            SELECT DISTINCT ua.display_name AS name, i.institution_name AS institution
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                   AND sa.status='ACTIVE' AND sa.institution_id IS NOT NULL
+                   AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
+              JOIN app.user_role_assignment ura ON ura.tenant_id=sp.tenant_id AND ura.status='ACTIVE'
+                   AND ura.scope_type='INSTITUTION' AND ura.institution_id=sa.institution_id
+                   AND (ura.effective_to IS NULL OR ura.effective_to > now())
+              JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                   AND rd.role_code IN ('SCHOOL_PRINCIPAL','PRINCIPAL_COLLEGE')
+              JOIN app.user_account ua ON ua.tenant_id=ura.tenant_id AND ua.user_account_id=ura.user_account_id
+                   AND ua.status='ACTIVE'
+              JOIN app.institution i ON i.tenant_id=sa.tenant_id AND i.institution_id=sa.institution_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+             ORDER BY i.institution_name, ua.display_name
+            """, tenantId, p.userAccountId());
+        List<Map<String,Object>> heads = jdbc.queryForList("""
+            SELECT DISTINCT ua.display_name AS name, d.department_name AS department
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                   AND sa.status='ACTIVE' AND sa.department_id IS NOT NULL
+                   AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
+              JOIN app.user_role_assignment ura ON ura.tenant_id=sp.tenant_id AND ura.status='ACTIVE'
+                   AND ura.scope_type='DEPARTMENT' AND ura.department_id=sa.department_id
+                   AND (ura.effective_to IS NULL OR ura.effective_to > now())
+              JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                   AND rd.role_code='HEAD_OF_DEPARTMENT'
+              JOIN app.user_account ua ON ua.tenant_id=ura.tenant_id AND ua.user_account_id=ura.user_account_id
+                   AND ua.status='ACTIVE'
+              JOIN app.department d ON d.tenant_id=sa.tenant_id AND d.department_id=sa.department_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+             ORDER BY d.department_name, ua.display_name
+            """, tenantId, p.userAccountId());
+        Map<String,Object> body = new java.util.LinkedHashMap<>();
+        body.put("principals", principals);
+        body.put("heads", heads);
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * PDF-ST-1b: the parent/guardian contact list for the class teacher's own class(es). Strictly
+     * scoped by the caller's own active class_teacher_assignment, so a teacher only ever sees the
+     * guardians of students in a section they are the class teacher of. Gated on STUDENT_SEARCH
+     * (the class teacher's "own scope" student action); a staff member who is not a class teacher of
+     * any section gets an empty list. guardian_profile is tenant-wide under RLS, so the join - not
+     * RLS - is what limits this to the caller's class.
+     */
+    @GetMapping("/teacher/class-guardians")
+    public ResponseEntity<List<Map<String,Object>>> teacherClassGuardians(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p = principal(auth, tenantId);
+        List<UUID> authorizedInstitutions = authorizedTeacherInstitutions(tenantId, p, "STUDENT_SEARCH");
+        return ResponseEntity.ok(filterTeacherInstitutions(jdbc.queryForList("""
+            SELECT stu.full_name AS student_name, stu.student_code AS student_code,
+                   sec.institution_id AS institution_id, sec.section_name AS section_name, sc.class_name AS class_name,
+                   gp.full_name AS guardian_name, sgl.relationship AS relationship, sgl.is_primary AS is_primary,
+                   gp.mobile AS mobile, gp.email AS email
+              FROM app.staff_profile sp
+              JOIN app.staff_assignment sa ON sa.tenant_id=sp.tenant_id AND sa.staff_profile_id=sp.staff_profile_id
+                   AND sa.status='ACTIVE' AND CURRENT_DATE BETWEEN sa.effective_from AND COALESCE(sa.effective_to,DATE '9999-12-31')
+              JOIN app.class_teacher_assignment cta ON cta.tenant_id=sa.tenant_id AND cta.staff_assignment_id=sa.staff_assignment_id
+                   AND cta.institution_id=sa.institution_id
+                   AND CURRENT_DATE BETWEEN cta.effective_from AND COALESCE(cta.effective_to,DATE '9999-12-31')
+              JOIN app.section sec ON sec.tenant_id=cta.tenant_id AND sec.section_id=cta.section_id AND sec.institution_id=cta.institution_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
+              JOIN app.student_enrollment e ON e.tenant_id=cta.tenant_id AND e.section_id=cta.section_id AND e.institution_id=cta.institution_id
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+              JOIN app.student_profile stu ON stu.tenant_id=e.tenant_id AND stu.student_profile_id=e.student_profile_id AND stu.status='ACTIVE'
+              JOIN app.student_guardian_link sgl ON sgl.tenant_id=stu.tenant_id AND sgl.student_profile_id=stu.student_profile_id AND sgl.status='ACTIVE'
+              JOIN app.guardian_profile gp ON gp.tenant_id=sgl.tenant_id AND gp.guardian_profile_id=sgl.guardian_profile_id
+             WHERE sp.tenant_id=? AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+             ORDER BY sc.class_name, sec.section_name, stu.full_name, sgl.is_primary DESC, gp.full_name
+            """, tenantId, p.userAccountId()), authorizedInstitutions));
+    }
+
     @GetMapping("/guardian/children/{studentId}/attendance")
     public ResponseEntity<Map<String,Object>> guardianAttendance(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"ATTENDANCE_VIEW_OWN",s.getInstitutionId());

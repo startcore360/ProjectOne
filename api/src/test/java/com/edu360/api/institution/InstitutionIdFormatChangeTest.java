@@ -10,6 +10,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -153,7 +154,8 @@ class InstitutionIdFormatChangeTest {
 
         service.setStudentFormat(actor, institutionId, "{INST}-S-{YY}-{SEQ:5}", "Board asked for shorter IDs");
 
-        verify(permissions).authorize(eq(actor), eq("STUDENT_RECORD_EDIT"), any(), any());
+        // Authorized for the write, and again by the read-back (getStudentFormat) that returns the result.
+        verify(permissions, atLeastOnce()).authorize(eq(actor), eq("STUDENT_RECORD_EDIT"), any(), any());
         verify(jdbc).update(contains("INSERT INTO app.student_code_sequence"), any(Object[].class));
         verify(jdbc, never()).update(contains("app.student_profile"), any(Object[].class));
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);

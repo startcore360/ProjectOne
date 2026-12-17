@@ -53,6 +53,13 @@ public class GrievanceCaseController {
             @RequestParam UUID institutionId, Authentication auth) {
         return grievances.list(principal(auth, tenantId), institutionId);
     }
+
+    /** PDF-AG-3: a complainant's own submitted complaints and their status (no access to case records). */
+    @GetMapping("/my-submissions")
+    public List<GrievanceService.MySubmissionView> mySubmissions(@PathVariable UUID tenantId,
+            @RequestParam UUID institutionId, Authentication auth) {
+        return grievances.mySubmissions(principal(auth, tenantId), institutionId);
+    }
     @PostMapping("/cases/escalate-overdue")
     public java.util.Map<String, Object> escalateOverdue(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, Authentication auth) {

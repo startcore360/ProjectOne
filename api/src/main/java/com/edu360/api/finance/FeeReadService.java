@@ -211,7 +211,8 @@ public class FeeReadService {
         authorize(actor, tenantId, institutionId);
         String term = q == null ? "" : q.trim();
         return jdbc.queryForList("""
-            SELECT v.invoice_id AS "invoiceId", sp.full_name AS "studentName", sp.student_code AS "studentCode",
+            SELECT v.invoice_id AS "invoiceId", v.student_fee_account_id AS "studentFeeAccountId",
+                   sp.full_name AS "studentName", sp.student_code AS "studentCode",
                    v.installment_no AS "installmentNumber", v.due_date AS "dueDate",
                    v.base_amount AS "baseAmount", v.concession_amount AS "concessionAmount",
                    v.scholarship_amount AS "scholarshipAmount", v.late_fee_amount AS "lateFeeAmount",

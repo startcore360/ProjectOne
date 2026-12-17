@@ -1,5 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { getLocalDateString, getLocalMonthStart } from "./dateUtils";
+import { formatTime, getLocalDateString, getLocalMonthStart } from "./dateUtils";
+
+describe("formatTime (UX-32)", () => {
+  it("drops seconds and shows 12-hour time with am/pm", () => {
+    expect(formatTime("09:00:00")).toBe("9:00 am");
+    expect(formatTime("13:45:00")).toBe("1:45 pm");
+    expect(formatTime("00:05")).toBe("12:05 am");
+    expect(formatTime("12:30")).toBe("12:30 pm");
+  });
+  it("returns the input unchanged when it is not a recognisable time", () => {
+    expect(formatTime("not a time")).toBe("not a time");
+    expect(formatTime("")).toBe("—");
+    expect(formatTime(null)).toBe("—");
+  });
+});
 
 describe("dateUtils (EDU-UX-010, EDU-UX-030)", () => {
   it("formats local calendar date consistently", () => {

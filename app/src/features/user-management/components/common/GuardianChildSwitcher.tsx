@@ -4,6 +4,7 @@ import api from "../../../../services/axios";
 import { RolePortalFeed } from "../../../dashboard/components/RolePortalFeed";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
 import { EngagementStudentPanel } from "../../../dashboard/components/EngagementPanels";
+import { GuardianComplaintPanel } from "./GuardianComplaintPanel";
 
 export type GuardianChild = {
   studentProfileId: string;
@@ -143,6 +144,7 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
               <RolePortalFeed title="Receipts" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/receipts`} emptyTitle="No receipts available" emptyMessage="No issued receipts were found for this child's fee account. Contact the Finance Office for payment records." description="ISSUED RECEIPTS" actionHref={!permissionsLoading && !permissionsError && can("FEE_PAY_ONLINE") ? "/guardian/payments" : undefined} actionHrefField="payment_key" actionQueryParam="paymentId" actionLabel="Open receipt" />
             </>}
           </div>
+          <GuardianComplaintPanel tenantId={tenantId} institutionId={selected.institutionId} />
         </Panel>
       )}
       <div className="app-dashboard__extension-slot" data-feature-slot="C19">

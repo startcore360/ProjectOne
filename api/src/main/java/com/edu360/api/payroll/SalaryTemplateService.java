@@ -28,13 +28,24 @@ public class SalaryTemplateService {
                 "STAFF_RECORD_MANAGE","SALARY_STRUCTURE_EDIT",RbacTarget.NONE);
         validate(command);
         for(TemplateComponent component:command.components()) {
-            String basis=jdbc.query("""
-                    SELECT calculation_basis FROM app.salary_component
+            java.util.Map<String,Object> rule=jdbc.query("""
+                    SELECT component_kind,calculation_basis FROM app.salary_component
                      WHERE tenant_id=? AND institution_id=? AND salary_component_id=? AND is_active=true
-                    """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId,component.componentId());
+                    """,rs->rs.next()?java.util.Map.of("kind",rs.getString(1),"basis",rs.getString(2)):null,
+                    tenantId,institutionId,component.componentId());
+            String basis=rule==null?null:(String)rule.get("basis");
             if(basis==null || ("FIXED".equals(basis) && component.amount()==null)
                     || ("PERCENTAGE_OF_BASIC".equals(basis) && component.percentage()==null)) {
                 throw new IllegalArgumentException("A selected component no longer matches its configured calculation rule. Refresh the component list.");
+            }
+            // BLK-08: basic salary is the template's monthly basic, counted once. A fixed earning equal to the
+            // monthly basic is a second copy of basic and would pay it twice, so it is refused here.
+            if("EARNING".equals(rule.get("kind")) && "FIXED".equals(basis)
+                    && command.basicAmount().signum()>0 && component.amount()!=null
+                    && command.basicAmount().compareTo(component.amount())==0) {
+                throw new IllegalArgumentException(
+                        "This template already pays a monthly basic salary of "+command.basicAmount()
+                        +". Remove the earning component that repeats the basic amount, or set the monthly basic to 0.");
             }
         }
         UUID templateId=UUID.randomUUID();

@@ -7,6 +7,7 @@ export type GrievanceCase = {
   submittedAt: string;
 };
 export type GrievanceReceipt = { caseNumber: string; status: string; submittedAt: string };
+export type MyGrievance = { caseNumber: string; category: string; status: string; submittedAt: string };
 export type Evidence = { grievanceEvidenceId?: string; evidenceId?: string; fileId: string; uploadedByUserId: string; createdAt: string };
 export type GovernanceAction = {
   actionId: string; actionType: string; actionNotes: string; actionAt: string;
@@ -30,6 +31,8 @@ export const governanceApi = {
     api.post<GrievanceReceipt>(`${grievanceRoot(tenantId)}/submissions`, body).then(r => r.data),
   grievances: (tenantId: string, institutionId: string) =>
     api.get<GrievanceCase[]>(`${grievanceRoot(tenantId)}/cases`, { params: { institutionId } }).then(r => r.data),
+  myGrievances: (tenantId: string, institutionId: string) =>
+    api.get<MyGrievance[]>(`${grievanceRoot(tenantId)}/my-submissions`, { params: { institutionId } }).then(r => r.data),
   escalateOverdueGrievances: (tenantId: string, institutionId: string) =>
     api.post<{ escalatedCount: number; message: string }>(grievanceRoot(tenantId) + "/cases/escalate-overdue", null, { params: { institutionId } }).then(r => r.data),
   grievance: (tenantId: string, caseId: string) =>

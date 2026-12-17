@@ -19,7 +19,7 @@ public class PlatformConcurrency {
     public void requireIfMatch(String ifMatch, int currentRowVersion) {
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new ApiException(HttpStatus.PRECONDITION_REQUIRED, "IF_MATCH_REQUIRED",
-                    "If-Match is required for this update.");
+                    "This record may have changed since you opened it. Reload the page and try the change again.");
         }
         String candidate = ifMatch.trim();
         if (candidate.length() >= 2 && candidate.startsWith("\"") && candidate.endsWith("\"")) {
@@ -33,7 +33,7 @@ public class PlatformConcurrency {
             requestedVersion = Integer.parseInt(candidate);
         } catch (NumberFormatException ex) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_IF_MATCH",
-                    "If-Match must contain the resource ETag version.");
+                    "This record could not be saved because its version could not be read. Reload the page and try again.");
         }
         if (requestedVersion != currentRowVersion) {
             throw new ApiException(HttpStatus.CONFLICT, "VERSION_CONFLICT",

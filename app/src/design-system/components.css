@@ -2665,6 +2665,17 @@ progress.progress--thin { height: 6px; }
   .app-profile-row__action > button { width:100%; }
 }
 
+/* PDF-AG-2: very small phones. Additive hardening only - it never affects wider screens. Stacks the
+   profile tabs so their labels can never overflow, and keeps the hero chips and row actions from
+   pushing the page wider than the viewport on a narrow Guardian "My profile". */
+@media (max-width: 400px) {
+  .app-profile-page { overflow-x:hidden; }
+  .app-profile-tabs { grid-template-columns:minmax(0,1fr); }
+  .app-profile-hero__chips { width:100%; }
+  .app-profile-hero__chips .eds-badge { max-width:100%; overflow-wrap:anywhere; }
+  .app-profile-row__action { padding-left:0; }
+}
+
 /* ─── field-label + app-input ──────────────────────────────────────────
    These classes are used in platform forms and modals (SecurityPolicyView,
    ReleasesView, InvoicesView, TicketsView). Without CSS they produce fused

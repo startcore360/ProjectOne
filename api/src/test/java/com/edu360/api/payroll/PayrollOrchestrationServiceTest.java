@@ -63,4 +63,21 @@ class PayrollOrchestrationServiceTest {
         verify(leave, never()).forMonth(any(), any(), any());
         verify(calendar, never()).workingDays(any(), any(), any(), any());
     }
+
+    @Test
+    @DisplayName("BLK-08: a payroll draft for a month that has not ended is refused before any line is built")
+    void draftRefusedBeforeMonthEnds() {
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), actor = UUID.randomUUID();
+        YearMonth futureMonth = YearMonth.now(java.time.ZoneId.of("Asia/Kolkata")).plusMonths(1);
+        TenantPrincipal principal = new TenantPrincipal(tenant, actor, null, null, false);
+
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(
+                com.edu360.api.exception.BusinessRuleViolationException.class,
+                () -> service.createDraft(tenant, principal, institution, futureMonth));
+        assertTrue(ex.getMessage().contains("after the month has ended"));
+
+        // Nothing is created or read when the month has not ended yet.
+        verify(jdbc, never()).update(anyString(), any(), any(), any(), any(), any());
+        verify(calendar, never()).workingDays(any(), any(), any(), any());
+    }
 }

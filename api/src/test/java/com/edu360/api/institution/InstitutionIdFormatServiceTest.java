@@ -43,7 +43,7 @@ class InstitutionIdFormatServiceTest {
 
         assertThatThrownBy(() -> service.resolveStaffCode(tenantId, institutionId, "hr-2026-01", 2026))
                 .isInstanceOf(DuplicateResourceException.class)
-                .hasMessageContaining("already used in this tenant");
+                .hasMessageContaining("already used");
     }
 
     @Test

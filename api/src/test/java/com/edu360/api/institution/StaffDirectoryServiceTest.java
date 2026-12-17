@@ -46,6 +46,87 @@ class StaffDirectoryServiceTest {
     }
 
     @Test
+    void profileSummaryReturnsRolesAndSubjectsAfterAuthorizing() {
+        UUID tenantId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID profileId = UUID.randomUUID();
+        UUID userAccountId = UUID.randomUUID();
+
+        StaffProfile profile = new StaffProfile();
+        profile.setId(new StaffProfileId(tenantId, profileId));
+        profile.setStaffCode("ST-010");
+        profile.setFullName("Teaching Staff");
+        profile.setUserAccountId(userAccountId);
+
+        StaffProfileRepository profiles = mock(StaffProfileRepository.class);
+        StaffAssignmentRepository assignments = mock(StaffAssignmentRepository.class);
+        PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        UserRoleAssignment active = mock(UserRoleAssignment.class);
+        when(active.getScopeType()).thenReturn(ScopeType.TENANT);
+        when(permissions.activeAssignment(any(RbacPrincipal.class))).thenReturn(Optional.of(active));
+        when(profiles.findByIdTenantIdAndIdStaffProfileId(tenantId, profileId)).thenReturn(Optional.of(profile));
+        when(assignments.findByTenantIdAndStaffProfileIdOrderByEffectiveFromDesc(tenantId, profileId))
+                .thenReturn(List.of());
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("user_role_assignment"), any(UUID.class), any(UUID.class)))
+                .thenReturn(List.of(java.util.Map.of("code", "CLASS_TEACHER", "name", "Class Teacher", "scope", "INSTITUTION")));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("subject_allocation"), any(UUID.class), any(UUID.class)))
+                .thenReturn(List.of(java.util.Map.of("subject", "Mathematics", "class", "Grade 8")));
+
+        StaffDirectoryService service = new StaffDirectoryService(profiles, assignments,
+                mock(StaffServiceRecordRepository.class), mock(StaffDocumentRepository.class),
+                mock(InstitutionRepository.class), mock(DepartmentRepository.class),
+                mock(InstitutionIdFormatService.class), permissions, mock(AuditLogService.class), jdbc);
+
+        StaffDirectoryService.StaffProfileSummary summary =
+                service.profileSummary(new RbacPrincipal(tenantId, actorId), profileId);
+
+        assertThat(summary.roles()).hasSize(1);
+        assertThat(summary.roles().get(0)).containsEntry("name", "Class Teacher");
+        assertThat(summary.subjects()).hasSize(1);
+        assertThat(summary.subjects().get(0)).containsEntry("subject", "Mathematics");
+        verify(permissions).authorize(any(RbacPrincipal.class), eq("STAFF_RECORD_VIEW"),
+                eq(RbacScope.tenant()), eq(RbacTarget.NONE));
+    }
+
+    @Test
+    void profileSummaryWithNoLoginSkipsTheRolesQuery() {
+        UUID tenantId = UUID.randomUUID();
+        UUID actorId = UUID.randomUUID();
+        UUID profileId = UUID.randomUUID();
+
+        StaffProfile profile = new StaffProfile();
+        profile.setId(new StaffProfileId(tenantId, profileId));
+        profile.setStaffCode("ST-011");
+        profile.setFullName("No Login Staff");
+        profile.setUserAccountId(null);
+
+        StaffProfileRepository profiles = mock(StaffProfileRepository.class);
+        StaffAssignmentRepository assignments = mock(StaffAssignmentRepository.class);
+        PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        UserRoleAssignment active = mock(UserRoleAssignment.class);
+        when(active.getScopeType()).thenReturn(ScopeType.TENANT);
+        when(permissions.activeAssignment(any(RbacPrincipal.class))).thenReturn(Optional.of(active));
+        when(profiles.findByIdTenantIdAndIdStaffProfileId(tenantId, profileId)).thenReturn(Optional.of(profile));
+        when(assignments.findByTenantIdAndStaffProfileIdOrderByEffectiveFromDesc(tenantId, profileId))
+                .thenReturn(List.of());
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("subject_allocation"), any(UUID.class), any(UUID.class)))
+                .thenReturn(List.of());
+
+        StaffDirectoryService service = new StaffDirectoryService(profiles, assignments,
+                mock(StaffServiceRecordRepository.class), mock(StaffDocumentRepository.class),
+                mock(InstitutionRepository.class), mock(DepartmentRepository.class),
+                mock(InstitutionIdFormatService.class), permissions, mock(AuditLogService.class), jdbc);
+
+        StaffDirectoryService.StaffProfileSummary summary =
+                service.profileSummary(new RbacPrincipal(tenantId, actorId), profileId);
+
+        assertThat(summary.roles()).isEmpty();
+        verify(jdbc, never()).queryForList(org.mockito.ArgumentMatchers.contains("user_role_assignment"), any(UUID.class), any(UUID.class));
+    }
+
+    @Test
     void profileUpdateRequiresIfMatchBeforeDatabaseAccess() {
         StaffProfileRepository profiles = mock(StaffProfileRepository.class);
         StaffDirectoryService service = new StaffDirectoryService(profiles,
@@ -57,7 +138,7 @@ class StaffDirectoryServiceTest {
 
         assertThatThrownBy(() -> service.update(null, UUID.randomUUID(), null, null))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("If-Match is required");
+                .hasMessageContaining("Reload the page");
         verifyNoInteractions(profiles);
     }
 
@@ -72,7 +153,7 @@ class StaffDirectoryServiceTest {
 
         assertThatThrownBy(() -> service.endAssignment(null, UUID.randomUUID(), UUID.randomUUID(), "invalid", null))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("numeric ETag");
+                .hasMessageContaining("version could not be read");
         verifyNoInteractions(assignments);
     }
     @Test

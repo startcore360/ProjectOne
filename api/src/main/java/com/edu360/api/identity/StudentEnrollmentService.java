@@ -107,6 +107,37 @@ public class StudentEnrollmentService {
         return enrollments.save(enrollment);
     }
 
+    /**
+     * PDF-AG-1: set or change a student's roll number on their current class, with the same uniqueness and
+     * length rules as enrolment. Clearing it (empty) is allowed. Keeping the same value is a no-op. Needs the
+     * same authority as enrolling a student (USER_CREATE at the student's institution).
+     */
+    @Transactional
+    public StudentEnrollment updateRollNumber(TenantPrincipal actor, UUID studentProfileId, String rollNumber) {
+        RbacPrincipal principal = new RbacPrincipal(actor.tenantId(), actor.userAccountId());
+        StudentProfile student = students.findById(studentProfileId)
+                .filter(row -> actor.tenantId().equals(row.getTenantId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Student not found."));
+        permissions.authorize(principal, "USER_CREATE", RbacScope.institution(student.getInstitutionId()), RbacTarget.NONE);
+
+        StudentEnrollment enrollment = enrollments
+                .findFirstByIdTenantIdAndStudentProfileIdAndOutcome(actor.tenantId(), studentProfileId, "IN_PROGRESS")
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "This student has no current class, so a roll number cannot be set. Place the student in a class first."));
+
+        String roll = rollNumber == null || rollNumber.isBlank() ? null : rollNumber.trim();
+        if (java.util.Objects.equals(roll, enrollment.getRollNumber())) {
+            return enrollment;
+        }
+        String problem = rollNumberProblem(actor.tenantId(), enrollment.getSectionId(), roll);
+        if (problem != null) {
+            throw new BusinessRuleViolationException("ROLL_NUMBER_NOT_AVAILABLE", problem, "rollNumber");
+        }
+        enrollment.setRollNumber(roll);
+        enrollment.setUpdatedBy(actor.userAccountId());
+        return enrollments.save(enrollment);
+    }
+
     /** The database keeps roll numbers to 20 characters. */
     public static final int MAX_ROLL_NUMBER_LENGTH = 20;
 

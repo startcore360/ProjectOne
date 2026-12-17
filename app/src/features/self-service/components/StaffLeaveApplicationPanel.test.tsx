@@ -6,6 +6,7 @@ import { selfServiceApi } from "../api/selfServiceApi";
 vi.mock("../api/selfServiceApi", () => ({
   selfServiceApi: {
     getStaffLeaveTypes: vi.fn(),
+    getLeaveBalances: vi.fn(),
     uploadLeaveDocument: vi.fn(),
     submitLeaveRequest: vi.fn(),
   },
@@ -18,6 +19,7 @@ describe("StaffLeaveApplicationPanel supporting documents", () => {
       leaveTypeId: "leave-type-1", institutionId: "institution-1",
       leaveCode: "SICK", leaveName: "Sick leave", tracksBalance: true, isLossOfPay: false,
     }]);
+    vi.mocked(selfServiceApi.getLeaveBalances).mockResolvedValue([]);
     vi.mocked(selfServiceApi.submitLeaveRequest).mockResolvedValue();
   });
 
@@ -67,5 +69,35 @@ describe("StaffLeaveApplicationPanel supporting documents", () => {
     await waitFor(() => expect(selfServiceApi.submitLeaveRequest).toHaveBeenCalledWith("tenant-1",
       expect.not.objectContaining({ documentFileId: expect.anything() })));
     expect(selfServiceApi.uploadLeaveDocument).not.toHaveBeenCalled();
+  });
+
+  it("UX-24: warns when the request exceeds the paid balance left", async () => {
+    vi.mocked(selfServiceApi.getLeaveBalances).mockResolvedValue([{
+      leaveBalanceId: "bal-1", leaveTypeId: "leave-type-1", leaveYear: 2026,
+      creditedDays: 2, usedDays: 1, remainingDays: 1,
+    }]);
+    render(<StaffLeaveApplicationPanel tenantId="tenant-1" onSubmitted={vi.fn()} />);
+    await fillRequest(); // Dec 1 → Dec 3 = 3 days, only 1 paid day left
+    expect(await screen.findByText(/may be unpaid \(loss of pay\)/i)).toBeInTheDocument();
+  });
+
+  it("UX-24: warns that a loss-of-pay leave type is unpaid", async () => {
+    vi.mocked(selfServiceApi.getStaffLeaveTypes).mockResolvedValue([{
+      leaveTypeId: "leave-type-1", institutionId: "institution-1",
+      leaveCode: "LWP", leaveName: "Leave without pay", tracksBalance: false, isLossOfPay: true,
+    }]);
+    render(<StaffLeaveApplicationPanel tenantId="tenant-1" onSubmitted={vi.fn()} />);
+    await fillRequest();
+    expect(await screen.findByText(/unpaid \(loss of pay\)/i)).toBeInTheDocument();
+  });
+
+  it("UX-24: shows no warning when the paid balance covers the request", async () => {
+    vi.mocked(selfServiceApi.getLeaveBalances).mockResolvedValue([{
+      leaveBalanceId: "bal-1", leaveTypeId: "leave-type-1", leaveYear: 2026,
+      creditedDays: 10, usedDays: 0, remainingDays: 10,
+    }]);
+    render(<StaffLeaveApplicationPanel tenantId="tenant-1" onSubmitted={vi.fn()} />);
+    await fillRequest();
+    expect(screen.queryByText(/loss of pay/i)).not.toBeInTheDocument();
   });
 });

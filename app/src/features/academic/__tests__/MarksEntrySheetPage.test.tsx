@@ -41,10 +41,13 @@ vi.mock("../../students/components/StudentPicker", () => ({
 
 import MarksEntrySheetPage from "../pages/MarksEntrySheetPage";
 
-function mockLookups() {
+// BLK-06: the mocked institution is a SCHOOL, so this screen is the single-tier flow — no external
+// examiner, no two-tier moderation, and a Principal approval queue. awaiting-approval defaults to empty.
+function mockLookups(awaiting: unknown[] = []) {
   vi.mocked(api.get).mockImplementation(((url: string) => {
     if (url.endsWith("/exams/cycles"))
       return Promise.resolve({ data: [{ exam_cycle_id: "cycle-1", cycle_name: "Mid-term" }] });
+    if (url.endsWith("/marks/awaiting-approval")) return Promise.resolve({ data: awaiting });
     return Promise.resolve({
       data: [
         {
@@ -63,29 +66,25 @@ async function fillForm() {
   await screen.findByRole("option", { name: /Maths - Grade 1/ });
   fireEvent.change(screen.getByLabelText(/Exam paper/), { target: { value: "schedule-1" } });
   fireEvent.click(screen.getByRole("button", { name: "Pick student" }));
-  fireEvent.change(screen.getByLabelText(/External examiner/), { target: { value: "examiner-1" } });
 }
 
-describe("MarksEntrySheetPage", () => {
+describe("MarksEntrySheetPage (school, single tier)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLookups();
   });
 
-  it("renders marks capture with names, not typed IDs, and hides moderation until marks exist", () => {
+  it("shows the school approval wording and no external-examiner field", () => {
     render(<MarksEntrySheetPage />);
-    expect(screen.getByRole("heading", { name: "Marks entry & moderation" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Marks entry & approval" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Exam paper/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/External examiner/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/External examiner/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/profile ID/i)).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Course teacher: approve/ }),
-    ).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
     expect(screen.getByText("Choose the exam paper.")).toBeInTheDocument();
   });
 
-  it("captures marks and exposes the independent moderation workflow", async () => {
+  it("saves marks without an external examiner and shows no two-tier moderation", async () => {
     vi.mocked(api.post).mockResolvedValueOnce({
       data: {
         exam_mark_id: "mark-1",
@@ -100,40 +99,115 @@ describe("MarksEntrySheetPage", () => {
     fireEvent.change(screen.getByLabelText(/Marks obtained/), { target: { value: "78" } });
     fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
 
-    expect(
-      await screen.findByRole("button", { name: "Course teacher: approve first tier" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Submit external moderation" })).toBeInTheDocument();
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
     expect(api.post).toHaveBeenCalledWith("/api/tenants/tenant-1/academic/exams/marks", {
       examScheduleId: "schedule-1",
       studentProfileId: "student-1",
       marksObtained: 78,
       isAbsent: false,
-      externalExaminerUserId: "examiner-1",
+      externalExaminerUserId: null,
     });
+    expect(
+      screen.queryByRole("button", { name: "Submit external moderation" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Course teacher: approve/ }),
+    ).not.toBeInTheDocument();
   });
 
-  it("asks before the first-tier approval and does not call the API when cancelled", async () => {
-    vi.mocked(api.post).mockResolvedValueOnce({
-      data: { exam_mark_id: "mark-1", status: "ENTERED", is_absent: false, marks_obtained: 78 },
-    } as never);
+  it("lets the Principal approve a mark that is awaiting approval", async () => {
+    mockLookups([
+      {
+        exam_mark_id: "mark-9",
+        status: "ENTERED",
+        marks_obtained: 64,
+        is_absent: false,
+        student_name: "Kabir Singh",
+        student_code: "S-1",
+        subject_name: "English",
+        class_name: "Grade 1-A",
+        cycle_name: "Mid-term",
+      },
+    ]);
+    vi.mocked(api.post).mockResolvedValueOnce({ data: { status: "APPROVED" } } as never);
     render(<MarksEntrySheetPage />);
-    await fillForm();
-    fireEvent.change(screen.getByLabelText(/Marks obtained/), { target: { value: "78" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Course teacher: approve first tier" }),
+
+    const approve = await screen.findByRole("button", { name: "Approve" });
+    expect(screen.getByText(/Marks awaiting your approval/)).toBeInTheDocument();
+    fireEvent.click(approve);
+
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(api.post).toHaveBeenCalledWith(
+      "/api/tenants/tenant-1/academic/exams/marks/mark-9/principal-approve",
+      { decision: "APPROVED", comment: null },
     );
-    expect(
-      await screen.findByText("Approve these marks as the course teacher?"),
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /Cancel/ }));
-    await waitFor(() =>
-      expect(
-        screen.queryByText("Approve these marks as the course teacher?"),
-      ).not.toBeInTheDocument(),
-    );
-    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
+  it("UX-28: loads the class list and saves every row through the marks endpoint", async () => {
+    vi.mocked(api.get).mockImplementation(((url: string) => {
+      if (url.endsWith("/exams/cycles"))
+        return Promise.resolve({ data: [{ exam_cycle_id: "cycle-1", cycle_name: "Mid-term" }] });
+      if (url.endsWith("/marks/awaiting-approval")) return Promise.resolve({ data: [] });
+      if (url.endsWith("/marks-sheet"))
+        return Promise.resolve({
+          data: {
+            maxMarks: 100,
+            students: [
+              { student_profile_id: "stu-1", student_name: "Asha Rao", student_code: "S-1", marks_obtained: null, is_absent: false, status: null },
+              { student_profile_id: "stu-2", student_name: "Kabir Singh", student_code: "S-2", marks_obtained: 40, is_absent: false, status: "ENTERED" },
+            ],
+          },
+        });
+      return Promise.resolve({
+        data: [{ exam_schedule_id: "schedule-1", exam_date: "2026-12-10", course_offering_id: "offering-1" }],
+      });
+    }) as never);
+    vi.mocked(api.post).mockResolvedValue({ data: { status: "ENTERED" } } as never);
+    render(<MarksEntrySheetPage />);
+    await screen.findByRole("option", { name: "Mid-term" });
+    fireEvent.change(screen.getByLabelText(/Exam cycle/), { target: { value: "cycle-1" } });
+    await screen.findByRole("option", { name: /Maths - Grade 1/ });
+    fireEvent.change(screen.getByLabelText(/Exam paper/), { target: { value: "schedule-1" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Load class list" }));
+    expect(await screen.findByText("Asha Rao")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Marks for Asha Rao"), { target: { value: "88" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all marks" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/tenants/tenant-1/academic/exams/marks", {
+      examScheduleId: "schedule-1",
+      studentProfileId: "stu-1",
+      marksObtained: 88,
+      isAbsent: false,
+      externalExaminerUserId: null,
+    }));
+    // Kabir already had 40 marks loaded, so his row is saved too (still ENTERED, editable).
+    expect(await screen.findByText(/student.*saved/i)).toBeInTheDocument();
+  });
+
+  it("UX-28: flags a class-grid mark above the maximum without calling the server", async () => {
+    vi.mocked(api.get).mockImplementation(((url: string) => {
+      if (url.endsWith("/exams/cycles"))
+        return Promise.resolve({ data: [{ exam_cycle_id: "cycle-1", cycle_name: "Mid-term" }] });
+      if (url.endsWith("/marks/awaiting-approval")) return Promise.resolve({ data: [] });
+      if (url.endsWith("/marks-sheet"))
+        return Promise.resolve({
+          data: { maxMarks: 100, students: [{ student_profile_id: "stu-1", student_name: "Asha Rao", student_code: "S-1", marks_obtained: null, is_absent: false, status: null }] },
+        });
+      return Promise.resolve({ data: [{ exam_schedule_id: "schedule-1", exam_date: "2026-12-10", course_offering_id: "offering-1" }] });
+    }) as never);
+    render(<MarksEntrySheetPage />);
+    await screen.findByRole("option", { name: "Mid-term" });
+    fireEvent.change(screen.getByLabelText(/Exam cycle/), { target: { value: "cycle-1" } });
+    await screen.findByRole("option", { name: /Maths - Grade 1/ });
+    fireEvent.change(screen.getByLabelText(/Exam paper/), { target: { value: "schedule-1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load class list" }));
+    await screen.findByText("Asha Rao");
+    fireEvent.change(screen.getByLabelText("Marks for Asha Rao"), { target: { value: "150" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all marks" }));
+    expect(await screen.findByText(/number from 0 to 100/i)).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
   });
 
   it("does not submit numeric marks for an absent student", async () => {
@@ -150,7 +224,7 @@ describe("MarksEntrySheetPage", () => {
       studentProfileId: "student-1",
       marksObtained: null,
       isAbsent: true,
-      externalExaminerUserId: "examiner-1",
+      externalExaminerUserId: null,
     });
   });
 });

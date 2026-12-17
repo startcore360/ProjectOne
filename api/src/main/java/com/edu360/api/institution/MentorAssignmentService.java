@@ -146,7 +146,7 @@ public class MentorAssignmentService {
     }
     private int parseIfMatchVersion(String ifMatch) {
         if (ifMatch == null || ifMatch.isBlank()) {
-            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "If-Match header with the section ETag is required.");
+            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "This record may have changed since you opened it. Reload the page and try the change again.");
         }
         String value = ifMatch.trim();
         if (value.startsWith("W/")) value = value.substring(2).trim();
@@ -156,7 +156,7 @@ public class MentorAssignmentService {
             if (version < 1) throw new NumberFormatException();
             return version;
         } catch (NumberFormatException ex) {
-            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "If-Match must contain a positive section row version.");
+            throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "This record could not be saved because its version could not be read. Reload the page and try again.");
         }
     }
 

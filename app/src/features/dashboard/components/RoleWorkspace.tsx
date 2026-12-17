@@ -17,6 +17,8 @@ import {
 } from "../../role-previews/roleDashboardCatalog";
 import { greeting, renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
+import { SchoolLeadershipPanel } from "./SchoolLeadershipPanel";
+import { ClassParentContactsPanel } from "./ClassParentContactsPanel";
 import { EngagementFeatureSwitch, EngagementLeadershipPanel, EngagementTeacherPanel } from "./EngagementPanels";
 import {
   ADMIN_ROLES,
@@ -52,7 +54,6 @@ type RoleContent = { title: string; focus: string; metrics: string[]; panels: Ar
 /** Turns the loaded summary into the cards the dashboard shows. Pure, so it can be memoised. */
 function deriveMetrics(
   role: RoleInfo,
-  content: RoleContent,
   summary: DashboardSummary | null,
   overrides: Record<string, DashboardMetricResult>,
   institutionSummary: InstitutionSummary | null,
@@ -86,15 +87,10 @@ function deriveMetrics(
               : spec.href;
         return [{ ...spec, ...formatted, href: scopedHref, status: "SUCCESS" }];
       })
-    : content.metrics.map((label, index) => ({
-        key: "placeholder-" + index,
-        label,
-        value: "—",
-        context: "Live data not connected for this metric",
-        icon: index === 1 ? "clock" as IconName : index === 2 ? "chart" as IconName : "home" as IconName,
-        href: "/dashboard",
-        status: "ERROR" as const,
-      }));
+    // CI-018: roles with no live metric specs (for example the Accountant) must not show dead
+    // placeholder cards that only link back to /dashboard. They lead with their role panels and
+    // the working Common tasks instead. Live figures are added per role when the backend supports them.
+    : [];
 
   // Money cards stay hidden until the first fee structure exists; before that they only show a confusing zero.
   const feesStepDone = summary?.setup?.find((step) => step.key === "fees")?.done;
@@ -249,7 +245,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
   );
 
   const derived = useMemo(
-    () => role && content ? deriveMetrics(role, content, summary, metricOverrides, institutionSummary) : null,
+    () => role && content ? deriveMetrics(role, summary, metricOverrides, institutionSummary) : null,
     [role, content, summary, metricOverrides, institutionSummary],
   );
   const feeds = useMemo(() => (tenantId ? teacherFeeds(tenantId) : []), [tenantId]);
@@ -356,7 +352,7 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         </Panel>
       )}
 
-      {!isTeacher && !(isLeadershipDashboard && isEmptyInstitution) && (
+      {!isTeacher && !(isLeadershipDashboard && isEmptyInstitution) && (loadsSummary || isUniversityAdmin || gridMetrics.length > 0) && (
       <Panel
         title={PRINCIPAL_ROLES.has(role.code) ? "Today" : content.title}
         description={isLeadershipDashboard ? "Select a card to open the list behind it." : "Key figures for your role"}
@@ -411,6 +407,8 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
           <div className="app-content-grid">
             {feeds.map((feed) => <RolePortalFeed key={feed.endpoint} {...feed} />)}
           </div>
+          <SchoolLeadershipPanel tenantId={tenantId} />
+          <ClassParentContactsPanel tenantId={tenantId} />
           <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />
         </>
       )}

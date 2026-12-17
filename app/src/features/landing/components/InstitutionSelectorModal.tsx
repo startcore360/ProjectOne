@@ -73,6 +73,15 @@ export function InstitutionSelectorModal({
       .slice(0, MAX_SUGGESTIONS);
   }, [institutions, search]);
 
+  // CI-003: tenants that have not opted into the public directory never appear in the search
+  // (privacy by default). Searching for one by name then dead-ended on "no match". When a search
+  // returns nothing, open the manual-code entry automatically so there is always a way forward.
+  useEffect(() => {
+    if (!loadingDirectory && search.trim() && filteredInstitutions.length === 0) {
+      setShowManual(true);
+    }
+  }, [loadingDirectory, search, filteredInstitutions.length]);
+
   const handleSelectSlug = (slug: string) => {
     // Navigation only — remembered preference is saved ONLY after login succeeds.
     onNavigate(buildTargetLoginUrl(slug, window.location));

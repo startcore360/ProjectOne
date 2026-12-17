@@ -110,6 +110,18 @@ describe("NoticeBulletinPage", () => {
     expect(screen.queryByText("Draft circular")).not.toBeInTheDocument();
   });
 
+  it("PDF-SA-4: shows a submit error inside the window, not only behind it", async () => {
+    vi.mocked(campusOperationsApi.saveNoticeDraft).mockRejectedValue({ response: { status: 422, data: { error: "Choose the target audience before publishing." } } });
+    render(<NoticeBulletinPage />);
+    const dialog = await openCompose();
+    fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
+    fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish notice" }));
+    // The error appears inside the still-open dialog, so the user can fix the mistake without hunting behind it.
+    const stillOpen = await screen.findByRole("dialog");
+    expect(await within(stillOpen).findByText(/could not be published/i)).toBeInTheDocument();
+  });
+
   it("asks for the approval reason in a dialog, not a browser pop-up", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" })] as never);
     const prompt = vi.spyOn(window, "prompt");

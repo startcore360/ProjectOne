@@ -99,6 +99,29 @@ public class GrievanceService {
         return rows;
     }
 
+    /** The status report a complainant may see of their OWN named submissions (PDF-AG-3). */
+    public record MySubmissionView(String caseNumber, String category, String status,
+            OffsetDateTime submittedAt) { }
+
+    /**
+     * PDF-AG-3: a complainant (e.g. a guardian) sees the status of the complaints THEY submitted, and
+     * nothing else. Anonymous submissions carry no complainant id, so they are never listed here; the full
+     * case record stays confidential to the grievance officers (PO-T05). Anyone who may submit may read
+     * their own list.
+     */
+    @Transactional(readOnly = true)
+    public List<MySubmissionView> mySubmissions(TenantPrincipal principal, UUID institutionId) {
+        authorize(principal, institutionId, "GRIEVANCE_CASE_SUBMIT", RbacTarget.NONE);
+        return jdbc.query("""
+                SELECT case_number, category, status, submitted_at
+                  FROM app.grievance_case
+                 WHERE tenant_id=? AND institution_id=? AND complainant_user_id=? AND anonymous_submission=false
+                 ORDER BY submitted_at DESC
+                """, (rs, n) -> new MySubmissionView(rs.getString("case_number"), rs.getString("category"),
+                        rs.getString("status"), rs.getObject("submitted_at", OffsetDateTime.class)),
+                principal.tenantId(), institutionId, principal.userAccountId());
+    }
+
     @Transactional
     public int escalateOverdue(TenantPrincipal principal, UUID institutionId) {
         authorize(principal, institutionId, "GRIEVANCE_CASE_ASSIGN", RbacTarget.NONE);

@@ -174,10 +174,10 @@ public class PeriodStructureService {
  }
  /** Same rules as StructureService: a quoted or W/ positive row version; anything else is 400 IF_MATCH_REQUIRED. */
  static int parseIfMatch(String ifMatch){
-  if(ifMatch==null||ifMatch.isBlank())throw new BusinessRuleViolationException("IF_MATCH_REQUIRED","If-Match header is required.");
+  if(ifMatch==null||ifMatch.isBlank())throw new BusinessRuleViolationException("IF_MATCH_REQUIRED","This record may have changed since you opened it. Reload the page and try the change again.");
   String v=ifMatch.trim(); if(v.startsWith("W/"))v=v.substring(2).trim(); v=v.replace("\"","");
   try{int p=Integer.parseInt(v);if(p<1)throw new NumberFormatException();return p;}
-  catch(NumberFormatException ex){throw new BusinessRuleViolationException("IF_MATCH_REQUIRED","If-Match must contain a positive row version.");}
+  catch(NumberFormatException ex){throw new BusinessRuleViolationException("IF_MATCH_REQUIRED","This record could not be saved because its version could not be read. Reload the page and try again.");}
  }
 
  @Transactional(readOnly=true) public List<TemplateSlot> template(String key){

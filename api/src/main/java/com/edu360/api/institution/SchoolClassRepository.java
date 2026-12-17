@@ -14,6 +14,9 @@ public interface SchoolClassRepository extends JpaRepository<SchoolClass, UUID> 
     List<SchoolClass> findByTenantIdAndInstitutionIdOrderByDisplayOrderAsc(UUID tenantId, UUID institutionId);
     boolean existsByTenantIdAndInstitutionIdAndClassName(UUID tenantId, UUID institutionId, String className);
     boolean existsByTenantIdAndInstitutionIdAndClassNameAndClassIdNot(UUID tenantId, UUID institutionId, String className, UUID classId);
+    // CI-001: class names must be unique regardless of letter case, so "Grade 1" and "grade 1" clash.
+    boolean existsByTenantIdAndInstitutionIdAndClassNameIgnoreCase(UUID tenantId, UUID institutionId, String className);
+    boolean existsByTenantIdAndInstitutionIdAndClassNameIgnoreCaseAndClassIdNot(UUID tenantId, UUID institutionId, String className, UUID classId);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """

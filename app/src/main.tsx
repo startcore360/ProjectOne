@@ -75,5 +75,9 @@ if (!getAccessToken()) {
   }
   renderApp();
 } else {
-  void bootstrapAuth().then(renderApp);
+  // Always render, even if hydration fails. If bootstrapAuth() rejected we used to never call
+  // renderApp, so React never mounted and the static index.html splash stayed on screen forever
+  // (CI-012 "page stuck on splash"). finally() runs renderApp on both success and failure; a
+  // failed session just lands the user on the login page instead of a frozen logo.
+  void bootstrapAuth().finally(renderApp);
 }

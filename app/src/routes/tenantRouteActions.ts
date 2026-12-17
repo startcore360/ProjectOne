@@ -48,5 +48,6 @@ export const TENANT_ROUTE_ACTIONS = {
   meritLists: ["MERIT_LIST_GENERATE", "MERIT_LIST_APPROVE", "SEAT_ALLOCATE", "APPLICATION_VERIFY"],
   financeConfiguration: ["FEE_STRUCTURE_CREATE", "FEE_STRUCTURE_APPROVE"],
   feeInvoices: ["LEDGER_VIEW", "FEE_VIEW_OWN"],
+  feeCollection: ["PAYMENT_OFFLINE_RECORD"],
   feePayments: ["FEE_PAY_ONLINE"],
 } as const;

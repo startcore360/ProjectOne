@@ -58,6 +58,14 @@ public class PayrollOrchestrationService {
         if (institutionId == null || month == null) {
             throw new IllegalArgumentException("Choose an institution and payroll month.");
         }
+        // BLK-08: a payroll month can only be run once it has ended. Before then, the days still to come
+        // have no attendance and would be counted as loss of pay, so the draft would badly underpay staff.
+        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        if (month.atEndOfMonth().isAfter(today)) {
+            throw new BusinessRuleViolationException("PAYROLL_MONTH_NOT_ENDED",
+                    "Payroll for " + month + " can only be run after the month has ended, when attendance for every day is known. "
+                    + "Try again on or after " + month.atEndOfMonth().plusDays(1) + ".");
+        }
 
         UUID runId = UUID.randomUUID();
         int created = jdbc.update("""

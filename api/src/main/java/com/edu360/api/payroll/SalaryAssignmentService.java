@@ -121,14 +121,25 @@ public class SalaryAssignmentService {
         }
 
         for (ComponentAmount component : componentSnapshots) {
-            String basis=jdbc.query("""
-                    SELECT calculation_basis FROM app.salary_component
+            java.util.Map<String,Object> rule=jdbc.query("""
+                    SELECT component_kind,calculation_basis FROM app.salary_component
                      WHERE tenant_id=? AND institution_id=? AND salary_component_id=? AND is_active=true
-                    """,rs->rs.next()?rs.getString(1):null,tenantId,command.institutionId(),component.componentId());
+                    """,rs->rs.next()?java.util.Map.of("kind",rs.getString(1),"basis",rs.getString(2)):null,
+                    tenantId,command.institutionId(),component.componentId());
+            String basis=rule==null?null:(String)rule.get("basis");
             if (basis==null || ("FIXED".equals(basis) && component.amount()==null)
                     || ("PERCENTAGE_OF_BASIC".equals(basis) && component.percentage()==null)) {
                 throw new BusinessRuleViolationException("SALARY_COMPONENT_RULE_MISMATCH",
                         "A salary component no longer matches its configured calculation rule. Refresh the template and try again.");
+            }
+            // BLK-08: basic is the assignment's basic_amount, counted once. A fixed earning equal to the basic
+            // would pay it twice, so it is refused here (the same guard the template setup applies).
+            if ("EARNING".equals(rule.get("kind")) && "FIXED".equals(basis)
+                    && command.basicAmount()!=null && command.basicAmount().signum()>0
+                    && component.amount()!=null && command.basicAmount().compareTo(component.amount())==0) {
+                throw new BusinessRuleViolationException("SALARY_BASIC_DUPLICATED",
+                        "This salary already pays a monthly basic of "+command.basicAmount()
+                        +". Remove the earning component that repeats the basic amount, or set the basic to 0.");
             }
         }
 

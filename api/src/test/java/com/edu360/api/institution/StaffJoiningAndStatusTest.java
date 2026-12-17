@@ -57,20 +57,27 @@ class StaffJoiningAndStatusTest {
     }
 
     @Test
-    void joiningDateInAnotherYearOrInTheFutureIsRefusedWithTheFieldName() {
+    void futureJoiningDateIsRefusedWithTheFieldName() {
+        // QA S4a (2026-12-13): any date from 1 Jan 1950 up to today is allowed; only a future date is refused.
         StaffDirectoryService service = service();
         LocalDate today = LocalDate.now();
 
-        assertThatThrownBy(() -> service.create(actor, createWith(today.minusYears(1)), null))
+        assertThatThrownBy(() -> service.create(actor, createWith(today.plusYears(1)), null))
                 .isInstanceOfSatisfying(BusinessRuleViolationException.class,
                         ex -> assertThat(ex.getFieldName()).isEqualTo("joinedOn"));
-        assertThatThrownBy(() -> service.create(actor, createWith(today.plusYears(1)), null))
-                .isInstanceOf(BusinessRuleViolationException.class);
         if (today.getDayOfYear() < today.lengthOfYear()) {
             assertThatThrownBy(() -> service.create(actor, createWith(today.plusDays(1)), null))
                     .hasMessageContaining("future");
         }
         verify(profiles, never()).saveAndFlush(any(StaffProfile.class));
+    }
+
+    @Test
+    void aPriorYearJoiningDateIsAccepted() {
+        // Recording existing staff who joined in earlier years must work (QA S4a).
+        StaffDirectoryService service = service();
+        assertThat(service.create(actor, createWith(LocalDate.now().minusYears(3)), null).fullName())
+                .isEqualTo("Asha Rao");
     }
 
     @Test

@@ -23,6 +23,14 @@ vi.mock("./RolePortalFeed", () => ({
   ),
 }));
 
+vi.mock("./SchoolLeadershipPanel", () => ({
+  SchoolLeadershipPanel: () => <div data-testid="school-leadership" />,
+}));
+
+vi.mock("./ClassParentContactsPanel", () => ({
+  ClassParentContactsPanel: () => <div data-testid="class-parent-contacts" />,
+}));
+
 vi.mock("../../institution-admin/api/institutionService", () => ({
   institutionService: { listInstitutions: vi.fn() },
 }));
@@ -381,6 +389,17 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: "Open marking screen" })).toHaveAttribute("href", "/academic/attendance");
     expect(screen.getByRole("link", { name: "Open submissions to check" })).toHaveAttribute("href", "/academic/assignments/review");
     expect(screen.getByRole("link", { name: "Open marks entry" })).toHaveAttribute("href", "/academic/marks");
+  });
+
+  it("CI-018: gives the Accountant working finance tasks, not dead placeholder tiles", () => {
+    renderWorkspace("SCHOOL_ACCOUNTANT", "INSTITUTION");
+    // The dead placeholder metric cards that only linked back to /dashboard are gone.
+    expect(screen.queryByText("Live data not connected for this metric")).not.toBeInTheDocument();
+    // The accountant leads with real, clickable finance actions instead.
+    expect(screen.getByRole("link", { name: /Collect fees/i })).toHaveAttribute("href", "/finance/collect");
+    expect(screen.getByRole("link", { name: /Fee invoices/i })).toHaveAttribute("href", "/finance/invoices");
+    expect(screen.getByRole("link", { name: /Fee structures/i })).toHaveAttribute("href", "/finance/structures");
+    expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
 
 });

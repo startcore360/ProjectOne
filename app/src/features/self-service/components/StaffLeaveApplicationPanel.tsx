@@ -11,7 +11,17 @@ import {
   SkeletonText,
   TextAreaField,
 } from "../../../design-system/components";
-import { selfServiceApi, type StaffLeaveTypeItem } from "../api/selfServiceApi";
+import { selfServiceApi, type LeaveBalanceItem, type StaffLeaveTypeItem } from "../api/selfServiceApi";
+
+/** Inclusive whole-day span between two ISO dates (calendar days, not working days). */
+function inclusiveDays(start: string, end: string): number {
+  if (!start || !end) return 0;
+  const s = new Date(`${start}T00:00:00`).getTime();
+  const e = new Date(`${end}T00:00:00`).getTime();
+  if (Number.isNaN(s) || Number.isNaN(e)) return 0;
+  const days = Math.round((e - s) / 86_400_000) + 1;
+  return days > 0 ? days : 0;
+}
 
 type Props = {
   tenantId: string;
@@ -20,6 +30,7 @@ type Props = {
 
 export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Props) {
   const [types, setTypes] = useState<StaffLeaveTypeItem[]>([]);
+  const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [denied, setDenied] = useState(false);
@@ -48,6 +59,10 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
       setLoading(false);
       return () => { active = false; };
     }
+    // UX-24: paid-balance warning. Best-effort — a failure here must not block applying for leave.
+    selfServiceApi.getLeaveBalances(tenantId)
+      .then((items) => { if (active) setBalances(items); })
+      .catch(() => { /* no balances shown; the warning simply won't appear */ });
     selfServiceApi.getStaffLeaveTypes(tenantId)
       .then((items) => {
         if (!active) return;
@@ -132,6 +147,25 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
     }
   }
 
+  // UX-24: warn before submitting when the chosen leave has no paid balance left for the requested days.
+  const selectedType = types.find((item) => item.leaveTypeId === leaveTypeId) ?? null;
+  const requestedDays = unit === "HALF_DAY" ? 0.5 : inclusiveDays(startDate, endDate);
+  const typeBalance = balances.find((item) => item.leaveTypeId === leaveTypeId) ?? null;
+  const remainingDays = typeBalance?.remainingDays ?? null;
+  let unpaidWarning = "";
+  if (selectedType && requestedDays > 0) {
+    if (selectedType.isLossOfPay) {
+      unpaidWarning = `This leave type is unpaid (loss of pay). The whole request will be without pay.`;
+    } else if (selectedType.tracksBalance && remainingDays != null) {
+      if (remainingDays <= 0) {
+        unpaidWarning = `You have no paid balance left for this leave type, so this request may be unpaid (loss of pay). Your approver's system confirms the exact unpaid days.`;
+      } else if (requestedDays > remainingDays) {
+        const estimate = Math.round((requestedDays - remainingDays) * 10) / 10;
+        unpaidWarning = `You have ${remainingDays} paid day(s) left for this leave type, but this request is about ${requestedDays} day(s). Roughly ${estimate} day(s) may be unpaid (loss of pay). Weekly offs and holidays are not counted here, so your approver's system confirms the exact unpaid days.`;
+      }
+    }
+  }
+
   return (
     <section className="app-card app-stack">
       <div>
@@ -198,6 +232,7 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
           {documentFileId && documentScanStatus !== "PENDING" && documentScanStatus !== "CLEAN" && <Notice tone="danger" inline>
             The supporting document is not available. Choose another file or contact your Admin or EDU 360 support.
           </Notice>}
+          {unpaidWarning && <Notice tone="warning" inline>{unpaidWarning}</Notice>}
           <div>
             <Button type="submit" disabled={submitting || documentUploading}>{documentUploading ? "Uploading document…" : submitting ? "Submitting…" : "Submit leave request"}</Button>
           </div>

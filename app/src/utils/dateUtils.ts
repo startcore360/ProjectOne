@@ -44,3 +44,20 @@ export function formatDateTime(value?: string | null): string {
   if (Number.isNaN(date.getTime())) return "\u2014";
   return date.toLocaleString("en-GB", { ...DAY_OPTIONS, hour: "2-digit", minute: "2-digit" });
 }
+
+/**
+ * UX-32: a clock time for people, from a stored "HH:mm" or "HH:mm:ss" value. Drops the seconds and
+ * shows 12-hour time with am/pm (e.g. "09:00:00" -> "9:00 am"). Returns the input unchanged if it is
+ * not a recognisable time, so it can be dropped into existing displays safely.
+ */
+export function formatTime(value?: string | null): string {
+  if (!value) return "\u2014";
+  const match = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(value.trim());
+  if (!match) return value;
+  const hours = Number(match[1]);
+  const minutes = match[2];
+  if (hours < 0 || hours > 23) return value;
+  const period = hours < 12 ? "am" : "pm";
+  const twelve = hours % 12 === 0 ? 12 : hours % 12;
+  return `${twelve}:${minutes} ${period}`;
+}

@@ -360,7 +360,7 @@ class StructureControllerTest {
                 .studentLoginEnabled(true).status("ACTIVE").rowVersion(3).build();
         when(schoolClassRepository.findByTenantIdAndClassId(TENANT_ID, classId))
                 .thenReturn(Optional.of(current), Optional.of(updated));
-        when(schoolClassRepository.existsByTenantIdAndInstitutionIdAndClassNameAndClassIdNot(
+        when(schoolClassRepository.existsByTenantIdAndInstitutionIdAndClassNameIgnoreCaseAndClassIdNot(
                 TENANT_ID, SCHOOL_ID, "Grade VIII", classId)).thenReturn(false);
         when(schoolClassRepository.updateProfile(TENANT_ID, classId, 2, "Grade VIII", (short) 8, true, USER_ID))
                 .thenReturn(1);

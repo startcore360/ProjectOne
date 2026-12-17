@@ -712,6 +712,24 @@ public class ApprovalInboxService {
                     WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=? LIMIT 1
                     """,String.class,tenantId,request.getSubjectId());
             }
+            if ("LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                    || "STAFF_LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
+                // UX-22: show what is being approved - who, which leave, the dates, the days and the reason.
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Leave · ', COALESCE(sp.full_name, 'Staff'), ' · ', lt.leave_name, ' · ',
+                           to_char(lr.start_date,'DD Mon YYYY'),
+                           CASE WHEN lr.end_date <> lr.start_date
+                                THEN CONCAT(' to ', to_char(lr.end_date,'DD Mon YYYY')) ELSE '' END,
+                           ' · ', lr.days_counted, ' day(s)',
+                           CASE WHEN lr.unit='HALF_DAY' THEN ' (half day)' ELSE '' END,
+                           ' · Reason: ', left(lr.reason, 300))
+                      FROM app.leave_request lr
+                      JOIN app.leave_type lt ON lt.tenant_id=lr.tenant_id AND lt.leave_type_id=lr.leave_type_id
+                      LEFT JOIN app.staff_profile sp ON sp.tenant_id=lr.tenant_id
+                        AND sp.staff_profile_id=lr.for_staff_profile_id
+                     WHERE lr.tenant_id=? AND lr.leave_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
             if ("ATTENDANCE_BULK_UPLOAD".equalsIgnoreCase(request.getSubjectType())) {
                 return jdbcTemplate.queryForObject("""
                     SELECT CONCAT('Attendance upload · ',row_count,' rows')

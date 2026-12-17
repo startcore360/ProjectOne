@@ -192,8 +192,9 @@ export const familyQuickActions: Record<DashboardFamily, QuickAction[]> = {
     { label: "Profile", href: "/profile", description: "Your account settings" },
   ],
   finance: [
-    { label: "Staff directory", href: "/admin/staff", description: "Finance team staff records" },
-    { label: "Users & roles", href: "/admin/users", description: "People and access" },
+    { label: "Collect fees", href: "/finance/collect", description: "Record a cash or cheque payment and print the receipt" },
+    { label: "Fee invoices", href: "/finance/invoices", description: "See each student's instalments, dues and what is paid" },
+    { label: "Fee structures", href: "/finance/structures", description: "Set up fees and instalments" },
     { label: "Self-service", href: "/self-service", description: "Leave and campus notices" },
   ],
   people: [

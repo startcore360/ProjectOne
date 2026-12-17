@@ -22,6 +22,7 @@ import org.springframework.security.core.Authentication;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.guardian.GuardianChildReadGuard;
 import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.StudentProfileRepository;
@@ -222,6 +223,49 @@ class RolePortalReadControllerTest {
         verify(guardianGuard).requireActiveGuardianChild(tenant,guardian,child);
         verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
         verify(permissions,never()).authorize(any(),any(),any(),any());
+    }
+
+    @Test
+    void teacherLeadershipReturnsThePrincipalAndHeadForTheStaffsOwnScope() {
+        TenantPrincipal teacher = new TenantPrincipal(tenant,user,UserType.STAFF,"Teacher",false);
+        Authentication teacherAuth = new UsernamePasswordAuthenticationToken(teacher,null);
+        when(jdbc.queryForList(contains("'SCHOOL_PRINCIPAL'"),eq(tenant),eq(user)))
+                .thenReturn(List.of(Map.of("name","Dr. Rao","institution","Green Valley School")));
+        when(jdbc.queryForList(contains("'HEAD_OF_DEPARTMENT'"),eq(tenant),eq(user)))
+                .thenReturn(List.of(Map.of("name","Ms. Iyer","department","Science")));
+
+        Map<String,Object> body = controller.teacherLeadership(tenant,teacherAuth).getBody();
+
+        assertEquals(List.of(Map.of("name","Dr. Rao","institution","Green Valley School")),body.get("principals"));
+        assertEquals(List.of(Map.of("name","Ms. Iyer","department","Science")),body.get("heads"));
+    }
+
+    @Test
+    void teacherClassGuardiansReturnsOnlyTheCallersOwnClassScopedByAuthorizedInstitution() {
+        UUID otherInstitution = UUID.randomUUID();
+        TenantPrincipal teacher = new TenantPrincipal(tenant,user,UserType.STAFF,"Class Teacher",false);
+        Authentication teacherAuth = new UsernamePasswordAuthenticationToken(teacher,null);
+        when(jdbc.queryForList(contains("SELECT DISTINCT sa.institution_id"),eq(UUID.class),eq(tenant),eq(user)))
+                .thenReturn(List.of(institution,otherInstitution));
+        when(permissions.can(any(),eq("STUDENT_SEARCH"),any(),any()))
+                .thenReturn(PermissionDecision.allow())
+                .thenReturn(PermissionDecision.deny("SCOPE_MISMATCH","Not permitted."));
+        when(jdbc.queryForList(contains("app.class_teacher_assignment cta"),eq(tenant),eq(user)))
+                .thenReturn(List.of(
+                        Map.of("institution_id",institution,"student_name","Aarav","guardian_name","Mr. Sharma"),
+                        Map.of("institution_id",otherInstitution,"student_name","Not my class","guardian_name","Someone")));
+
+        var response = controller.teacherClassGuardians(tenant,teacherAuth);
+
+        assertEquals(1,response.getBody().size());
+        assertEquals("Aarav",response.getBody().get(0).get("student_name"));
+        verify(permissions).authorize(any(),eq("STUDENT_SEARCH"),any(),any());
+    }
+
+    @Test
+    void teacherLeadershipRejectsANonStaffCallerBeforeAnyQuery() {
+        assertThrows(UnauthorizedException.class, () -> controller.teacherLeadership(tenant,authentication));
+        verify(jdbc,never()).queryForList(contains("'SCHOOL_PRINCIPAL'"),eq(tenant),eq(user));
     }
 
     @Test

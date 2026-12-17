@@ -52,6 +52,23 @@ public class ExaminationService {
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, request.examCycleId());
         if (institutionId == null) throw new ResourceNotFoundException("Exam cycle not found or no longer editable.");
         authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        // CI-019: two papers for the same class must not clash in time on the same day. (Two time ranges
+        // overlap when each starts before the other ends.) College/semester papers carry no class_id, so
+        // this guard applies only to school classes and never blocks a semester exam by mistake.
+        Integer clash = jdbc.queryForObject("""
+                SELECT count(*)
+                  FROM app.exam_schedule es
+                  JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
+                  JOIN app.course_offering target ON target.tenant_id = es.tenant_id AND target.course_offering_id = ?
+                 WHERE es.tenant_id = ? AND es.exam_date = ?
+                   AND co.class_id IS NOT NULL AND co.class_id = target.class_id
+                   AND es.start_time < ? AND es.end_time > ?
+                """, Integer.class, request.courseOfferingId(), tenantId, request.examDate(),
+                request.endTime(), request.startTime());
+        if (clash != null && clash > 0) {
+            throw new BusinessRuleViolationException("EXAM_SCHEDULE_OVERLAP",
+                    "This class already has an exam at an overlapping time on that day. Choose a different time or day.");
+        }
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO app.exam_schedule
@@ -212,8 +229,28 @@ public class ExaminationService {
 
     @Transactional
     public Map<String, Object> enterMarks(UUID tenantId, TenantPrincipal actor, MarksEntryRequest request) {
-        UUID institutionId = institutionForSchedule(tenantId, request.examScheduleId());
-        authorize(tenantId, actor, "MARKS_ENTER", institutionId);
+        Map<String, Object> offering = jdbc.queryForMap("""
+                SELECT co.institution_id, co.course_offering_id, co.class_id, co.semester_id, co.academic_session_id
+                  FROM app.exam_schedule es
+                  JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
+                 WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
+                """, tenantId, request.examScheduleId());
+        UUID institutionId = (UUID) offering.get("institution_id");
+        assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
+        // BLK-05: the student must belong to this paper's class (school) or semester (college).
+        Integer enrolled = jdbc.queryForObject("""
+                SELECT count(*) FROM app.student_enrollment e
+                  JOIN app.section s ON s.tenant_id = e.tenant_id AND s.institution_id = e.institution_id AND s.section_id = e.section_id
+                 WHERE e.tenant_id = ? AND e.institution_id = ? AND e.student_profile_id = ?
+                   AND e.academic_session_id = ? AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
+                   AND ( (?::uuid IS NOT NULL AND s.class_id = ?::uuid) OR (?::uuid IS NOT NULL AND s.semester_id = ?::uuid) )
+                """, Integer.class, tenantId, institutionId, request.studentProfileId(),
+                offering.get("academic_session_id"), offering.get("class_id"), offering.get("class_id"),
+                offering.get("semester_id"), offering.get("semester_id"));
+        if (enrolled == null || enrolled == 0) {
+            throw new BusinessRuleViolationException("MARKS_STUDENT_NOT_IN_CLASS",
+                    "This student is not in the class for this paper, so marks cannot be entered.");
+        }
         if (request.isAbsent() && request.marksObtained() != null) {
             throw new BusinessRuleViolationException("ABSENT_MARKS_CONFLICT", "An absent student cannot also have a marks value.");
         }
@@ -250,6 +287,66 @@ public class ExaminationService {
         return jdbc.queryForMap("""
                 SELECT * FROM app.exam_mark WHERE tenant_id = ? AND exam_schedule_id = ? AND student_profile_id = ?
                 """, tenantId, request.examScheduleId(), request.studentProfileId());
+    }
+
+    /**
+     * BLK-05 guard, shared by enterMarks and the marks sheet: the caller must hold MARKS_ENTER for the
+     * institution, and - unless they are an exam controller (EXAM_SCHEDULE_INTERNAL) - be allocated to the
+     * paper's subject. A teacher who is not allocated is denied, so they never see another class's roster either.
+     */
+    private void assertCanEnterMarksForOffering(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID courseOfferingId) {
+        authorize(tenantId, actor, "MARKS_ENTER", institutionId);
+        RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
+        boolean examController = permissions.can(principal, "EXAM_SCHEDULE_INTERNAL",
+                RbacScope.institution(institutionId), RbacTarget.NONE).allowed();
+        if (!examController) {
+            Integer allocated = jdbc.queryForObject("""
+                    SELECT count(*) FROM app.subject_allocation sa
+                      JOIN app.staff_assignment st ON st.tenant_id = sa.tenant_id AND st.staff_assignment_id = sa.staff_assignment_id
+                      JOIN app.staff_profile sp ON sp.tenant_id = st.tenant_id AND sp.staff_profile_id = st.staff_profile_id
+                     WHERE sa.tenant_id = ? AND sa.course_offering_id = ? AND sa.status = 'ACTIVE' AND sp.user_account_id = ?
+                    """, Integer.class, tenantId, courseOfferingId, actor.userAccountId());
+            if (allocated == null || allocated == 0) {
+                throw new BusinessRuleViolationException("MARKS_SUBJECT_NOT_ALLOCATED",
+                        "You can only enter marks for a subject you are allocated to teach.");
+            }
+        }
+    }
+
+    /**
+     * UX-28: the whole class roster for one exam paper, each student with their current mark (if any), so the
+     * teacher can fill a grid instead of searching one student at a time. Same guard as entering a single mark.
+     */
+    public Map<String, Object> marksSheet(UUID tenantId, TenantPrincipal actor, UUID examScheduleId) {
+        Map<String, Object> offering = jdbc.queryForMap("""
+                SELECT co.institution_id, co.course_offering_id, co.class_id, co.semester_id, co.academic_session_id
+                  FROM app.exam_schedule es
+                  JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
+                 WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
+                """, tenantId, examScheduleId);
+        UUID institutionId = (UUID) offering.get("institution_id");
+        assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
+        BigDecimal max = jdbc.queryForObject("SELECT max_marks FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?",
+                BigDecimal.class, tenantId, examScheduleId);
+        List<Map<String, Object>> students = jdbc.queryForList("""
+                SELECT sp.student_profile_id, sp.full_name AS student_name, sp.student_code,
+                       em.marks_obtained, em.is_absent, em.status
+                  FROM app.student_enrollment e
+                  JOIN app.section s ON s.tenant_id = e.tenant_id AND s.institution_id = e.institution_id AND s.section_id = e.section_id
+                  JOIN app.student_profile sp ON sp.tenant_id = e.tenant_id AND sp.institution_id = e.institution_id
+                    AND sp.student_profile_id = e.student_profile_id AND sp.status = 'ACTIVE'
+                  LEFT JOIN app.exam_mark em ON em.tenant_id = e.tenant_id AND em.exam_schedule_id = ?
+                    AND em.student_profile_id = e.student_profile_id
+                 WHERE e.tenant_id = ? AND e.institution_id = ? AND e.academic_session_id = ?
+                   AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
+                   AND ( (?::uuid IS NOT NULL AND s.class_id = ?::uuid) OR (?::uuid IS NOT NULL AND s.semester_id = ?::uuid) )
+                 ORDER BY sp.full_name
+                """, examScheduleId, tenantId, institutionId, offering.get("academic_session_id"),
+                offering.get("class_id"), offering.get("class_id"), offering.get("semester_id"), offering.get("semester_id"));
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("maxMarks", max);
+        body.put("students", students);
+        return body;
     }
 
     @Transactional
@@ -299,6 +396,76 @@ public class ExaminationService {
                 """, decision, comment, moderatedMarks, "APPROVED".equals(decision) ? "APPROVED" : "REJECTED",
                 actor.userAccountId(), tenantId, markId);
         return mark(tenantId, markId);
+    }
+
+    /**
+     * BLK-06 (single-tier school marks approval). A school has no external examiner, so the two-tier
+     * college flow (course-teacher submit -> external moderation) leaves its marks stuck at ENTERED and
+     * results never publish. For a school, the subject teacher enters marks and the Principal (or anyone
+     * holding MARKS_APPROVE_PRINCIPAL, e.g. an exam in-charge) approves them directly. This lists the marks
+     * a Principal still has to decide, newest cycle first, so there is a queue instead of a dead end.
+     */
+    @Transactional(readOnly = true)
+    public List<Map<String,Object>> marksAwaitingApproval(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
+        authorize(tenantId, actor, "MARKS_APPROVE_PRINCIPAL", institutionId);
+        return jdbc.queryForList("""
+                SELECT em.exam_mark_id, em.status, em.marks_obtained, em.is_absent,
+                       em.course_teacher_user_id, es.exam_schedule_id, es.exam_date, es.max_marks,
+                       ec.cycle_name, sub.subject_name AS subject_name, sc.class_name AS class_name,
+                       sp.full_name AS student_name, sp.student_code
+                  FROM app.exam_mark em
+                  JOIN app.exam_schedule es ON es.tenant_id = em.tenant_id AND es.exam_schedule_id = em.exam_schedule_id
+                  JOIN app.exam_cycle ec ON ec.tenant_id = es.tenant_id AND ec.exam_cycle_id = es.exam_cycle_id
+                  LEFT JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
+                  LEFT JOIN app.subject sub ON sub.tenant_id = co.tenant_id AND sub.subject_id = co.subject_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id = co.tenant_id AND sc.class_id = co.class_id
+                  JOIN app.student_profile sp ON sp.tenant_id = em.tenant_id AND sp.student_profile_id = em.student_profile_id
+                 WHERE em.tenant_id = ? AND ec.institution_id = ? AND em.status = 'ENTERED'
+                 ORDER BY ec.start_date DESC, sub.subject_name, sp.full_name
+                 LIMIT 500
+                """, tenantId, institutionId);
+    }
+
+    /**
+     * BLK-06. The Principal (or exam in-charge) approves or rejects a school's entered marks in one tier.
+     * A rejection returns the mark to the subject teacher with a reason so they can correct and re-enter.
+     * Guards: the paper must belong to a SCHOOL institution (the college two-tier path is untouched), the
+     * approver must hold MARKS_APPROVE_PRINCIPAL, and the approver must not be the teacher who entered the
+     * marks (no self-approval). On approval the mark becomes APPROVED, which clears the report-card publish gate.
+     */
+    @Transactional
+    public Map<String, Object> principalApproveMarks(UUID tenantId, TenantPrincipal actor, UUID markId,
+            String decision, String comment) {
+        Map<String, Object> mark = mark(tenantId, markId);
+        UUID institutionId = institutionForSchedule(tenantId, (UUID) mark.get("exam_schedule_id"));
+        if (!isSchoolInstitution(tenantId, institutionId)) {
+            throw new BusinessRuleViolationException("MARKS_SINGLE_TIER_SCHOOL_ONLY",
+                    "Direct Principal approval is for schools. This institution uses course-teacher and external moderation.");
+        }
+        if (actor.userAccountId().equals(mark.get("course_teacher_user_id"))) {
+            throw new BusinessRuleViolationException("MARKS_SELF_APPROVAL_DENIED",
+                    "You entered these marks, so you cannot approve them. Another approver must decide.");
+        }
+        if (!List.of("APPROVED", "REJECTED").contains(decision)) {
+            throw new BusinessRuleViolationException("INVALID_MODERATION_DECISION", "Decision must be APPROVED or REJECTED.");
+        }
+        if (!"ENTERED".equals(mark.get("status"))) {
+            throw new BusinessRuleViolationException("MARKS_NOT_AWAITING_APPROVAL",
+                    "These marks are no longer waiting for approval. Refresh the list to see their current status.");
+        }
+        authorize(tenantId, actor, "MARKS_APPROVE_PRINCIPAL", institutionId);
+        jdbc.update("""
+                UPDATE app.exam_mark SET status = ?, external_examiner_comment = ?,
+                       updated_at = now(), updated_by = ?, row_version = row_version + 1
+                 WHERE tenant_id = ? AND exam_mark_id = ? AND status = 'ENTERED'
+                """, decision, comment, actor.userAccountId(), tenantId, markId);
+        return mark(tenantId, markId);
+    }
+
+    private boolean isSchoolInstitution(UUID tenantId, UUID institutionId) {
+        String type = jdbc.query("SELECT institution_type FROM app.institution WHERE tenant_id = ? AND institution_id = ?",
+                rs -> rs.next() ? rs.getString(1) : null, tenantId, institutionId);
+        return "SCHOOL".equalsIgnoreCase(type);
     }
 
     @Transactional(readOnly = true)

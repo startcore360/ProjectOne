@@ -75,6 +75,9 @@ export type StudentResults = {
 /** A sign-in made just now. The password is shown once, so the screen must show it before closing. */
 export type NewLogin = { name: string; role: string; signInName: string; temporaryPassword: string };
 
+/** Whether an existing student can be given a sign-in account yet, and if not, why. */
+export type SignInEligibility = { hasAccount: boolean; eligible: boolean; reason: string | null };
+
 export type CreatedStudent = {
   id: string;
   studentCode: string;
@@ -114,6 +117,8 @@ export const studentApi = {
     api.get<Record<string, unknown>>(`/tenants/${tenantId}/students/${id}/profile`),
   update: (tenantId: string, id: string, body: Record<string, unknown>) =>
     api.patch(`/tenants/${tenantId}/students/${id}/profile`, body),
+  updateRollNumber: (tenantId: string, id: string, rollNumber: string) =>
+    api.put<{ rollNumber: string }>(`/tenants/${tenantId}/students/${id}/roll-number`, { rollNumber }),
   changeStatus: (tenantId: string, id: string, body: { status: string; reason: string }) =>
     api.post(`/tenants/${tenantId}/students/${id}/status-changes`, body),
   linkGuardian: (
@@ -134,6 +139,10 @@ export const studentApi = {
     }>(`/tenants/${tenantId}/students/${id}/guardian-links`, body),
   guardians: (tenantId: string, id: string) =>
     api.get<GuardianLink[]>(`/tenants/${tenantId}/students/${id}/guardian-links`),
+  signInEligibility: (tenantId: string, id: string) =>
+    api.get<SignInEligibility>(`/tenants/${tenantId}/students/${id}/sign-in-account`),
+  createSignInAccount: (tenantId: string, id: string) =>
+    api.post<NewLogin>(`/tenants/${tenantId}/students/${id}/sign-in-account`),
   notes: (tenantId: string, id: string) =>
     api.get<StudentNote[]>(`/tenants/${tenantId}/students/${id}/notes`),
   addNote: (

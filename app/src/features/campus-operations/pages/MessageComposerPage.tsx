@@ -226,6 +226,21 @@ export default function MessageComposerPage() {
           >
             Queue dispatch
           </Button>
+          {/* PDF-SA-4: when the button is disabled, say why, so a send that "does nothing" is explained. */}
+          {canSend && !busy && (() => {
+            const reason = channels.length === 0
+              ? "Tick at least one delivery channel to send."
+              : mode === "INDIVIDUAL" && !recipient.trim()
+                ? "Choose who should get this message. Only people with an email or mobile number on file are listed."
+                : mode === "INDIVIDUAL" && !body.trim()
+                  ? "Type the message before sending."
+                  : mode === "GROUP" && !audienceId
+                    ? "Choose the group and audience to send to."
+                    : mode === "GROUP" && !templateId
+                      ? "Choose a saved message template."
+                      : "";
+            return reason ? <p className="msg-footnote" role="note">{reason}</p> : null;
+          })()}
         </div>
       </Form>
       {Boolean(institutionsError) && (

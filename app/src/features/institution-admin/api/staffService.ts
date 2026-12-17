@@ -83,6 +83,13 @@ export type StaffProfilePayload = {
 
 export type StaffProfileUpdate = Partial<StaffProfilePayload>;
 
+export type StaffRoleSummary = { code: string; name: string; scope: string };
+export type StaffSubjectSummary = { subject: string; class: string | null };
+export type StaffProfileSummary = {
+  roles: StaffRoleSummary[];
+  subjects: StaffSubjectSummary[];
+};
+
 export type StaffAssignmentPayload = {
   institutionId?: string;
   departmentId?: string;
@@ -210,6 +217,13 @@ export const staffService = {
   async listAssignments(tenantId: string, staffId: string) {
     const response = await api.get<StaffAssignment[]>(
       `/api/tenants/${tenantId}/staff/${staffId}/assignments`,
+    );
+    return response.data;
+  },
+
+  async profileSummary(tenantId: string, staffId: string) {
+    const response = await api.get<StaffProfileSummary>(
+      `/api/tenants/${tenantId}/staff/${staffId}/profile-summary`,
     );
     return response.data;
   },

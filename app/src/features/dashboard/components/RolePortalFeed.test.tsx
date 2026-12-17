@@ -61,6 +61,18 @@ describe("RolePortalFeed", () => {
     expect(screen.queryByText("Previous child result")).not.toBeInTheDocument();
   });
 
+  it("UX-32: shows timetable times and weekdays for people, not raw values", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: [{ subject_name: "Mathematics", day_of_week: 2, period_no: 3, start_time: "09:00:00", end_time: "10:00:00" }],
+    } as never);
+    render(<RolePortalFeed title="Today's timetable" endpoint="/tt" emptyTitle="None" emptyMessage="None." description="Today" />);
+    expect(await screen.findByText("Mathematics")).toBeInTheDocument();
+    expect(screen.getByText(/Day: Tuesday/)).toBeInTheDocument();
+    expect(screen.getByText(/Starts: 9:00 am/)).toBeInTheDocument();
+    expect(screen.queryByText(/09:00:00/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Day: 2/)).not.toBeInTheDocument();
+  });
+
 });
 
 describe("RolePortalFeed when nothing is assigned", () => {

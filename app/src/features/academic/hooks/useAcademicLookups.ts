@@ -93,7 +93,11 @@ export function useAcademicLookups(
 
   const sectionOptions = useMemo<LookupOption[]>(() => {
     const classNames = new Map(classes.map((item) => [item.classId, item.className]));
-    return sections.map((item) => {
+    // CI-005 / CI-011: never offer an archived section as a choice (attendance, marks, assignments,
+    // timetable). Archived sections still show on the structure-management screen with their badge.
+    return sections
+      .filter((item) => item.status === "ACTIVE")
+      .map((item) => {
       const className = item.classId ? classNames.get(item.classId) : undefined;
       return {
         id: item.sectionId,

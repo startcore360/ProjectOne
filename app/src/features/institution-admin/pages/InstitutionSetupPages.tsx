@@ -21,6 +21,7 @@ import {
   DateTimeField,
   Panel,
   Modal,
+  ConfirmDialog,
   EmptyState,
   MultiSelectField,
   Notice,
@@ -70,6 +71,8 @@ import {
   type CurriculumVersionItem,
 } from "../api/institutionService";
 import { sectionDisplayLabel } from "../lib/sectionLabel";
+import { NewLogins } from "../../students/components/NewLogins";
+import type { NewLogin } from "../../students/api/studentApi";
 import { formatDateTime, formatDay } from "../lib/formatDate";
 import "../institutionAdmin.css";
 import { ClassEditModal } from "../components/structure/ClassEditModal";
@@ -1160,6 +1163,30 @@ export function StudentLoginSwitchPage() {
     studentLoginEnabled: boolean;
     rowVersion: number;
   }>();
+  // Whole-class bulk: create sign-ins for students already on the roll after the switch is turned on.
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState("");
+  const [bulkResult, setBulkResult] = useState<{ created: NewLogin[]; alreadyHad: number } | null>(null);
+  const [confirmBulk, setConfirmBulk] = useState(false);
+
+  const runBulk = async () => {
+    if (!tenantId || !classId) return;
+    setBulkBusy(true);
+    setBulkError("");
+    try {
+      const { data } = await setupService.createClassSignIns<{ created: NewLogin[]; alreadyHad: number }>(
+        tenantId,
+        classId,
+      );
+      setConfirmBulk(false);
+      setBulkResult(data);
+    } catch (cause: unknown) {
+      setConfirmBulk(false);
+      setBulkError(getApiErrorMessage(cause));
+    } finally {
+      setBulkBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!tenantId || !institutionId || !classesKey) return undefined;
@@ -1222,6 +1249,7 @@ export function StudentLoginSwitchPage() {
       {!tenantId ? (
         <NoTenantNotice />
       ) : (
+        <>
         <Panel
           title="Class student-login"
           description="Choose the school and class. EDU 360 loads the current setting automatically."
@@ -1270,8 +1298,8 @@ export function StudentLoginSwitchPage() {
             />
             <p className="app-hint">
               This switch only allows students of this class to sign in and look. It does not create sign-in
-              accounts. To create one, open the student's profile, then Sign-in &amp; roles. Student ID cards
-              need that account.
+              accounts on its own. Create them below for the whole class, or one at a time from a student's
+              profile, then Sign-in &amp; roles. Student ID cards need that account.
             </p>
             <ResultBanner status={status} message={message} />
             <Button
@@ -1283,6 +1311,67 @@ export function StudentLoginSwitchPage() {
             </Button>
           </Form>
         </Panel>
+        {classId && rowVersion !== null && (
+          <Panel
+            title="Create sign-ins for this class"
+            description="Give a sign-in to every student in this class who does not have one yet. Each gets a one-time password, shown once."
+          >
+            {bulkError && <Notice tone="danger" inline>{bulkError}</Notice>}
+            <p className="app-hint">
+              This works only when view-only student login is turned on and saved for this class. Students
+              added later can still be given a sign-in from their own profile.
+            </p>
+            <div className="app-inline-actions">
+              <Button variant="secondary" busy={bulkBusy} disabled={bulkBusy} onClick={() => setConfirmBulk(true)}>
+                Create sign-ins for this class
+              </Button>
+            </div>
+          </Panel>
+        )}
+        <ConfirmDialog
+          isOpen={confirmBulk}
+          onClose={() => setConfirmBulk(false)}
+          onConfirm={() => void runBulk()}
+          busy={bulkBusy}
+          title="Create sign-ins for this class?"
+          message="Every student in this class who has no sign-in gets one, each with a one-time password shown once. Students who already have a sign-in are left as they are."
+          confirmLabel="Create sign-ins"
+          confirmTone="primary"
+        />
+        {bulkResult && (
+          <Modal
+            isOpen
+            onClose={() => setBulkResult(null)}
+            kicker="CLASS SIGN-INS CREATED"
+            title={
+              bulkResult.created.length === 0
+                ? "No new sign-ins were needed"
+                : `${bulkResult.created.length} sign-in${bulkResult.created.length === 1 ? "" : "s"} created`
+            }
+            titleId="class-signins-title"
+            description={
+              bulkResult.alreadyHad > 0
+                ? `${bulkResult.alreadyHad} student${bulkResult.alreadyHad === 1 ? " already had" : "s already had"} a sign-in and ${bulkResult.alreadyHad === 1 ? "was" : "were"} left unchanged.`
+                : undefined
+            }
+          >
+            {bulkResult.created.length === 0 ? (
+              <div className="app-form">
+                <Notice tone="info" inline>
+                  Every active student in this class already has a sign-in account.
+                </Notice>
+                <footer className="app-modal__footer">
+                  <Button type="button" onClick={() => setBulkResult(null)}>
+                    Done
+                  </Button>
+                </footer>
+              </div>
+            ) : (
+              <NewLogins logins={bulkResult.created} onDone={() => setBulkResult(null)} />
+            )}
+          </Modal>
+        )}
+        </>
       )}
     </div>
   );

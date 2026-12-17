@@ -1,0 +1,26 @@
+/* UX-28: class marks grid. Each cell's field keeps a real, per-student label for screen readers, but
+   the column header already shows it, so the visible label is hidden (clip keeps it accessible). */
+.marks-sheet-grid .eds-field > label,
+.marks-sheet-grid .eds-field--checkbox > label > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.marks-sheet-grid .eds-field {
+  margin: 0;
+}
+
+/* Keep the per-row marks box compact so the grid stays readable on laptop heights. */
+.marks-sheet-grid td .eds-field input[type="number"] {
+  max-width: 8rem;
+}
+
+/* Hide the error placeholder row so empty cells don't add vertical padding to every row. */
+.marks-sheet-grid .eds-field__error-placeholder {
+  display: none;
+}

@@ -445,3 +445,13 @@ Applies to every tenant type; no permission is added or removed (all actions sta
 - **A class has one lesson at a time.** Adding or moving a period refuses a busy class, teacher or room in plain words (who is there, and what to do next); the grid offers "Swap these two lessons" or "Choose another time".
 - **The grid shows the timetable that applies today** unless a date is picked; later published changes are counted in the hint.
 - **Every failure says how to fix it**, with a button to the right screen where one exists, or "Try again" for network and server errors.
+
+### TPA-20 — Two approvers for money and salary, one approver elsewhere (2026-12-17)
+Closes QA items **S-02** and **S-10** ("who gives the final approval").
+- **Decision (user, 2026-12-16, "go with recommended"):** money and salary items keep **two** approvers (the first approver, then a final Management step); every other kind of approval needs **one** approver. This is the same rule already ratified in **TPA-16** (2026-12-05) for standalone schools, now confirmed as the general intent for S-02/S-10.
+- **Status:** no code change — the approval chains already follow TPA-16. This entry exists only to mark S-02/S-10 closed and to point future readers at TPA-16 for the exact ladder and fallbacks.
+
+### TPA-21 — "Return for correction" (S-13) is still OPEN — conflicts with TPA-16 (2026-12-17)
+- **User asked for (2026-12-16):** add a "return for correction" (send-back) step to leave and marks approvals, so an approver can hand a request back to be fixed instead of rejecting it.
+- **Conflict flagged, not resolved:** **TPA-16** (2026-12-05) explicitly decided **"No send-back: an approver rejects with a reason and the requester submits again."** Building S-13 would reverse that ratified decision.
+- **Status: BLOCKED pending the user's choice** between (a) keep TPA-16 "reject + resubmit" everywhere, (b) allow send-back only for leave and marks (a named exception to TPA-16), or (c) replace TPA-16's no-send-back rule entirely. No code written until this is decided.

@@ -2,13 +2,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, EmptyState, ErrorState, Panel, SkeletonText } from "../../../design-system/components";
 import { ButtonLink } from "./ButtonLink";
 import { sharedGet } from "../api/sharedGet";
+import { formatTime } from "../../../utils/dateUtils";
 
 type FeedRow = Record<string, unknown>;
+
+// day_of_week is 1 = Monday … 7 = Sunday (matches the timetable's DAYS[dayOfWeek - 1]).
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 const FRIENDLY_KEYS: Record<string, string> = {
   installment_no: "Instalment", installmentNo: "Instalment", billed_amount: "Amount", billedAmount: "Amount",
   net_amount: "Amount", netAmount: "Amount", due_date: "Due", dueDate: "Due", outstanding_amount: "Still to pay",
   outstandingAmount: "Still to pay", paid_amount: "Paid", paidAmount: "Paid",
+  // UX-32: plain labels for timetable feed fields that used to read as raw column names.
+  start_time: "Starts", startTime: "Starts", end_time: "Ends", endTime: "Ends",
+  day_of_week: "Day", dayOfWeek: "Day", period_no: "Period", periodNo: "Period",
 };
 /** Plain label for a data field, never the raw column name. */
 function friendlyKey(key: string): string {
@@ -16,10 +23,17 @@ function friendlyKey(key: string): string {
   const words = key.replace(/([A-Z])/g, " $1").replace(/_/g, " ").trim().toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
-/** Money fields show with the rupee sign and two decimals. */
+/** Money fields show with the rupee sign and two decimals; times and weekdays read for people (UX-32). */
 function friendlyValue(key: string, value: unknown): string {
   if (/amount/i.test(key) && value != null && value !== "" && !Number.isNaN(Number(value))) {
     return "₹" + Number(value).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  // UX-32: "09:00:00" -> "9:00 am", "2" (day_of_week) -> "Tuesday".
+  if (/(^|_)time$|Time$/.test(key) && typeof value === "string" && /^\d{1,2}:\d{2}(:\d{2})?$/.test(value)) {
+    return formatTime(value);
+  }
+  if ((key === "day_of_week" || key === "dayOfWeek") && value != null && WEEKDAYS[Number(value) - 1]) {
+    return WEEKDAYS[Number(value) - 1];
   }
   return displayValue(value);
 }
@@ -80,7 +94,7 @@ export function RolePortalFeed({ title, endpoint, emptyTitle, emptyMessage, desc
         <ul className="app-dashboard__feed-list">
           {rows.map((row,index)=>{
             const titleText=displayValue(row.title ?? row.examName ?? row.exam_name ?? row.subjectName ?? row.subject_name ?? row.class_or_program ?? row.sectionName ?? row.receiptLabel ?? row.receipt_label ?? (row.installment_no ? "Installment " + row.installment_no : row.attendance_percentage != null ? "Attendance summary" : row.remainingDays != null ? "Leave balance" : "Update"));
-            const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","subjectName","sectionName","receiptLabel","receipt_label"].includes(key)).slice(0,3);
+            const detail=Object.entries(row).filter(([key,value])=>!/(?:_id|Id|_key|Key)$/i.test(key) && key.toLowerCase()!=="id" && value!=null && !["title","examName","exam_name","subjectName","subject_name","sectionName","section_name","class_or_program","receiptLabel","receipt_label"].includes(key)).slice(0,3);
             return <li key={String(row.item_key ?? row.slot_key ?? `${titleText}-${index}`)}><strong>{titleText}</strong>{detail.length>0 && <span>{detail.map(([key,value])=>friendlyKey(key)+": "+friendlyValue(key,value)).join(" · ")}</span>}{actionHref && (!actionHrefField || row[actionHrefField] != null) && <ButtonLink to={actionHrefField ? `${actionHref}${actionQueryParam ? `?${actionQueryParam}=${encodeURIComponent(String(row[actionHrefField]))}` : ""}` : actionHref}>{actionLabel ?? "Open"}</ButtonLink>}</li>;
           })}
         </ul>

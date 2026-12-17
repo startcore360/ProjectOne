@@ -44,5 +44,5 @@ export default function DashboardPage() {
     return <RoleWorkspace name={name} roleCode={user.roleCode} />;
   }
 
-  return <GenericWorkspace name={name} userType={user?.userType ?? "SYSTEM"} />;
+  return <GenericWorkspace name={name} userType={user?.userType ?? "SYSTEM"} roleName={user?.roleName ?? null} />;
 }
