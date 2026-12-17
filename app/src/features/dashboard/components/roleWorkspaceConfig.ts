@@ -90,7 +90,7 @@ export function buildQuickActions(
 
 const PRINCIPAL_METRICS: MetricSpec[] = [
   { key: "studentAttendanceToday", label: "Attendance today", icon: "users", href: "/academic/attendance" },
-  { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text", href: "/academic/results" },
+  { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text", href: "/academic/marks" },
   { key: "overdueFees", label: "Overdue fees", icon: "clock", href: "/finance/invoices" },
   { key: "staffOnLeave", label: "Staff on leave", icon: "users", href: "/admin/institutions" },
   { key: "pendingApprovals", label: "Pending approvals", icon: "file-text", href: "/approvals" },

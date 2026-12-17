@@ -56,7 +56,7 @@ public class TenantBrandingService {
      * reads and needs no wider access than the logo and colours do.
      */
     public record Branding(boolean hasLogo, UUID logoVersion, String primary, String accent, boolean colorsAllowed,
-                           String tenantName) {
+                           String tenantName, String tenantType) {
     }
 
     public record Logo(byte[] content, String contentType) {
@@ -79,7 +79,8 @@ public class TenantBrandingService {
         Tenant tenant = tenant(tenantId);
         Map<String, String> colors = parseColors(tenant.getBrandingColors());
         return new Branding(tenant.getBrandingLogoStorageKey() != null, tenant.getBrandingLogoFileRef(),
-                colors.get("primary"), colors.get("accent"), colorsAllowed(tenant), tenant.getTenantName());
+                colors.get("primary"), colors.get("accent"), colorsAllowed(tenant), tenant.getTenantName(),
+                tenant.getTenantType());
     }
 
     public Logo logo(UUID tenantId) {

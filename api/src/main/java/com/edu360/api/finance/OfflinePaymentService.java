@@ -235,8 +235,34 @@ public class OfflinePaymentService {
                     .addValue("institutionId", institutionId).addValue("financialYear", financialYear),
                 rs -> rs.next() ? rs.getString(1) : null);
         if (prefix == null) {
-            throw new BusinessRuleViolationException("RECEIPT_SEQUENCE_MISSING",
-                    "Receipt sequence is not configured for this institution and financial year.");
+            // NEW-03: no receipt sequence exists for this institution and financial year, and there is
+            // no setup screen to create one, so fee collection dead-ended with RECEIPT_SEQUENCE_MISSING
+            // and no payment could ever be recorded. Create a sensible default sequence on first use
+            // instead. The advisory lock serialises the very first creation, because there is no unique
+            // constraint on (institution_id, financial_year): without it two cashiers starting at the
+            // same instant could insert two sequences, and next_receipt_number would then update more
+            // than one row. The lock is transaction-scoped and releases on commit/rollback.
+            jdbc.update("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))",
+                    new MapSqlParameterSource().addValue("k",
+                            tenantId + ":" + institutionId + ":" + financialYear));
+            prefix = jdbc.query("""
+                SELECT prefix FROM app.receipt_sequence
+                 WHERE tenant_id=:tenantId AND institution_id=:institutionId AND financial_year=:financialYear
+                """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                            .addValue("institutionId", institutionId).addValue("financialYear", financialYear),
+                    rs -> rs.next() ? rs.getString(1) : null);
+            if (prefix == null) {
+                prefix = "R" + (financialYear % 100) + "/";
+                jdbc.update("""
+                    INSERT INTO app.receipt_sequence
+                      (tenant_id, receipt_sequence_id, institution_id, financial_year, prefix,
+                       last_number, created_by, updated_by)
+                    VALUES (:tenantId, :seqId, :institutionId, :financialYear, :prefix, 0, :actorId, :actorId)
+                    """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                            .addValue("seqId", UUID.randomUUID()).addValue("institutionId", institutionId)
+                            .addValue("financialYear", financialYear).addValue("prefix", prefix)
+                            .addValue("actorId", actor.userAccountId()));
+            }
         }
         Integer receiptNumber = jdbc.queryForObject("SELECT app.next_receipt_number(:tenantId,:institutionId,:financialYear)",
                 new MapSqlParameterSource().addValue("tenantId", tenantId)

@@ -388,6 +388,58 @@ export default function StaffLeavePolicyPage() {
     }
   }
 
+  // UX-18: a new tenant starts with no leave types, so the staff-leave screens have nothing to pick
+  // and the page reads "No staff leave types found." This one-click action seeds the common Indian
+  // school set through the same create endpoint (so the same permission and safe zero-entitlement
+  // defaults apply); any type whose name already exists is skipped, so it is safe to press twice.
+  const STANDARD_LEAVE_TYPES: Array<{ leaveName: string; tracksBalance: boolean; isLossOfPay: boolean }> = [
+    { leaveName: "Casual leave", tracksBalance: true, isLossOfPay: false },
+    { leaveName: "Sick leave", tracksBalance: true, isLossOfPay: false },
+    { leaveName: "Earned leave", tracksBalance: true, isLossOfPay: false },
+    { leaveName: "Maternity leave", tracksBalance: true, isLossOfPay: false },
+    { leaveName: "Paternity leave", tracksBalance: true, isLossOfPay: false },
+    { leaveName: "Loss of pay", tracksBalance: false, isLossOfPay: true },
+  ];
+
+  async function addStandardLeaveTypes() {
+    const existing = new Set(leaveTypes.map((t) => t.leaveName.trim().toLowerCase()));
+    const toAdd = STANDARD_LEAVE_TYPES.filter((t) => !existing.has(t.leaveName.toLowerCase()));
+    if (toAdd.length === 0) {
+      setError("");
+      setSuccess("The standard leave types are already present.");
+      return;
+    }
+    setTypeSaving(true);
+    setError("");
+    setSuccess("");
+    try {
+      let added = 0;
+      for (const t of toAdd) {
+        await staffLeavePolicyService.createLeaveType(tenantId, institutionId, {
+          leaveCode: codeFromName(t.leaveName),
+          leaveName: t.leaveName,
+          tracksBalance: t.tracksBalance,
+          isLossOfPay: t.isLossOfPay,
+        });
+        added += 1;
+      }
+      setSuccess(
+        `Added ${added} standard leave type${added === 1 ? "" : "s"} with zero-entitlement safe policies. Set each type's days for teaching, non-teaching and contract staff before using it.`,
+      );
+      await load();
+    } catch (cause) {
+      const status = (cause as { response?: { status?: number } })?.response?.status;
+      setDenied(status === 403);
+      setError(
+        status === 403
+          ? "You are not allowed to add leave types. Ask your Admin to review access, or contact EDU 360 support."
+          : "Some standard leave types could not be added. Reload the page to see which were saved, then try again.",
+      );
+    } finally {
+      setTypeSaving(false);
+    }
+  }
+
   async function renameLeaveType(item: StaffLeaveType) {
     const leaveName = (typeNameDrafts[item.leaveTypeId] ?? "").trim();
     if (!leaveName || leaveName.length > 60) {
@@ -676,6 +728,14 @@ export default function StaffLeavePolicyPage() {
                 disabled={typeSaving || !tenantId || !institutionId}
               >
                 {typeSaving ? "Saving…" : "Add leave type"}
+              </Button>
+              {/* UX-18: quick-start the common set so a new tenant is not stuck with no types. */}
+              <Button
+                variant="secondary"
+                onClick={() => void addStandardLeaveTypes()}
+                disabled={typeSaving || !tenantId || !institutionId}
+              >
+                Add standard leave types
               </Button>
             </div>
           </Panel>

@@ -744,6 +744,12 @@ export default function TimetableGridView() {
   }, [tenantId, institutionId]);
   const pattern = useMemo(() => dayPattern(weeklyRules), [weeklyRules]);
   const sectionClassId = sections.find((item) => item.sectionId === sectionId)?.classId ?? null;
+  // CI-005: the class/section picker must not offer archived sections (e.g. a duplicate "Grade 1 - A"
+  // left behind). The full list stays available for labelling existing slots.
+  const activeSections = useMemo(
+    () => sections.filter((item) => item.status === "ACTIVE"),
+    [sections],
+  );
   const bell = useMemo(
     () =>
       sessionId
@@ -934,9 +940,9 @@ export default function TimetableGridView() {
   }, [canBuild, stepChosen, slotsLoading, sessionId, slots.length, draftRun]);
   // Builders see one class at a time: pick the first class when none is chosen.
   useEffect(() => {
-    if (canBuild && viewMode === "SECTION" && !sectionId && sections.length > 0)
-      setSectionId(sections[0].sectionId);
-  }, [canBuild, viewMode, sectionId, sections]);
+    if (canBuild && viewMode === "SECTION" && !sectionId && activeSections.length > 0)
+      setSectionId(activeSections[0].sectionId);
+  }, [canBuild, viewMode, sectionId, activeSections]);
   async function publishDraftRun() {
     if (!tenantId || !draftRun) return;
     setBusy(true);
@@ -1332,7 +1338,7 @@ export default function TimetableGridView() {
               onChange={(e) => setSectionId(e.target.value)}
             >
               <option value="">All classes</option>
-              {sections.map((item) => (
+              {activeSections.map((item) => (
                 <option key={item.sectionId} value={item.sectionId}>
                   {sectionDisplayLabel(item, schoolClasses)}
                 </option>
@@ -1396,9 +1402,9 @@ export default function TimetableGridView() {
             </Button>
           </div>
         )}
-        {canBuild && builderStep === 3 && viewMode === "SECTION" && sections.length > 0 && (
+        {canBuild && builderStep === 3 && viewMode === "SECTION" && activeSections.length > 0 && (
           <div className="tt-class-tabs" role="group" aria-label="Class">
-            {sections.map((item) => (
+            {activeSections.map((item) => (
               <button
                 key={item.sectionId}
                 type="button"

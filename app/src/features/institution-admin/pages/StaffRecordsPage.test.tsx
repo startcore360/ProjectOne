@@ -32,6 +32,7 @@ vi.mock("../api/staffService", () => ({
     listServiceRecords: vi.fn(),
     addServiceRecord: vi.fn(),
     uploadDocument: vi.fn(),
+    profileSummary: vi.fn(),
   },
 }));
 
@@ -118,6 +119,7 @@ describe("StaffRecordsPage", () => {
     vi.mocked(staffService.listAssignments).mockResolvedValue([] as never);
     vi.mocked(staffService.listDocuments).mockResolvedValue([] as never);
     vi.mocked(staffService.listServiceRecords).mockResolvedValue([] as never);
+    vi.mocked(staffService.profileSummary).mockResolvedValue({ roles: [], subjects: [] } as never);
     renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"], "/admin/staff/staff-1");
 
     fireEvent.click(await screen.findByRole("tab", { name: "Profile" }));

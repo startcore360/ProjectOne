@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Button, EmptyState, ErrorState, Panel, SkeletonText } from "../../../design-system/components";
 import { ButtonLink } from "./ButtonLink";
 import { sharedGet } from "../api/sharedGet";
-import { formatTime } from "../../../utils/dateUtils";
+import { formatTime, formatDay, formatDateTime } from "../../../utils/dateUtils";
 
 type FeedRow = Record<string, unknown>;
 
@@ -41,7 +41,9 @@ function friendlyValue(key: string, value: unknown): string {
 function displayValue(value: unknown): string {
   if (value == null || value === "") return "—";
   if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return new Date(value).toLocaleString();
+  // UX-NEW-03/04/05: dates read "18 Dec 2026", not ISO or US MM/DD/YYYY.
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value)) return formatDateTime(value);
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDay(value);
   return String(value);
 }
 

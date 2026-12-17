@@ -7,6 +7,7 @@ import authReducer, { setUser } from "../store/slices/authSlice";
 import platformPermissionsReducer, { setPlatformPermissions } from "../store/slices/platformPermissionsSlice";
 import type { SupportSessionState } from "../features/support/useSupportSession";
 import AppLayout from "./AppLayout";
+import { useTenantBranding } from "../features/branding/useTenantBranding";
 
 vi.setConfig({ testTimeout: 15000, hookTimeout: 15000 });
 
@@ -305,5 +306,27 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     expect(skip).toHaveAttribute("href", "#main-content");
     fireEvent.click(skip);
     expect(screen.getByRole("main")).toHaveFocus();
+  });
+
+  it("UX-21: labels the scope from the tenant kind, so a school's Management sees School, not University", () => {
+    mockCanTenantAny.mockReturnValue(true);
+    vi.mocked(useTenantBranding).mockReturnValue({
+      logoUrl: null,
+      tenantName: "Claude Institution",
+      tenantType: "STANDALONE_SCHOOL",
+      loading: false,
+    });
+    try {
+      renderLayout({
+        ...UNIVERSITY_ADMIN,
+        roleCode: "MANAGEMENT",
+        roleName: "Management",
+      });
+      const context = document.querySelector(".app-topbar__context");
+      expect(context?.textContent).toContain("School");
+      expect(context?.textContent).not.toContain("University");
+    } finally {
+      vi.mocked(useTenantBranding).mockReturnValue({ logoUrl: null, primaryColor: null } as never);
+    }
   });
 });

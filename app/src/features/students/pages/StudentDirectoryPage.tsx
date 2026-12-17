@@ -694,10 +694,15 @@ export function StudentDetailPage() {
         description={`Student code ${String(profile.student_code ?? "—")} · ${readable(profile.status)}`}
         actions={
           <>
-            <Button onClick={() => openDialog("edit")}>Edit profile</Button>
-            <Button variant="secondary" onClick={() => openDialog("status")}>
-              Change status
-            </Button>
+            {/* UX-23: only show actions the role can actually use. The server enforces these too
+                (STUDENT_RECORD_EDIT / STUDENT_STATUS_CHANGE); a class teacher, for example, has
+                neither, so used to see buttons that always failed. */}
+            {can("STUDENT_RECORD_EDIT") && <Button onClick={() => openDialog("edit")}>Edit profile</Button>}
+            {can("STUDENT_STATUS_CHANGE") && (
+              <Button variant="secondary" onClick={() => openDialog("status")}>
+                Change status
+              </Button>
+            )}
             {back}
           </>
         }

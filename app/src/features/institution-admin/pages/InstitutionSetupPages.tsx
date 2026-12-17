@@ -4616,7 +4616,15 @@ export function AcademicStructurePage() {
           });
         }}
       />
-      {archiveTarget && (
+      {archiveTarget && (() => {
+        // CI-002: a class cannot be archived while any of its sections are still active - the server
+        // rejects it. Checking the already-loaded sections here warns up front, inside the confirm
+        // dialog, instead of letting the user confirm and only then see an error toast.
+        const blockingSections = archiveTarget.kind === "class"
+          ? schoolSections.filter((s) => s.classId === archiveTarget.id && s.status === "ACTIVE")
+          : [];
+        const blocked = blockingSections.length > 0;
+        return (
         <Modal
           isOpen
           onClose={() => {
@@ -4630,6 +4638,13 @@ export function AcademicStructurePage() {
           description={`Are you sure you want to archive “${archiveTarget.name}”? It will no longer be used for new students, timetables or teachers. It is kept in the records and is not deleted.`}
           size="sm"
         >
+          {blocked && (
+            <Notice tone="warning" inline>
+              This class still has {blockingSections.length} active section
+              {blockingSections.length === 1 ? "" : "s"} ({blockingSections.map((s) => s.sectionName).join(", ")}).
+              Archive its sections first, then archive the class.
+            </Notice>
+          )}
           {archiveError && <Notice tone="danger">{archiveError}</Notice>}
           <div className="app-inline-actions">
             <Button
@@ -4644,13 +4659,15 @@ export function AcademicStructurePage() {
               type="button"
               variant="danger"
               busy={archiveBusy}
+              disabled={blocked}
               onClick={() => void archiveStructureRecord()}
             >
               Archive record
             </Button>
           </div>
         </Modal>
-      )}
+        );
+      })()}
 
       {/* Add Department Modal */}
       <AddDepartmentModal

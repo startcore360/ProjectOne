@@ -427,16 +427,21 @@ export default function StaffRecordsPage() {
         setAssignments(assignmentRows);
         setDocuments(documentRows);
         setRecords(serviceRows);
-        // PDF-SA-1/2: role + subjects for the header. Best-effort — a failure here must not hide the profile.
+        // PDF-SA-1/2: role + subjects for the header. Best-effort — a failure here must not hide the
+        // profile, so it is wrapped against even a synchronous throw (which would otherwise fall into
+        // the outer catch and show an error state instead of the tabs).
         setSummary(null);
-        staffService
-          .profileSummary(tenantId, id)
-          .then((result) => {
-            if (latestStaffIdRef.current === id) setSummary(result);
-          })
-          .catch(() => {
-            /* leave the header without the role/subjects line */
-          });
+        try {
+          void Promise.resolve(staffService.profileSummary(tenantId, id))
+            .then((result) => {
+              if (latestStaffIdRef.current === id) setSummary(result);
+            })
+            .catch(() => {
+              /* leave the header without the role/subjects line */
+            });
+        } catch {
+          /* leave the header without the role/subjects line */
+        }
       } catch (error) {
         if (latestStaffIdRef.current !== id) return;
         setDetailError(getApiErrorMessage(error));

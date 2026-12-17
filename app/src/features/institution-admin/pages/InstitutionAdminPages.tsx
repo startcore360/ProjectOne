@@ -245,7 +245,11 @@ export function InstitutionsPage() {
         }
       />
 
-      {!canManageInstitutions && (
+      {/* UX-20: the go-live readiness check resolves a moment after the page first paints, and its
+          warning banner used to drop in above the table and shove everything down (layout shift).
+          loading stays true until that check finishes, so gating every load-time banner on !loading
+          makes them all appear together with the content in one pass instead of jumping. */}
+      {!loading && !canManageInstitutions && (
         <Notice tone="info">
           {standaloneAdmin ? (
             <>
@@ -269,7 +273,7 @@ export function InstitutionsPage() {
         </Notice>
       )}
 
-      {goLiveCheckError && (
+      {!loading && goLiveCheckError && (
         <Notice tone="danger">
           {goLiveCheckError}{" "}
           <Button variant="secondary" size="sm" onClick={() => void fetchInstitutions()}>
@@ -278,7 +282,7 @@ export function InstitutionsPage() {
         </Notice>
       )}
 
-      {goLiveCheck && !goLiveCheck.ready && (
+      {!loading && goLiveCheck && !goLiveCheck.ready && (
         <Notice tone="warning" title="Go-live readiness warning.">
           These leave approver settings must be set before institutions can go live:
           <ul>

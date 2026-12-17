@@ -87,7 +87,7 @@ export default function AppLayout() {
   const user = useAppSelector((s) => s.auth.user);
   const { isSupportSession, session } = useSupportSession();
   // E1-S4: tenant users see their tenant's logo and colours; the platform console never does.
-  const { logoUrl: tenantLogoUrl, tenantName, loading: tenantBrandingLoading } =
+  const { logoUrl: tenantLogoUrl, tenantName, tenantType, loading: tenantBrandingLoading } =
     useTenantBranding(user?.platformRole ? null : user?.tenantId);
   useLiveSocket(user?.tenantId ?? null, Boolean(user?.platformRole));
   const navigate = useNavigate();
@@ -265,13 +265,21 @@ export default function AppLayout() {
   const ownRoleCode = user?.roleCode;
   const ownRoleProfile = ownRoleCode ? roleDashboardByCode(ownRoleCode) : undefined;
   const ownRoleLevel = ownRoleProfile?.level;
-  const labelIsUniversity =
-    ownRoleLevel === "University" || ownRoleLevel === "Tenant" ||
-    ownRoleCode === "UNIVERSITY_ADMIN" || ownRoleCode === "VICE_CHANCELLOR";
-  const labelIsCollege =
-    ownRoleLevel === "College" || ownRoleCode === "COLLEGE_ADMIN" || ownRoleCode === "PRINCIPAL_COLLEGE";
-  const labelIsSchool =
-    ownRoleLevel === "School" || ownRoleCode === "SCHOOL_ADMIN" || ownRoleCode === "SCHOOL_PRINCIPAL";
+  // UX-21: the scope label ("University"/"College"/"School" in the top breadcrumb) must follow the
+  // TENANT's kind, not the role level. A tenant-wide role (Management) has level "Tenant", which used
+  // to fall through to "University" even inside a school, so a school's Management saw
+  // "… / University / Overview". When the tenant type is known it is the ground truth; the role-based
+  // guess is only a fallback for when branding has not loaded yet.
+  const labelIsUniversity = tenantType
+    ? tenantType === "UNIVERSITY_GROUP"
+    : (ownRoleLevel === "University" || ownRoleLevel === "Tenant" ||
+       ownRoleCode === "UNIVERSITY_ADMIN" || ownRoleCode === "VICE_CHANCELLOR");
+  const labelIsCollege = tenantType
+    ? tenantType === "STANDALONE_COLLEGE"
+    : (ownRoleLevel === "College" || ownRoleCode === "COLLEGE_ADMIN" || ownRoleCode === "PRINCIPAL_COLLEGE");
+  const labelIsSchool = tenantType
+    ? tenantType === "STANDALONE_SCHOOL"
+    : (ownRoleLevel === "School" || ownRoleCode === "SCHOOL_ADMIN" || ownRoleCode === "SCHOOL_PRINCIPAL");
 
   const role = isSupportSession
     ? (session?.ticketNumber ? `Support (${session.ticketNumber})` : "Support Operator")

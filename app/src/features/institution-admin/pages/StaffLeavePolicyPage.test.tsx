@@ -112,6 +112,20 @@ describe("StaffLeavePolicyPage", () => {
     expect(screen.getByRole("button", { name: "Preview carry-forward" })).toBeInTheDocument();
   });
 
+  it("UX-18: adds the standard leave types in one click, skipping any that already exist", async () => {
+    vi.mocked(staffLeavePolicyService.createLeaveType).mockResolvedValue({ data: {} } as never);
+    renderPolicyPage();
+    await screen.findByText("Casual leave");
+    openTab("Leave types");
+    fireEvent.click(await screen.findByRole("button", { name: "Add standard leave types" }));
+    // Casual leave is already present, so only the other five standard types are created.
+    await waitFor(() => expect(staffLeavePolicyService.createLeaveType).toHaveBeenCalledTimes(5));
+    const names = vi.mocked(staffLeavePolicyService.createLeaveType).mock.calls.map((c) => c[2].leaveName);
+    expect(names).toContain("Sick leave");
+    expect(names).toContain("Loss of pay");
+    expect(names).not.toContain("Casual leave");
+  });
+
   it("keeps the chosen basis while the number is cleared and saves a monthly entitlement above 1", async () => {
     vi.mocked(staffLeavePolicyService.save).mockResolvedValue({ data: {} } as never);
     renderPolicyPage();

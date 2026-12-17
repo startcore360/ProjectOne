@@ -120,7 +120,7 @@ export default function LoginPage() {
     setError("");
     setNotice("");
     if (!email.trim() || !password) {
-      setError("Enter your email and password.");
+      setError("Enter your email or student ID and password.");
       return;
     }
     if (step === "code" && !/^[0-9]{6}$/.test(code)) {
@@ -359,15 +359,20 @@ export default function LoginPage() {
           </div>
         ) : (
         <Form onSubmit={submit} noValidate>
+          {/* NEW-06: staff and platform users sign in with their email; students sign in with their
+              student ID (their account has no email). The server already accepts either - it treats a
+              non-email identifier as a student code (AuthService). Using type="email" here made the
+              design-system field reject a student ID with "Enter a valid email address", so students
+              could never sign in. type="text" accepts both; the server still validates the account. */}
           <TextField
             id="login-email"
-            label="Email"
-            type="email"
-            autoComplete="email"
+            label="Email or student ID"
+            type="text"
+            autoComplete="username"
             autoCapitalize="none"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
+            placeholder="you@example.com or your student ID"
             required
           />
           <PasswordField

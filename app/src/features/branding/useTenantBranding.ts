@@ -8,6 +8,9 @@ type Branding = {
   accent: string | null;
   // platform.tenant.tenant_name - the school/institution name shown in the app shell.
   tenantName?: string | null;
+  // platform.tenant.tenant_type (STANDALONE_SCHOOL / STANDALONE_COLLEGE / UNIVERSITY_GROUP) - lets
+  // the shell label the scope "School"/"College"/"University" instead of defaulting to "University".
+  tenantType?: string | null;
 };
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -70,6 +73,8 @@ export interface TenantBrandingState {
   logoUrl: string | null;
   /** The tenant's display name; null when unknown (failed fetch, platform user, blank name). */
   tenantName: string | null;
+  /** The tenant kind (STANDALONE_SCHOOL / STANDALONE_COLLEGE / UNIVERSITY_GROUP); null when unknown. */
+  tenantType: string | null;
   /** True until the first branding response (or failure) for this tenant has arrived. */
   loading: boolean;
 }
@@ -78,12 +83,17 @@ function nameOf(cached: CachedBranding | undefined): string | null {
   return cached?.data.tenantName?.trim() || null;
 }
 
+function typeOf(cached: CachedBranding | undefined): string | null {
+  return cached?.data.tenantType?.trim() || null;
+}
+
 export function useTenantBranding(tenantId: string | null | undefined): TenantBrandingState {
   const [logoUrl, setLogoUrl] = useState<string | null>(() => {
     if (!tenantId) return null;
     return brandingCache.get(tenantId)?.objectUrl ?? null;
   });
   const [tenantName, setTenantName] = useState<string | null>(() => (tenantId ? nameOf(brandingCache.get(tenantId)) : null));
+  const [tenantType, setTenantType] = useState<string | null>(() => (tenantId ? typeOf(brandingCache.get(tenantId)) : null));
   const [loading, setLoading] = useState<boolean>(() => !!tenantId && !brandingCache.has(tenantId));
 
   useEffect(() => {
@@ -91,6 +101,7 @@ export function useTenantBranding(tenantId: string | null | undefined): TenantBr
       void Promise.resolve().then(() => {
         setLogoUrl(null);
         setTenantName(null);
+        setTenantType(null);
         setLoading(false);
       });
       return undefined;
@@ -116,6 +127,7 @@ export function useTenantBranding(tenantId: string | null | undefined): TenantBr
       if (active) {
         setLogoUrl(objectUrl);
         setTenantName(nameOf(cached));
+        setTenantType(typeOf(cached));
         setLoading(false);
       }
     };
@@ -146,6 +158,6 @@ export function useTenantBranding(tenantId: string | null | undefined): TenantBr
     };
   }, [tenantId]);
 
-  return { logoUrl, tenantName, loading };
+  return { logoUrl, tenantName, tenantType, loading };
 }
 

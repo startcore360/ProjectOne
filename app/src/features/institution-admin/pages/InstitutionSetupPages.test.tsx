@@ -1004,6 +1004,31 @@ describe("Institution setup action screens", () => {
     expect(screen.getByRole("button", { name: "Archive record" })).toBeInTheDocument();
   });
 
+  it("CI-002: warns before confirm and blocks archiving a class that still has active sections", async () => {
+    const institutionId = "55555555-5555-5555-5555-555555555555";
+    const sessionId = "88888888-8888-8888-8888-888888888888";
+    const g1 = { classId: "c1", institutionId, className: "Grade 1", displayOrder: 0, studentLoginEnabled: false, status: "ACTIVE", rowVersion: 1 };
+    const sec = { sectionId: "s1", institutionId, academicSessionId: sessionId, semesterId: null, classId: "c1", sectionName: "A", status: "ACTIVE", capacity: 40, rowVersion: 3 };
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) =>
+      Promise.resolve({
+        data: url.endsWith("/classes")
+          ? [g1]
+          : url.endsWith("/sections")
+            ? [sec]
+            : [{ academicSessionId: sessionId, sessionLabel: "2026–27", startDate: "2026-06-01", endDate: "2027-05-31", status: "ACTIVE" }],
+      }),
+    );
+    renderWithTenant(<AcademicStructurePage />, TENANT_ID, "SCHOOL_ADMIN");
+    fireEvent.change(screen.getByLabelText(/Institution|registered institutions/i), {
+      target: { value: institutionId },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
+    await screen.findAllByText("Grade 1");
+    fireEvent.click(screen.getByRole("button", { name: "Archive" }));
+    expect(await screen.findByText(/still has 1 active section/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Archive record" })).toBeDisabled();
+  });
+
   it("moves a class up by swapping positions with the class above", async () => {
     const institutionId = "55555555-5555-5555-5555-555555555555";
     const lkg = { classId: "c1", institutionId, className: "LKG", displayOrder: 0, studentLoginEnabled: false, status: "ACTIVE", rowVersion: 2 };

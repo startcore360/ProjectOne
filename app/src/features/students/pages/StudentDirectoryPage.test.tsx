@@ -34,7 +34,11 @@ const store = configureStore({
   reducer: {
     auth: (state = { user: { tenantId: "tenant-1" } }) => state,
     tenantPermissions: (
-      state = { current: { allowedActions: ["USER_BULK_UPLOAD"] }, loading: false, error: null },
+      state = {
+        current: { allowedActions: ["USER_BULK_UPLOAD", "STUDENT_RECORD_EDIT", "STUDENT_STATUS_CHANGE"] },
+        loading: false,
+        error: null,
+      },
     ) => state,
   },
 });
@@ -179,6 +183,31 @@ describe("StudentDirectoryPage", () => {
         expect.objectContaining({ fullName: "Asha R." }),
       ),
     );
+  });
+
+  it("UX-23: hides Edit profile and Change status for a role that lacks those actions", async () => {
+    const readOnlyStore = configureStore({
+      reducer: {
+        auth: (state = { user: { tenantId: "tenant-1" } }) => state,
+        tenantPermissions: (
+          // No STUDENT_RECORD_EDIT / STUDENT_STATUS_CHANGE, and nothing that opens the overview tab,
+          // so the detail page lands on the plain Profile tab with the action buttons hidden.
+          state = { current: { allowedActions: ["USER_BULK_UPLOAD"] }, loading: false, error: null },
+        ) => state,
+      },
+    });
+    render(
+      <Provider store={readOnlyStore}>
+        <MemoryRouter initialEntries={["/admin/students/student-1"]}>
+          <Routes>
+            <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+    expect(await screen.findByRole("heading", { name: "Asha Rao" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit profile" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Change status" })).toBeNull();
   });
 
   it("opens student details, adds a guardian, saves preferences and refreshes the guardian list", async () => {

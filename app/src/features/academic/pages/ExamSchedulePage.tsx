@@ -16,6 +16,7 @@ import {
   TextField,
 } from "../../../design-system/components";
 import { useInstitutions } from "../../../hooks";
+import { formatDay } from "../../../utils/dateUtils";
 import {
   institutionService,
   type AcademicSessionItem,
@@ -54,18 +55,14 @@ const CYCLE_TYPES = [
 ];
 
 /**
- * Show a date the way the person's clock reads it. A plain "2026-12-10" stays as it is.
- * A timestamp such as "2026-12-09T18:30:00.000Z" is converted to local time, so it shows Dec 10 in India
- * instead of the UTC day before.
+ * Show an exam date in the app's one date style ("18 Dec 2026"). This used to call
+ * toLocaleDateString() with no locale, so on a US-locale browser the Exams page showed MM/DD/YYYY
+ * while the rest of the app shows DD-MM style — the shared formatDay keeps every screen consistent.
+ * formatDay returns "—" for an empty value; the table previously showed a blank cell, so keep that.
  */
 function formatExamDate(value: string | null | undefined): string {
   if (!value) return "";
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    const [year, month, day] = value.split("-").map(Number);
-    return new Date(year, month - 1, day).toLocaleDateString();
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleDateString();
+  return formatDay(value);
 }
 
 /**

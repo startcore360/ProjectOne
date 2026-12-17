@@ -360,8 +360,32 @@ public class PaymentReconciliationService {
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("institutionId", institutionId).addValue("financialYear", financialYear),
                 rs -> rs.next() ? rs.getString(1) : null);
-        if (prefix == null) throw new BusinessRuleViolationException("RECEIPT_SEQUENCE_MISSING",
-                "Receipt sequence is not configured for this institution and financial year.");
+        if (prefix == null) {
+            // NEW-03: auto-create a default receipt sequence on first use instead of failing, the same
+            // as the offline payment path (OfflinePaymentService). Serialised by an advisory lock
+            // because there is no unique constraint on (institution_id, financial_year).
+            jdbc.update("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))",
+                    new MapSqlParameterSource().addValue("k",
+                            tenantId + ":" + institutionId + ":" + financialYear));
+            prefix = jdbc.query("""
+                SELECT prefix FROM app.receipt_sequence
+                 WHERE tenant_id=:tenantId AND institution_id=:institutionId AND financial_year=:financialYear
+                """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                            .addValue("institutionId", institutionId).addValue("financialYear", financialYear),
+                    rs -> rs.next() ? rs.getString(1) : null);
+            if (prefix == null) {
+                prefix = "R" + (financialYear % 100) + "/";
+                jdbc.update("""
+                    INSERT INTO app.receipt_sequence
+                      (tenant_id, receipt_sequence_id, institution_id, financial_year, prefix,
+                       last_number, created_by, updated_by)
+                    VALUES (:tenantId, :seqId, :institutionId, :financialYear, :prefix, 0, :actorId, :actorId)
+                    """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                            .addValue("seqId", UUID.randomUUID()).addValue("institutionId", institutionId)
+                            .addValue("financialYear", financialYear).addValue("prefix", prefix)
+                            .addValue("actorId", actorId));
+            }
+        }
         Integer number = jdbc.queryForObject("SELECT app.next_receipt_number(:tenantId,:institutionId,:financialYear)",
                 new MapSqlParameterSource().addValue("tenantId", tenantId)
                         .addValue("institutionId", institutionId).addValue("financialYear", financialYear), Integer.class);

@@ -23,11 +23,15 @@ type Invoice = {
   status: string;
 };
 
+// CI-014: show paise (two decimals), matching the invoice list. Rounding the summary tiles to whole
+// rupees made three instalments of 12,666.67 read as 12,667 each (visually 38,001) while the exact
+// total read 38,000 — the figures could never reconcile. Two decimals makes every figure add up.
 const rupees = (value: unknown) =>
   new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(Number(value ?? 0));
 const readable = (code: string) =>
   code

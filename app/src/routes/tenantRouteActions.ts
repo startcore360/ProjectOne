@@ -26,7 +26,10 @@ export const TENANT_ROUTE_ACTIONS = {
   academicGovernance: ["PROGRAM_RULES_SET", "GRADING_SCHEME_SET", "SUBJECT_ALLOCATE", "PROMOTION_RUN", "PROMOTION_APPROVE"],
   assignments: ["ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_SUBMIT", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW"],
   exams: ["EXAM_SCHEDULE_INTERNAL", "EXAM_SCHEDULE_UNIVERSITY", "HALL_TICKET_GENERATE"],
-  marks: ["MARKS_ENTER", "MARKS_SUBMIT", "MARKS_EXTERNAL_UPLOAD"],
+  // MARKS_APPROVE_PRINCIPAL is included so a School Principal (who approves marks but does not enter
+  // them) can open the Marks page — the single-tier "Marks awaiting your approval" queue lives there.
+  // Without it the Principal could never reach the approval queue and school results never published (BLK-06).
+  marks: ["MARKS_ENTER", "MARKS_SUBMIT", "MARKS_EXTERNAL_UPLOAD", "MARKS_APPROVE_PRINCIPAL"],
   reportCards: ["RESULT_VIEW", "RESULT_VIEW_OWN", "RESULT_PUBLISH"],
   notices: ["SELF_SERVICE_VIEW", "NOTICE_PUBLISH_INSTITUTION", "NOTICE_PUBLISH_CLASS_DEPT", "NOTICE_PUBLISH_UNIVERSITY", "NOTICE_EMERGENCY"],
   communications: ["MESSAGE_SEND", "CLASS_BROADCAST"],
