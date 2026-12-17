@@ -1,0 +1,101 @@
+/* Layout for the library and transport screens. Colours, spacing and type come from design-system tokens only. */
+.campus-section {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border-divider);
+}
+
+.campus-section__title {
+  margin: 0;
+  font-size: var(--fs-h4);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text);
+}
+
+.campus-form-actions {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  align-self: end;
+}
+
+.campus-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.campus-row-actions .eds-field { min-width: 11rem; }
+
+.campus-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  grid-column: 1 / -1;
+}
+
+.campus-days legend {
+  padding: 0;
+  margin-bottom: var(--space-2);
+  font-weight: var(--fw-semibold);
+  color: var(--color-text);
+}
+
+.campus-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+
+.campus-list__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+
+.campus-span-all { grid-column: 1 / -1; }
+
+.campus-banner-text { margin: 0; color: var(--color-text-muted); }
+
+/* Printed driver manifest: paper stays black on white whatever the theme, so it uses the print colour tokens. */
+.manifest-print-only { display: none; }
+
+@media print {
+  body * { visibility: hidden !important; }
+  #driver-manifest-print, #driver-manifest-print * { visibility: visible !important; }
+  #driver-manifest-print {
+    display: block !important;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 12mm;
+    color: var(--color-print-ink);
+    background: var(--color-print-paper);
+    font: 11pt Arial, sans-serif;
+  }
+  #driver-manifest-print table { width: 100%; border-collapse: collapse; }
+  #driver-manifest-print th,
+  #driver-manifest-print td {
+    border: 1px solid var(--color-print-muted);
+    padding: 6px;
+    text-align: left;
+    vertical-align: top;
+  }
+}
+
+.exec-scope { max-width: 26rem; }
+.exec-scope__note { margin: 0; font-size: var(--fs-body-sm); color: var(--color-text-muted); }
+
+.msg-channels { margin: var(--space-2) 0; }
+.msg-channels__title { margin: 0 0 var(--space-2); font-weight: var(--fw-medium); font-size: var(--fs-label); }
+.msg-channels__list { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+.msg-footnote { margin: 0; font-size: var(--fs-caption); color: var(--color-text-muted); }
+.msg-submit { display: flex; justify-content: flex-end; }
+.msg-status { margin-top: var(--space-4); }

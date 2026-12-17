@@ -1,0 +1,270 @@
+/* Simple bell schedule: tokens only, one column on phones. */
+.bell {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.bell__cards {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-5) var(--space-5);
+  list-style: none;
+}
+.bell__card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+.bell__card h3 {
+  margin: 0;
+  font: 600 var(--fs-h4) var(--font-body);
+}
+.bell__card p,
+.bell__muted {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-sm);
+}
+.bell__cards + .eds-notice,
+.bell__cards ~ * {
+  margin-inline: var(--space-5);
+  margin-bottom: var(--space-5);
+}
+.bell__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 22rem);
+  gap: var(--space-6);
+  align-items: start;
+  padding: 0 var(--space-5) var(--space-5);
+}
+.bell__form {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.bell__questions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: var(--space-4);
+}
+.bell__days {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.bell__days legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font: 600 var(--fs-label) var(--font-body);
+}
+.bell__day-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+}
+.bell__preview {
+  min-width: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+}
+.bell__preview h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+  font: 600 var(--fs-h4) var(--font-body);
+}
+.bell__preview h3 span {
+  color: var(--color-text-muted);
+  font: 400 var(--fs-body-sm) var(--font-body);
+}
+.bell__preview ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bell__row {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: 400 var(--fs-body) var(--font-body);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-base) var(--ease-standard);
+}
+.bell__row:hover {
+  background: var(--color-bg-brand-soft);
+}
+.bell__row:focus-visible,
+.bell__tools button:focus-visible,
+.bell__custom button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.bell__row[aria-expanded="true"] {
+  border-color: var(--color-action-primary);
+}
+.bell__time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.bell__label {
+  min-width: 0;
+}
+.bell__change {
+  color: var(--color-text-muted);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+}
+.bell__preview li[data-break] .bell__row {
+  background: var(--color-bg-brand-soft);
+  color: var(--color-text-brand);
+}
+.bell__row-editor {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-1) 0 var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-surface);
+}
+.bell__row-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-3);
+}
+.bell__custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-accent-soft);
+  color: var(--color-text);
+  font-size: var(--fs-body-sm);
+}
+.bell__custom button {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: 600 var(--fs-caption) var(--font-body);
+  cursor: pointer;
+}
+.bell__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.bell__tools button {
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle);
+  color: var(--color-text);
+  font: 600 var(--fs-caption) var(--font-body);
+  cursor: pointer;
+}
+.bell__tools button:hover:not(:disabled) {
+  background: var(--color-bg-brand-soft);
+}
+.bell__tools button:disabled {
+  color: var(--color-text-disabled);
+  cursor: not-allowed;
+}
+.bell__tools .bell__delete {
+  margin-inline-start: auto;
+  border-color: var(--color-status-danger-border);
+}
+.bell__section {
+  display: grid;
+  gap: var(--space-4);
+}
+.bell__break {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+/* The shared field style gives every field except the first a top margin; inside these grids the gap does the spacing. */
+.bell .eds-field,
+.bell .eds-field--checkbox,
+.app-shell--tenant .app-content .bell .eds-field,
+.app-shell--tenant .app-content .bell .eds-field--checkbox {
+  margin-top: 0;
+  min-width: 0;
+}
+/* Every cell starts at the same line, so labels and boxes in a row line up even when one label wraps or has a hint. */
+.bell__questions,
+.bell__break,
+.bell__row-fields {
+  align-items: start;
+}
+.bell__row-actions,
+.bell__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+.bell__actions {
+  padding: 0 var(--space-5) var(--space-5);
+  margin-top: 0;
+}
+.bell__advanced {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-sm);
+}
+@media (max-width: 900px) {
+  .bell__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .bell__questions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bell__row {
+    grid-template-columns: 7rem minmax(0, 1fr) auto;
+    padding: 0 var(--space-3);
+  }
+  .bell__break {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bell__actions > * {
+    flex: 1 1 100%;
+  }
+}

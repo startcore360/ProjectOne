@@ -43,15 +43,30 @@ export type AssignRoleRequest = {
   effectiveTo?: string;
 };
 
+export interface StandardRoleDetail {
+  roleCode: string;
+  roleName: string;
+  editable: boolean;
+  /** Why it cannot be changed, in plain words. */
+  reason: string | null;
+  actionCodes: string[];
+  editableActionCodes: string[];
+  changedFromDefault: boolean;
+  holderCount: number;
+}
+
 export const roleAssignmentService = {
   async listRoles(tenantId: string): Promise<RoleDefinitionItem[]> {
     const res = await api.get<RoleDefinitionItem[]>(`/api/tenants/${tenantId}/roles`);
     return res.data;
   },
 
-  async listUserRoleAssignments(tenantId: string, userId: string): Promise<UserRoleAssignmentItem[]> {
+  async listUserRoleAssignments(
+    tenantId: string,
+    userId: string,
+  ): Promise<UserRoleAssignmentItem[]> {
     const res = await api.get<UserRoleAssignmentItem[]>(
-      `/api/tenants/${tenantId}/users/${userId}/role-assignments`
+      `/api/tenants/${tenantId}/users/${userId}/role-assignments`,
     );
     return res.data;
   },
@@ -59,18 +74,18 @@ export const roleAssignmentService = {
   async assignRole(
     tenantId: string,
     userId: string,
-    request: AssignRoleRequest
+    request: AssignRoleRequest,
   ): Promise<UserRoleAssignmentItem> {
     const res = await api.post<UserRoleAssignmentItem>(
       `/api/tenants/${tenantId}/users/${userId}/role-assignments`,
-      request
+      request,
     );
     return res.data;
   },
 
   async endRoleAssignment(tenantId: string, assignmentId: string): Promise<UserRoleAssignmentItem> {
     const res = await api.post<UserRoleAssignmentItem>(
-      `/api/tenants/${tenantId}/role-assignments/${assignmentId}/end`
+      `/api/tenants/${tenantId}/role-assignments/${assignmentId}/end`,
     );
     return res.data;
   },
@@ -83,14 +98,65 @@ export const roleAssignmentService = {
       roleLevel: string;
       customScope: string;
       actionCodes?: string[];
-    }
+    },
   ): Promise<RoleDefinitionItem> {
     const res = await api.post<RoleDefinitionItem>(`/api/tenants/${tenantId}/roles`, request);
     return res.data;
   },
 
+  async getRole(
+    tenantId: string,
+    roleDefinitionId: string,
+  ): Promise<RoleDefinitionItem & { actionCodes: string[] }> {
+    const res = await api.get<RoleDefinitionItem & { actionCodes: string[] }>(
+      `/api/tenants/${tenantId}/roles/${roleDefinitionId}`,
+    );
+    return res.data;
+  },
+
+  async updateRoleActions(
+    tenantId: string,
+    roleDefinitionId: string,
+    actionCodes: string[],
+  ): Promise<RoleDefinitionItem> {
+    const res = await api.post<RoleDefinitionItem>(
+      `/api/tenants/${tenantId}/roles/${roleDefinitionId}/action-set`,
+      { actionCodes },
+    );
+    return res.data;
+  },
+
+  /** A standalone school's own copy of a standard role. */
+  async getStandardRole(tenantId: string, roleCode: string): Promise<StandardRoleDetail> {
+    const res = await api.get<StandardRoleDetail>(
+      `/api/tenants/${tenantId}/standard-roles/${roleCode}`,
+    );
+    return res.data;
+  },
+
+  async updateStandardRole(
+    tenantId: string,
+    roleCode: string,
+    actionCodes: string[],
+  ): Promise<StandardRoleDetail> {
+    const res = await api.post<StandardRoleDetail>(
+      `/api/tenants/${tenantId}/standard-roles/${roleCode}/action-set`,
+      { actionCodes },
+    );
+    return res.data;
+  },
+
+  async resetStandardRole(tenantId: string, roleCode: string): Promise<StandardRoleDetail> {
+    const res = await api.post<StandardRoleDetail>(
+      `/api/tenants/${tenantId}/standard-roles/${roleCode}/reset`,
+    );
+    return res.data;
+  },
+
   async retireCustomRole(tenantId: string, roleDefinitionId: string): Promise<RoleDefinitionItem> {
-    const res = await api.post<RoleDefinitionItem>(`/api/tenants/${tenantId}/roles/${roleDefinitionId}/retirement`);
+    const res = await api.post<RoleDefinitionItem>(
+      `/api/tenants/${tenantId}/roles/${roleDefinitionId}/retirement`,
+    );
     return res.data;
   },
 };

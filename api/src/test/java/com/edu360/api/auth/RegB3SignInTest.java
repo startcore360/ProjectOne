@@ -350,6 +350,34 @@ class RegB3SignInTest {
         assertThat(ex.getCode()).isEqualTo("INVALID_CREDENTIALS");
     }
 
+    @Test
+    @DisplayName("A wrong password tells the user how many attempts are left")
+    void wrongPasswordShowsAttemptsLeft() {
+        when(keycloakAuthClient.verifyPassword(eq(REALM), eq("staff@abc.test"), anyString(), any())).thenReturn(PasswordCheck.INVALID);
+        when(keycloakAdminClient.findUser(REALM, "staff@abc.test")).thenReturn(Optional.of(kcUser("staff@abc.test", false)));
+        when(keycloakAdminClient.bruteForceFailureCount(REALM, "kc-subject")).thenReturn(3);
+
+        AuthChallengeException ex = challenge(catchThrowable(
+                () -> authService.login(httpRequest, "staff@abc.test", "wrong", "127.0.0.1")));
+
+        assertThat(ex.getCode()).isEqualTo("INVALID_CREDENTIALS");
+        assertThat(ex.getDetails()).containsEntry("attemptsLeft", 2);
+        assertThat(ex.getMessage()).contains("2 attempts left");
+    }
+
+    @Test
+    @DisplayName("An unknown account never gets an attempts-left number")
+    void unknownAccountShowsNoAttemptsLeft() {
+        when(keycloakAuthClient.verifyPassword(eq(REALM), eq("nobody@abc.test"), anyString(), any())).thenReturn(PasswordCheck.INVALID);
+        when(keycloakAdminClient.findUser(REALM, "nobody@abc.test")).thenReturn(Optional.empty());
+
+        AuthChallengeException ex = challenge(catchThrowable(
+                () -> authService.login(httpRequest, "nobody@abc.test", "wrong", "127.0.0.1")));
+
+        assertThat(ex.getDetails()).doesNotContainKey("attemptsLeft");
+        assertThat(ex.getMessage()).doesNotContain("left");
+    }
+
     private void studentIdResolvesToKeycloakUser() {
         when(studentLoginLookup.accountForStudentCode("S2024001")).thenReturn(Optional.of(USER_ID));
         when(userIdentityLinkRepository.findFirstByIdTenantIdAndUserAccountIdAndStatus(
@@ -489,6 +517,29 @@ class RegB3SignInTest {
         assertThat(ex.getDetails()).containsEntry("enrolmentId", "a1b2c3d4e5f60718")
                 .containsEntry("qrCode", "iVBORw0KGgo=").containsEntry("secret", "ABCD EFGH")
                 .doesNotContainKey("enrolmentUrl");
+    }
+
+    @Test
+    @DisplayName("Set-up required: the correct password does not stay counted as a failure")
+    void setUpRequiredClearsThePasswordCheckCount() {
+        holdsRole("COLLEGE_ADMIN");
+        accountResolves(account(UserType.STAFF, null));
+        passwordVerified("ca@abc.test", passwordOnly());
+
+        catchThrowable(() -> authService.login(httpRequest, "ca@abc.test", "pw", "127.0.0.1"));
+
+        verify(keycloakAdminClient).clearBruteForceLockout(REALM, "kc-subject");
+    }
+
+    @Test
+    @DisplayName("A wrong password is never cleared: it still counts towards the lock")
+    void wrongPasswordIsNeverCleared() {
+        when(keycloakAuthClient.verifyPassword(eq(REALM), eq("staff@abc.test"), anyString(), any())).thenReturn(PasswordCheck.INVALID);
+        when(keycloakAdminClient.findUser(REALM, "staff@abc.test")).thenReturn(Optional.of(kcUser("staff@abc.test", false)));
+
+        catchThrowable(() -> authService.login(httpRequest, "staff@abc.test", "wrong", "127.0.0.1"));
+
+        verify(keycloakAdminClient, never()).clearBruteForceLockout(anyString(), anyString());
     }
 
     @Test

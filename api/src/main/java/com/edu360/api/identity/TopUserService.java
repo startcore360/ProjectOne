@@ -1,6 +1,5 @@
 package com.edu360.api.identity;
 
-import java.security.SecureRandom;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -9,6 +8,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
@@ -44,8 +45,6 @@ import lombok.RequiredArgsConstructor;
 public class TopUserService {
 
     private static final Logger log = LoggerFactory.getLogger(TopUserService.class);
-    private static final SecureRandom RANDOM = new SecureRandom();
-    private static final String CHAR_POOL = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
 
     private static final Set<String> ALLOWED_TOP_ROLES = Set.of(
             "MANAGEMENT",
@@ -54,6 +53,10 @@ public class TopUserService {
             "GOVERNING_BODY_APPROVER"
     );
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.edu360.api.auth.TemporaryPasswordVault temporaryPasswordVault;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final UserAccountRepository userAccountRepository;
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final TenantRepository tenantRepository;
@@ -61,6 +64,43 @@ public class TopUserService {
     private final KeycloakAdminClient keycloakAdminClient;
     private final RoleAssignmentService roleAssignmentService;
     private final AuditLogService auditLogService;
+
+    /** One governance / top user as shown in the Governance tab of the Staff screen. */
+    public record TopUserListItem(UUID userAccountId, String displayName, String email, String mobile,
+            String roleCode, String roleName, UserAccountStatus status) {}
+
+    /**
+     * The people holding a top governance role (Management, Data Protection Contact, Vice Chancellor,
+     * Governing Body Approver) in this tenant. They have a sign-in account and a role but no staff record,
+     * so the Staff directory cannot show them. Same permission as creating them.
+     */
+    @Transactional(readOnly = true)
+    public java.util.List<TopUserListItem> listTopUsers(RbacPrincipal principal, UUID tenantId) {
+        Objects.requireNonNull(principal, "principal is required");
+        if (!principal.tenantId().equals(tenantId)) {
+            throw new ResourceNotFoundException("Tenant not found or does not match authenticated context");
+        }
+        permissionEvaluatorService.authorize(principal, "TENANT_TOP_USERS_CREATE", RbacScope.tenant(), RbacTarget.NONE);
+        if (jdbc == null) return java.util.List.of();
+        return jdbc.query("""
+                SELECT ua.user_account_id, ua.display_name, ua.email, ua.mobile, ua.status,
+                       COALESCE(rd.base_standard_role, rd.role_code) AS role_code, rd.role_name
+                  FROM app.user_role_assignment ura
+                  JOIN app.role_definition rd
+                    ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                  JOIN app.user_account ua
+                    ON ua.tenant_id=ura.tenant_id AND ua.user_account_id=ura.user_account_id
+                 WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND ura.scope_type='TENANT'
+                   AND COALESCE(rd.base_standard_role, rd.role_code) IN
+                       ('MANAGEMENT','DATA_PROTECTION_CONTACT','VICE_CHANCELLOR','GOVERNING_BODY_APPROVER')
+                   AND ura.effective_from<=now() AND (ura.effective_to IS NULL OR ura.effective_to>now())
+                 ORDER BY ua.display_name, ua.user_account_id
+                """, (rs, row) -> new TopUserListItem(
+                        rs.getObject("user_account_id", UUID.class), rs.getString("display_name"),
+                        rs.getString("email"), rs.getString("mobile"), rs.getString("role_code"),
+                        rs.getString("role_name"), UserAccountStatus.valueOf(rs.getString("status"))),
+                tenantId);
+    }
 
     @Transactional
     public TopUserResponse createTopUser(RbacPrincipal principal, UUID tenantId, TopUserCreateRequest request) {
@@ -89,6 +129,16 @@ public class TopUserService {
             );
         }
 
+        // A school has a Principal (the School Principal role), not a Vice Chancellor. A Vice Chancellor is a
+        // university-level role: it shows the university menu and has none of the school's approval rights.
+        if ("VICE_CHANCELLOR".equals(roleCode) && tenantRepository.findById(tenantId)
+                .map(t -> "STANDALONE_SCHOOL".equals(t.getTenantType())).orElse(false)) {
+            throw new BusinessRuleViolationException(
+                    "VICE_CHANCELLOR_NOT_FOR_SCHOOL",
+                    "A school does not have a Vice Chancellor. Give this person the School Principal role under Users & roles instead."
+            );
+        }
+
         // 3. Addendum Rule 11 / Separation of Duty: Cannot assign to self
         String normalizedEmail = request.email().toLowerCase().trim();
         UserAccount callerAccount = userAccountRepository.findById(new UserAccountId(tenantId, principal.userAccountId()))
@@ -106,7 +156,8 @@ public class TopUserService {
         // 4. Check email uniqueness in tenant
         if (userAccountRepository.existsByIdTenantIdAndEmail(tenantId, normalizedEmail)) {
             throw new DuplicateResourceException(
-                    "A user with email '" + normalizedEmail + "' already exists in this tenant."
+                    "A user with email '" + normalizedEmail + "' already exists in this tenant.",
+                    "email"
             );
         }
 
@@ -135,6 +186,24 @@ public class TopUserService {
         if (keycloakUserId == null || keycloakUserId.isBlank()) {
             throw new KeycloakProvisioningException("Keycloak did not return a valid user id for top user");
         }
+        // If anything below fails the database rolls back; remove the sign-in identity too, so a retry
+        // with the same email is not refused as "already exists" by Keycloak.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            final String createdKeycloakUserId = keycloakUserId;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != TransactionSynchronization.STATUS_COMMITTED) {
+                        try {
+                            keycloakAdminClient.deleteUser(realm, createdKeycloakUserId);
+                        } catch (RuntimeException cleanupFailure) {
+                            log.error("Could not remove orphan top-user identity {} from realm {} after rollback",
+                                    createdKeycloakUserId, realm, cleanupFailure);
+                        }
+                    }
+                }
+            });
+        }
         log.info("Provisioned Keycloak account {} for top user '{}' ({}) in realm '{}'",
                 keycloakUserId, request.displayName(), normalizedEmail, realm);
 
@@ -151,7 +220,11 @@ public class TopUserService {
                 .updatedBy(principal.userAccountId())
                 .build();
 
-        UserAccount savedAccount = userAccountRepository.save(account);
+        // Flush now: the password vault writes with plain SQL and has a foreign key to this row.
+        UserAccount savedAccount = userAccountRepository.saveAndFlush(account);
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(tenantId, savedAccount.getId().getUserAccountId(), principal.userAccountId(), tempPassword);
+        }
 
         // 10. Persist UserIdentityLink (app.user_identity_link)
         UserIdentityLink identityLink = UserIdentityLink.builder()
@@ -207,10 +280,6 @@ public class TopUserService {
     }
 
     private String generateTemporaryPassword() {
-        StringBuilder sb = new StringBuilder(12);
-        for (int i = 0; i < 12; i++) {
-            sb.append(CHAR_POOL.charAt(RANDOM.nextInt(CHAR_POOL.length())));
-        }
-        return sb.toString();
+        return com.edu360.api.auth.TemporaryPasswordGenerator.generate();
     }
 }

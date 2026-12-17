@@ -1,10 +1,8 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+﻿import { useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/ui/Icon";
 import Kicker from "./Kicker";
-
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { useDialogFocus } from "./useDialogFocus";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl";
 
@@ -22,12 +20,8 @@ export interface ModalProps {
   closeOnBackdrop?: boolean;
 }
 
-const sizeClasses: Record<ModalSize, string> = {
-  sm: "max-w-[440px]",
-  md: "max-w-[560px]",
-  lg: "max-w-[720px]",
-  xl: "max-w-[900px]",
-};
+// Width is controlled exclusively by the data-size CSS attribute selectors in components.css.
+// No Tailwind utility classes needed here — having both mechanisms caused cascade conflicts.
 
 export function Modal({
   isOpen,
@@ -42,59 +36,19 @@ export function Modal({
   className = "",
   closeOnBackdrop = true,
 }: ModalProps) {
-  const contentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLElement>(null);
   const reactId = useId();
   const titleId = customTitleId ?? `modal-title-${reactId}`;
+  const descriptionId = `modal-description-${reactId}`;
 
-  // Handle Escape key and Tab focus trap
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        onClose();
-        return;
-      }
-      if (e.key !== "Tab" || !contentRef.current) return;
-
-      const focusable = Array.from(
-        contentRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-      );
-      if (focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, onClose]);
-
-  // Focus the first element when opened
-  useEffect(() => {
-    if (!isOpen) return;
-    const previouslyFocused = document.activeElement as HTMLElement | null;
-    const focusable = contentRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-    (focusable?.[0] ?? contentRef.current)?.focus();
-
-    return () => {
-      previouslyFocused?.focus();
-    };
-  }, [isOpen]);
+  // Escape closes, Tab stays inside, focus moves in on open and back out on close.
+  useDialogFocus(contentRef, isOpen, onClose);
 
   if (!isOpen) return null;
 
   const modalElement = (
     <div
-      className="platform-modal-backdrop"
+      className="app-modal-backdrop"
       role="presentation"
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) {
@@ -107,19 +61,21 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
+        aria-describedby={description ? descriptionId : undefined}
+        data-size={size}
         tabIndex={-1}
-        className={`platform-modal ${sizeClasses[size]} ${className}`.trim()}
+        className={`app-modal ${className}`.trim()}
       >
         {(title || kicker || description) && (
           <header>
             <div>
               {kicker && <Kicker>{kicker}</Kicker>}
               {title && <h2 id={titleId}>{title}</h2>}
-              {description && <p>{description}</p>}
+              {description && <p id={descriptionId}>{description}</p>}
             </div>
             <button
               type="button"
-              className="platform-icon-button"
+              className="app-icon-button app-modal__close"
               onClick={onClose}
               aria-label="Close"
             >
@@ -127,13 +83,12 @@ export function Modal({
             </button>
           </header>
         )}
-        <div className="platform-modal__body">{children}</div>
-        {footer && <footer className="platform-modal__footer">{footer}</footer>}
+        <div className="app-modal__body">{children}</div>
+        {footer && <footer className="app-modal__footer">{footer}</footer>}
       </section>
     </div>
   );
 
-  // Use portal if document body exists (browser environment)
   if (typeof document !== "undefined") {
     return createPortal(modalElement, document.body);
   }

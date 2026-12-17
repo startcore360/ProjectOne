@@ -1,18 +1,30 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Badge,
   Button,
+  CheckboxField,
   DataTable,
-  Modal,
-  Notice,
+  ErrorState,
+  FormModal,
   Panel,
+  PhoneField,
+  RadioGroup,
+  SelectField,
+  SkeletonTable,
+  StatusBadge,
+  TextAreaField,
   TextField,
+  validatePhoneNumber,
+  validateRequired,
 } from "../../../../design-system/components";
+import { useFeedback, useFormErrors } from "../../../../hooks";
 import { getApiErrorMessage } from "../../../../services/apiHelper";
 import {
   guardianService,
   type GuardianLinkItem,
 } from "../../api/guardianService";
+import { humanizeCode, relationshipLabel } from "../../labels";
+import "../../userManagement.css";
 
 export interface GuardianManagementPanelProps {
   tenantId?: string;
@@ -25,10 +37,11 @@ export function GuardianManagementPanel({
   studentId,
   institutionId,
 }: GuardianManagementPanelProps) {
-  const currentTenantId = tenantId || "00000000-0000-0000-0000-000000000001";
+  const currentTenantId = tenantId ?? "";
+  const notify = useFeedback();
   const [links, setLinks] = useState<GuardianLinkItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
 
   // Link modal state
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -37,38 +50,84 @@ export function GuardianManagementPanel({
   const [email, setEmail] = useState("");
   const [relationship, setRelationship] = useState("FATHER");
   const [isPrimary, setIsPrimary] = useState(true);
-  const [linking, setLinking] = useState(false);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const { fieldErrors, setFieldErrors, setFieldError, clearFieldError, clearAll, handleApiError } = useFormErrors();
 
   // Change request modal state
   const [changeModalItem, setChangeModalItem] = useState<GuardianLinkItem | null>(null);
   const [changeReason, setChangeReason] = useState("");
-  const [requestingChange, setRequestingChange] = useState(false);
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const [changeReasonError, setChangeReasonError] = useState<string | null>(null);
 
   // Decision review modal state
   const [decideModalItem, setDecideModalItem] = useState<GuardianLinkItem | null>(null);
   const [decisionApproved, setDecisionApproved] = useState(true);
-  const [deciding, setDeciding] = useState(false);
+  const [decideError, setDecideError] = useState<string | null>(null);
 
-  const fetchLinks = () => {
-    setLoading(true);
-    guardianService
-      .listGuardianLinks(currentTenantId, studentId)
-      .then((data) => setLinks(data || []))
-      .catch(() => setLinks([]))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    fetchLinks();
-  }, [currentTenantId, studentId]);
-
-  const handleLinkSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!fullName.trim() || !mobile.trim()) {
-      setFeedback({ tone: "danger", message: "Full name and valid mobile number are required." });
+  const fetchLinks = useCallback(async () => {
+    if (!currentTenantId || !studentId) {
+      setLoadError("We could not tell which school and student to load. Reload the page and try again.");
+      setLoading(false);
       return;
     }
-    setLinking(true);
+    setLoading(true);
+    setLoadError("");
+    try {
+      const data = await guardianService.listGuardianLinks(currentTenantId, studentId);
+      setLinks(data || []);
+    } catch (err) {
+      setLoadError(getApiErrorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  }, [currentTenantId, studentId]);
+
+  useEffect(() => {
+    void fetchLinks();
+  }, [fetchLinks]);
+
+  const resetLinkForm = () => {
+    setFullName("");
+    setMobile("+91");
+    setEmail("");
+    setRelationship("FATHER");
+    setIsPrimary(true);
+    setLinkError(null);
+    clearAll();
+  };
+
+  const closeLinkModal = () => {
+    setShowLinkModal(false);
+    resetLinkForm();
+  };
+
+  const closeChangeModal = () => {
+    setChangeModalItem(null);
+    setChangeReason("");
+    setChangeError(null);
+    setChangeReasonError(null);
+  };
+
+  const closeDecideModal = () => {
+    setDecideModalItem(null);
+    setDecisionApproved(true);
+    setDecideError(null);
+  };
+
+  const handleLinkSubmit = async () => {
+    if (!currentTenantId) return;
+    clearAll();
+    setLinkError(null);
+    const problems: Record<string, string> = {};
+    const nameProblem = validateRequired(fullName, "Full name");
+    if (nameProblem) problems.fullName = nameProblem;
+    const mobileProblem = validatePhoneNumber(mobile, true);
+    if (mobileProblem) problems.mobile = mobileProblem;
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) problems.email = "Enter a valid email address.";
+    if (Object.keys(problems).length > 0) {
+      setFieldErrors(problems);
+      return;
+    }
     try {
       await guardianService.linkGuardian(
         currentTenantId,
@@ -82,30 +141,23 @@ export function GuardianManagementPanel({
         },
         institutionId
       );
-      setFeedback({
-        tone: "success",
-        message: "Guardian linked successfully [GUARDIAN_LINK / Rules WF-21, WF-22, WF-24].",
-      });
-      setShowLinkModal(false);
-      setFullName("");
-      setMobile("+91");
-      setEmail("");
-      fetchLinks();
+      notify.success("Guardian linked.");
+      closeLinkModal();
+      void fetchLinks();
     } catch (err: unknown) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
-    } finally {
-      setLinking(false);
+      handleApiError(err);
+      setLinkError(notify.formError(err));
     }
   };
 
-  const handleRequestChangeSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!changeModalItem) return;
+  const handleRequestChangeSubmit = async () => {
+    if (!currentTenantId || !changeModalItem) return;
+    setChangeError(null);
     if (!changeReason.trim()) {
-      setFeedback({ tone: "danger", message: "Reason is required to request guardian change (Rule WF-23)." });
+      setChangeReasonError("Enter a reason for the change request.");
       return;
     }
-    setRequestingChange(true);
+    setChangeReasonError(null);
     try {
       await guardianService.requestGuardianChange(
         currentTenantId,
@@ -113,24 +165,17 @@ export function GuardianManagementPanel({
         { reason: changeReason.trim() },
         institutionId
       );
-      setFeedback({
-        tone: "success",
-        message: "Guardian change requested with reason [GUARDIAN_CHANGE_REQUEST / Rule WF-23]. Sent to Principal for decision.",
-      });
-      setChangeModalItem(null);
-      setChangeReason("");
-      fetchLinks();
+      notify.success("Change request sent to the Principal for review.");
+      closeChangeModal();
+      void fetchLinks();
     } catch (err: unknown) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
-    } finally {
-      setRequestingChange(false);
+      setChangeError(getApiErrorMessage(err));
     }
   };
 
-  const handleDecideSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!decideModalItem) return;
-    setDeciding(true);
+  const handleDecideSubmit = async () => {
+    if (!currentTenantId || !decideModalItem) return;
+    setDecideError(null);
     try {
       await guardianService.decideGuardianChange(
         currentTenantId,
@@ -138,92 +183,75 @@ export function GuardianManagementPanel({
         { approved: decisionApproved },
         institutionId
       );
-      setFeedback({
-        tone: "success",
-        message: decisionApproved
-          ? "Guardian change approved. Old guardian access blocked immediately [GUARDIAN_CHANGE_APPROVE / Rule WF-25]."
-          : "Guardian change request rejected. Existing link preserved.",
-      });
-      setDecideModalItem(null);
-      fetchLinks();
+      notify.success(
+        decisionApproved
+          ? "Change approved. The previous guardian can no longer sign in for this student."
+          : "Change request rejected. The existing link stays as it is."
+      );
+      closeDecideModal();
+      void fetchLinks();
     } catch (err: unknown) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
-    } finally {
-      setDeciding(false);
+      setDecideError(getApiErrorMessage(err));
     }
   };
 
+  const linkLimitReached = links.length >= 3;
+
   return (
     <Panel
-      title="Guardian linkages [WF-21..25]"
-      description="Link parent or guardian profiles to this student (up to 3 guardians, exactly one primary). Changes require reason and Principal approval."
+      title="Guardians"
+      description="Link parents or guardians to this student (up to 3, and exactly one main guardian). Changes need a reason and Principal approval."
       action={
-        <Button onClick={() => setShowLinkModal(true)} disabled={links.length >= 3}>
-          + Link Guardian
+        <Button
+          onClick={() => setShowLinkModal(true)}
+          disabled={!currentTenantId || linkLimitReached}
+          title={linkLimitReached ? "A student can have at most 3 guardians." : undefined}
+        >
+          Link a guardian
         </Button>
       }
     >
-      <div style={{ padding: "0 var(--space-5) var(--space-5)" }}>
-        {feedback && (
-          <div style={{ marginBottom: "var(--space-3)" }}>
-            <Notice tone={feedback.tone}>{feedback.message}</Notice>
-          </div>
-        )}
+      <div className="um-panel-body">
+        {linkLimitReached && <p className="um-meta">This student already has 3 guardians, the most allowed.</p>}
 
-        {loading ? (
-          <p style={{ fontSize: "0.875rem", color: "var(--color-text-muted)" }}>Loading guardian linkages...</p>
+        {!currentTenantId ? (
+          <ErrorState title="Guardians unavailable" message="We could not tell which school you are in, so guardians cannot be loaded or changed. Sign in again." />
+        ) : loadError ? (
+          <ErrorState title="Could not load guardians" message={loadError} action={<Button variant="secondary" onClick={() => void fetchLinks()}>Try again</Button>} />
+        ) : loading ? (
+          <div role="status" aria-busy="true" aria-label="Loading guardians">
+            <SkeletonTable columns={5} rows={3} />
+          </div>
         ) : (
           <DataTable
-            headers={["Guardian Name", "Relationship", "Primary?", "Status", "Actions"]}
+            headers={["Guardian", "Relationship", "Main guardian", "Status", "Actions"]}
             empty={links.length === 0}
-            emptyMessage="No guardians linked yet. Click '+ Link Guardian' to add."
+            emptyMessage="No guardians linked yet. Use Link a guardian to add one."
           >
             {links.map((link) => (
               <tr key={link.studentGuardianLinkId}>
-                <td style={{ padding: "8px" }}>
-                  <strong>{link.guardianName}</strong>
-                </td>
-                <td style={{ padding: "8px" }}>{link.relationship}</td>
-                <td style={{ padding: "8px" }}>
-                  {link.isPrimary ? (
-                    <Badge tone="success">PRIMARY</Badge>
-                  ) : (
-                    <span style={{ color: "#999" }}>—</span>
-                  )}
-                </td>
-                <td style={{ padding: "8px" }}>
+                <td><strong>{link.guardianName}</strong></td>
+                <td>{relationshipLabel(link.relationship)}</td>
+                <td>{link.isPrimary ? <Badge tone="success">Main</Badge> : <span className="um-meta">No</span>}</td>
+                <td>
                   {link.changeApprovalRequestId ? (
-                    <Badge tone="warning">Change Pending</Badge>
+                    <Badge tone="warning">Change pending</Badge>
                   ) : (
-                    <Badge
-                      tone={link.status === "ACTIVE" ? "success" : "danger"}
-                    >
-                      {link.status}
-                    </Badge>
+                    <StatusBadge status={link.status} label={humanizeCode(link.status)} />
                   )}
                 </td>
-                <td style={{ padding: "8px" }}>
-                  <div style={{ display: "flex", gap: "8px" }}>
-                    {link.changeApprovalRequestId ? (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setDecideModalItem(link)}
-                      >
-                        Review Decision
+                <td>
+                  {link.changeApprovalRequestId ? (
+                    <Button variant="secondary" size="sm" onClick={() => setDecideModalItem(link)}>
+                      Review change
+                    </Button>
+                  ) : (
+                    link.status === "ACTIVE" && (
+                      <Button variant="secondary" size="sm" onClick={() => setChangeModalItem(link)}>
+                        Request change
                       </Button>
-                    ) : (
-                      link.status === "ACTIVE" && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setChangeModalItem(link)}
-                        >
-                          Request Change
-                        </Button>
-                      )
-                    )}
-                  </div>
+                    )
+                  )}
                 </td>
               </tr>
             ))}
@@ -231,187 +259,125 @@ export function GuardianManagementPanel({
         )}
       </div>
 
-      {/* Link Guardian Modal */}
-      <Modal
+      <FormModal
         isOpen={showLinkModal}
-        onClose={() => setShowLinkModal(false)}
-        kicker="GUARDIAN_LINK • Action #17 / Rules WF-21..24"
-        title="Link Parent or Guardian"
-        size="md"
+        onClose={closeLinkModal}
+        kicker="Guardian link"
+        title="Link a parent or guardian"
+        description="Connect a parent or guardian to this student. One guardian must be the main guardian."
+        submitLabel="Link guardian"
+        onSubmit={handleLinkSubmit}
+        error={linkError}
       >
-        <form onSubmit={handleLinkSubmit}>
-          <div style={{ marginBottom: "var(--space-3)" }}>
-            <TextField
-              id="guardian-fullname"
-              label="Full Name *"
-              required
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Ramesh Sharma"
-            />
-          </div>
+        <TextField
+          id="guardian-fullname"
+          label="Full name"
+          required
+          value={fullName}
+          onChange={(e) => setFullName(e.target.value)}
+          placeholder="e.g. Ramesh Sharma"
+          error={fieldErrors.fullName}
+          fieldName="fullName"
+          setFieldError={setFieldError}
+          clearFieldError={clearFieldError}
+        />
+        <PhoneField
+          id="guardian-mobile"
+          label="Mobile number"
+          required
+          value={mobile}
+          onChange={(e) => {
+            setMobile(e.target.value);
+            clearFieldError("mobile");
+          }}
+          fieldName="mobile"
+          error={fieldErrors.mobile}
+          setFieldError={setFieldError}
+          clearFieldError={clearFieldError}
+        />
+        <TextField
+          id="guardian-email"
+          label="Email address (optional)"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="ramesh.sharma@example.com"
+          error={fieldErrors.email}
+          fieldName="email"
+          setFieldError={setFieldError}
+          clearFieldError={clearFieldError}
+        />
+        <SelectField
+          id="guardian-link-relationship"
+          label="Relationship"
+          required
+          value={relationship}
+          onChange={(e) => setRelationship(e.target.value)}
+          options={[
+            { value: "FATHER", label: "Father" },
+            { value: "MOTHER", label: "Mother" },
+            { value: "LEGAL_GUARDIAN", label: "Legal guardian" },
+            { value: "OTHER", label: "Other" },
+          ]}
+        />
+        <CheckboxField
+          id="guardian-link-primary"
+          label="Make this the main guardian"
+          checked={isPrimary}
+          onChange={(e) => setIsPrimary(e.target.checked)}
+        />
+      </FormModal>
 
-          <div style={{ marginBottom: "var(--space-3)" }}>
-            <TextField
-              id="guardian-mobile"
-              label="Mobile Number *"
-              required
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-              placeholder="+919876543210"
-            />
-          </div>
-
-          <div style={{ marginBottom: "var(--space-3)" }}>
-            <TextField
-              id="guardian-email"
-              label="Email Address (Optional)"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="ramesh.sharma@example.com"
-            />
-          </div>
-
-          <div style={{ marginBottom: "var(--space-3)" }}>
-            <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "4px" }}>
-              Relationship *
-            </label>
-            <select
-              value={relationship}
-              onChange={(e) => setRelationship(e.target.value)}
-              style={{
-                width: "100%",
-                padding: "8px",
-                border: "1px solid var(--color-border, #ccc)",
-                borderRadius: "var(--radius-md, 4px)",
-              }}
-            >
-              <option value="FATHER">Father</option>
-              <option value="MOTHER">Mother</option>
-              <option value="LEGAL_GUARDIAN">Legal Guardian</option>
-              <option value="OTHER">Other</option>
-            </select>
-          </div>
-
-          <div style={{ marginBottom: "var(--space-4)" }}>
-            <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "0.875rem", cursor: "pointer" }}>
-              <input
-                type="checkbox"
-                checked={isPrimary}
-                onChange={(e) => setIsPrimary(e.target.checked)}
-              />
-              Designate as Primary Guardian [Rule WF-22: Exactly one primary required]
-            </label>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-            <Button variant="secondary" onClick={() => setShowLinkModal(false)} disabled={linking}>
-              Cancel
-            </Button>
-            <Button type="submit" busy={linking}>
-              Link Guardian
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Request Guardian Change Modal */}
-      <Modal
+      <FormModal
         isOpen={!!changeModalItem}
-        onClose={() => setChangeModalItem(null)}
-        kicker="GUARDIAN_CHANGE_REQUEST • Action #18 / Rule WF-23"
-        title="Request Change or Block"
-        size="md"
+        onClose={closeChangeModal}
+        kicker="Guardian change request"
+        title="Request a change or block"
+        description="Ask for this guardian link to be changed or blocked. A second person reviews the request."
+        submitLabel="Send to Principal"
+        onSubmit={handleRequestChangeSubmit}
+        error={changeError}
       >
-        <form onSubmit={handleRequestChangeSubmit}>
-          <p style={{ fontSize: "0.875rem", color: "var(--color-text-secondary, #666)", marginBottom: "var(--space-3)" }}>
-            Requesting change for guardian: <strong>{changeModalItem?.guardianName}</strong> ({changeModalItem?.relationship})
-          </p>
+        <p className="um-meta">
+          Requesting a change for: <strong>{changeModalItem?.guardianName}</strong> ({relationshipLabel(changeModalItem?.relationship ?? "")})
+        </p>
+        <TextAreaField
+          id="change-reason-input"
+          label="Reason for the change or block"
+          required
+          rows={3}
+          value={changeReason}
+          onChange={(e) => { setChangeReason(e.target.value); setChangeReasonError(null); }}
+          placeholder="e.g. Court order on custody, the family moved, or the parent asked for it"
+          error={changeReasonError ?? undefined}
+        />
+      </FormModal>
 
-          <div style={{ marginBottom: "var(--space-4)" }}>
-            <label
-              htmlFor="change-reason-input"
-              style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "4px" }}
-            >
-              Reason for Change / Block *
-            </label>
-            <textarea
-              id="change-reason-input"
-              required
-              rows={3}
-              value={changeReason}
-              onChange={(e) => setChangeReason(e.target.value)}
-              placeholder="e.g. Change of custody court order, relocation, or parent request..."
-              style={{
-                width: "100%",
-                padding: "8px",
-                border: "1px solid var(--color-border, #ccc)",
-                borderRadius: "var(--radius-md, 4px)",
-              }}
-            />
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-            <Button variant="secondary" onClick={() => setChangeModalItem(null)} disabled={requestingChange}>
-              Cancel
-            </Button>
-            <Button type="submit" busy={requestingChange}>
-              Submit to Principal
-            </Button>
-          </div>
-        </form>
-      </Modal>
-
-      {/* Decide Guardian Change Modal */}
-      <Modal
+      <FormModal
         isOpen={!!decideModalItem}
-        onClose={() => setDecideModalItem(null)}
-        kicker="GUARDIAN_CHANGE_APPROVE • Action #19 / Rule WF-25"
-        title="Review Guardian Change"
-        size="md"
+        onClose={closeDecideModal}
+        kicker="Guardian change review"
+        title="Review a guardian change"
+        description="Approve or reject the requested change to this guardian link."
+        submitLabel={decisionApproved ? "Approve and block" : "Reject request"}
+        submitTone={decisionApproved ? "primary" : "danger"}
+        onSubmit={handleDecideSubmit}
+        error={decideError}
       >
-        <form onSubmit={handleDecideSubmit}>
-          <p style={{ fontSize: "0.875rem", color: "var(--color-text-secondary, #666)", marginBottom: "var(--space-3)" }}>
-            Reviewing pending change request for: <strong>{decideModalItem?.guardianName}</strong>
-          </p>
-
-          <div style={{ marginBottom: "var(--space-4)" }}>
-            <label style={{ display: "block", fontSize: "0.875rem", fontWeight: 600, marginBottom: "8px" }}>
-              Principal Decision
-            </label>
-            <div style={{ display: "flex", gap: "16px" }}>
-              <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
-                <input
-                  type="radio"
-                  name="decision"
-                  checked={decisionApproved}
-                  onChange={() => setDecisionApproved(true)}
-                />
-                Approve (Block old guardian immediately [Rule WF-25])
-              </label>
-              <label style={{ display: "flex", alignItems: "center", gap: "6px", cursor: "pointer" }}>
-                <input
-                  type="radio"
-                  name="decision"
-                  checked={!decisionApproved}
-                  onChange={() => setDecisionApproved(false)}
-                />
-                Reject Request
-              </label>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-            <Button variant="secondary" onClick={() => setDecideModalItem(null)} disabled={deciding}>
-              Cancel
-            </Button>
-            <Button type="submit" busy={deciding}>
-              Approve & Block
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        <p className="um-meta">
+          Reviewing the pending change request for: <strong>{decideModalItem?.guardianName}</strong>
+        </p>
+        <RadioGroup
+          name="guardian-decision"
+          label="Principal's decision"
+          value={decisionApproved ? "approve" : "reject"}
+          onChange={(value) => setDecisionApproved(value === "approve")}
+          options={[
+            { value: "approve", label: "Approve and block the previous guardian's access" },
+            { value: "reject", label: "Reject the request" },
+          ]}
+        />
+      </FormModal>
     </Panel>
   );
 }

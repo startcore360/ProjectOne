@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.edu360.api.config.PrincipalExtractor;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.institution.dto.WeeklyOffRuleRequest;
@@ -29,7 +30,7 @@ import lombok.RequiredArgsConstructor;
  * GET and a body field on POST, same reasoning as CalendarEventController.
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}/weekly-off-rules")
+@RequestMapping({"/v1/tenants/{tenantId}/weekly-off-rules", "/api/tenants/{tenantId}/weekly-off-rules"})
 @RequiredArgsConstructor
 @Tag(name = "Institution setup", description = "Weekly-off pattern (WEEKLY_OFF_SET)")
 public class WeeklyOffRuleController {
@@ -58,13 +59,31 @@ public class WeeklyOffRuleController {
         return ResponseEntity.ok(weeklyOffRuleService.listRules(principal, institutionId));
     }
 
+    @org.springframework.web.bind.annotation.PutMapping("/{ruleId}")
+    @Operation(summary = "Change a weekly-off rule (WEEKLY_OFF_SET)")
+    public ResponseEntity<WeeklyOffRuleResponse> updateRule(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID ruleId,
+            @Valid @RequestBody WeeklyOffRuleRequest request,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        return ResponseEntity.ok(weeklyOffRuleService.updateRule(principal, ruleId, request));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/{ruleId}")
+    @Operation(summary = "Remove a weekly-off rule (WEEKLY_OFF_SET)")
+    public ResponseEntity<Void> deleteRule(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID ruleId,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        weeklyOffRuleService.deleteRule(principal, ruleId);
+        return ResponseEntity.noContent().build();
+    }
+
     private RbacPrincipal tenantPrincipal(UUID tenantId, Authentication authentication) {
-        if (!(authentication.getPrincipal() instanceof TenantPrincipal principal)) {
-            throw new UnauthorizedException("WEEKLY_OFF_SET is a tenant-side action; no tenant principal on this request.");
-        }
-        if (!tenantId.equals(principal.tenantId())) {
-            throw new UnauthorizedException("tenantId in the URL does not match the authenticated tenant.");
-        }
-        return new RbacPrincipal(principal.tenantId(), principal.userAccountId());
+        return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId, authentication, "WEEKLY_OFF_SET");
     }
 }

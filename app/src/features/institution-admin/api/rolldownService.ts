@@ -39,31 +39,45 @@ export interface CreateRolldownOverrideRequest {
 }
 
 export const rolldownService = {
-  getRolldownMap: async (tenantId: string, institutionId?: string, context?: string): Promise<RolldownMapEntry[]> => {
+  getRolldownMap: async (
+    tenantId: string,
+    institutionId?: string,
+    context?: string,
+  ): Promise<RolldownMapEntry[]> => {
     const params = new URLSearchParams();
     if (institutionId) params.append("institutionId", institutionId);
     if (context) params.append("context", context);
-    const res = await api.get<RolldownMapEntry[]>(`/v1/tenants/${tenantId}/rolldown/map?${params.toString()}`);
+    const res = await api.get<RolldownMapEntry[]>(
+      `/v1/tenants/${tenantId}/rolldown/map?${params.toString()}`,
+    );
     return res.data;
   },
   getOverrides: async (tenantId: string, institutionId?: string): Promise<RolldownOverride[]> => {
     const params = new URLSearchParams();
     if (institutionId) params.append("institutionId", institutionId);
-    const res = await api.get<RolldownOverride[]>(`/v1/tenants/${tenantId}/rolldown/overrides?${params.toString()}`);
+    const res = await api.get<RolldownOverride[]>(
+      `/v1/tenants/${tenantId}/rolldown/overrides?${params.toString()}`,
+    );
     return res.data;
   },
   createOverride: async (
     tenantId: string,
     activeRole: string,
-    req: CreateRolldownOverrideRequest
+    req: CreateRolldownOverrideRequest,
   ): Promise<RolldownOverride> => {
-    const res = await api.post<RolldownOverride>(`/v1/tenants/${tenantId}/rolldown/overrides`, req, {
-      headers: { "X-Active-Role": activeRole },
-    });
+    const res = await api.post<RolldownOverride>(
+      `/v1/tenants/${tenantId}/rolldown/overrides`,
+      req,
+      {
+        headers: { "X-Active-Role": activeRole },
+      },
+    );
     return res.data;
   },
   revokeOverride: async (tenantId: string, overrideId: string): Promise<RolldownOverride> => {
-    const res = await api.post<RolldownOverride>(`/v1/tenants/${tenantId}/rolldown/overrides/${overrideId}/revocation`);
+    const res = await api.post<RolldownOverride>(
+      `/v1/tenants/${tenantId}/rolldown/overrides/${overrideId}/revocation`,
+    );
     return res.data;
   },
 };

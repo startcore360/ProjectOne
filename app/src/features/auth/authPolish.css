@@ -1,0 +1,10 @@
+/* Small layout helpers for auth screens: design-system tokens only. */
+.auth-list {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-4);
+}
+
+.auth-options--centered {
+  justify-content: center;
+  margin-top: var(--space-3);
+}

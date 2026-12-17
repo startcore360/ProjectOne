@@ -13,4 +13,7 @@ public interface TenantStepInRepository extends Repository<TenantStepIn, TenantS
             UUID tenantId, UUID actorUserId, String actionCode, Instant now);
 
     List<TenantStepIn> findByIdTenantIdAndActorUserId(UUID tenantId, UUID actorUserId);
+
+    /** Newest first. One row exists per action, so the caller folds them into one entry per step-in. */
+    List<TenantStepIn> findTop400ByIdTenantIdOrderByStartedAtDesc(UUID tenantId);
 }

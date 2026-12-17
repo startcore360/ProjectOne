@@ -1,7 +1,5 @@
 package com.edu360.api.rbac;
 
-import java.security.SecureRandom;
-import java.util.Base64;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,11 +17,15 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.security.RateLimitService;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import com.edu360.api.identity.IdentityLinkStatus;
 import com.edu360.api.identity.UserIdentityLink;
 import com.edu360.api.identity.UserIdentityLinkRepository;
 import com.edu360.api.rbac.dto.CreateUserCheckResponse;
-import com.edu360.api.rbac.dto.InstitutionScopeRequest;
+import com.edu360.api.rbac.dto.PasswordScopeRequest;
 import com.edu360.api.rbac.dto.PasswordResetResponse;
 import com.edu360.api.tenant.Tenant;
 import com.edu360.api.tenant.TenantRepository;
@@ -37,17 +39,20 @@ import jakarta.validation.Valid;
  * Enforces T01 (institution scope boundary) and T02 (hierarchy boundary) protection.
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}/users")
+@RequestMapping({"/v1/tenants/{tenantId}/users", "/api/tenants/{tenantId}/users"})
 @Tag(name = "Users", description = "USER_PASSWORD_RESET_UNLOCK - reset a password or unlock an account")
 public class UserPasswordResetUnlockController {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PermissionEvaluatorService permissionEvaluatorService;
     private final TenantRepository tenantRepository;
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final KeycloakAdminClient keycloakAdminClient;
     private final AuditLogService auditLogService;
+    @Autowired(required = false)
+    private RateLimitService rateLimits;
+    @Autowired(required = false)
+    private com.edu360.api.auth.TemporaryPasswordVault temporaryPasswordVault;
     private final UserGovernanceGuard userGovernanceGuard;
 
     /** B3 / I-05 (R2-35): restarts the 7-day window of a student's printed password on reset. */
@@ -84,9 +89,10 @@ public class UserPasswordResetUnlockController {
     public ResponseEntity<PasswordResetResponse> resetPassword(
             @PathVariable UUID tenantId,
             @PathVariable UUID userId,
-            @Valid @RequestBody InstitutionScopeRequest request,
+            @Valid @RequestBody PasswordScopeRequest request,
             Authentication authentication) {
 
+        if (rateLimits != null) rateLimits.checkPasswordReset(tenantId, userId, remoteAddress());
         TenantPrincipal principal = authorize(authentication, tenantId, userId, request);
 
         String keycloakUserId = activeKeycloakSubjectFor(tenantId, userId);
@@ -98,6 +104,9 @@ public class UserPasswordResetUnlockController {
         keycloakAdminClient.logoutUser(tenant.getKeycloakRealm(), keycloakUserId);
         if (printedPasswordPolicy != null) {
             printedPasswordPolicy.markIssued(tenantId, userId);
+        }
+        if (temporaryPasswordVault != null) {
+            temporaryPasswordVault.store(tenantId, userId, principal.userAccountId(), temporaryPassword);
         }
 
         auditLogService.record(
@@ -119,7 +128,7 @@ public class UserPasswordResetUnlockController {
     public ResponseEntity<CreateUserCheckResponse> unlockUser(
             @PathVariable UUID tenantId,
             @PathVariable UUID userId,
-            @Valid @RequestBody InstitutionScopeRequest request,
+            @Valid @RequestBody PasswordScopeRequest request,
             Authentication authentication) {
 
         TenantPrincipal principal = authorize(authentication, tenantId, userId, request);
@@ -146,19 +155,39 @@ public class UserPasswordResetUnlockController {
     }
 
     private TenantPrincipal authorize(Authentication authentication, UUID tenantId, UUID userId,
-                                       InstitutionScopeRequest request) {
+                                       PasswordScopeRequest request) {
         TenantPrincipal principal = UserRequestSupport.requireTenantPrincipal(authentication, tenantId);
-        RbacScope scope = RbacScope.institution(request.institutionId());
+        checkPasswordAuthority(permissionEvaluatorService, userGovernanceGuard, principal, tenantId, userId,
+                request.institutionId());
+        return principal;
+    }
 
-        permissionEvaluatorService.authorize(
+    /**
+     * USER_PASSWORD_RESET_UNLOCK at the scope the request states. With an institutionId: the original
+     * institution-scoped check plus T01/T02, unchanged. Without one (QA S8, tenant-wide governance
+     * accounts): an EXACT TENANT-scope check, so only a caller whose active role is held at TENANT scope
+     * and holds the action passes (the tenant owner School/College Admin, a University Admin); an
+     * institution-scoped admin is refused by the evaluator (topPostCovers never widens an INSTITUTION
+     * assignment to TENANT). The guard then requires a tenant-wide-only target and runs T02. Shared with
+     * TemporaryPasswordController so the reveal can never be looser than the reset.
+     */
+    static void checkPasswordAuthority(PermissionEvaluatorService evaluator, UserGovernanceGuard guard,
+                                       TenantPrincipal principal, UUID tenantId, UUID userId, UUID institutionId) {
+        RbacScope scope = institutionId == null ? RbacScope.tenant() : RbacScope.institution(institutionId);
+
+        evaluator.authorize(
                 new RbacPrincipal(principal.tenantId(), principal.userAccountId()),
                 "USER_PASSWORD_RESET_UNLOCK", scope, RbacTarget.of(userId));
 
-        if (userGovernanceGuard != null) {
-            userGovernanceGuard.checkTargetUserAuthority(tenantId, principal.userAccountId(), userId, request.institutionId());
+        if (institutionId == null) {
+            // Fail closed: the tenant-scope form is only safe with the target check, never without it.
+            if (guard == null) {
+                throw new UnauthorizedException("Tenant-wide password actions are not available.");
+            }
+            guard.checkTenantScopedTargetAuthority(tenantId, principal.userAccountId(), userId);
+        } else if (guard != null) {
+            guard.checkTargetUserAuthority(tenantId, principal.userAccountId(), userId, institutionId);
         }
-
-        return principal;
     }
 
     private String activeKeycloakSubjectFor(UUID tenantId, UUID userId) {
@@ -169,9 +198,14 @@ public class UserPasswordResetUnlockController {
         return link.getIdentitySubject();
     }
 
+    private static String remoteAddress() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            return attributes.getRequest().getRemoteAddr();
+        }
+        return "UNKNOWN";
+    }
+
     private String generateTemporaryPassword() {
-        byte[] randomBytes = new byte[18];
-        RANDOM.nextBytes(randomBytes);
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+        return com.edu360.api.auth.TemporaryPasswordGenerator.generate();
     }
 }

@@ -88,13 +88,10 @@ public class DevRoleAssignmentSeeder implements CommandLineRunner {
 
     private static final Logger log = LoggerFactory.getLogger(DevRoleAssignmentSeeder.class);
 
-    /** Fallback for any ACTIVE account not named in {@link #TEST_ACCOUNT_ROLES} - see class javadoc. */
-    static final String DEFAULT_STANDARD_ROLE_CODE = "COLLEGE_ADMIN";
-
     /**
      * Known dev test personas by exact display name -> ref.standard_role code. Add a row here for
-     * any other named ABC/XYZ test account that should land on its own role-shaped dashboard
-     * instead of the generic COLLEGE_ADMIN default.
+     * any other named ABC/XYZ test account that should land on its own role-shaped dashboard.
+     * Accounts not named here are NOT seeded: they keep only the roles a real admin assigns.
      */
     static final Map<String, String> TEST_ACCOUNT_ROLES = Map.of(
             "ABC Teacher One", "CLASS_TEACHER"
@@ -132,13 +129,31 @@ public class DevRoleAssignmentSeeder implements CommandLineRunner {
                 return;
             }
             for (UserAccount account : activeAccounts) {
-                String roleCode = TEST_ACCOUNT_ROLES.getOrDefault(account.getDisplayName(), DEFAULT_STANDARD_ROLE_CODE);
+                // Only the named test personas are seeded. Every other account keeps exactly the roles a real
+                // admin gave it. Seeding "everyone without a tenant-wide role" used to hand COLLEGE_ADMIN (even
+                // in a school tenant) to every user created in the app, and a second tenant-wide role on top of
+                // an institution role a real admin had already assigned, which forced role switching and
+                // denied pages.
+                String roleCode = TEST_ACCOUNT_ROLES.get(account.getDisplayName());
+                if (roleCode == null) {
+                    continue;
+                }
+                if (hasAnyActiveRole(tenant.getTenantId(), account)) {
+                    continue;
+                }
                 RoleDefinition roleDefinition = ensureRoleDefinition(tenant.getTenantId(), account, roleCode);
                 ensureUserRoleAssignment(tenant.getTenantId(), account, roleDefinition);
             }
         } finally {
             TenantContext.clear();
         }
+    }
+
+    /** True when the account already holds a role at ANY scope (tenant, institution or department). */
+    private boolean hasAnyActiveRole(UUID tenantId, UserAccount account) {
+        return !userRoleAssignmentRepository
+                .findByIdTenantIdAndUserAccountIdAndStatus(tenantId, account.getId().getUserAccountId(), AssignmentStatus.ACTIVE)
+                .isEmpty();
     }
 
     private RoleDefinition ensureRoleDefinition(UUID tenantId, UserAccount account, String roleCode) {

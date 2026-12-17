@@ -8,6 +8,8 @@ import com.edu360.api.approval.ApprovalStepId;
 import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
+import com.edu360.api.institution.AcademicSession;
+import com.edu360.api.institution.AcademicSessionRepository;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.UnauthorizedException;
@@ -18,8 +20,12 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.tenant.TenantContext;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +42,22 @@ public class PromotionService {
     private final ApprovalRequestRepository approvalRequestRepository;
     private final ApprovalStepRepository approvalStepRepository;
     private final InstitutionRepository institutionRepository;
+
+    @Autowired(required = false)
+    private com.edu360.api.approval.ApprovalCountPublisher approvalCountPublisher;
+
+    /** Standalone-school approval chain (decision TPA-16); null-safe so existing construction is unchanged. */
+    @Autowired(required = false)
+    private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    @Autowired(required = false)
+    private PromotionRunItemRepository promotionItems;
+
+    @Autowired(required = false)
+    private PromotionStudentTransactionService studentTransactions;
+
+    @Autowired(required = false)
+    private AcademicSessionRepository academicSessionRepository;
 
     @Autowired
     public PromotionService(
@@ -82,6 +104,17 @@ public class PromotionService {
             throw new BusinessRuleViolationException("INVALID_SESSION_RANGE",
                     "From session and To session must be distinct [Rule R1].");
         }
+        if(academicSessionRepository!=null) {
+            AcademicSession from=academicSessionRepository.findByTenantIdAndAcademicSessionId(tenantId,request.fromSessionId())
+                    .orElseThrow(()->new BusinessRuleViolationException("SOURCE_SESSION_NOT_FOUND","The previous academic year was not found in this institution."));
+            AcademicSession to=academicSessionRepository.findByTenantIdAndAcademicSessionId(tenantId,request.toSessionId())
+                    .orElseThrow(()->new BusinessRuleViolationException("TARGET_SESSION_NOT_FOUND","The next academic year was not found in this institution."));
+            if((from.getInstitutionId()!=null&&!request.institutionId().equals(from.getInstitutionId()))
+                    ||(to.getInstitutionId()!=null&&!request.institutionId().equals(to.getInstitutionId())))
+                throw new BusinessRuleViolationException("SESSION_INSTITUTION_MISMATCH","Both academic years must belong to this institution or be tenant-wide master years.");
+            if(to.getAcademicYear()<=from.getAcademicYear()||!to.getStartDate().isAfter(from.getStartDate()))
+                throw new BusinessRuleViolationException("INVALID_SESSION_RANGE","Choose a later academic year with a later start date. Contact the institution administrator if the year is incorrect.");
+        }
 
         UUID runId = UUID.randomUUID();
         PromotionRun run = PromotionRun.builder()
@@ -108,6 +141,31 @@ public class PromotionService {
         );
 
         return PromotionRunResponse.from(run);
+    }
+
+    @Transactional(readOnly = true)
+    public List<PromotionRunResponse> listPromotionRuns(UUID tenantId, TenantPrincipal principal, UUID institutionId) {
+        RbacPrincipal rbac = new RbacPrincipal(tenantId, principal.userAccountId());
+        RbacScope scope = scopeFor(rbac, institutionId);
+
+        boolean canRun = permissionEvaluatorService.can(rbac, "PROMOTION_RUN", scope, RbacTarget.NONE).allowed();
+        boolean canApprove = permissionEvaluatorService.can(rbac, "PROMOTION_APPROVE", scope, RbacTarget.NONE).allowed();
+        if (!canRun && !canApprove) {
+            permissionEvaluatorService.authorize(rbac, "PROMOTION_RUN", scope, RbacTarget.NONE);
+        }
+
+        List<PromotionRun> runs = (scope.scopeType() == ScopeType.INSTITUTION && scope.institutionId() != null)
+                ? repository.findByIdTenantIdAndInstitutionId(tenantId, scope.institutionId())
+                : (institutionId != null
+                        ? repository.findByIdTenantIdAndInstitutionId(tenantId, institutionId)
+                        : repository.findByIdTenantId(tenantId));
+
+        return runs.stream().map(PromotionRunResponse::from).toList();
+    }
+
+    private RbacScope scopeFor(RbacPrincipal rbac, UUID institutionId) {
+        RbacScope fallback = institutionId != null ? RbacScope.institution(institutionId) : RbacScope.tenant();
+        return Objects.requireNonNullElse(permissionEvaluatorService.targetScope(rbac, institutionId, null), fallback);
     }
 
     @Transactional(readOnly = true)
@@ -141,6 +199,10 @@ public class PromotionService {
                 RbacTarget.NONE
         );
 
+        if (promotionItems == null || !promotionItems.existsByIdTenantIdAndPromotionRunId(tenantId,runId)) {
+            throw new BusinessRuleViolationException("PROMOTION_PREVIEW_REQUIRED",
+                    "Preview the student outcomes before submitting this promotion run for approval.");
+        }
         run.setStatus("PENDING_APPROVAL");
         UUID approvalRequestId = UUID.randomUUID();
         run.setApprovalRequestId(approvalRequestId);
@@ -156,6 +218,11 @@ public class PromotionService {
                         .map(inst -> "SCHOOL".equalsIgnoreCase(inst.getInstitutionType()) ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE")
                         .orElse("PRINCIPAL_COLLEGE");
             }
+
+            java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
+                    : standaloneApprovals.stepRoles(tenantId, run.getInstitutionId(),
+                            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, activeRole);
+            if (standaloneRoles != null) approverRole = standaloneRoles.get(0);
 
             ApprovalRequest approvalReq = ApprovalRequest.builder()
                     .id(new ApprovalRequestId(tenantId, approvalRequestId))
@@ -173,8 +240,12 @@ public class PromotionService {
                     .updatedBy(principal.userAccountId())
                     .rowVersion(1)
                     .build();
-            approvalRequestRepository.save(approvalReq);
+            approvalRequestRepository.saveAndFlush(approvalReq);
 
+            if (standaloneRoles != null) {
+                standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, principal.userAccountId(),
+                        java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
+            } else {
             ApprovalStep step = ApprovalStep.builder()
                     .id(new ApprovalStepId(tenantId, UUID.randomUUID()))
                     .approvalRequestId(approvalRequestId)
@@ -188,6 +259,10 @@ public class PromotionService {
                     .rowVersion(1)
                     .build();
             approvalStepRepository.save(step);
+            }
+            if (approvalCountPublisher != null) {
+                approvalCountPublisher.publishForRole(tenantId, run.getInstitutionId(), approverRole);
+            }
         }
 
         auditLogService.record(
@@ -234,6 +309,7 @@ public class PromotionService {
         boolean approved = "APPROVED".equalsIgnoreCase(request.decision());
         if (approved) {
             run.setStatus("APPROVED");
+            run.setApprovedBy(principal.userAccountId());
         } else {
             run.setStatus("REJECTED");
         }
@@ -294,20 +370,88 @@ public class PromotionService {
                     "Promotion run must be approved by Principal before execution.");
         }
 
-        run.setStatus("EXECUTED");
+        if (promotionItems == null || studentTransactions == null) {
+            throw new BusinessRuleViolationException("PROMOTION_EXECUTION_UNAVAILABLE",
+                    "Student-by-student promotion processing is not configured. Contact the application administrator.");
+        }
+        if (run.getApprovedBy() == null || run.getApprovedBy().equals(run.getCreatedBy())) {
+            throw new UnauthorizedException("A promotion run must be approved by a different person before it can be applied.");
+        }
+        List<PromotionRunItem> pending = promotionItems.findByIdTenantIdAndPromotionRunIdOrderByCreatedAt(tenantId, runId)
+                .stream().filter(item -> "PENDING".equals(item.getExecutionStatus())).toList();
+        if (pending.isEmpty()) {
+            throw new BusinessRuleViolationException("PROMOTION_PREVIEW_REQUIRED",
+                    "No pending student decisions were found. Preview the run again before applying it.");
+        }
+        int succeeded = 0;
+        int failed = 0;
+        int unrecordedFailures = 0;
+        for (PromotionRunItem item : pending) {
+            try {
+                studentTransactions.applyOne(tenantId, runId, item.getId().getPromotionRunItemId(), principal.userAccountId());
+                succeeded++;
+            } catch (RuntimeException failure) {
+                failed++;
+                try {
+                    studentTransactions.markFailed(tenantId, runId, item.getId().getPromotionRunItemId(),
+                            principal.userAccountId(), "This student's placement could not be completed. Check the section and enrollment, correct the issue, and contact the institution administrator if it continues.");
+                } catch(RuntimeException statusFailure) {
+                    unrecordedFailures++;
+                }
+            }
+        }
+        run.setStatus(failed == 0 ? "EXECUTED" : "PARTIAL_EXECUTED");
         run.setExecutedAt(Instant.now());
+        run.setUndoUntil(Instant.now().plus(java.time.Duration.ofDays(7)));
+        run.setExecutionSummary(Map.of("succeeded",succeeded,"failed",failed,"unrecordedFailures",unrecordedFailures));
         run.setUpdatedAt(Instant.now());
         run.setUpdatedBy(principal.userAccountId());
         run = repository.save(run);
+        String summary = succeeded + " student decision(s) applied; " + failed
+                + " could not be completed. " + (unrecordedFailures > 0 ? unrecordedFailures + " failure status record(s) could not be saved; do not retry until an administrator reconciles the run. " : "") + (failed == 0
+                ? "You can undo this run for seven days if no attendance, marks or invoices are recorded in the new year."
+                : "Review the failed student placements and correct the listed issues. Contact the institution administrator for help.");
+        auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED, null,
+                principal.userAccountId().toString(), tenantId.toString(),
+                "Promotion run " + runId + " applied; success=" + succeeded + ", failed=" + failed);
+        return PromotionRunResponse.from(run, summary);
+    }
 
-        auditLogService.record(
-                AuditEventType.ACADEMIC_SESSION_CREATED,
-                null,
-                principal.userAccountId().toString(),
-                tenantId.toString(),
-                "Promotion run " + runId + " executed"
-        );
-
-        return PromotionRunResponse.from(run);
+    @Transactional
+    public PromotionRunResponse undoPromotionRun(UUID tenantId, TenantPrincipal principal, UUID runId) {
+        PromotionRun run=repository.findByIdTenantIdAndIdPromotionRunId(tenantId,runId)
+                .orElseThrow(()->new BusinessRuleViolationException("PROMOTION_RUN_NOT_FOUND","Promotion run not found."));
+        permissionEvaluatorService.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),
+                "PROMOTION_RUN",RbacScope.institution(run.getInstitutionId()),RbacTarget.NONE);
+        if(promotionItems==null || studentTransactions==null)
+            throw new BusinessRuleViolationException("PROMOTION_UNDO_UNAVAILABLE","Undo processing is not configured. Contact the application administrator.");
+        if(run.getUndoUntil()==null || Instant.now().isAfter(run.getUndoUntil()))
+            throw new BusinessRuleViolationException("PROMOTION_UNDO_EXPIRED","The seven-day undo period has ended. Contact the institution administrator for a supported correction.");
+        if(!"EXECUTED".equals(run.getStatus()) && !"PARTIAL_EXECUTED".equals(run.getStatus()))
+            throw new BusinessRuleViolationException("PROMOTION_NOT_UNDOABLE","Only an applied promotion run can be undone.");
+        List<PromotionRunItem> applied=promotionItems.findByIdTenantIdAndPromotionRunIdOrderByCreatedAt(tenantId,runId)
+                .stream().filter(item->"SUCCEEDED".equals(item.getExecutionStatus())).toList();
+        int reverted=0,blocked=0;
+        StringBuilder blockerDetails=new StringBuilder();
+        for(PromotionRunItem item:applied) {
+            try {
+                studentTransactions.undoOne(tenantId,runId,item.getId().getPromotionRunItemId(),principal.userAccountId());
+                reverted++;
+            } catch(RuntimeException failure) {
+                blocked++;
+                if(blockerDetails.length()>0) blockerDetails.append(" | ");
+                blockerDetails.append(failure.getMessage()==null?"A new-year record prevents reversal.":failure.getMessage());
+            }
+        }
+        run.setStatus(blocked==0?"REVERTED":"PARTIAL_EXECUTED");
+        if(blocked==0) run.setRevertedAt(Instant.now());
+        run.setExecutionSummary(Map.of("reverted",reverted,"blocked",blocked));
+        run.setUpdatedAt(Instant.now()); run.setUpdatedBy(principal.userAccountId());
+        run=repository.save(run);
+        String message=reverted+" student decision(s) reversed; "+blocked+" could not be undone. "
+                +(blocked==0?"The previous academic-year placements are restored.":"Undo is blocked by: "+blockerDetails+". Review those records through the owning module and contact the institution administrator.");
+        auditLogService.record(AuditEventType.ACADEMIC_SESSION_CREATED,null,principal.userAccountId().toString(),
+                tenantId.toString(),"Promotion run "+runId+" undo attempted; reverted="+reverted+", blocked="+blocked);
+        return PromotionRunResponse.from(run,message);
     }
 }

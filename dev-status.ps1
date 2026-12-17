@@ -33,4 +33,4 @@ try {
 Test-Http "Keycloak (abc-university realm)" "http://127.0.0.1:8081/realms/abc-university/.well-known/openid-configuration"
 Test-Http "LocalStack" "http://127.0.0.1:4566/_localstack/health"
 Test-Http "Backend API" "http://127.0.0.1:8080/api/auth/me"
-Test-Http "Frontend (Vite)" "http://127.0.0.1:5173"
+Test-Http "Frontend (Vite)" "http://127.0.0.1:5273"

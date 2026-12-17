@@ -48,7 +48,7 @@ public class UserCreationController {
             Authentication authentication) {
 
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
-        CreateUserResponse response = userAccountService.createUser(principal, request);
+        CreateUserResponse response = userAccountService.createUserWithWelcomeEmail(principal, request);
         return ResponseEntity.created(URI.create("/api/tenants/" + tenantId + "/users/" + response.userAccountId()))
                 .body(response);
     }

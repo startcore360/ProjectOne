@@ -24,6 +24,13 @@ class PlatformActionPolicyTest {
     }
 
     @Test
+    void productOwnerCanGrantTenantDeletionRequestToCustomPlatformRole() {
+        assertThatCode(() -> PlatformActionPolicy.validate(
+                List.of("TENANT_DELETION_REQUEST"), PlatformRole.BILLING_MANAGER))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
     void billingBasedRoleCannotGiveDiscounts() {
         assertThatThrownBy(() -> PlatformActionPolicy.validate(List.of("DISCOUNT_APPLY"), PlatformRole.BILLING_MANAGER))
                 .isInstanceOf(BusinessRuleViolationException.class)

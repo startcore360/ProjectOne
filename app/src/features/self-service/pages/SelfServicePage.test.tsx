@@ -4,12 +4,25 @@ import { Provider } from "react-redux";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
 import { selfServiceApi } from "../api/selfServiceApi";
+import { notificationsApi } from "../../notifications/api/notificationsApi";
 import SelfServicePage from "./SelfServicePage";
+
+vi.mock("../../notifications/api/notificationsApi", () => ({
+  notificationsApi: {
+    list: vi.fn(),
+    summary: vi.fn(),
+    pendingApprovalCount: vi.fn(),
+    markRead: vi.fn(),
+    markAllRead: vi.fn(),
+  },
+}));
 
 vi.mock("../api/selfServiceApi", () => ({
   selfServiceApi: {
     getNotifications: vi.fn(),
     getLeaveBalances: vi.fn(),
+    getStaffLeaveTypes: vi.fn(),
+    submitLeaveRequest: vi.fn(),
     getLeaveRequests: vi.fn(),
     getNotices: vi.fn(),
   },
@@ -49,6 +62,11 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
         publishedAt: "2026-11-07T00:00:00Z",
       },
     ]);
+    vi.mocked(selfServiceApi.getStaffLeaveTypes).mockResolvedValue([{
+      leaveTypeId: "lt-1", institutionId: "inst-1", leaveCode: "CASUAL",
+      leaveName: "Casual leave", tracksBalance: true, isLossOfPay: false,
+    }]);
+    vi.mocked(selfServiceApi.submitLeaveRequest).mockResolvedValue(undefined);
     vi.mocked(selfServiceApi.getLeaveBalances).mockResolvedValue([
       {
         leaveBalanceId: "bal-1",
@@ -81,8 +99,22 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
         body: "Your symposium leave was approved.",
         priorityClass: "NORMAL",
         createdAt: "2026-11-06T00:00:00Z",
+        readAt: null,
       },
     ]);
+    vi.mocked(notificationsApi.list).mockResolvedValue([
+      {
+        notificationId: "notif-1",
+        triggerCode: "LEAVE_APPROVED",
+        title: "Leave approved",
+        body: "Your symposium leave was approved.",
+        priorityClass: "NORMAL",
+        createdAt: "2026-11-06T00:00:00Z",
+        readAt: null,
+      },
+    ]);
+    vi.mocked(notificationsApi.summary).mockResolvedValue({ unreadCount: 1 });
+    vi.mocked(notificationsApi.pendingApprovalCount).mockResolvedValue(0);
   });
 
   it("loads and displays published campus notices on initial view", async () => {
@@ -91,7 +123,7 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
     await waitFor(() => {
       expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument();
       expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
-      expect(screen.getByText(/Authored by: REGISTRAR/i)).toBeInTheDocument();
+      expect(screen.getByText(/Posted by: Registrar/i)).toBeInTheDocument();
     });
   });
 
@@ -102,14 +134,35 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument();
     });
 
-    const leavesTab = screen.getByRole("button", { name: /Leave Balances & History/i });
+    const leavesTab = screen.getByRole("tab", { name: /Leave balances and history/i });
     fireEvent.click(leavesTab);
 
     await waitFor(() => {
       expect(screen.getByText("15")).toBeInTheDocument();
       expect(screen.getByText(/days left/i)).toBeInTheDocument();
       expect(screen.getByText("Academic symposium")).toBeInTheDocument();
-      expect(screen.getByText("APPROVED")).toBeInTheDocument();
+      expect(screen.getByText("Approved")).toBeInTheDocument();
+    });
+  });
+
+  it("allows staff to submit a leave request and refreshes the history", async () => {
+    renderWithStore(<SelfServicePage />);
+    await waitFor(() => expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("tab", { name: /Leave balances and history/i }));
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Apply for leave" })).toBeInTheDocument());
+
+    fireEvent.change(await screen.findByLabelText(/Leave type/), { target: { value: "lt-1" } });
+    fireEvent.change(screen.getByLabelText(/Start date/), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText(/End date/), { target: { value: "2026-12-10" } });
+    fireEvent.change(screen.getByLabelText(/^Reason/), { target: { value: "Personal appointment" } });
+    fireEvent.click(screen.getByRole("button", { name: "Submit leave request" }));
+
+    await waitFor(() => {
+      expect(selfServiceApi.submitLeaveRequest).toHaveBeenCalledWith("tenant-1", expect.objectContaining({
+        leaveTypeId: "lt-1", startDate: "2026-12-10", endDate: "2026-12-10",
+        unit: "FULL_DAY", reason: "Personal appointment",
+      }));
+      expect(screen.getByText(/Your leave request was submitted/)).toBeInTheDocument();
     });
   });
 
@@ -120,12 +173,32 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument();
     });
 
-    const notifsTab = screen.getByRole("button", { name: /Notifications \(1\)/i });
+    // Notifications load only when their tab is first opened, so the count shows after the click.
+    const notifsTab = screen.getByRole("tab", { name: /Notifications/i });
     fireEvent.click(notifsTab);
 
     await waitFor(() => {
       expect(screen.getByText("Leave approved")).toBeInTheDocument();
       expect(screen.getByText("Your symposium leave was approved.")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("tab", { name: /Notifications \(1\)/i })).toBeInTheDocument();
+  });
+
+  it("isolates API errors: campus notices still render even when leave records fail", async () => {
+    vi.mocked(selfServiceApi.getLeaveBalances).mockRejectedValue(new Error("500 Server Error"));
+    renderWithStore(<SelfServicePage />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Campus Holiday Announcement")).toBeInTheDocument();
+      expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
+    });
+
+    const leavesTab = screen.getByRole("tab", { name: /Leave balances and history/i });
+    fireEvent.click(leavesTab);
+
+    await waitFor(() => {
+      expect(screen.getByText("Leave records could not be loaded. Please try again.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Try again/i })).toBeInTheDocument();
     });
   });
 });

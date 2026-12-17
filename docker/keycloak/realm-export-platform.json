@@ -45,12 +45,14 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": true,
       "redirectUris": [
-        "http://platform.edu360.local:5173/*",
-        "http://localhost:5173/*"
+        "http://platform.edu360.localhost:5273/*",
+        "http://platform.edu360.local:5273/*",
+        "http://localhost:5273/*"
       ],
       "webOrigins": [
-        "http://platform.edu360.local:5173",
-        "http://localhost:5173"
+        "http://platform.edu360.localhost:5273",
+        "http://platform.edu360.local:5273",
+        "http://localhost:5273"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256"

@@ -1,0 +1,21 @@
+/* Layout for the Community screen. Colours, spacing and type come from design-system tokens only. */
+.community-row { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border-divider); display: grid; gap: var(--space-2); }
+.community-row p { margin: 0; }
+.community-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.community-stack { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.community-stack--tight { display: grid; gap: var(--space-2); }
+.community-text { margin: 0; white-space: pre-wrap; }
+.community-split { display: flex; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.community-tag { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2) 0; }
+.community-tag small { display: block; color: var(--color-text-muted); }
+.community-photo { width: 100%; max-width: 16rem; max-height: 11rem; object-fit: cover; border-radius: var(--radius-md); }
+.community-calendar-nav { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); margin-bottom: var(--space-3); flex-wrap: wrap; }
+.community-calendar-scroll { overflow-x: auto; }
+.community-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--space-1); min-width: 32rem; }
+.community-calendar__head { text-align: center; padding: var(--space-2); }
+.community-calendar__cell { min-height: 5rem; border: 1px solid var(--color-border-divider); border-radius: var(--radius-md); padding: var(--space-1); }
+.community-calendar__cell--blank { background: var(--color-bg-subtle); }
+.community-section-gap { margin-top: var(--space-5); display: grid; gap: var(--space-2); }
+@media (max-width: 40rem) {
+  .community-calendar { min-width: 28rem; }
+}

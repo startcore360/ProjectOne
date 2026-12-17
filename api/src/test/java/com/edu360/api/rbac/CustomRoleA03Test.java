@@ -106,6 +106,21 @@ class CustomRoleA03Test {
     }
 
     @Test
+    @DisplayName("A standalone School Admin (tenant-wide post, no institution id) builds an institution custom role: 201")
+    void standaloneSchoolAdminBuildsInstitutionRole() {
+        UUID owner = world.user("Standalone School Admin");
+        world.assign(owner, "SCHOOL_ADMIN", ScopeType.TENANT, null, null);
+        world.signIn(owner);
+
+        ResponseEntity<RoleDetailResponse> response = controller.createCustomRole(world.tenantId,
+                new CreateCustomRoleRequest("LAB_HELPER", "Lab helper", RoleLevel.SCHOOL, CustomScope.INSTITUTION, List.of("USER_VIEW")),
+                auth(owner));
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(world.roles.get(response.getBody().roleDefinitionId()).getCustomScope()).isEqualTo(CustomScope.INSTITUTION);
+    }
+
+    @Test
     @DisplayName("ACT-ROLE_CUSTOM_MANAGE-DENY: a Teacher gives 403")
     void actRoleCustomManageDeny() {
         UUID teacher = world.user("Teacher");

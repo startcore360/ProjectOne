@@ -14,9 +14,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.edu360.api.config.PrincipalExtractor;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.institution.dto.AcademicSessionResponse;
+import com.edu360.api.institution.dto.ChangeAcademicSessionStatusRequest;
 import com.edu360.api.institution.dto.CreateAcademicSessionRequest;
 import com.edu360.api.institution.dto.CreateMasterCalendarEventRequest;
 import com.edu360.api.institution.dto.MasterCalendarEventResponse;
@@ -31,7 +33,7 @@ import lombok.RequiredArgsConstructor;
  * REST Controller for CALENDAR_MASTER_SET (Action Code #28) - Academic Sessions and Master Calendar Events.
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}")
+@RequestMapping({"/v1/tenants/{tenantId}", "/api/tenants/{tenantId}"})
 @RequiredArgsConstructor
 @Tag(name = "Academic Calendar", description = "Academic Sessions and Master Calendar Events (CALENDAR_MASTER_SET)")
 public class MasterCalendarController {
@@ -86,6 +88,19 @@ public class MasterCalendarController {
         return ResponseEntity.ok(masterCalendarService.updateAcademicSession(principal, sessionId, request));
     }
 
+    @PostMapping("/academic-sessions/{sessionId}/status")
+    @Operation(summary = "Start, close or reopen an academic year (CALENDAR_MASTER_SET)")
+    public ResponseEntity<AcademicSessionResponse> changeAcademicSessionStatus(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID sessionId,
+            @Valid @RequestBody ChangeAcademicSessionStatusRequest request,
+            Authentication authentication) {
+
+        RbacPrincipal principal = tenantPrincipal(tenantId, authentication);
+        return ResponseEntity.ok(masterCalendarService.changeAcademicSessionStatus(
+                principal, sessionId, request.status(), request.reason()));
+    }
+
     @PostMapping("/master-calendar-events")
     @Operation(summary = "Create a master calendar event (CALENDAR_MASTER_SET)")
     public ResponseEntity<MasterCalendarEventResponse> createMasterCalendarEvent(
@@ -112,12 +127,6 @@ public class MasterCalendarController {
     }
 
     private RbacPrincipal tenantPrincipal(UUID tenantId, Authentication authentication) {
-        if (!(authentication.getPrincipal() instanceof TenantPrincipal principal)) {
-            throw new UnauthorizedException("CALENDAR_MASTER_SET is a tenant-side action; no tenant principal on this request.");
-        }
-        if (!tenantId.equals(principal.tenantId())) {
-            throw new UnauthorizedException("tenantId in the URL does not match the authenticated tenant.");
-        }
-        return new RbacPrincipal(principal.tenantId(), principal.userAccountId());
+        return PrincipalExtractor.extractTenantOrSupportPrincipal(tenantId, authentication, "CALENDAR_MASTER_SET");
     }
 }

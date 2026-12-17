@@ -11,5 +11,6 @@ public record ApprovalSummaryDto(
         SubjectRef subject,
         List<ApprovalStepDto> steps
 ) {
-    public record SubjectRef(String type, UUID id) {}
+    public record SubjectRef(String type, UUID id, String display,
+            UUID documentFileId, String documentScanStatus) {}
 }

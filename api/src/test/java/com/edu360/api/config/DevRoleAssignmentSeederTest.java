@@ -51,9 +51,9 @@ import com.edu360.api.tenant.TenantState;
  * (AuthServiceTest, UserPasswordResetUnlockActionTest).
  *
  * Covers: (1) a tenant-less dev DB is a true no-op, (2) a tenant with no ACTIVE user_account is a
- * no-op for that tenant, (3) a tenant with exactly one ACTIVE account gets a COLLEGE_ADMIN
- * RoleDefinition + its template RoleActions + one TENANT-scope ACTIVE UserRoleAssignment, and
- * (4) re-running against an already-seeded tenant is idempotent (no duplicate inserts).
+ * no-op for that tenant, (3) a named test persona gets its mapped RoleDefinition + template RoleActions +
+ * one TENANT-scope ACTIVE UserRoleAssignment, (4) any other account is left without a role and anyone who
+ * already holds a role at any scope is never given another, and (5) re-running is idempotent.
  */
 @ExtendWith(MockitoExtension.class)
 class DevRoleAssignmentSeederTest {
@@ -115,18 +115,27 @@ class DevRoleAssignmentSeederTest {
         verify(userRoleAssignmentRepository, never()).save(any());
     }
 
+    private UserAccount personaAccount(UUID id) {
+        return UserAccount.builder()
+                .id(new UserAccountId(TENANT_ID, id))
+                .userType(UserType.STAFF)
+                .displayName("ABC Teacher One")
+                .status(UserAccountStatus.ACTIVE)
+                .build();
+    }
+
     @Test
-    void run_tenantWithOneActiveAccount_seedsRoleDefinitionRoleActionsAndAssignment() {
+    void run_namedTestPersona_isSeededWithItsMappedRoleDefinitionActionsAndTenantAssignment() {
         Tenant tenant = tenant();
         when(tenantRepository.findAll()).thenReturn(List.of(tenant));
         when(userAccountRepository.findByIdTenantIdAndStatus(TENANT_ID, UserAccountStatus.ACTIVE))
-                .thenReturn(List.of(activeAccount()));
+                .thenReturn(List.of(personaAccount(USER_ACCOUNT_ID)));
         when(roleDefinitionRepository.findByIdTenantId(TENANT_ID)).thenReturn(List.of());
         when(roleDefinitionRepository.save(any(RoleDefinition.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(standardRoleRepository.findById("COLLEGE_ADMIN")).thenReturn(Optional.empty());
+        when(standardRoleRepository.findById("CLASS_TEACHER")).thenReturn(Optional.empty());
 
         StandardRoleAction templateAction = standardRoleAction("USER_PASSWORD_RESET_UNLOCK");
-        when(standardRoleActionRepository.findByRoleCode("COLLEGE_ADMIN")).thenReturn(List.of(templateAction));
+        when(standardRoleActionRepository.findByRoleCode("CLASS_TEACHER")).thenReturn(List.of(templateAction));
         when(roleActionRepository.existsByIdTenantIdAndRoleDefinitionIdAndActionCode(eq(TENANT_ID), any(), eq("USER_PASSWORD_RESET_UNLOCK")))
                 .thenReturn(false);
         when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndScopeTypeAndInstitutionIdAndDepartmentIdAndStatus(
@@ -139,8 +148,7 @@ class DevRoleAssignmentSeederTest {
         verify(roleDefinitionRepository).save(roleDefinitionCaptor.capture());
         RoleDefinition savedRoleDefinition = roleDefinitionCaptor.getValue();
         assertThat(savedRoleDefinition.getRoleOrigin()).isEqualTo(RoleOrigin.STANDARD);
-        assertThat(savedRoleDefinition.getBaseStandardRole()).isEqualTo("COLLEGE_ADMIN");
-        assertThat(savedRoleDefinition.getRoleLevel()).isEqualTo(RoleLevel.COLLEGE);
+        assertThat(savedRoleDefinition.getBaseStandardRole()).isEqualTo("CLASS_TEACHER");
         assertThat(savedRoleDefinition.getStatus()).isEqualTo(RoleDefinitionStatus.ACTIVE);
         assertThat(savedRoleDefinition.getId().getTenantId()).isEqualTo(TENANT_ID);
 
@@ -153,49 +161,48 @@ class DevRoleAssignmentSeederTest {
         UserRoleAssignment savedAssignment = assignmentCaptor.getValue();
         assertThat(savedAssignment.getUserAccountId()).isEqualTo(USER_ACCOUNT_ID);
         assertThat(savedAssignment.getScopeType()).isEqualTo(ScopeType.TENANT);
-        assertThat(savedAssignment.getInstitutionId()).isNull();
-        assertThat(savedAssignment.getDepartmentId()).isNull();
         assertThat(savedAssignment.getStatus()).isEqualTo(AssignmentStatus.ACTIVE);
     }
 
     @Test
-    void run_namedTestAccount_isSeededWithItsMappedRoleCodeNotTheDefault() {
-        UUID namedUserAccountId = UUID.randomUUID();
-        UserAccount namedAccount = UserAccount.builder()
-                .id(new UserAccountId(TENANT_ID, namedUserAccountId))
-                .userType(UserType.STAFF)
-                .displayName("ABC Teacher One")
-                .status(UserAccountStatus.ACTIVE)
-                .build();
-
+    void run_accountThatIsNotANamedPersona_isLeftWithoutARole() {
+        // The regression: every ordinary user used to be given COLLEGE_ADMIN at tenant scope on each restart,
+        // even in a school tenant.
         Tenant tenant = tenant();
         when(tenantRepository.findAll()).thenReturn(List.of(tenant));
         when(userAccountRepository.findByIdTenantIdAndStatus(TENANT_ID, UserAccountStatus.ACTIVE))
-                .thenReturn(List.of(namedAccount));
-        when(roleDefinitionRepository.findByIdTenantId(TENANT_ID)).thenReturn(List.of());
-        when(roleDefinitionRepository.save(any(RoleDefinition.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(standardRoleRepository.findById("CLASS_TEACHER")).thenReturn(Optional.empty());
-        when(standardRoleActionRepository.findByRoleCode("CLASS_TEACHER")).thenReturn(List.of());
-        when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndScopeTypeAndInstitutionIdAndDepartmentIdAndStatus(
-                TENANT_ID, namedUserAccountId, ScopeType.TENANT, null, null, AssignmentStatus.ACTIVE))
-                .thenReturn(List.of());
+                .thenReturn(List.of(activeAccount()));
 
         seeder().run();
 
-        ArgumentCaptor<RoleDefinition> roleDefinitionCaptor = ArgumentCaptor.forClass(RoleDefinition.class);
-        verify(roleDefinitionRepository).save(roleDefinitionCaptor.capture());
-        assertThat(roleDefinitionCaptor.getValue().getBaseStandardRole()).isEqualTo("CLASS_TEACHER");
-
-        ArgumentCaptor<UserRoleAssignment> assignmentCaptor = ArgumentCaptor.forClass(UserRoleAssignment.class);
-        verify(userRoleAssignmentRepository).save(assignmentCaptor.capture());
-        assertThat(assignmentCaptor.getValue().getUserAccountId()).isEqualTo(namedUserAccountId);
+        verify(roleDefinitionRepository, never()).save(any());
+        verify(roleActionRepository, never()).save(any());
+        verify(userRoleAssignmentRepository, never()).save(any());
     }
 
     @Test
-    void run_tenantWithMultipleActiveAccounts_seedsEveryAccountNotJustTheFirst() {
-        UUID secondUserAccountId = UUID.randomUUID();
-        UserAccount second = UserAccount.builder()
-                .id(new UserAccountId(TENANT_ID, secondUserAccountId))
+    void run_personaThatAlreadyHoldsARoleAtAnyScope_isNotGivenAnotherTenantWideRole() {
+        // A real admin already assigned this person an institution-scope role. A second, tenant-wide role would
+        // force role switching and widen their access.
+        Tenant tenant = tenant();
+        when(tenantRepository.findAll()).thenReturn(List.of(tenant));
+        when(userAccountRepository.findByIdTenantIdAndStatus(TENANT_ID, UserAccountStatus.ACTIVE))
+                .thenReturn(List.of(personaAccount(USER_ACCOUNT_ID)));
+        when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndStatus(
+                TENANT_ID, USER_ACCOUNT_ID, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(org.mockito.Mockito.mock(UserRoleAssignment.class)));
+
+        seeder().run();
+
+        verify(roleDefinitionRepository, never()).save(any());
+        verify(userRoleAssignmentRepository, never()).save(any());
+    }
+
+    @Test
+    void run_tenantWithPersonaAndOrdinaryUsers_seedsOnlyThePersona() {
+        UUID ordinaryId = UUID.randomUUID();
+        UserAccount ordinary = UserAccount.builder()
+                .id(new UserAccountId(TENANT_ID, ordinaryId))
                 .userType(UserType.STAFF)
                 .displayName("Second Test User")
                 .status(UserAccountStatus.ACTIVE)
@@ -204,45 +211,33 @@ class DevRoleAssignmentSeederTest {
         Tenant tenant = tenant();
         when(tenantRepository.findAll()).thenReturn(List.of(tenant));
         when(userAccountRepository.findByIdTenantIdAndStatus(TENANT_ID, UserAccountStatus.ACTIVE))
-                .thenReturn(List.of(activeAccount(), second));
+                .thenReturn(List.of(activeAccount(), personaAccount(USER_ACCOUNT_ID), ordinary));
         when(roleDefinitionRepository.findByIdTenantId(TENANT_ID)).thenReturn(List.of());
         when(roleDefinitionRepository.save(any(RoleDefinition.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(standardRoleRepository.findById("COLLEGE_ADMIN")).thenReturn(Optional.empty());
-        when(standardRoleActionRepository.findByRoleCode("COLLEGE_ADMIN")).thenReturn(List.of());
+        when(standardRoleRepository.findById("CLASS_TEACHER")).thenReturn(Optional.empty());
+        when(standardRoleActionRepository.findByRoleCode("CLASS_TEACHER")).thenReturn(List.of());
         when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndScopeTypeAndInstitutionIdAndDepartmentIdAndStatus(
-                eq(TENANT_ID), any(), eq(ScopeType.TENANT), eq(null), eq(null), eq(AssignmentStatus.ACTIVE)))
+                TENANT_ID, USER_ACCOUNT_ID, ScopeType.TENANT, null, null, AssignmentStatus.ACTIVE))
                 .thenReturn(List.of());
 
         seeder().run();
 
-        verify(userRoleAssignmentRepository, org.mockito.Mockito.times(2)).save(any(UserRoleAssignment.class));
+        ArgumentCaptor<UserRoleAssignment> assignmentCaptor = ArgumentCaptor.forClass(UserRoleAssignment.class);
+        verify(userRoleAssignmentRepository, org.mockito.Mockito.times(1)).save(assignmentCaptor.capture());
+        assertThat(assignmentCaptor.getValue().getUserAccountId()).isEqualTo(USER_ACCOUNT_ID);
     }
 
     @Test
-    void run_tenantAlreadySeeded_isIdempotent() {
-        UUID existingRoleDefinitionId = UUID.randomUUID();
-        RoleDefinition existingRoleDefinition = RoleDefinition.builder()
-                .id(new RoleDefinitionId(TENANT_ID, existingRoleDefinitionId))
-                .roleCode("COLLEGE_ADMIN")
-                .roleName("College Admin")
-                .roleOrigin(RoleOrigin.STANDARD)
-                .roleLevel(RoleLevel.COLLEGE)
-                .baseStandardRole("COLLEGE_ADMIN")
-                .sensitiveRole(false)
-                .status(RoleDefinitionStatus.ACTIVE)
-                .createdBy(USER_ACCOUNT_ID)
-                .updatedBy(USER_ACCOUNT_ID)
-                .build();
-
+    void run_personaAlreadySeeded_isIdempotent() {
         Tenant tenant = tenant();
         when(tenantRepository.findAll()).thenReturn(List.of(tenant));
         when(userAccountRepository.findByIdTenantIdAndStatus(TENANT_ID, UserAccountStatus.ACTIVE))
-                .thenReturn(List.of(activeAccount()));
-        when(roleDefinitionRepository.findByIdTenantId(TENANT_ID)).thenReturn(List.of(existingRoleDefinition));
-        when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndScopeTypeAndInstitutionIdAndDepartmentIdAndStatus(
-                TENANT_ID, USER_ACCOUNT_ID, ScopeType.TENANT, null, null, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(personaAccount(USER_ACCOUNT_ID)));
+        when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndStatus(
+                TENANT_ID, USER_ACCOUNT_ID, AssignmentStatus.ACTIVE))
                 .thenReturn(List.of(org.mockito.Mockito.mock(UserRoleAssignment.class)));
 
+        seeder().run();
         seeder().run();
 
         verify(roleDefinitionRepository, never()).save(any());

@@ -154,6 +154,7 @@ public class SessionService {
         }
         List<UserDevice> rows = userDeviceRepository
                 .findByIdTenantIdAndUserAccountIdAndRevokedAtIsNull(principal.tenantId(), principal.userAccountId());
+        live = withCurrent(live, jwt.getClaimAsString("sid"));
         Set<String> liveIds = ids(live);
         Map<String, DeviceView> bySession = new HashMap<>();
         for (UserDevice row : rows) {
@@ -174,6 +175,7 @@ public class SessionService {
             return List.of(currentOnly(jwt));
         }
         List<PlatformUserDevice> rows = platformUserDeviceRepository.findByPlatformUserIdAndRevokedAtIsNull(principal.platformUserId());
+        live = withCurrent(live, jwt.getClaimAsString("sid"));
         Set<String> liveIds = ids(live);
         Map<String, DeviceView> bySession = new HashMap<>();
         for (PlatformUserDevice row : rows) {
@@ -414,6 +416,23 @@ public class SessionService {
         return tenantRepository.findById(principal.tenantId())
                 .map(Tenant::getKeycloakRealm)
                 .orElseThrow(() -> new ResourceNotFoundException("Tenant no longer exists"));
+    }
+
+    /**
+     * The session making this very request always counts as live: its access token was just
+     * verified. Keycloak's admin session list can miss it (it reported the current session gone
+     * while the token was still valid), and a miss used to mark the caller's own device row
+     * EXPIRED. SessionActivityInterceptor then refused the very next call with 401, so simply
+     * opening "Devices" on /profile signed the user out. If the session really has ended, the
+     * next token refresh fails and the normal sign-out path takes over.
+     */
+    private static List<UserSessionInfo> withCurrent(List<UserSessionInfo> live, String currentSid) {
+        if (currentSid == null || currentSid.isBlank() || live.stream().anyMatch(s -> currentSid.equals(s.id()))) {
+            return live;
+        }
+        List<UserSessionInfo> out = new ArrayList<>(live);
+        out.add(new UserSessionInfo(currentSid, null, null, null));
+        return out;
     }
 
     private static Set<String> ids(List<UserSessionInfo> live) {

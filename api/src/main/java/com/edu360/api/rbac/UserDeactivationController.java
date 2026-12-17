@@ -41,7 +41,7 @@ import jakarta.validation.Valid;
  * Enforces T01 (institution scope boundary) and T02 (hierarchy boundary) protection.
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}/users")
+@RequestMapping({"/v1/tenants/{tenantId}/users", "/api/tenants/{tenantId}/users"})
 @Tag(name = "Users", description = "USER_DEACTIVATE - deactivate a user (soft delete only)")
 public class UserDeactivationController {
 
@@ -116,6 +116,8 @@ public class UserDeactivationController {
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        // Reserved SYSTEM job actor: scheduled jobs need it ACTIVE, so it can never be deactivated (403).
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         if (account.getStatus() == UserAccountStatus.DEACTIVATED) {
             return ResponseEntity.ok(new CreateUserCheckResponse(

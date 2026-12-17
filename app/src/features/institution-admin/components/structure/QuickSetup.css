@@ -1,0 +1,272 @@
+/* Quick setup drawers: tokens only. */
+.qs {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.qs__group {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.qs__group legend {
+  margin-bottom: var(--space-3);
+  padding: 0;
+  font: 600 var(--fs-h4) var(--font-body);
+}
+.qs__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.qs__checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3) var(--space-4);
+}
+/* The shared field style adds a top margin to every field but the first; the grid gap does the spacing here. */
+.qs .eds-field,
+.qs .eds-field--checkbox,
+.app-shell--tenant .app-content .qs .eds-field,
+.app-shell--tenant .app-content .qs .eds-field--checkbox {
+  margin-top: 0;
+  min-width: 0;
+}
+.qs__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.qs__muted {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--fs-body-sm);
+}
+.qs__preview {
+  padding: var(--space-4);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-subtle);
+}
+.qs__preview h3 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+  margin: 0 0 var(--space-3);
+  font: 600 var(--fs-h4) var(--font-body);
+}
+.qs__preview h3 span {
+  color: var(--color-text-muted);
+  font: 400 var(--fs-body-sm) var(--font-body);
+}
+.qs__preview ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.qs__preview li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  font-size: var(--fs-body-sm);
+}
+.qs__preview li span {
+  color: var(--color-text-muted);
+}
+.qs__preview li em {
+  margin-inline-start: auto;
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-subtle-strong);
+  color: var(--color-text-muted);
+  font: 600 var(--fs-caption) var(--font-body);
+}
+.qs__preview li[data-exists] strong {
+  color: var(--color-text-muted);
+}
+.qs__table-wrap {
+  overflow: auto;
+  max-height: 60vh;
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+.qs__table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-body-sm);
+}
+.qs__table th,
+.qs__table td {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--color-border-divider);
+  text-align: center;
+  white-space: nowrap;
+}
+.qs__table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-bg-subtle);
+  vertical-align: bottom;
+}
+.qs__table th[scope="row"],
+.qs__table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--color-bg-subtle);
+  text-align: left;
+}
+.qs__table thead th:first-child {
+  z-index: 3;
+}
+.qs__table th span {
+  display: block;
+  font-weight: 600;
+}
+.qs__table th button {
+  margin-top: var(--space-1);
+  padding: 2px var(--space-2);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text-brand);
+  font: 600 var(--fs-caption) var(--font-body);
+  cursor: pointer;
+}
+.qs__table th button:hover {
+  background: var(--color-bg-brand-soft);
+}
+.qs__table input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-action-primary);
+  cursor: pointer;
+}
+.qs__table input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+}
+.qs__table-wrap:focus-visible,
+.qs__table th button:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+@media (max-width: 640px) {
+  .qs__footer > * {
+    flex: 1 1 100%;
+  }
+}
+
+/* Add many rooms: one card per group of rooms, then the preview names as clickable chips. */
+.qr__line {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+/* All five fields on one row when there is room; they wrap on narrow screens. */
+.qr__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+.qr__line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.qr__line-actions .app-icon-button:not(.qr__remove) {
+  margin-inline-start: auto;
+}
+.qr__group {
+  display: grid;
+  gap: var(--space-2);
+}
+.qr__group + .qr__group {
+  margin-top: var(--space-3);
+}
+.qr__group .qs__muted {
+  font-weight: 600;
+}
+.qr__names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.qr__name,
+.qr__name-input {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-pill);
+  background: var(--color-bg-surface);
+  color: var(--color-text);
+  font: 500 var(--fs-body-sm) var(--font-body);
+}
+.qr__name {
+  cursor: pointer;
+}
+.qr__name:hover:not(:disabled) {
+  border-color: var(--color-primary);
+}
+.qr__name:focus-visible,
+.qr__name-input:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.qr__name:disabled {
+  cursor: default;
+}
+.qr__name[data-skip] {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+.qr__name[data-clash] {
+  border-color: var(--color-status-danger-border);
+  color: var(--color-status-danger-text);
+}
+.qr__name em {
+  font: 600 var(--fs-caption) var(--font-body);
+  font-style: normal;
+}
+.qr__name-input {
+  width: 10rem;
+}
+/* A floor box: its title, one row per kind of room (fields + remove), then the floor's buttons. */
+.qr__floor-title {
+  margin: 0;
+  font: 600 var(--fs-body) var(--font-body);
+}
+.qr__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+.qr__row + .qr__row {
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--color-border-divider);
+}
+.qr__remove {
+  margin-bottom: var(--space-1);
+}
+.qr__problem {
+  grid-column: 1 / -1;
+  margin: 0;
+}

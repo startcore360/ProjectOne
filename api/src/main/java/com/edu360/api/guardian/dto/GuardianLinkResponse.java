@@ -21,8 +21,20 @@ public record GuardianLinkResponse(
         Instant blockedAt,
         String blockReason,
         Instant createdAt,
-        Integer rowVersion
+        Integer rowVersion,
+        /** The guardian's sign-in, or null for a contact-only guardian. */
+        UUID guardianUserAccountId,
+        boolean hasLogin,
+        /** Shown once, only in the response that created the login. */
+        String temporaryPassword
 ) {
+    /** The same response carrying the one-time password of a login created just now. */
+    public GuardianLinkResponse withTemporaryPassword(String password) {
+        return new GuardianLinkResponse(studentGuardianLinkId, tenantId, studentProfileId, guardianProfileId, guardianName,
+                guardianMobile, guardianEmail, relationship, isPrimary, status, changeApprovalRequestId, blockedAt,
+                blockReason, createdAt, rowVersion, guardianUserAccountId, hasLogin, password);
+    }
+
     public static GuardianLinkResponse from(StudentGuardianLink link, GuardianProfile profile) {
         return new GuardianLinkResponse(
                 link.getStudentGuardianLinkId(),
@@ -39,7 +51,10 @@ public record GuardianLinkResponse(
                 link.getBlockedAt(),
                 link.getBlockReason(),
                 link.getCreatedAt(),
-                link.getRowVersion()
+                link.getRowVersion(),
+                profile != null ? profile.getUserAccountId() : null,
+                profile != null && profile.getUserAccountId() != null,
+                null
         );
     }
 }

@@ -10,12 +10,14 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.exception.DuplicateResourceException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.identity.IdentityLinkStatus;
@@ -23,6 +25,8 @@ import com.edu360.api.identity.UserAccountId;
 import com.edu360.api.identity.UserAccountRepository;
 import com.edu360.api.identity.UserIdentityLink;
 import com.edu360.api.identity.UserIdentityLinkRepository;
+import com.edu360.api.identity.UserType;
+import com.edu360.api.institution.StaffDirectoryService;
 import com.edu360.api.rbac.dto.AssignRoleRequest;
 import com.edu360.api.rbac.dto.RoleDefinitionResponse;
 import com.edu360.api.rbac.dto.UserRoleAssignmentResponse;
@@ -48,6 +52,10 @@ public class RoleAssignmentService {
     private final UserRoleAssignmentRepository userRoleAssignmentRepository;
     private final RoleDefinitionRepository roleDefinitionRepository;
     private final RoleActionRepository roleActionRepository;
+    /** Posts that may hold a TENANT-scope assignment (owner decision 2026-12-02). */
+    static final java.util.Set<String> TENANT_WIDE_ROLE_CODES = java.util.Set.of(
+            "MANAGEMENT", "UNIVERSITY_ADMIN", "VICE_CHANCELLOR", "GOVERNING_BODY_APPROVER", "FINANCE_DIRECTOR");
+
     private final StandardRoleRepository standardRoleRepository;
     private final StandardRoleActionRepository standardRoleActionRepository;
     private final UserAccountRepository userAccountRepository;
@@ -55,6 +63,12 @@ public class RoleAssignmentService {
     private final PermissionEvaluatorService permissionEvaluatorService;
     private final KeycloakAdminClient keycloakAdminClient;
     private final AuditLogService auditLogService;
+
+    @Autowired(required = false)
+    private StaffDirectoryService staffDirectoryService;
+
+    @Autowired(required = false)
+    private com.edu360.api.live.LiveEventPublisher liveEventPublisher;
 
     /**
      * Assigns a role to a user within an authorized scope (ROLE_ASSIGN).
@@ -98,10 +112,12 @@ public class RoleAssignmentService {
         }
 
         // 3. Verify target user exists in this tenant
-        userAccountRepository.findById(new UserAccountId(tenantId, targetUserId))
+        var targetAccount = userAccountRepository.findById(new UserAccountId(tenantId, targetUserId))
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Target user " + targetUserId + " does not exist in tenant " + tenantId
                 ));
+        // 3a. The reserved SYSTEM job actor never receives a role (403).
+        UserGovernanceGuard.assertNotSystemAccount(targetAccount);
 
         // 4. Resolve RoleDefinition (from existing tenant role or standard role template)
         RoleDefinition roleDefinition = resolveRoleDefinition(tenantId, principal.userAccountId(), request);
@@ -110,6 +126,28 @@ public class RoleAssignmentService {
         if (roleDefinition.getStatus() != null && roleDefinition.getStatus() != RoleDefinitionStatus.ACTIVE) {
             throw new BusinessRuleViolationException("ROLE_NOT_ACTIVE",
                     "Role " + roleDefinition.getRoleCode() + " is " + roleDefinition.getStatus() + "; only an ACTIVE role can be assigned.");
+        }
+
+        // 4a. TPA-06: a School Admin or College Admin at TENANT scope is the owner of a standalone school or
+        // college and counts as a top post across it. That is created only when the tenant is set up (the
+        // provisioning step writes it directly). Anyone given the role later gets it at one institution.
+        if (request.scopeType() == ScopeType.TENANT
+                && ("SCHOOL_ADMIN".equals(roleDefinition.getRoleCode())
+                    || "COLLEGE_ADMIN".equals(roleDefinition.getRoleCode()))) {
+            throw new BusinessRuleViolationException(
+                    "ADMIN_ROLE_REQUIRES_INSTITUTION",
+                    roleDefinition.getRoleName() + " is assigned to one institution, not the whole tenant.");
+        }
+
+        // 4a-2. R-9: school and college roles (teachers, accountants, librarians, ...) always belong to one
+        // institution. Only the tenant-wide posts below may hold a TENANT-scope assignment. University and
+        // tenant-level roles keep the scope they have today.
+        if (request.scopeType() == ScopeType.TENANT
+                && (roleDefinition.getRoleLevel() == RoleLevel.SCHOOL || roleDefinition.getRoleLevel() == RoleLevel.COLLEGE)
+                && !TENANT_WIDE_ROLE_CODES.contains(roleDefinition.getRoleCode())) {
+            throw new BusinessRuleViolationException(
+                    "INSTITUTION_SCOPE_REQUIRED",
+                    roleDefinition.getRoleName() + " is assigned to one institution, not the whole tenant.");
         }
 
         // 4b. Rule MX-04 enforcement for non-sensitive role assigners (IT Admin / School IT Support)
@@ -142,6 +180,18 @@ public class RoleAssignmentService {
                         AssignmentStatus.ACTIVE
                 );
 
+        // PDF-SA-3: giving a person the very same role they already hold at this exact scope used to end the
+        // old row and insert an identical new one; Hibernate flushes the insert before the update, so two
+        // ACTIVE rows briefly exist and the partial unique index ux_user_role_assignment_1 rejected it as a
+        // 500. Re-assigning the same role is a no-op, so say so plainly instead of recreating it.
+        UUID newRoleDefinitionId = roleDefinition.getId().getRoleDefinitionId();
+        boolean sameRoleAlreadyActive = existingActive.stream()
+                .anyMatch(a -> newRoleDefinitionId.equals(a.getRoleDefinitionId()));
+        if (sameRoleAlreadyActive) {
+            throw new DuplicateResourceException(
+                    roleDefinition.getRoleName() + " is already assigned to this person at this scope.");
+        }
+
         Instant now = Instant.now();
         for (UserRoleAssignment existing : existingActive) {
             existing.setStatus(AssignmentStatus.ENDED);
@@ -169,6 +219,18 @@ public class RoleAssignmentService {
                 .build();
 
         UserRoleAssignment saved = userRoleAssignmentRepository.save(newAssignment);
+        if (targetAccount.getUserType() == UserType.STAFF
+                && request.scopeType() != ScopeType.TENANT
+                && staffDirectoryService != null) {
+            java.time.LocalDate staffEffectiveFrom = request.effectiveFrom() == null
+                    ? java.time.LocalDate.now()
+                    : request.effectiveFrom().atZone(java.time.ZoneOffset.UTC).toLocalDate();
+            java.time.LocalDate staffEffectiveTo = request.effectiveTo() == null ? null
+                    : request.effectiveTo().atZone(java.time.ZoneOffset.UTC).toLocalDate();
+            staffDirectoryService.ensureStaffAssignment(tenantId, targetUserId,
+                    request.institutionId(), request.departmentId(), principal.userAccountId(),
+                    roleDefinition.getRoleName(), staffEffectiveFrom, staffEffectiveTo);
+        }
         log.info("Assigned role '{}' ({}) to user {} in tenant {} scope {}",
                 roleDefinition.getRoleCode(), roleDefinition.getId().getRoleDefinitionId(),
                 targetUserId, tenantId, request.scopeType());
@@ -208,6 +270,10 @@ public class RoleAssignmentService {
                     "A principal may not remove their own role assignment (Addendum rule 11 / separation of duty)."
             );
         }
+
+        // The reserved SYSTEM job actor's assignments are never changed by an admin (403).
+        userAccountRepository.findById(new UserAccountId(tenantId, assignment.getUserAccountId()))
+                .ifPresent(account -> UserGovernanceGuard.assertNotSystemAccount(account));
 
         // Authorize action (ROLE_ASSIGN or ROLE_ASSIGN_NON_SENSITIVE)
         RbacScope scope = resolveScopeFromAssignment(assignment);
@@ -289,8 +355,9 @@ public class RoleAssignmentService {
             RbacScope ownScope = permissionEvaluatorService.ownScope(principal);
             authorizeAny(principal, LIST_ASSIGNMENTS_ACTIONS, ownScope, RbacTarget.of(targetUserId));
 
-            userAccountRepository.findById(new UserAccountId(tenantId, targetUserId))
+            var targetAccount = userAccountRepository.findById(new UserAccountId(tenantId, targetUserId))
                     .orElseThrow(() -> new ResourceNotFoundException("User " + targetUserId + " was not found."));
+            UserGovernanceGuard.assertNotSystemAccount(targetAccount);
             boolean inScope = ownScope.scopeType() == ScopeType.TENANT
                     || assignments.stream().anyMatch(a -> a.getStatus() == AssignmentStatus.ACTIVE && within(a, ownScope));
             if (!inScope) {
@@ -386,7 +453,8 @@ public class RoleAssignmentService {
         throw new IllegalArgumentException("Either roleDefinitionId or roleCode must be provided.");
     }
 
-    private RoleDefinition createRoleDefinitionFromStandard(UUID tenantId, UUID actorUserId, String roleCode) {
+    /** Also used by StandardRoleEditService, which copies a role the same way before changing it. */
+    public RoleDefinition createRoleDefinitionFromStandard(UUID tenantId, UUID actorUserId, String roleCode) {
         StandardRole standard = standardRoleRepository.findById(roleCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Standard role code '" + roleCode + "' does not exist."));
 
@@ -398,7 +466,7 @@ public class RoleAssignmentService {
                 .roleLevel(standard.getRoleLevel())
                 .baseStandardRole(roleCode)
                 .customScope(null)
-                .sensitiveRole(false)
+                .sensitiveRole(isSensitiveRole(roleCode))
                 .status(RoleDefinitionStatus.ACTIVE)
                 .createdBy(actorUserId)
                 .updatedBy(actorUserId)
@@ -481,6 +549,12 @@ public class RoleAssignmentService {
         } catch (Exception ex) {
             log.warn("Session logout skipped or non-fatal for user {} in tenant {}: {}", userId, tenantId, ex.getMessage());
         }
+        if (liveEventPublisher != null) {
+            liveEventPublisher.publishToUser(tenantId, userId, "PERMISSIONS_CHANGED",
+                    java.util.Map.of("reason", "ROLE_ASSIGNMENT_CHANGED"));
+            liveEventPublisher.publishToUser(tenantId, userId, "SESSION_REVOKED",
+                    java.util.Map.of("reason", "ROLE_ASSIGNMENT_CHANGED"));
+        }
     }
 
     /**
@@ -511,6 +585,7 @@ public class RoleAssignmentService {
                 || code.contains("PROFESSOR")
                 || code.contains("LECTURER")
                 || code.contains("DEAN")
-                || code.contains("IT_SUPPORT");
+                || code.contains("IT_SUPPORT")
+                || code.equals("INTERNAL_COMPLAINTS_COMMITTEE");
     }
 }

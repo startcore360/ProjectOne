@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { Button, Modal, Notice, TextField } from "../../../../design-system/components";
 import { readErrorMessage } from "../common/types";
 import { platformRoleService } from "../../api/platformRoleService";
@@ -26,7 +26,7 @@ export function StepInModal({ actionCode, actionLabel, onClose, onDone }: StepIn
       await platformRoleService.stepIn(actionCode, reason.trim());
       onDone(`You've stepped in on "${actionLabel}" for 30 minutes. This is recorded.`);
     } catch (err) {
-      setError(readErrorMessage(err, "Could not step in."));
+      setError(`${readErrorMessage(err, "We could not start step-in access.")} Try again. Check that your reason is clear and your role still allows this action. If the problem continues, contact your platform administrator.`);
     } finally {
       setBusy(false);
     }
@@ -51,7 +51,7 @@ export function StepInModal({ actionCode, actionLabel, onClose, onDone }: StepIn
       }
     >
       <TextField
-        id="platform-step-in-reason"
+        id="app-step-in-reason"
         label="Reason"
         required
         maxLength={500}

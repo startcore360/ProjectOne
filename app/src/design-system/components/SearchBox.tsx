@@ -1,3 +1,4 @@
+﻿import { useId } from "react";
 import { Icon } from "../../components/ui/Icon";
 
 export interface SearchBoxProps {
@@ -5,6 +6,8 @@ export interface SearchBoxProps {
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  /** A visible label. Use it in filter rows, so the search lines up with the other fields. */
+  label?: string;
 }
 
 export function SearchBox({
@@ -12,18 +15,30 @@ export function SearchBox({
   onChange,
   placeholder = "Search records",
   className = "",
+  label,
 }: SearchBoxProps) {
-  return (
-    <label className={`platform-search ${className}`.trim()}>
+  const id = useId();
+  const Box = label ? "div" : "label";
+  const box = (
+    <Box className={`app-search ${className}`.trim()}>
       <span aria-hidden="true">
         <Icon name="search" size={17} />
       </span>
-      <span className="visually-hidden">Search</span>
+      {!label && <span className="visually-hidden">Search</span>}
       <input
+        id={label ? id : undefined}
+        className="app-search__input"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
       />
-    </label>
+    </Box>
+  );
+  if (!label) return box;
+  return (
+    <div className="app-search-field">
+      <label htmlFor={id}>{label}</label>
+      {box}
+    </div>
   );
 }

@@ -29,7 +29,7 @@ import com.edu360.api.identity.UserIdentityLinkId;
 import com.edu360.api.identity.UserIdentityLinkRepository;
 import com.edu360.api.identity.UsernameKind;
 import com.edu360.api.identity.UserType;
-import com.edu360.api.rbac.dto.InstitutionScopeRequest;
+import com.edu360.api.rbac.dto.PasswordScopeRequest;
 import com.edu360.api.tenant.IsolationMode;
 import com.edu360.api.tenant.Tenant;
 import com.edu360.api.tenant.TenantRepository;
@@ -128,7 +128,7 @@ class UserPasswordResetUnlockUnlockActionTest {
         TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Admin", false);
         when(authentication.getPrincipal()).thenReturn(principal);
 
-        InstitutionScopeRequest request = new InstitutionScopeRequest(INSTITUTION_ID);
+        PasswordScopeRequest request = new PasswordScopeRequest(INSTITUTION_ID);
 
         var response = controller.unlockUser(TENANT_ID, TARGET_USER_ID, request, authentication);
 
