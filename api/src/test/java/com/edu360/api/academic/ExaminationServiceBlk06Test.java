@@ -4,10 +4,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -24,8 +23,8 @@ import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 
 /**
- * BLK-06: a school approves entered marks in one tier — the Principal (or exam in-charge) decides, the
- * subject teacher who entered them cannot, and the single-tier path is refused for a college.
+ * BLK-06: a school no longer approves marks one at a time (they go paper by paper through Approvals), a school
+ * cannot use the college course-teacher step, and the single-tier path is refused for a college.
  */
 class ExaminationServiceBlk06Test {
 
@@ -57,27 +56,28 @@ class ExaminationServiceBlk06Test {
     }
 
     @Test
-    void principalApprovesSchoolMarks() {
+    void aSchoolMarkIsNoLongerApprovedOneAtATime() {
+        // Retest 22 Dec: school marks go Class Teacher -> Principal in Approvals (MARKS_SCHOOL), paper by paper.
         JdbcTemplate jdbc = jdbcForSchool("SCHOOL");
         PermissionEvaluatorService perms = mock(PermissionEvaluatorService.class);
 
-        new ExaminationService(jdbc, perms).principalApproveMarks(tenant, principal, markId, "APPROVED", null);
-
-        verify(perms).authorize(any(), eq("MARKS_APPROVE_PRINCIPAL"), any(), any());
-        verify(jdbc).update(contains("UPDATE app.exam_mark"), eq("APPROVED"), isNull(),
-                eq(principal.userAccountId()), eq(tenant), eq(markId));
+        assertThatThrownBy(() -> new ExaminationService(jdbc, perms)
+                .principalApproveMarks(tenant, principal, markId, "APPROVED", null))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("in Approvals");
+        verify(jdbc, never()).update(contains("UPDATE app.exam_mark"), any(Object[].class));
     }
 
     @Test
-    void theTeacherWhoEnteredMarksCannotApproveThem() {
+    void aSchoolCannotUseTheCollegeCourseTeacherStep() {
         JdbcTemplate jdbc = jdbcForSchool("SCHOOL");
         PermissionEvaluatorService perms = mock(PermissionEvaluatorService.class);
-        TenantPrincipal sameTeacher = new TenantPrincipal(tenant, entryTeacher, null, "Teacher", false);
+        TenantPrincipal teacher = new TenantPrincipal(tenant, entryTeacher, null, "Teacher", false);
 
-        assertThatThrownBy(() -> new ExaminationService(jdbc, perms)
-                .principalApproveMarks(tenant, sameTeacher, markId, "APPROVED", null))
+        assertThatThrownBy(() -> new ExaminationService(jdbc, perms).courseTeacherApprove(tenant, teacher, markId))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("cannot approve");
+                .hasMessageContaining("straight to the Principal");
+        verify(jdbc, never()).update(contains("MODERATION_PENDING"), any(Object[].class));
     }
 
     @Test

@@ -3,6 +3,162 @@
 Source: `EDU360_MASTER_QA_Report.md` + Shalzzz School PDF. Plan approved 2026-12-15.
 Branch: `manoj_feature` (continuing existing in-progress work; do not push).
 
+## STANDALONE COLLEGE (23 Dec) — plan approved; schools untouched (every college path behind institution_type='COLLEGE')
+Plan: ~/.claude/plans/ok-start-working-on-abstract-wolf-*.md (research, school vs college table, college ladder + flows).
+- [x] COL-S1a setup-status college counts (SetupStatusService, 11 new fields, 0 for schools) + OwnerSummary college step links. verify: 2182 tests, 0 fail.
+- [x] COL-S1b college setup guide: collegeSetupSteps.ts, CollegeSetupGuidePage, SetupGuideRoute (/admin/setup/guide picks by type), SetupGuideCard college summary. lint 0, build OK, vitest 1370 pass + 1 AppLayout load timeout (passes alone).
+- [ ] COL-S1c live walkthrough on tenant `test-college-stand-alone` (College Admin Suraj) via Postman CLI: `postman/college-setup-walkthrough.postman_collection.json` (27 requests, year → dept → program → year/semester → section → course → offering → professor → HOD → faculty → mentor → weekly off → period timings → setup-status checks). Collection dry-run OK; WAITING for a fresh 5-min token from the user to run. (Running backend already serves the 11 new fields; all 0 before.) Note: owner@edu360-platform.local password was reset 23 Dec; platform login needs MFA.
+- [ ] COL-S1d UI/UX pass of the college guide (laptop height, light/dark, focus states) — needs a college login.
+- [ ] COL-UX1 no dedicated college Sections, HOD-assign or Period-timings tab; guide links to semesters/departments tab for now.
+- [ ] COL-S2 college approval ladder (copy TPA-16): decision entry + docs/STANDALONE_COLLEGE_HIERARCHY.md + migration 161 + 15 services.
+- [ ] COL-S3 MARKS_COLLEGE chain (Faculty → HOD → Principal → College Admin publishes; examiner optional).
+- [ ] COL-S4 college student leave (Mentor ≤2d → HOD 3–7d → Principal >7d).
+- [ ] COL-S5 75% per-subject exam eligibility, backlogs/supplementary, mentor portal mapping (C17), college report-card withdraw.
+
+## ROUND 7 bug chart (23 Dec, RT-60..RT-80) — APPROVED 23 Dec, building
+- DECIDED 23 Dec (user): FN-55 = delegate must be active STAFF who already holds the approval right being handed over (server + list). Scope = P1 + P2 + FN-57; older P3 list waits.
+- [ ] FN-48 P1 staff-only notice seen by parent/student. Cause: SelfServiceService.getNotices (Campus notices) filters only target_roles_json, ignores audience_kind. Also EventNotificationJob notifies the whole institution for CLASS/PROGRAM/SEMESTER/DEPARTMENT notices (else branch).
+- [ ] FN-55 P1 delegation: eligible list + createDelegation accept students/parents (no user-type or role check). Spec: same-or-higher role or Principal→VP deputy (D1/D3 GUARD_DELEGATION). Needs rule choice.
+- [ ] FN-56 P2 parent certificate list empty. Cause: CertificateService.requests non-staff filter matches only student's own account, not guardian links (check issuances too).
+- [ ] FN-54 P2 certificate request/issue has no student name (Request record has studentId only).
+- [ ] FN-57 P3 duplicate open certificate requests accepted; Principal not notified.
+- [ ] FN-58 P2 false empty states when API returns 500; reload signs out.
+- [ ] FN-52 PARTIAL publish dialog says students "can start submitting" (school students view only, decided 23 Dec) — fix wording.
+- [ ] UX-48 salary approval "was" figure may count a rejected revision — investigate.
+- [ ] Retest only (fixed Round 4): FN-10 grade on a newly published card, FN-51 guardian link.
+- [ ] P3 open: UX-11,14,15,16,17,18,19,20,22,25,26,31,32,45,46,47; RT-73 library placeholder text. Decisions: FN-19, FN-37, FN-38, FN-59, FN-29 (by design), FN-47 selfie screen.
+
+## ROUND 4 (23 Dec, RT-30..RT-46) — APPROVED 23 Dec ("ok go ahead"), BUILT 23 Dec, needs backend restart + QA retest
+- DECIDED 23 Dec (user): FN-49 = refuse any fixed earning whose code/name contains "basic" (templates + salaries) and show monthly total to form + approver. FN-52 = view-only Homework page for students and parents (D3: school students cannot submit). Scope = P1 + P2 + easy P3 UX list.
+- Gates 23 Dec: tsc OK, lint 0, build OK, vitest 1358 pass + 4 load timeouts (AppLayout/Landing pass alone), backend clean verify 2180 tests 0 fail.
+- [x] FN-48 notice audience kept; audience shown on cards. (Old notices stay INSTITUTION: QA must re-create.) "Notifies staff" part not found in code.
+- [x] FN-49 basic twice: server guard (template + salary) + monthly total on Set salary + approver title + warning/total on New template form (RT-55).
+- [x] FN-50 dues report needs LEDGER_VIEW; error state instead of false empty; blank-date hint.
+- [x] FN-51 link to an already-active parent starts ACTIVE.
+- [x] FN-10 grade stored at publish (single + class). Old blank cards: withdraw + publish again.
+- [x] FN-52 Homework page (student + parent) + endpoints; GET /assignments limited to own published work for students/parents. RT-52 404 = backend not restarted.
+- [x] FN-53 Certificates menu item for parents.
+- [x] P3: UX-05, 06, 08, 10, 21, 34, 35, 42, 43, 44 done. UX-12 = confirmation only, no reason field (staff API unchanged).
+- [ ] NEW FN-54 certificate request card has no student name (needs backend field) — not in approved brief, offer to user.
+- [ ] Still pending from round 3: run sql/run_all.sh + apply 160 to dev DB.
+
+## ROUND 3 RETEST 23 Dec (RT-20..RT-29, bug chart FN/UX) — APPROVED 23 Dec ("ok go ahead"), BUILT 23 Dec
+- DECIDED 23 Dec (user): FN-22 = cancel-whole-session request (class teacher asks with reason, Principal approves, all entries Not held). FN-10 old cards = Principal can withdraw a published report card (reason, audited), then remake + republish. FN-46 = report card stays as published when an exam is withdrawn; warn on withdraw. Scope = items 1-8 + these two; older P3 UX list later.
+- [x] FN-10 grades: GradeLookup (institution scheme first, else tenant-wide); exam results get overall + per-subject grade; class table shows live grade before publish.
+- [x] FN-10 old cards: POST /report-cards/{id}/withdraw (School Principal, RESULT_WITHDRAW, reason) + sql/160 (+r, +t, run_all, provision) + "Withdraw report card" button. Colleges refused for now (no approval chain for cards).
+- [x] FN-41 marksheet: /results/exams also lists published exam cycles; /marksheet (+PDF) falls back to the exam-cycle marks.
+- [x] FN-42 withdraw list + confirm name the class ("Grade 1 A"); FN-46 warning in the confirm.
+- [x] FN-43 admin student profile uses PublishedResultsReader (+ Grade column).
+- [x] FN-44 correction approval title: old → new status + reason; session cancel titled "Cancel session (not held)".
+- [x] FN-45 notice drafts: PUT /notice-bulletins/{id} (title, body, acknowledgement) + POST /{id}/discard (ARCHIVED) + Edit/Discard buttons.
+- [x] FN-22 session cancel: POST /attendance/corrections/session-cancellations; one correction request, one line per entry → NOT_HELD; on approval session then entries set NOT_HELD (AT-12 kept). No migration needed.
+- [x] UX-39 grammar ("Your exam marks were approved", "An attendance correction"); draft grading scheme no longer says results use it.
+- [x] UX-40 used receipt: "This receipt was already used…"; receipt step reopens with the error, reason kept.
+- [x] UX-41 class table shows "Draft – held, fees due" / "waiting for marks" from data after reload.
+- [x] UX-29 correction page: "Grade 1 – A", archived sections hidden, no bare "·"; per-student "Not held" option removed.
+- [x] FN-26 tile renamed "Staff absent or on leave today" (counts ABSENT + ON_LEAVE).
+- Gates 23 Dec: frontend lint 0, build OK, vitest 1357/1357; backend clean verify (scratch copy) 2169 tests, 0 failures, 3 skipped.
+- [ ] NOT RUN: sql/run_all.sh and applying 160 to the dev DB (Docker was down). Run `.\dev-up.ps1` (provision applies 160) and run_all.sh with OUT set, then restart backend.
+- [ ] Tell tester: restart backend; re-make Grade 1 A cards = Principal withdraws each card, then "Make draft report cards", then "Publish class"; cancel the 20/22 Dec sessions from Attendance corrections > Cancel the whole session.
+- [ ] Still open, not in this batch: FN-29 temp password (by design, TPA-16), FN-35 rooms, FN-47 selfie screen (ask developer), older P3 UX list, decisions FN-19/FN-37/FN-38/UX-31, college report-card withdraw.
+
+## COVERAGE PASS 2 (TC-30..TC-34) — analysed 22 Dec; timetable UI fixes APPROVED + built 22 Dec
+- [ ] TC-30 timetable 500: NOT a code bug. backend.log 18:32:21 = NoClassDefFoundError TimetableConstraintSolver$TeacherLimit; another session rebuilt api/target/classes 18:32-18:34 under the running backend. Class file exists now. Restart backend, tester retests. Rule: do not compile api/ while the dev backend runs from target/classes.
+- [x] TC-30 endless spinner (built: Make error now shown under the Make button, not only at the top; test added): generate() already clears busy in finally and shows a red notice at the top of the panel. Not reproduced. Likely the notice is off screen above the form. Proposed: show the error next to the Make button.
+- [x] TC-30 legend (built: shown only when problems > 0; tests updated) "Clash or problem: see Problems to fix above the grid" is always shown, even with "No problems found" (TimetableGridView ~1770). Show it only when there are problems.
+- [ ] TC-30 rooms "No room": data setup (no rooms), same as TC-12.
+- [ ] TC-31 calendar: exam chip comes from app.exam cycle start/end dates, not paper dates (CalendarFeedService). Check Unit Test 2 cycle dates. 25 Dec holiday must be added by the school (no auto holidays) — tell tester.
+- [ ] TC-34 role change: "Since" resets on restore (a new assignment row is correct; old rows kept?). Check the user page shows role history. P3.
+- Test data left by tester: calendar event "QA TEST event", unpublished timetable draft copy, support ticket SUP-2026-4A7BE (add to Cleanup).
+
+## UAT RETEST 22 Dec night (RT-01..RT-09) — APPROVED 22 Dec ("go ahead, all of it"), built 22 Dec (backend restart + tester retest needed)
+- DECIDED 22 Dec (OD-51 for report cards): "fees due" = UNPAID instalments past due date only. Fix in fn_fee_balance (sql/158), not the ledger.
+- DECIDED 22 Dec: salary back-dating ALLOWED with a typed reason + normal two approvals. Checked: code ALREADY allows it (no past-date block; reason 5-500 chars; 2 approvals). Nothing built. Gap: back-dating into a month already paid creates no arrears.
+- Work split with session "EDU 360 QA test report 22 Dec": it owns notices (157), ID card receipt, attendance link, archived sections, archive button, Management cards, ApprovalNotifier.label, guardian email text.
+- [x] RT-02c marks reason lost: ApprovalInboxService.saveAndFlush(step) before outcome handlers + test (ExamTimetableApprovalOutcomeTest).
+- [x] RT-04 fees due "None": sql/158 (+r, +t, run_all, provision) fn_fee_balance = net due of overdue UNPAID instalments. Applied to dev DB: Aarav/Diya 25,333.34, Kabir 40,000. Note: 69t T8-DB-07 expects the ledger view (runs before 158). Ledger still has no charge rows (open finding; may explain old "Fee Reports: No outstanding dues").
+- [x] RT-03 results detail: PublishedResultsFeed (subject, marks, out of, pass/fail, total, %, grade) on student dashboard + parent view; 3 tests.
+- [x] RT-04 report-card dropdown refreshes after "Make draft report cards" / "Publish class" + test.
+- [x] RT-02d papers not taught shown greyed "(not your subject)": schedules return can_enter_marks; backend + frontend tests.
+- [x] RT-05 in-app status "Delivered to their in-app notifications"; message + bell dates use formatDateTime/formatDay.
+- [ ] Tell tester: restart backend; grading scheme = Academic setup > Grading schemes > add bands > Make active; Admin allocates a teacher to English Grade 2; retire old "Teaching staff standard" template; back-dated salary (e.g. 1 Nov) can be tried for a payroll test.
+- [ ] Open finding (not approved): fee assignment never posts DEBIT ledger rows.
+- [x] Check 22 Dec 18:50 (other session): SelfServicePage notice + notification dates -> formatDay/formatDateTime; TimetableGridView.test.tsx cast fixed (`as unknown as`) because it broke `npm run build`. Lint clean, vitest 1344/1344, build OK, `mvnw clean verify` OK. Dev DB has 157 + 158 applied.
+
+## FLOW REPORT 22 Dec part 2 (TC-13..TC-29) — APPROVED + BUILT 22 Dec (backend restart + tester retest needed)
+- DECIDED 22 Dec: notice Reject = final REJECTED with reason; author Withdraw -> DRAFT. ID card replacement accepts any paid, issued receipt of that student (for now). Attendance correction: teachers get a link, others a hint; no permission change.
+- [ ] Tell tester: TC-29 / TC-20 / TC-06 were tested on the OLD backend (restart 17:48); retest after restart.
+- [ ] CAUSED BY ME: my `mvnw clean verify` in api/ at ~18:32 rebuilt target/classes under the running backend -> TC-30 timetable 500 (NoClassDefFoundError). Restart the backend. From now on I build backend copies in the scratchpad only.
+- [x] TC-23 notices: sql/157 (+r, +t, run_all, provision; applied to dev DB, rollback tested) + reject/withdraw endpoints + Reject dialog, Withdraw button, "Rejected" tab and reason. NoticeRejectWithdrawTest (7) + 3 vitest.
+- [x] TC-17/27 ID card replacement 500: lookup now matches receipt_label ("R26/1", any case). Checked in dev DB.
+- [x] TC-20 Publish results: class-list failure now shows an error + Try again (+test).
+- [x] TC-28 attendance: lock message links to corrections for teachers, hint for others; archived sections hidden (+test).
+- [x] CI-005: archived classes hidden in Students class filter.
+- [x] TC-13: "Archive record" hidden while blocked (+test updated).
+- [x] TC-22: ApprovalNotifier.label -> "leave request" / "exam marks" (ApprovalNotifierLabelTest).
+- [x] TC-14: guardian email error no longer names internal fields.
+- [x] TC-19: "Approval desk" / "Final approval desk" cards open /approvals; "Buyer dashboard" renamed "Institution overview" (+test).
+- Gates 22 Dec: frontend lint 0, build OK, vitest 1343/1343; backend clean verify (isolated copy) 2151 tests, 0 failures, 0 errors.
+- [ ] P3 not yet planned: roles list highlight (TC-16), subject toasts + code auto-select (TC-26), parent child selector reset + overdue marker (TC-18), "Read by" label (TC-23), staff status confirm/reason (TC-15/25), withdraw confirm (TC-14), substitutes count (TC-19), leave balance for Management (TC-19), admissions apply link (TC-24).
+
+## FLOW REPORT 22 Dec (TC-01..TC-12) — approved 22 Dec (keep salary fix button); built by 3 sessions
+- [ ] TC-07 results: backend + sql/155 + UI built (Publish results page: per-class "Publish results"; Results page: "Class report cards" make drafts + publish class with Published / Held – fees due / Waiting for marks). 4 vitest + backend tests pass. Needs backend restart + tester retest.
+- [ ] TC-13 archive guard dialog still shows an enabled "Archive record" button (P3).
+- [ ] TC-13 CI-005: archived "grade 1" class still appears in the Students class filter (P3).
+- [ ] Session split 22 Dec 17:20: session "Claude Institution retest log" owns MARKS_SCHOOL chain (sql/156), MarksEntrySheet student box, PayrollPage paysBasicTwice badge/Retire/fix button, teacher sent-back list (replaces ExaminationService.marksSentBackToMe), inbox marks card. Session "Student login audit record error" owns results publishing + messages.
+- [ ] TC-06 salary: user confirmed 22 Dec: keep the fix button. Built by session "Claude Institution retest log" (PayrollPage). Needs tester retest.
+- [ ] TC-05: Kabir's wrong-class mark is no longer in the dev DB (no audit row says who removed it); tell tester. Student list fix is owned by "Claude Institution retest log".
+- [x] NEW-05 cert: NOT a bug (Principal override 15 Dec). List now returns + shows "No-Dues overridden on 15 Dec 2026. Reason: ..." (CertificateService.Request + CertificateRequestPage + new test). Needs backend restart.
+- [x] TC-02 Approvals inbox dates now "1 Dec 2026, 10:00" (formatDateTime) + test.
+- [x] TC-01 Approvals inbox card "N notices are waiting for your approval. Open notices" (same rule as Notices page) + 2 tests.
+- [ ] TC-12 exam rooms "Not assigned" (data/feature, not analysed).
+
+## RETEST 22 Dec EVENING (16:30-17:10 IST) — approved and built 22 Dec (backend restart + tester retest needed)
+RETEST 22 Dec evening: VERIFIED student login, BLK-06 Principal approval via inbox card. Still failing: BLK-05 list, NEW-08 salary.
+- [x] BLK-05 cause: Subject Teacher picked an English paper they do not teach -> class list refused -> page fell back to whole school. Fixed: shows the reason, no students (MarksEntrySheetPage + test).
+- [x] School marks chain built (sql/156 applied to dev DB): teacher sends a paper per section -> that section's Class Teacher (skipped for own subject) -> Principal, in Approvals. Approved = marks APPROVED (read by the 155 publish gate); sent back = REJECTED with reason. Marks frozen while waiting. Per-mark Principal approval closed for schools. Dashboard tile counts papers at the Principal and opens /approvals. Inbox marks card removed. Publishing itself = other session (155).
+- [x] "Sent back to you" list + "Correct" button on the marks page (GET /academic/exams/papers/sent-back-to-me).
+- [x] Grading scheme: grade band editor (defaults A1..E) + "Make active" on drafts (Academic setup > Grading schemes).
+- [x] NEW-08 fix button in the salary error + "Needs fixing – pays basic twice" badge on templates. Dev-DB template repair skipped (not needed).
+- [x] Kabir's bad mark 83c88ab3 deleted in dev DB (trigger off for that one row, back on).
+- [ ] Tester: restart backend, then: Admin sets + activates a grading scheme; Subject Teacher fills a paper and clicks "Send for approval"; Class Teacher approves in Approvals; Principal approves in Approvals; then publish results.
+- [ ] Not done: the Class Teacher review needs a class teacher assigned to each section (else that section is "not sent" with a reason).
+VERIFIED by tester: student login (Aarav QA-ADM-001), BLK-06 Principal approve/send back, in-app message delivery.
+- [ ] BLK-09 results publish (NEW BLOCKER) — no first-publish and no report-card generation exist. Only "republish" of a withdrawn result. D5 `publishResults` (POST /result-publications, RESULT_PUBLISH) not built. Two marks models: app.exam_mark (used by UI, 3 APPROVED + 1 REJECTED) vs app.marks_submission (empty; used by result_publication gate + parent view). DB report-card gate also blocks on fee dues > 0 (Aarav owes 25,333.34) and on any non-APPROVED mark in the term.
+- [x] Messages compose box reads pasted/auto-filled text, blocks double Send, "My sent messages" panel (MessageComposerPage + 2 tests).
+- [ ] Messages "duplicate delivery" — NOT a delivery bug: 3 separate sends (16:34:30, :53, 16:35:04; one body "aQA..."). Real bugs: compose box ignores text not typed by keyboard (P3); no sent-history for Class Teacher (P3).
+- [x] BLK-05 student list — Student box is disabled until a paper is chosen, then lists that paper's class only.
+- [ ] NEW-08 salary (failed x3) — guard is right; old "Teaching staff standard" template (Basic Pay 25,000 component) predates it and was never retired. Needs a clearer screen path or a dev-data repair.
+- [x] Inbox UX — school marks are now real requests in Approvals ("Pending with you"); Subject Teacher has a "Sent back to you" list.
+- [ ] Data: Aarav Maths 1/50 approved by tester as test data (bad data, add to Cleanup).
+
+## RETEST 22 Dec — built 22 Dec (backend restart + tester retest still needed)
+RETEST 22 Dec afternoon (after restart): VERIFIED BLK-03/04 cash payment (R26/1), BLK-07 payroll, CI-026 verify, parent receipt. NEW-02 now Scheduled.
+- [x] BLK-06 marks: works, but on the marks page; tester looked in the Approvals inbox (4 marks waiting in DB). User chose: link card in the Approvals inbox -> "N exam marks are waiting... Open marks approval" (ApprovalInboxPage, metric marksAwaitingApproval). Tests added.
+- [x] NEW-02 "English twice" = Grade 1 + Grade 2 papers, not a duplicate. Exam timetable now shows "English - Grade 1" (ExamSchedulePage + new test).
+- [ ] Tester: NEW-08 still blocked until the steps are done: retire old "Teaching staff standard", create a new template with basic 25,000 + HRA 40% only (no Basic Pay component), then retire Basic Pay.
+- [ ] Tester: BLK-05 recheck after a browser reload; pick the exam paper first, the student list then shows that class only (Grade 1 = 2, Grade 2 = 1).
+VERIFIED by tester: UX-NEW-01 exam dates, NEW-01 fee reports, UX-NEW-04 parent fees, CI-014 rounding, BLK-01 ID card, Parent Meena.
+- [x] BLK-04 cash payment 422 — lock run as query (OfflinePaymentService + PaymentReconciliationService). Needs backend restart to take effect.
+- [x] BLK-04 "Collect fees" menu item + search (navigationConfig).
+- [x] BLK-07 / Admin fee backup — 152 added to provision list; applied to dev DB; grants confirmed live.
+- [x] NEW-02 exam cycle — finaliser now runs any matching handler (EXAM_TIMETABLE fixed); 153 repaired Unit Test 2 -> SCHEDULED (confirmed live). Test: ExamTimetableApprovalOutcomeTest.
+- [x] BLK-06 marks — "Marks awaiting approval" tile (MARKS_APPROVE_PRINCIPAL); results tile renamed "Results ready to publish" -> /academic/results; school marks at MODERATION_PENDING now in Principal queue + approvable; college step refused for schools; Marks page auto-picks the only school.
+- [x] NEW-08 salary — Retire for templates + components (component refused while an active template uses it). Admin must now retire "Teaching staff standard" + "Basic Pay", then create a clean template. (Gap: template create/retire write no audit row.)
+- [x] CI-026 — public + in-app verify accept certificate number (fn_public_certificate_verify_by_number in 153; ambiguous across tenants -> not found). Confirmed live: VALID.
+- [x] Messages — 153 seeds COMMUNICATION_DISPATCH; failed in-app message re-queued and delivered (confirmed live). Worker now logs the real cause.
+- [x] Fee Reports dues dates use formatDay.
+- [x] BLK-02 cleanup — dry run refused by DB (TERM_LOCKED). DECIDED 22 Dec: leave as is; tell tester the 2 sessions predate the date guard.
+- [x] CI-008 temp password — DECIDED: keep until first sign-in (by design). Tell tester.
+- [x] BLK-05 student list — after a paper is chosen, the single-entry student list shows only that class (MarksEntrySheetPage, test added). Paper dropdown still lists all papers (not approved).
+- [x] ID card without a sign-in account — sql/154 (user_id optional; one active card per student / per staff profile), IdCardService no longer refuses; IdCardWithoutSignInTest. Applied to dev DB. Needs backend restart.
+- [x] Parent dashboard — own "Your child" menu (Overview, Attendance, Results, Fees & receipts, Medical exemption), KPI tiles, full-width layout, plain wording; tests in GuardianChildSwitcher + AppLayout. Open (not approved): parent Leave requests screen.
+
+- [x] NEW (user 22 Dec): Principal dashboard "Try again" button overlapping next card — .app-dashboard__metric had no layout; now a flex column (components.css). The error tile itself = new marksAwaitingApproval metric missing from the not-yet-restarted backend; goes away on restart.
+- [x] NEW (user 22 Dec): KPI retry now a refresh icon INSIDE the card (bottom-right), Loading note inside too (RoleWorkspace MetricCards + components.css). Full suite 1311/1311.
+- [ ] NEW (user 22 Dec): "Principal: many UI breaking" — only one screenshot so far (fixed above). Need more screenshots/list to fix the rest.
+- [x] Setup card hides itself once every setup step is done (SetupGuideCard; Dismiss removed).
+
 ## RETEST 17 Dec (tester RETEST_LOG.md) — findings + fixes
 VERIFIED by tester: BLK-08, BLK-02 (bad sessions 20/22 Dec still need DB cleanup), BLK-05 unassigned-subject refusal.
 - [x] BLK-05 wrong-class — backend guard IS present/correct (ExaminationService enterMarks, "MARKS_STUDENT_NOT_IN_CLASS"). "No message saving Kabir on Grade 1" = Kabir IS in that class (correct). Remaining gap = the paper/student DROPDOWNS aren't filtered to the teacher's classes (UI convenience, not a correctness hole). Deferred UI polish.

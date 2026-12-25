@@ -1,4 +1,6 @@
-/** "now", "5m", "3h", "2d" for a recent timestamp, otherwise the date. Never throws on bad input. */
+import { formatDay } from "../../../utils/dateUtils";
+
+/** "now", "5m", "3h", "2d" for a recent timestamp, otherwise the date ("15 Dec 2026"). Never throws on bad input. */
 export function timeAgo(iso: string, now: number = Date.now()): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return "";
@@ -9,5 +11,5 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
-  return new Date(then).toLocaleDateString();
+  return formatDay(new Date(then).toISOString());
 }

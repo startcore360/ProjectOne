@@ -43,6 +43,10 @@ type TimetableSlot = {
 
 export default function AttendanceRegisterPage() {
   const tenantId = useAppSelector((s) => s.auth?.user?.tenantId);
+  // TC-28: only roles with this right (teachers) can raise a correction; others are told who can.
+  const canRequestCorrection = useAppSelector(
+    (s) => s.tenantPermissions?.current?.allowedActions?.includes("ATTENDANCE_CORRECTION_REQUEST") ?? false,
+  );
   const [stepInOpen, setStepInOpen] = useState(false);
   const activeInstitutionId = useActiveInstitutionId();
 
@@ -106,7 +110,8 @@ export default function AttendanceRegisterPage() {
       .then((res) => {
         if (cancelled) return;
         if (Array.isArray(res)) {
-          const valid = res.filter((s) => s && typeof s.sectionId === "string");
+          // TC-28: archived sections are not offered for new attendance (a missing status is treated as active).
+          const valid = res.filter((s) => s && typeof s.sectionId === "string" && (!s.status || s.status === "ACTIVE"));
           setSections(valid);
         }
       })
@@ -343,7 +348,7 @@ export default function AttendanceRegisterPage() {
                 .filter((s) => s.sectionId)
                 .map((s) => ({
                   value: s.sectionId,
-                  label: `${sectionDisplayLabel(s, classes)} ${s.status && s.status !== "ACTIVE" ? `(${s.status})` : ""}`,
+                  label: sectionDisplayLabel(s, classes),
                 })),
             ]}
           />
@@ -450,8 +455,14 @@ export default function AttendanceRegisterPage() {
 
       {alreadySubmitted && (
         <Notice tone="info">
-          Attendance for this class and date is already submitted, so it can no longer be edited here. To change it,
-          raise an attendance correction request.
+          Attendance for this class and date is already submitted, so it can no longer be edited here.{" "}
+          {canRequestCorrection ? (
+            <>
+              To change it, <Link to="/academic/attendance/corrections">raise an attendance correction request</Link>.
+            </>
+          ) : (
+            "To change it, ask the class teacher to raise an attendance correction request. The Principal approves it."
+          )}
         </Notice>
       )}
 

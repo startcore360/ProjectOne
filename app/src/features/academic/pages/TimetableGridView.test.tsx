@@ -269,7 +269,25 @@ describe("TimetableGridView", () => {
     const legend = screen.getByRole("list", { name: "What the colours mean" });
     expect(within(legend).getByText(/Draft: not visible to students yet/)).toBeInTheDocument();
     expect(within(legend).getByText("Published")).toBeInTheDocument();
-    expect(within(legend).getByText(/Clash/)).toBeInTheDocument();
+    // No problems: the Clash line would contradict "No problems found", so it is not shown (TC-30).
+    expect(within(legend).queryByText(/Clash/)).not.toBeInTheDocument();
+  });
+
+  it("shows the Clash line in the legend only when there is a problem", async () => {
+    const plain = (api.get as ReturnType<typeof vi.fn>).getMockImplementation() as unknown as
+      | ((url: string, config?: unknown) => Promise<unknown>)
+      | undefined;
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string, config?: unknown) => {
+      if (url.endsWith("/academic/timetable/problems"))
+        return Promise.resolve({
+          data: [{ kind: "TEACHER_CLASH", message: "Asha Rao has two classes at once.", periods: [] }],
+        });
+      return plain ? plain(url, config) : Promise.resolve({ data: [] });
+    });
+    renderPage(BUILD);
+    await screen.findByText("Mathematics");
+    const legend = screen.getByRole("list", { name: "What the colours mean" });
+    expect(await within(legend).findByText(/Clash or problem/)).toBeInTheDocument();
   });
 
   it("offers one button to publish every draft", async () => {

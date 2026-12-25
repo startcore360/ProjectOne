@@ -4,11 +4,22 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
+import tenantPermissionsReducer, {
+  setTenantPermissions,
+} from "../../../store/slices/tenantPermissionsSlice";
+import { campusOperationsApi } from "../../campus-operations/api/campusOperationsApi";
 import {
   approvalDelegationService,
   type ApprovalInboxItem,
 } from "../../institution-admin/api/approvalDelegationService";
 import ApprovalInboxPage from "./ApprovalInboxPage";
+
+vi.mock("../../campus-operations/api/campusOperationsApi", () => ({
+  campusOperationsApi: { notices: vi.fn() },
+}));
+vi.mock("../../institution-admin/hooks/useActiveInstitutionId", () => ({
+  useActiveInstitutionId: () => "i1",
+}));
 
 vi.mock("../../institution-admin/api/approvalDelegationService", () => ({
   approvalDelegationService: {
@@ -37,8 +48,19 @@ const item = (over: Partial<ApprovalInboxItem> = {}): ApprovalInboxItem => ({
   ...over,
 });
 
-function renderPage() {
-  const store = configureStore({ reducer: { auth: authReducer } });
+function renderPage(allowedActions: string[] = []) {
+  const store = configureStore({
+    reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
+  });
+  store.dispatch(
+    setTenantPermissions({
+      tenantId: "t1",
+      userAccountId: "u1",
+      activeRoleCode: "SCHOOL_PRINCIPAL",
+      activeRoleName: "Principal",
+      allowedActions,
+    }),
+  );
   store.dispatch(
     setUser({
       id: "u1",
@@ -74,6 +96,43 @@ describe("ApprovalInboxPage", () => {
       subject: { type: "SALARY_CHANGE_REQUEST", id: "s1", display: "Salary change · Asha Rao" },
       steps: [{ stepNo: 1, approverRoleCode: "SCHOOL_PRINCIPAL", decision: "PENDING" }],
     } as never);
+  });
+
+  it("retest 22 Dec: school marks come into this inbox as requests, so there is no separate marks card", async () => {
+    renderPage();
+    expect(await screen.findByText("You’re all caught up")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Open marks approval" })).not.toBeInTheDocument();
+  });
+
+  it("TC-01: points a notice approver to notices others wrote that wait for approval", async () => {
+    const notice = (id: string, over: Record<string, unknown>) => ({
+      notice_id: id, title: id, body: "", status: "PENDING_APPROVAL", created_by: "u2", can_approve: true, ...over,
+    });
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([
+      notice("n1", {}),
+      notice("n2", {}),
+      notice("own", { created_by: "u1" }),
+      notice("not-mine-to-approve", { can_approve: false }),
+      notice("live", { status: "PUBLISHED" }),
+    ] as never);
+    renderPage(["NOTICE_PUBLISH_INSTITUTION"]);
+    expect(await screen.findByText("2 notices are waiting for your approval.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open notices" })).toHaveAttribute("href", "/notices");
+    expect(campusOperationsApi.notices).toHaveBeenCalledWith("t1", "i1");
+  });
+
+  it("TC-01: does not look up notices for a role that cannot publish them", async () => {
+    renderPage(["NOTICE_SUBMIT"]);
+    expect(await screen.findByText("You’re all caught up")).toBeInTheDocument();
+    expect(campusOperationsApi.notices).not.toHaveBeenCalled();
+    expect(screen.queryByRole("link", { name: "Open notices" })).not.toBeInTheDocument();
+  });
+
+  it("TC-02: shows request dates as day month year, not the US format", async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "My requests" }));
+    expect(await screen.findByText(/1 Dec 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/12\/1\/2026/)).not.toBeInTheDocument();
   });
 
   it("shows the empty inbox state first", async () => {

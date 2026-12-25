@@ -261,6 +261,11 @@ public class GuardianLinkService implements GuardianChildReadGuard {
         }
         final GuardianProfile guardian = profile;
         final boolean hasLogin = guardian.getUserAccountId() != null;
+        // FN-51 (23 Dec): a parent who already signs in (an ACTIVE account, e.g. the parent of a brother or sister)
+        // sees the new child straight away. Only a login that has never been used waits for its first sign-in.
+        final boolean loginAlreadyActive = hasLogin && userAccountRepository
+                .findById(new UserAccountId(tenantId, guardian.getUserAccountId()))
+                .map(a -> a.getStatus() == UserAccountStatus.ACTIVE).orElse(false);
 
         UUID linkId = UUID.randomUUID();
         StudentGuardianLink link = StudentGuardianLink.builder()
@@ -270,7 +275,7 @@ public class GuardianLinkService implements GuardianChildReadGuard {
                 .relationship(request.relationship())
                 .isPrimary(shouldBePrimary)
                 // A guardian with a login becomes active at first sign-in; a contact has no sign-in to wait for.
-                .status(hasLogin ? "PENDING_ACTIVATION" : "ACTIVE")
+                .status(hasLogin && !loginAlreadyActive ? "PENDING_ACTIVATION" : "ACTIVE")
                 .createdBy(principal.userAccountId())
                 .updatedBy(principal.userAccountId())
                 .createdAt(Instant.now())

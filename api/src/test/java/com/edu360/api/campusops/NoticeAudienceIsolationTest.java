@@ -89,4 +89,25 @@ class NoticeAudienceIsolationTest {
                 "sem.semester_id=n.audience_id", "pr.program_id=n.audience_id");
         assertThat(args.getValue()).contains(tenant, institution, guardian);
     }
+
+    @Test
+    void fn48_listNoticesPassesTheSharedAudienceRuleAndItsParametersLast() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        when(permissions.can(any(RbacPrincipal.class),anyString(),any(RbacScope.class),any(RbacTarget.class)))
+                .thenReturn(PermissionDecision.allow());
+        CampusOperationsService service = new CampusOperationsService(jdbc,permissions,mock(AuditLogService.class));
+        UUID tenant = UUID.randomUUID(), institution = UUID.randomUUID(), staff = UUID.randomUUID();
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+
+        service.listNotices(tenant, new TenantPrincipal(tenant, staff, UserType.STAFF, "Teacher", false), institution);
+
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).queryForList(sql.capture(), args.capture());
+        assertThat(sql.getValue()).contains(NoticeAudienceFilter.MEMBER_SQL);
+        Object[] a = args.getValue();
+        assertThat(a).hasSize(11);
+        assertThat(java.util.Arrays.copyOfRange(a, 8, 11)).containsExactly("STAFF", staff, staff);
+    }
 }

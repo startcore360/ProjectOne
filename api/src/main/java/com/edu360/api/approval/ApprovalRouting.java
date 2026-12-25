@@ -90,6 +90,11 @@ public class ApprovalRouting {
         this.institutionRepository = institutionRepository;
     }
 
+    private static boolean namedSchoolMarksReview(ApprovalRequest request, ApprovalStep step) {
+        return request != null && step != null && step.getApproverUserId() != null
+                && ApprovalInboxService.SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode());
+    }
+
     /** The caller's route to this step, or empty when the caller is not an approver of it. */
     public Optional<Route> route(UUID tenantId, UUID userId, String activeRole, ApprovalRequest request, ApprovalStep step) {
         // PO-T04 overrides the legacy Principal-only template for both concessions and
@@ -98,6 +103,14 @@ public class ApprovalRouting {
         // bypass it. If neither Management nor Trustees are assigned, the Management step rolls
         // down through V4-PD-01 to Principal or an explicitly designated financial approver.
         String stepRole = effectiveApproverRole(tenantId, request, step);
+        if (namedSchoolMarksReview(request, step)) {
+            // School marks (MARKS_SCHOOL): the Class Teacher step names the class teacher of that section. Holding
+            // the CLASS_TEACHER role is not enough - another class's teacher must never review these marks.
+            if (userId != null && userId.equals(step.getApproverUserId())) {
+                return Optional.of(new Route(Via.USER, null, null, null));
+            }
+            return delegationRoute(tenantId, userId, request, step, stepRole);
+        }
         if (activeRole != null && stepRole != null && activeRole.equalsIgnoreCase(stepRole)) {
             return Optional.of(new Route(Via.ROLE, null, null, null));
         }

@@ -90,11 +90,14 @@ export function buildQuickActions(
 
 const PRINCIPAL_METRICS: MetricSpec[] = [
   { key: "studentAttendanceToday", label: "Attendance today", icon: "users", href: "/academic/attendance" },
-  { key: "resultsAwaitingApproval", label: "Results awaiting approval", icon: "file-text", href: "/academic/marks" },
+  // BLK-06 (retest 22 Dec): marks the Principal must approve (on the Marks page) are counted apart from
+  // report cards ready to publish (on the Results page); one tile used to mix the two and read 0.
+  { key: "marksAwaitingApproval", label: "Marks papers awaiting approval", icon: "file-text", href: "/approvals" },
+  { key: "resultsAwaitingApproval", label: "Results ready to publish", icon: "file-text", href: "/academic/results" },
   { key: "overdueFees", label: "Overdue fees", icon: "clock", href: "/finance/invoices" },
   { key: "staffOnLeave", label: "Staff on leave", icon: "users", href: "/admin/institutions" },
   { key: "pendingApprovals", label: "Pending approvals", icon: "file-text", href: "/approvals" },
-  { key: "substitutesNeededToday", label: "Substitutes needed today", icon: "calendar", href: "/academic/timetable" },
+  { key: "substitutesNeededToday", label: "Staff absent or on leave today", icon: "calendar", href: "/academic/timetable" },
 ];
 
 function adminMetrics(college: boolean): MetricSpec[] {

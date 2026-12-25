@@ -208,7 +208,10 @@ class GuardianLinkControllerTest {
 
         portalController.studentFeed(t.tenantId,"results",t.auth(signedIn));
 
-        verify(portalJdbc).queryForList(contains("r.status='PUBLISHED' AND rp.status='PUBLISHED'"),any(Object[].class));
+        // BLK-09: legacy results, exam cycles and report cards are each read only once published.
+        verify(portalJdbc).queryForList(contains("AND r.status='PUBLISHED'"),any(Object[].class));
+        verify(portalJdbc).queryForList(contains("WHERE pub.tenant_id=? AND pub.institution_id=? AND pub.status='PUBLISHED'"),any(Object[].class));
+        verify(portalJdbc).queryForList(contains("rc.status='PUBLISHED'"),any(Object[].class));
         verify(portalStudents).findByTenantIdAndUserAccountId(t.tenantId,studentUser);
     }
 

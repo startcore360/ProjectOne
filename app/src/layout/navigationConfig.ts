@@ -46,6 +46,8 @@ export const GROUP = {
   governance: "Governance",
   help: "Reports & help",
   mySpace: "My space",
+  yourChild: "Your child",
+  campusLife: "Campus life",
   platform: "Platform",
   access: "People & access",
   operations: "Operations",
@@ -84,6 +86,8 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.exams, anyOf: A.exams }),
   T({ label: "Marks entry & approval", to: "/academic/marks", icon: "edit", important: false, group: GROUP.exams, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.exams, anyOf: A.reportCards }),
+  // BLK-09 (flow report 22 Dec): the publish screen had no menu entry, so a Principal never found it.
+  T({ label: "Publish results", to: "/academic/results", icon: "check-circle", important: false, group: GROUP.exams, anyOf: ["RESULT_PUBLISH", "RESULT_WITHDRAW"] }),
   T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.exams, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),
   T({ label: "Academic governance", to: "/admin/setup/academic-governance", icon: "book", important: false, group: GROUP.exams, anyOf: A.academicGovernance, levels: ["university", "college", "school"] }),
 
@@ -95,6 +99,8 @@ const TENANT_NAV: readonly TenantNavDef[] = [
 
   // finance
   T({ label: "Fee structures", to: "/finance/structures", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.financeConfiguration }),
+  // BLK-04 (retest 22 Dec): the collect-fees screen had a route but no menu item, so it could not be found by search.
+  T({ label: "Collect fees", to: "/finance/collect", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feeCollection }),
   T({ label: "Fee invoices", to: "/finance/invoices", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.feeInvoices }),
   T({ label: "Pay fees", to: "/finance/payments", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feePayments }),
   T({ label: "Salary & payroll", to: "/admin/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
@@ -159,7 +165,26 @@ export function tenantNavigation(level: NavLevel): NavItem[] {
 
 export const studentNavigation: NavItem[] = [
   { label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none },
+  { label: "Homework", to: "/student/portal?view=homework", icon: "book", important: true, group: GROUP.none, anyOf: ["ASSIGNMENT_VIEW_OWN"] },
   { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: true, group: GROUP.none },
+];
+
+/**
+ * Parent / guardian menu (retest 22 Dec), following D10's Parent "Family space": Your child (Overview,
+ * Attendance, Results, Fees & receipts) and Campus life. Attendance/Results/Fees open that section of the
+ * parent page (?view=…). Each item is filtered by the parent's actions like any other menu; the fee section
+ * is additionally shown only to the primary guardian (checked on the page and by the server).
+ */
+export const guardianNavigation: NavItem[] = [
+  { label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.yourChild },
+  { label: "Attendance", to: "/guardian/portal?view=attendance", icon: "check-circle", important: true, group: GROUP.yourChild, anyOf: ["ATTENDANCE_VIEW_OWN"] },
+  { label: "Results", to: "/guardian/portal?view=results", icon: "chart", important: true, group: GROUP.yourChild, anyOf: ["RESULT_VIEW_OWN"] },
+  { label: "Fees & receipts", to: "/guardian/portal?view=fees", icon: "wallet", important: true, group: GROUP.yourChild, anyOf: ["FEE_VIEW_OWN"] },
+  { label: "Homework", to: "/guardian/portal?view=homework", icon: "book", important: true, group: GROUP.yourChild, anyOf: ["ASSIGNMENT_VIEW_OWN"] },
+  { label: "Notices", to: "/notices", icon: "bell", important: false, group: GROUP.campusLife, anyOf: A.notices },
+  // FN-53: parents raise certificate requests (D3: PARENT_SCHOOL holds CERTIFICATE_REQUEST).
+  { label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.campusLife, anyOf: ["CERTIFICATE_REQUEST"] },
+  { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: false, group: GROUP.campusLife, anyOf: ["STUDENT_LEAVE_APPLY"] },
 ];
 
 export const supportSessionNavigation: NavItem[] = [

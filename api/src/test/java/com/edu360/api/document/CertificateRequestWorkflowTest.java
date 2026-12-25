@@ -10,6 +10,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import com.edu360.api.approval.ApprovalNotifier;
+import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.document.service.CertificateService;
@@ -48,6 +51,7 @@ class CertificateRequestWorkflowTest {
                 .thenReturn(RbacScope.institution(institution));
         doAnswer(invocation -> {
             String sql=invocation.getArgument(0);
+            if (sql.contains("status NOT IN ('ISSUED','REJECTED','REVOKED')")) return null;
             return sql.contains("SELECT institution_id FROM app.student_profile") ? institution : type;
         }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
         NoDuesVerificationService.ClearanceResult clearance=new NoDuesVerificationService.ClearanceResult(
@@ -72,5 +76,47 @@ class CertificateRequestWorkflowTest {
         verify(jdbc).update(insert.capture(),any(Object[].class));
         assertThat(insert.getValue()).contains("INSERT INTO app.certificate_request",
                 "dues_json","status");
+    }
+
+    private CertificateService serviceWithOpenRequest(boolean open, ApprovalNotifier notifier, UUID institution, UUID student) {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        PermissionEvaluatorService permissions=mock(PermissionEvaluatorService.class);
+        NoDuesVerificationService noDues=mock(NoDuesVerificationService.class);
+        when(permissions.targetScope(any(RbacPrincipal.class),eq(institution),isNull()))
+                .thenReturn(RbacScope.institution(institution));
+        doAnswer(invocation -> {
+            String sql=invocation.getArgument(0);
+            if (sql.contains("status NOT IN ('ISSUED','REJECTED','REVOKED')")) return open ? Boolean.TRUE : null;
+            return sql.contains("SELECT institution_id FROM app.student_profile") ? institution : "BONAFIDE";
+        }).when(jdbc).query(anyString(),any(ResultSetExtractor.class),any(Object[].class));
+        when(noDues.verifyClearance(student)).thenReturn(new NoDuesVerificationService.ClearanceResult(
+                student,institution,true,"CLEAR",List.of()));
+        CertificateService service=new CertificateService(jdbc,permissions,noDues,mock(AuditLogService.class),
+                new ObjectMapper(),"c16-certificate-signing-secret-at-least-32-characters");
+        service.setApprovalNotifier(notifier);
+        return service;
+    }
+
+    @Test
+    void secondOpenRequestForSameStudentAndTemplateIsRefused() {
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),actor=UUID.randomUUID();
+        UUID student=UUID.randomUUID(),template=UUID.randomUUID();
+        CertificateService service=serviceWithOpenRequest(true,mock(ApprovalNotifier.class),institution,student);
+        TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Parent",false);
+        assertThatThrownBy(() -> service.request(principal,student,template,"Need it"))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("already open for this student");
+    }
+
+    @Test
+    void newRequestNotifiesThePrincipal() {
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),actor=UUID.randomUUID();
+        UUID student=UUID.randomUUID(),template=UUID.randomUUID();
+        ApprovalNotifier notifier=mock(ApprovalNotifier.class);
+        CertificateService service=serviceWithOpenRequest(false,notifier,institution,student);
+        TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Parent",false);
+        CertificateService.Request r=service.request(principal,student,template,"Need it");
+        verify(notifier).notifyApprovers(eq(tenant),eq(institution),eq("SCHOOL_PRINCIPAL"),
+                eq(r.certificateRequestId()),eq("CERTIFICATE_REQUEST"),eq(1),eq(actor));
     }
 }

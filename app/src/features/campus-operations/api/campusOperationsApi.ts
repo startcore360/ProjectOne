@@ -3,10 +3,13 @@ import api from "../../../services/axios";
 export type Notice = {
   notice_id: string; title: string; body: string; is_urgent: boolean;
   requires_acknowledgment: boolean; published_at: string | null; expires_at: string | null;
-  status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "ARCHIVED";
-  audience_kind: string; created_by: string; read_receipt_count: number; acknowledged: boolean;
+  status: "DRAFT" | "PENDING_APPROVAL" | "PUBLISHED" | "ARCHIVED" | "REJECTED";
+  audience_kind: string; audience_label?: string | null; created_by: string; read_receipt_count: number; acknowledged: boolean;
   /** Only on notices waiting for approval: false when this person may not approve it (for example Management on a teacher's notice). */
   can_approve?: boolean;
+  /** Only on a rejected notice (TC-23): the approver's reason and when it was rejected. */
+  rejected_reason?: string | null;
+  rejected_at?: string | null;
 };
 /** A student for the Library, Transport and Messages pickers, by student record (148). */
 export type StudentChoice = {
@@ -67,6 +70,18 @@ export const campusOperationsApi = {
     (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/publish`, null, { params: { institutionId: institution } })).data,
   approveNotice: async (tenant: string, institution: string, id: string, reason: string) =>
     (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/approve`, { reason }, { params: { institutionId: institution } })).data,
+  /** TC-23: the approver rejects a waiting notice with a reason. The rejection is final. */
+  rejectNotice: async (tenant: string, institution: string, id: string, reason: string) =>
+    (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/reject`, { reason }, { params: { institutionId: institution } })).data,
+  /** TC-23: the author takes a waiting notice back to their drafts. */
+  withdrawNotice: async (tenant: string, institution: string, id: string) =>
+    (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/withdraw`, null, { params: { institutionId: institution } })).data,
+  /** FN-45: the author corrects a draft's title, message and read acknowledgement. */
+  updateNoticeDraft: async (tenant: string, institution: string, id: string, draft: { title: string; body: string; requiresAcknowledgment: boolean }) =>
+    (await api.put(`/tenants/${tenant}/notice-bulletins/${id}`, { institutionId: institution, ...draft })).data,
+  /** FN-45: the author discards a draft; the server archives it (no permanent delete). */
+  discardNoticeDraft: async (tenant: string, institution: string, id: string) =>
+    (await api.post(`/tenants/${tenant}/notice-bulletins/${id}/discard`, null, { params: { institutionId: institution } })).data,
   acknowledge: async (tenant: string, institution: string, id: string) =>
     api.post(`/tenants/${tenant}/notice-bulletins/${id}/acknowledgment`, null, { params: { institutionId: institution } }),
   catalog: async (tenant: string, institution: string, q = "") =>
@@ -124,6 +139,9 @@ export const campusOperationsApi = {
     (await api.post(`/tenants/${tenant}/communications/templates`, body)).data,
   dispatchHistory: async (tenant: string, institution: string) =>
     (await api.get<Array<{ id: string; channel: string; status: string; dispatched_by: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>(`/tenants/${tenant}/communications/dispatch`, { params: { institutionId: institution } })).data,
+  /** The caller's own sent messages (MESSAGE_SEND is enough), for the "My sent messages" panel. */
+  myDispatches: async (tenant: string, institution: string) =>
+    (await api.get<Array<{ id: string; channel: string; status: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>(`/tenants/${tenant}/communications/dispatch/mine`, { params: { institutionId: institution } })).data,
   routes: async (tenant: string, institution: string) =>
     (await api.get<TransportRoute[]>(`/tenants/${tenant}/transport/routes`, { params: { institutionId: institution } })).data,
   routeStops: async (tenant: string, institution: string, routeId: string) =>

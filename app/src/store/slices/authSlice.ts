@@ -34,6 +34,8 @@ type AuthState = {
   user: AuthUser | null;
   isAuthenticated: boolean;
   loading: boolean;
+  // True when startup could not reach the server (5xx / network). The stored session is kept.
+  bootError?: boolean;
 };
 
 // This piece of the store holds "who is logged in right now" (or nobody, if no
@@ -44,6 +46,7 @@ const initialState: AuthState = {
   user: null,
   isAuthenticated: false,
   loading: true,
+  bootError: false,
 };
 
 const authSlice = createSlice({
@@ -53,6 +56,10 @@ const authSlice = createSlice({
     setUser: (state, action: PayloadAction<AuthUser | null>) => {
       state.user = action.payload;
       state.isAuthenticated = !!action.payload;
+      if (action.payload) state.bootError = false;
+    },
+    setBootError: (state, action: PayloadAction<boolean>) => {
+      state.bootError = action.payload;
     },
     setLoading: (state, action: PayloadAction<boolean>) => {
       state.loading = action.payload;
@@ -61,6 +68,7 @@ const authSlice = createSlice({
       state.user = null;
       state.isAuthenticated = false;
       state.loading = false;
+      state.bootError = false;
     },
     switchActiveRole: (
       state,
@@ -86,5 +94,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { setUser, setLoading, clearUser, switchActiveRole, profileUpdated } = authSlice.actions;
+export const { setUser, setLoading, setBootError, clearUser, switchActiveRole, profileUpdated } = authSlice.actions;
 export default authSlice.reducer;

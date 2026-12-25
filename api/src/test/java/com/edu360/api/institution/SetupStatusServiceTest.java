@@ -69,5 +69,51 @@ class SetupStatusServiceTest {
         assertThat(status.teacherSlotsNeeded()).isEqualTo(4);
         assertThat(status.bellSchedules()).isEqualTo(4);
         assertThat(status.weeklyOffRules()).isEqualTo(4);
+        // school: every college count stays 0
+        assertThat(status.departments()).isZero();
+        assertThat(status.departmentsWithHod()).isZero();
+        assertThat(status.programs()).isZero();
+        assertThat(status.programYears()).isZero();
+        assertThat(status.semesters()).isZero();
+        assertThat(status.semesterSections()).isZero();
+        assertThat(status.semesterCourses()).isZero();
+        assertThat(status.semestersWithCourses()).isZero();
+        assertThat(status.facultySlotsNeeded()).isZero();
+        assertThat(status.facultySlotsFilled()).isZero();
+        assertThat(status.mentorsSet()).isZero();
+    }
+
+    @Test
+    void collegeReturnsCollegeCountsAndKeepsSchoolFields() {
+        UUID session = UUID.randomUUID();
+        when(jdbc.queryForList(anyString(), eq(String.class), any(Object[].class))).thenReturn(List.of("COLLEGE"));
+        when(jdbc.queryForList(anyString(), any(Object[].class)))
+                .thenReturn(List.of(Map.of("academic_session_id", session, "session_label", "2026-27")));
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(3);
+        var status = new SetupStatusService(jdbc, permissions).status(principal, INSTITUTION);
+        assertThat(status.classes()).isEqualTo(3);
+        assertThat(status.departments()).isEqualTo(3);
+        assertThat(status.departmentsWithHod()).isEqualTo(3);
+        assertThat(status.programs()).isEqualTo(3);
+        assertThat(status.programYears()).isEqualTo(3);
+        assertThat(status.semesters()).isEqualTo(3);
+        assertThat(status.semesterSections()).isEqualTo(3);
+        assertThat(status.semesterCourses()).isEqualTo(3);
+        assertThat(status.semestersWithCourses()).isEqualTo(3);
+        assertThat(status.facultySlotsNeeded()).isEqualTo(3);
+        assertThat(status.facultySlotsFilled()).isEqualTo(3);
+        assertThat(status.mentorsSet()).isEqualTo(3);
+    }
+
+    @Test
+    void collegeWithoutSessionStillCountsStructure() {
+        when(jdbc.queryForList(anyString(), eq(String.class), any(Object[].class))).thenReturn(List.of("COLLEGE"));
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+        when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(2);
+        var status = new SetupStatusService(jdbc, permissions).status(principal, INSTITUTION);
+        assertThat(status.departments()).isEqualTo(2);
+        assertThat(status.semesters()).isEqualTo(2);
+        assertThat(status.semesterSections()).isZero();
+        assertThat(status.mentorsSet()).isZero();
     }
 }

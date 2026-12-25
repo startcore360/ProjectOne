@@ -226,4 +226,22 @@ describe("FeeStructureManagementPage", () => {
     await openTab(user, "Reports");
     expect(await screen.findByText("Collection and dues reports")).toBeInTheDocument();
   });
+
+  it("FN-50: a dues report that fails shows its error, never a false 'No outstanding dues'", async () => {
+    const user = userEvent.setup();
+    const base = { "/fee-setup/institutions": [institution], "/fee-setup/options": setup, "/fee-structures": [], "/approval-readiness": { canSubmit: true } };
+    mocks.get.mockImplementation((url: string) => {
+      if (url.endsWith("/fee-reports/dues")) return Promise.reject({ response: { status: 403, data: { error: "You don't have permission to do this." } } });
+      if (url.endsWith("/fee-reports/daily")) return Promise.resolve({ data: [] });
+      const key = Object.keys(base).find((k) => url.endsWith(k));
+      return Promise.resolve({ data: key ? (base as Record<string, unknown>)[key] : [] });
+    });
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    await openTab(user, "Reports");
+    expect(screen.getByText("Leave both dates blank for this month so far.")).toBeInTheDocument();
+    await user.click(await screen.findByRole("button", { name: "Load reports" }));
+    expect(await screen.findByText("This report could not be loaded.")).toBeInTheDocument();
+    expect(screen.queryByText("No outstanding dues")).not.toBeInTheDocument();
+    expect(screen.getByText("No collections in this date range")).toBeInTheDocument();
+  });
 });

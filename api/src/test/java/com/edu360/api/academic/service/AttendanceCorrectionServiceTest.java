@@ -49,4 +49,38 @@ class AttendanceCorrectionServiceTest {
         verify(jdbc,never()).queryForMap(org.mockito.ArgumentMatchers.anyString(),
                 org.mockito.ArgumentMatchers.<Object[]>any());
     }
+
+    private static final String SESSION_SQL = "SELECT marked_by_user_id, submitted_at, held_status, academic_year";
+
+    private AttendanceCorrectionService serviceWith(JdbcTemplate jdbc) {
+        return new AttendanceCorrectionService(jdbc, mock(PermissionEvaluatorService.class),
+                mock(ApprovalRequestRepository.class), mock(ApprovalStepRepository.class));
+    }
+
+    @Test
+    void fn22SessionCancelNeedsAReason() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        UUID tenant=UUID.randomUUID();
+        assertThatThrownBy(()->serviceWith(jdbc).requestSessionCancel(tenant,new TenantPrincipal(tenant,UUID.randomUUID(),null,"Teacher",false),
+                UUID.randomUUID(),UUID.randomUUID()," "))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("Explain why");
+    }
+
+    @Test
+    void fn22OnlyTheMarkingTeacherCanAskAndNotForAnAlreadyCancelledSession() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        UUID tenant=UUID.randomUUID(),me=UUID.randomUUID(),institution=UUID.randomUUID(),session=UUID.randomUUID();
+        TenantPrincipal actor=new TenantPrincipal(tenant,me,null,"Teacher",false);
+        org.mockito.Mockito.when(jdbc.queryForMap(org.mockito.ArgumentMatchers.contains(SESSION_SQL),
+                org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(java.util.Map.of(
+                "marked_by_user_id",UUID.randomUUID(),"submitted_at",java.time.OffsetDateTime.now(),"held_status","HELD","academic_year",(short)2026));
+        assertThatThrownBy(()->serviceWith(jdbc).requestSessionCancel(tenant,actor,institution,session,"Sunday"))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("Only the teacher who marked");
+
+        org.mockito.Mockito.when(jdbc.queryForMap(org.mockito.ArgumentMatchers.contains(SESSION_SQL),
+                org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(java.util.Map.of(
+                "marked_by_user_id",me,"submitted_at",java.time.OffsetDateTime.now(),"held_status","NOT_HELD","academic_year",(short)2026));
+        assertThatThrownBy(()->serviceWith(jdbc).requestSessionCancel(tenant,actor,institution,session,"Sunday"))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("already marked as not held");
+    }
 }

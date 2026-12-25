@@ -41,6 +41,7 @@ vi.mock("../../institution-admin/api/institutionService", () => ({
   },
 }));
 import AttendanceRegisterPage from "../pages/AttendanceRegisterPage";
+import { institutionService } from "../../institution-admin/api/institutionService";
 
 describe("AttendanceRegisterPage", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -69,6 +70,30 @@ describe("AttendanceRegisterPage", () => {
     expect(screen.getByText("Approved leave")).toBeInTheDocument();
     expect(screen.queryByText(/Late|Excused/)).not.toBeInTheDocument();
   });
+  it("TC-28: hides archived sections and tells a role without the correction right who can correct a locked register", async () => {
+    vi.mocked(institutionService.listSections).mockResolvedValueOnce([
+      { sectionId: "section-1", sectionName: "Section 1", status: "ACTIVE" },
+      { sectionId: "section-old", sectionName: "Old section", status: "ARCHIVED" },
+    ] as never);
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.endsWith("/attendance/register")) {
+        return { data: [{ session_kind: "DAILY", enrollment_id: "enrol-1", attendance_status: "PRESENT", submitted_at: "2026-12-22T09:00:00Z" }] } as never;
+      }
+      return { data: [{ enrollment_id: "enrol-1", student_profile_id: "student-1", student_code: "S001", full_name: "A Student" }] } as never;
+    });
+    render(
+      <MemoryRouter>
+        <AttendanceRegisterPage />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText("Institution"), { target: { value: "institution-1" } });
+    await screen.findByRole("option", { name: /Section 1/ });
+    expect(screen.queryByRole("option", { name: /Old section/ })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Class / section"), { target: { value: "section-1" } });
+    expect(await screen.findByText(/ask the class teacher to raise an attendance correction request/)).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /raise an attendance correction request/ })).not.toBeInTheDocument();
+  });
+
   it("submits school half-day attendance using canonical statuses", async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: [

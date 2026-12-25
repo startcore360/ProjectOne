@@ -105,6 +105,10 @@ public class OwnerSummaryService {
                 () -> pendingApprovals(tenantId, caller));
         add(metrics, "resultsAwaitingApproval", rbac, "RESULT_PUBLISH", institutionId,
                 () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId, p), p));
+        // BLK-06 (retest 22 Dec): "Results awaiting approval" counts report cards ready to publish, so it read 0
+        // while a school's entered marks waited for the Principal. This counts those marks (same rule as the queue).
+        add(metrics, "marksAwaitingApproval", rbac, "MARKS_APPROVE_PRINCIPAL", institutionId,
+                () -> marksAwaitingApproval(p, institutionId));
         add(metrics, "staffOnLeave", rbac, "STAFF_RECORD_VIEW", institutionId,
                 () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
         add(metrics, "substitutesNeededToday", rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId,
@@ -134,6 +138,7 @@ public class OwnerSummaryService {
             case "studentAttendanceToday" -> gated(rbac, "ATTENDANCE_VIEW", institutionId, () -> studentAttendance(p, institutionId));
             case "pendingApprovals" -> gated(rbac, "APPROVAL_DELEGATE", institutionId, () -> pendingApprovals(tenantId, caller));
             case "resultsAwaitingApproval" -> gated(rbac, "RESULT_PUBLISH", institutionId, () -> count("SELECT count(*) FROM app.report_card WHERE tenant_id=:tenantId AND status='MODERATED'" + institutionFilter("institution_id", institutionId, p), p));
+            case "marksAwaitingApproval" -> gated(rbac, "MARKS_APPROVE_PRINCIPAL", institutionId, () -> marksAwaitingApproval(p, institutionId));
             case "staffOnLeave" -> gated(rbac, "STAFF_RECORD_VIEW", institutionId, () -> staffAway(tenantId, institutionId, "ON_LEAVE"));
             case "substitutesNeededToday" -> gated(rbac, "STAFF_ATTENDANCE_CHECKIN_REVIEW", institutionId, () -> staffAway(tenantId, institutionId, null));
             case "feesCollectedThisMonth" -> feeGated(rbac, institutionId, () -> collectedThisMonth(p));
@@ -142,6 +147,19 @@ public class OwnerSummaryService {
             case "revenueTrend" -> feeGated(rbac, institutionId, () -> revenueTrend(p));
             default -> MetricResult.error();
         };
+    }
+
+    /**
+     * School marks papers waiting for the Principal (retest 22 Dec): MARKS_SCHOOL requests whose current step is the
+     * School Principal's. Papers still with a Class Teacher are not counted - the Principal cannot act on them yet.
+     */
+    private Long marksAwaitingApproval(MapSqlParameterSource p, UUID institutionId) {
+        return count("""
+                SELECT count(*) FROM app.approval_request ar
+                  JOIN app.approval_step st ON st.tenant_id=ar.tenant_id AND st.approval_request_id=ar.approval_request_id
+                   AND st.step_no=ar.current_step_no
+                 WHERE ar.tenant_id=:tenantId AND ar.process_code='MARKS_SCHOOL' AND ar.status IN ('PENDING','IN_PROGRESS')
+                   AND st.decision='PENDING' AND st.approver_role_code='SCHOOL_PRINCIPAL'""" + institutionFilter("ar.institution_id", institutionId, p), p);
     }
 
     private void add(Map<String, MetricResult> target, String key, RbacPrincipal actor,
@@ -393,9 +411,9 @@ public class OwnerSummaryService {
         String leavePolicyPath = institutionId == null ? institutionList : institutionDetail + "/leave-policy";
         steps.add(new SetupStep("year", "Academic year", year, "/university/setup/calendar-events", "Create the current academic year."));
         if (college) {
-            steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the college's programs."));
+            steps.add(new SetupStep("program", "Program", flag("program", "SELECT count(*) FROM app.program WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), schoolGuidePath, "Add the college's programs."));
             steps.add(new SetupStep("semester", "Semester", flag("semester", "SELECT count(*) FROM app.semester WHERE tenant_id=:tenantId" + institutionFilter("institution_id", institutionId, p), p), structurePath, "Add the semesters used by each program."));
-            steps.add(new SetupStep("subjects", "Courses", subjects, structurePath, "Add the courses taught in each program and semester."));
+            steps.add(new SetupStep("subjects", "Courses", subjects, schoolGuidePath, "Add the courses taught in each program and semester."));
         } else {
             steps.add(new SetupStep("classes", "Class and Section", flag("sections", "SELECT count(*) FROM app.section WHERE tenant_id=:tenantId AND status='ACTIVE'" + institutionFilter("institution_id", institutionId, p), p), schoolGuidePath, "Add classes and their sections."));
             steps.add(new SetupStep("subjects", "Subjects", subjects, schoolGuidePath, "Add the subjects taught in each class."));

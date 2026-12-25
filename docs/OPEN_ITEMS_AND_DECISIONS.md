@@ -197,6 +197,23 @@ trigger checks the guardian link.
     leave credits until an Admin fixes them.
 15. **Email outbox (C1):** a message can be sent twice if the server dies right after the
     provider accepts it. A provider idempotency key would fix this.
+16. **School results publishing (BLK-09, built 22 Dec 2026, migration 155):** deliberate
+    deviations from the V4.0 documents, recorded here so they are not mistaken for the spec:
+    - D5 `publishResults` publishes an `app.exam` (the `marks_submission` model). The UI and
+      teachers use the T7 model (`exam_cycle` / `exam_mark`). Migration 155 lets a
+      `result_publication` point to an `exam_cycle_id` instead of an `exam_id` (exactly one of
+      the two). This is a conflict between D4/D5 and the T7 prompt, which neither source
+      resolves.
+    - The publish gate `fn_publish_gate()` now has an exam-cycle branch: every active enrolled
+      student of each in-scope paper's class needs an APPROVED mark (absent counts, as a mark).
+      The report-card gate `fn_publish_gate(uuid,uuid)` now checks only the papers of the
+      student's own class. Fee holds are unchanged.
+    - Report-card generation from approved marks (`POST /report-cards/generate`) and publishing a
+      whole class (`POST /report-cards/publish-class`) are not in D5. They were added at the
+      user's request (one yearly card per student, plus a per-exam publish).
+    - `POST /v1/tenants/{id}/result-publications` does not enforce the `Idempotency-Key` header
+      yet. A duplicate publish is refused by the unique index instead (409 ALREADY_PUBLISHED).
+    - School grades on report cards need an ACTIVE grading scheme; without one the grade is blank.
 
 ## 9. Testing still to do (all chunks)
 

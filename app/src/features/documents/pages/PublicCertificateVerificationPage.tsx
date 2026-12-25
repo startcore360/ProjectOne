@@ -6,11 +6,8 @@ import { documentsApi, type CertificateVerification } from "../api/documentsApi"
 import "./documents.css";
 import { formatDateTime } from "../../../utils/dateUtils";
 
-const NOT_VERIFIED = "We could not verify this certificate. Check the code, or contact the issuing institution.";
-// CI-026: people often type the short certificate NUMBER by mistake. The verification code is a long code
-// (32+ characters) printed near the QR code or inside the verification link, so flag the short case clearly.
-const LOOKS_LIKE_NUMBER =
-  "That looks like the certificate number. Enter the longer verification code instead — it is the long code printed near the QR code, or the code at the end of the verification link on the certificate.";
+const NOT_VERIFIED =
+  "We could not verify this certificate. Check the certificate number or code exactly as printed, or contact the issuing institution.";
 
 export default function PublicCertificateVerificationPage() {
   const [params] = useSearchParams();
@@ -21,7 +18,6 @@ export default function PublicCertificateVerificationPage() {
   async function verify(value = code) {
     const trimmed = value.trim();
     if (!trimmed) return;
-    if (trimmed.length < 32) { setError(LOOKS_LIKE_NUMBER); setResult(null); return; }
     const id = ++requestRef.current; setBusy(true); setError(""); setResult(null);
     try { const r = await documentsApi.verifyCertificate(trimmed); if (id === requestRef.current) setResult(r); }
     catch (e) { if (id !== requestRef.current) return; setError(feedback.formError(e, NOT_VERIFIED)); }
@@ -35,13 +31,13 @@ export default function PublicCertificateVerificationPage() {
       .finally(() => { if (id === requestRef.current) setBusy(false); });
   }, [params]);
   return <main className="app-page" style={{ maxWidth: "48rem", margin: "0 auto", padding: "var(--space-4)" }}>
-    <PageHeader title="Public certificate verification" description="Check whether an EDU 360 certificate is genuine. Scan the QR code on the certificate, or enter the verification code below. You do not need to sign in." />
+    <PageHeader title="Public certificate verification" description="Check whether an EDU 360 certificate is genuine. Scan the QR code on the certificate, or enter its certificate number or verification code below. You do not need to sign in." />
     <Panel title="Verify certificate">
       <Form className="app-panel__body" onSubmit={(e) => { e.preventDefault(); void verify(); }} noValidate>
-        <TextField id="public-verify-code" label="Verification code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="Paste the long verification code" hint="This is the long code printed near the QR code, or the code at the end of the verification link — not the certificate number." />
+        <TextField id="public-verify-code" label="Certificate number or verification code" value={code} onChange={(e) => setCode(e.target.value)} placeholder="For example CERT-2026-12-15-3E41223B" hint="Use the certificate number printed on the certificate (CERT-…), or the long code from the verification link." />
         <div className="docs-form-actions">
           <Button type="submit" busy={busy} disabled={!code.trim()}>Verify certificate</Button>
-          {!code.trim() && <p className="eds-field__hint">Enter the code first.</p>}
+          {!code.trim() && <p className="eds-field__hint">Enter the certificate number or code first.</p>}
         </div>
       </Form>
     </Panel>

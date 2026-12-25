@@ -150,7 +150,8 @@ class ScopeA05Test {
                 world.tenantId.equals(inv.getArgument(0)) ? Optional.ofNullable(delegations.get((UUID) inv.getArgument(1))) : Optional.empty());
         delegationService = new ApprovalDelegationService(delegationRepository, mock(ApprovalBatchRepository.class),
                 world.evaluator, world.auditLogService, world.userAccountRepository,
-                mock(com.edu360.api.approval.ApprovalRequestRepository.class), mock(com.edu360.api.approval.ApprovalInboxService.class));
+                mock(com.edu360.api.approval.ApprovalRequestRepository.class), mock(com.edu360.api.approval.ApprovalInboxService.class),
+                world.actionCatalogRepository, world.roleActionRepository, world.roleDefinitionRepository);
     }
 
     @AfterEach

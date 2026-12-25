@@ -358,6 +358,9 @@ export function TimetableGenerationPanel(props: {
   const [loading, setLoading] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
+    // The text of an error that came from "Make timetable": that one is shown next to the Make button,
+    // because the notice at the top of the panel can be off screen while the user looks at the button.
+    [makeError, setMakeError] = useState(""),
     [feedback, setFeedback] = useState("");
   const [overview, setOverview] = useState<OverviewRow[]>([]),
     [availability, setAvailability] = useState<Availability[]>([]),
@@ -830,7 +833,9 @@ export function TimetableGenerationPanel(props: {
       setFeedback("Draft generated. Existing published timetable periods have not been changed.");
       onRefresh();
     } catch (ex) {
+      const message = err(ex, "Unable to generate the timetable draft.");
       fail(ex, "Unable to generate the timetable draft.", () => void generate());
+      setMakeError(message);
     } finally {
       setBusy(false);
     }
@@ -921,6 +926,35 @@ export function TimetableGenerationPanel(props: {
   const showExtras = view === "rules" || (view === "steps" && currentStep === 2 && extrasOpen);
   const showMake = view === "make" || (view === "steps" && currentStep === 2);
   const showSubstitute = view === "steps" || view === "substitute";
+  // Shown next to the Make button when the error came from making the timetable and that button is on screen.
+  const makeErrorShown = showMake && error !== "" && error === makeError;
+  const errorNotice = error ? (
+    <Notice
+      tone="danger"
+      onDismiss={() => {
+        setError("");
+        setErrorFix(null);
+      }}
+    >
+      {error}
+      {errorFix && (
+        <span className="tg-fix-actions">
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => {
+              const next = errorFix;
+              setError("");
+              setErrorFix(null);
+              next.run();
+            }}
+          >
+            {errorFix.label}
+          </Button>
+        </span>
+      )}
+    </Notice>
+  ) : null;
   const body = (
     <div className="tg-body">
       {loading && (
@@ -929,33 +963,7 @@ export function TimetableGenerationPanel(props: {
           <SkeletonCard />
         </div>
       )}
-      {error && (
-        <Notice
-          tone="danger"
-          onDismiss={() => {
-            setError("");
-            setErrorFix(null);
-          }}
-        >
-          {error}
-          {errorFix && (
-            <span className="tg-fix-actions">
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  const next = errorFix;
-                  setError("");
-                  setErrorFix(null);
-                  next.run();
-                }}
-              >
-                {errorFix.label}
-              </Button>
-            </span>
-          )}
-        </Notice>
-      )}
+      {error && !makeErrorShown && errorNotice}
       {feedback && <Notice tone="info">{feedback}</Notice>}
       {showStepBar && (
         <div className="tg-steps" aria-label="Timetable setup progress">
@@ -1495,6 +1503,7 @@ export function TimetableGenerationPanel(props: {
                 {busy ? "Making the timetable…" : run ? "Make it again" : "Make timetable"}
               </Button>
             </div>
+            {makeErrorShown && errorNotice}
           </Form>
           {run && report && (
             <section className="tg-result" aria-label="Result">

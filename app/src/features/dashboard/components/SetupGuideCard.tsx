@@ -2,11 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { buildAllSchoolSetupSteps, type SchoolSetupStep } from "../../institution-admin/pages/schoolSetupSteps";
+import { buildAllCollegeSetupSteps } from "../../institution-admin/pages/collegeSetupSteps";
 import { Button, Panel } from "../../../design-system/components";
 import type { DashboardSetupStep } from "../api/dashboardService";
 import "./SetupGuideCard.css";
 
-const DISMISS_KEY = "edu360.setupGuide.dismissed";
 
 const COLLEGE_LABELS: Record<string, string> = {
   program: "Program",
@@ -37,14 +37,15 @@ const SCHOOL_LABELS: Record<string, string> = {
 /**
  * "Get your school ready": the owner's first-day guide. Shows the one step to do now, with the
  * full list a click away. Steps tick from live data (the dashboard re-reads them each time it is
- * opened). When everything is done it says so once and can be dismissed.
+ * opened). When everything is done it is not shown at all.
  */
 /**
  * Schools: the dashboard shows only progress and the next step, from the SAME list as the setup guide page
  * (one source of truth), with a button to open the full guide. Falls back to the colleges' list below
  * when the school list cannot be read (for example a role without structure access).
  */
-function SchoolSetupSummary({ steps, tenantId, institutionId, onUnavailable }: { steps: DashboardSetupStep[]; tenantId: string; institutionId: string; onUnavailable: () => void }) {
+function SchoolSetupSummary({ steps, tenantId, institutionId, onUnavailable, kind = "SCHOOL" }: { steps: DashboardSetupStep[]; tenantId: string; institutionId: string; onUnavailable: () => void; kind?: "SCHOOL" | "COLLEGE" }) {
+  const noun = kind === "COLLEGE" ? "college" : "school";
   const navigate = useNavigate();
   const [all, setAll] = useState<SchoolSetupStep[] | null>(null);
   useEffect(() => {
@@ -52,10 +53,10 @@ function SchoolSetupSummary({ steps, tenantId, institutionId, onUnavailable }: {
     if (!tenantId || !institutionId) { onUnavailable(); return; }
     // Any failure, even one thrown straight away, falls back to the simple list rather than breaking the dashboard.
     Promise.resolve().then(() => institutionService.getSetupStatus(tenantId, institutionId))
-      .then((status) => { if (active) setAll(buildAllSchoolSetupSteps(status, steps)); })
+      .then((status) => { if (active) setAll(kind === "COLLEGE" ? buildAllCollegeSetupSteps(status, steps) : buildAllSchoolSetupSteps(status, steps)); })
       .catch(() => { if (active) onUnavailable(); });
     return () => { active = false; };
-  }, [tenantId, institutionId, steps, onUnavailable]);
+  }, [tenantId, institutionId, steps, onUnavailable, kind]);
   const [showAll, setShowAll] = useState(true);
   if (all === null) return null;
   const done = all.filter((step) => step.done).length;
@@ -63,7 +64,7 @@ function SchoolSetupSummary({ steps, tenantId, institutionId, onUnavailable }: {
   const percent = Math.round((done / all.length) * 100);
   return (
     <Panel
-      title={next ? "Set up your school" : "Your school is ready"}
+      title={next ? `Set up your ${noun}` : `Your ${noun} is ready`}
       description={
         next
           ? `${done} of ${all.length} steps done. Do them in this order; each step opens the right screen.`
@@ -110,8 +111,11 @@ function SchoolSetupSummary({ steps, tenantId, institutionId, onUnavailable }: {
 export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpanded = false, tenantId = "", institutionId = "" }: { steps: DashboardSetupStep[]; institutionType?: "SCHOOL" | "COLLEGE"; startExpanded?: boolean; tenantId?: string | null; institutionId?: string | null }) {
   const [useFull, setUseFull] = useState(false);
   const showFull = useCallback(() => setUseFull(true), []);
-  if (institutionType === "SCHOOL" && !useFull) {
-    return <SchoolSetupSummary steps={steps} tenantId={tenantId ?? ""} institutionId={institutionId ?? ""} onUnavailable={showFull} />;
+  // Retest 22 Dec: once every setup step is done the card goes away by itself. It used to stay as
+  // "Your school is ready" until Dismiss, and Dismiss was remembered only in that one browser.
+  if (steps.length > 0 && steps.every((step) => step.done)) return null;
+  if (!useFull) {
+    return <SchoolSetupSummary steps={steps} tenantId={tenantId ?? ""} institutionId={institutionId ?? ""} onUnavailable={showFull} kind={institutionType} />;
   }
   return <FullSetupGuideCard steps={steps} institutionType={institutionType} startExpanded={startExpanded} />;
 }
@@ -119,35 +123,12 @@ export function SetupGuideCard({ steps, institutionType = "SCHOOL", startExpande
 function FullSetupGuideCard({ steps, institutionType, startExpanded }: { steps: DashboardSetupStep[]; institutionType: "SCHOOL" | "COLLEGE"; startExpanded: boolean }) {
   const navigate = useNavigate();
   const [showAll, setShowAll] = useState(startExpanded);
-  const [dismissed, setDismissed] = useState(() => {
-    try { return window.localStorage.getItem(DISMISS_KEY) === "1"; } catch { return false; }
-  });
   const done = steps.filter((step) => step.done).length;
   if (steps.length === 0) return null;
-  const allDone = done === steps.length;
-  if (allDone && dismissed) return null;
   const next = steps.find((step) => !step.done);
   const percent = Math.round((done / steps.length) * 100);
   const labels = institutionType === "COLLEGE" ? COLLEGE_LABELS : SCHOOL_LABELS;
 
-  if (allDone) {
-    return (
-      <Panel title={institutionType === "COLLEGE" ? "Your college is ready" : "Your school is ready"} description={`All ${steps.length} setup steps are done.`}>
-        <div className="app-panel__body">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => {
-              try { window.localStorage.setItem(DISMISS_KEY, "1"); } catch { /* ignore */ }
-              setDismissed(true);
-            }}
-          >
-            Dismiss
-          </Button>
-        </div>
-      </Panel>
-    );
-  }
 
   return (
     <Panel

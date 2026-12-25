@@ -102,6 +102,27 @@ describe("TimetableGenerationPanel", () => {
     expect(document.body.textContent).not.toMatch(/run-2|allocation-1|staff-1/);
   });
 
+  it("shows a failed Make right under the Make button and stops the spinner (TC-30)", async () => {
+    (api.post as ReturnType<typeof vi.fn>).mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 500, data: { status: 500, error: "The server encountered an error." } },
+    });
+    renderPanel();
+    await waitFor(() =>
+      expect(screen.queryByText(/Loading timetable generation setup/)).not.toBeInTheDocument(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next: make the timetable" }));
+    fireEvent.click(screen.getByRole("button", { name: "Make timetable" }));
+    const makeButton = await screen.findByRole("button", { name: "Make timetable" });
+    await waitFor(() => expect(makeButton).not.toBeDisabled());
+    const form = makeButton.closest("form") as HTMLElement;
+    const notice = await within(form).findByRole("alert");
+    expect(notice.textContent).toMatch(/\S/);
+    expect(screen.queryByText("Making the timetable…")).not.toBeInTheDocument();
+    // Only one copy of the message: not also at the top of the panel.
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
   it("persists substitute suggestions through a separate search request", async () => {
     (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
       data: [

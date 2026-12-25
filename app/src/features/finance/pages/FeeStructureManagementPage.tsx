@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import { Link } from "react-router-dom";
-import { Badge, Button, DataTable, EmptyState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, Tabs, TextField, humanizeStatus } from "../../../design-system/components";
+import { Badge, Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, Tabs, TextField, humanizeStatus } from "../../../design-system/components";
 import { API_ERROR_TEXT, getApiErrorMessage } from "../../../lib/apiErrors";
 import { useConfirm } from "../../../hooks";
 import { FeeHandoverPanel } from "../components/FeeHandoverPanel";
 import { FeeSetupWizard, type WizardResult } from "../components/FeeSetupWizard";
 import { money, plainStatus } from "../lib/feeText";
+import { formatDay } from "../../../utils/dateUtils";
 
 type Choice = { id: string; name: string; programId?: string; programName?: string; programYearName?: string; versionNo?: number; effectiveFrom?: string; startDate?: string; penaltyPolicyNote?: string };
 type Institution = { institutionId: string; name: string; institutionType: "SCHOOL" | "COLLEGE" };
@@ -40,9 +41,13 @@ export default function FeeStructureManagementPage() {
   const [assignmentPreviews, setAssignmentPreviews] = useState<Record<string, Preview>>({});
   const [report, setReport] = useState<Array<Record<string, unknown>>>([]);
   const [dues, setDues] = useState<Array<Record<string, unknown>>>([]);
+  const [reportsLoaded, setReportsLoaded] = useState({ daily: false, dues: false });
+  const [reportsTried, setReportsTried] = useState(false);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [loading, setLoading] = useState(Boolean(tenantId));
+  const [institutionsFailed, setInstitutionsFailed] = useState(false);
+  const [institutionsTry, setInstitutionsTry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -84,6 +89,7 @@ export default function FeeStructureManagementPage() {
     if (!tenantId) return;
     let active = true;
     setLoading(true);
+    setInstitutionsFailed(false);
     void api.get<Institution[]>("/tenants/" + tenantId + "/fee-setup/institutions")
       .then(async ({ data }) => {
         if (!active) return;
@@ -93,10 +99,10 @@ export default function FeeStructureManagementPage() {
           await Promise.all([loadOptions(data[0].institutionId, true), loadStructures(data[0].institutionId)]);
         }
       })
-      .catch((e) => { if (active) setError(errorMessage(e, "We could not load your institutions. Check your finance access or contact your administrator.")); })
+      .catch((e) => { if (active) { setInstitutionsFailed(true); setError(errorMessage(e, "We could not load your institutions. Check your finance access or contact your administrator.")); } })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [tenantId, loadOptions, loadStructures]);
+  }, [tenantId, loadOptions, loadStructures, institutionsTry]);
 
   useEffect(() => {
     const p = setup?.feePolicies.find((item) => item.id === policyId);
@@ -251,16 +257,19 @@ export default function FeeStructureManagementPage() {
 
   async function loadReports() {
     if (!tenantId || !institutionId) return;
-    setLoading(true); setError("");
-    try {
-      const params = { institutionId, from: from || undefined, to: to || undefined };
-      const [r, d] = await Promise.all([
-        api.get("/tenants/" + tenantId + "/fee-reports/daily", { params }),
-        api.get("/tenants/" + tenantId + "/fee-reports/dues", { params: { institutionId } }),
-      ]);
-      setReport(r.data); setDues(d.data);
-    } catch (e) { setError(errorMessage(e, "Reports could not be loaded. Check ledger-report access and contact your finance administrator.")); }
-    finally { setLoading(false); }
+    setLoading(true); setError(""); setReportsLoaded({ daily: false, dues: false }); setReportsTried(true);
+    // FN-50: each report loads on its own. A report that fails shows its error, never a false "nothing due".
+    const params = { institutionId, from: from || undefined, to: to || undefined };
+    const [r, d] = await Promise.allSettled([
+      api.get("/tenants/" + tenantId + "/fee-reports/daily", { params }),
+      api.get("/tenants/" + tenantId + "/fee-reports/dues", { params: { institutionId } }),
+    ]);
+    if (r.status === "fulfilled") setReport(r.value.data); else setReport([]);
+    if (d.status === "fulfilled") setDues(d.value.data); else setDues([]);
+    setReportsLoaded({ daily: r.status === "fulfilled", dues: d.status === "fulfilled" });
+    const failed = r.status === "rejected" ? r.reason : d.status === "rejected" ? d.reason : null;
+    if (failed) setError(errorMessage(failed, "Reports could not be loaded. Check ledger-report access and contact your finance administrator."));
+    setLoading(false);
   }
 
   async function exportCsv() {
@@ -297,7 +306,11 @@ export default function FeeStructureManagementPage() {
           <SkeletonCard><SkeletonText height="1.25rem" width="40%" /><SkeletonText lines={3} height="0.875rem" /></SkeletonCard>
         </div>
       )}
-      {!loading && !institutions.length && <Notice tone="info">No institutions are available for fee setup. Check your institution assignment or contact your administrator.</Notice>}
+      {!loading && institutionsFailed && !institutions.length && (
+        <ErrorState title="Institutions did not load" message="We could not reach the server to load your institutions. Check your connection and try again."
+          action={<Button variant="secondary" size="sm" onClick={() => { setError(""); setInstitutionsTry((n) => n + 1); }}>Retry</Button>} />
+      )}
+      {!loading && !(institutionsFailed && !institutions.length) && !institutions.length && <Notice tone="info">No institutions are available for fee setup. Check your institution assignment or contact your administrator.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
       {approvalBlocked && <Notice tone="warning">{approvalBlocked} <Link to="/admin/users" className="underline font-semibold">Open Users</Link>, add a Principal or Management approver, then return here and press Send for approval.</Notice>}
@@ -396,19 +409,20 @@ export default function FeeStructureManagementPage() {
           <div className="app-fee-toolbar">
             <TextField id="report-from" label="From" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
             <TextField id="report-to" label="To" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+            <p className="eds-field__hint">Leave both dates blank for this month so far.</p>
             <div className="app-fee-actions"><Button type="button" busy={loading} onClick={() => void loadReports()}>Load reports</Button>
               <Button type="button" variant="secondary" onClick={() => void exportCsv()}>Export CSV</Button></div>
           </div>
           <h3 className="app-fee-heading">Daily collections</h3>
-          {!report.length ? <EmptyState icon="file-text" title="No collections in this date range" description="Change the dates and load the reports again." /> : (
+          {!reportsLoaded.daily ? <p className="eds-field__hint">{reportsTried ? "This report could not be loaded." : "Choose the dates and select Load reports."}</p> : !report.length ? <EmptyState icon="file-text" title="No collections in this date range" description="Change the dates and load the reports again." /> : (
             <DataTable ariaLabel="Daily collections" pageSize={10} showPageSize={false} headers={["Day", "Method", "Class / programme", "Collected"]}>
               {report.map((r, i) => <tr key={`${String(r.day)}-${String(r.method)}-${String(r.classOrProgram)}-${i}`}><td>{String(r.day)}</td><td>{String(r.method)}</td><td>{String(r.classOrProgram || "—")}</td><td>{money(Number(r.amount))}</td></tr>)}
             </DataTable>
           )}
           <h3 className="app-fee-heading">Dues (overdue first)</h3>
-          {!dues.length ? <EmptyState icon="file-text" title="No outstanding dues" description="Nothing is overdue or pending for this institution." /> : (
+          {!reportsLoaded.dues ? <p className="eds-field__hint">{reportsTried ? "This report could not be loaded." : "Select Load reports to see the dues."}</p> : !dues.length ? <EmptyState icon="file-text" title="No outstanding dues" description="Nothing is overdue or pending for this institution." /> : (
             <DataTable ariaLabel="Outstanding dues" pageSize={10} showPageSize={false} headers={["Student", "Class / programme", "Installment", "Due date", "Outstanding", "Status"]}>
-              {dues.map((r, i) => <tr key={`${String(r.studentName)}-${String(r.installmentNumber)}-${i}`}><td>{String(r.studentName)}</td><td>{String(r.classOrProgram || "—")}</td><td>{String(r.installmentNumber)}</td><td>{String(r.dueDate)}</td><td>{money(Number(r.outstandingAmount))}</td><td>{humanizeStatus(String(r.status))}</td></tr>)}
+              {dues.map((r, i) => <tr key={`${String(r.studentName)}-${String(r.installmentNumber)}-${i}`}><td>{String(r.studentName)}</td><td>{String(r.classOrProgram || "—")}</td><td>{String(r.installmentNumber)}</td><td>{formatDay(String(r.dueDate))}</td><td>{money(Number(r.outstandingAmount))}</td><td>{humanizeStatus(String(r.status))}</td></tr>)}
             </DataTable>
           )}
         </Panel>

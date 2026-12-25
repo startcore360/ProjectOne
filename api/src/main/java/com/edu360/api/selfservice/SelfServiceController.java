@@ -160,7 +160,7 @@ public class SelfServiceController {
             Authentication authentication
     ) {
         TenantPrincipal principal = extractPrincipal(authentication, tenantId);
-        return ResponseEntity.ok(selfService.getNotices(tenantId, principal.userAccountId()));
+        return ResponseEntity.ok(selfService.getNotices(tenantId, principal.userAccountId(), principal.userType()));
     }
 
     private TenantPrincipal extractPrincipal(Authentication authentication, UUID tenantId) {

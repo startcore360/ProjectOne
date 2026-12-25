@@ -212,6 +212,22 @@ public class PayrollController {
                 principal(tenantId,authentication),institutionId,request));
     }
 
+    /** NEW-08: retire a salary template so a wrongly built one can be replaced. */
+    @PostMapping("/salary-templates/{templateId}/retire")
+    public ResponseEntity<Void> retireSalaryTemplate(@PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID templateId, Authentication authentication) {
+        templates.retire(tenantId,principal(tenantId,authentication),institutionId,templateId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** NEW-08: retire a salary component that no active template uses. */
+    @PostMapping("/salary-components/{componentId}/retire")
+    public ResponseEntity<Void> retireSalaryComponent(@PathVariable UUID tenantId, @PathVariable UUID institutionId,
+            @PathVariable UUID componentId, Authentication authentication) {
+        components.retire(tenantId,principal(tenantId,authentication),institutionId,componentId);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/salary-components")
     public ResponseEntity<java.util.List<StatutoryComponentService.SalaryComponentView>> salaryComponents(
             @PathVariable UUID tenantId, @PathVariable UUID institutionId, Authentication authentication) {

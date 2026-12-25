@@ -14,6 +14,10 @@ export interface ReasonRequest {
   /** Shorter, single-line answers (a receipt number) use a one-line box. */
   singleLine?: boolean;
   placeholder?: string;
+  /** Text to start with, for example the value the person typed before an error. */
+  initialValue?: string;
+  /** A problem with the previous answer, shown under the box (the box stays open for a correction). */
+  error?: string;
 }
 
 /**
@@ -35,7 +39,7 @@ export function useReasonDialog() {
 
   const ask = useCallback((next: ReasonRequest) => new Promise<string | null>((resolve) => {
     resolver.current = resolve;
-    setText("");
+    setText(next.initialValue ?? "");
     setRequest(next);
   }), []);
 
@@ -49,7 +53,7 @@ export function useReasonDialog() {
     <Modal isOpen={Boolean(request)} onClose={() => finish(null)} size="md" title={request?.title ?? ""} description={request?.description}>
       <form className="app-form" onSubmit={(event) => { event.preventDefault(); if (text.trim()) finish(text.trim()); }}>
         <TextAreaField id="reason-dialog-text" label={request?.label ?? "Reason"} rows={request?.singleLine ? 1 : 3} required
-          value={text} placeholder={request?.placeholder} onChange={(event) => setText(event.target.value)} />
+          value={text} placeholder={request?.placeholder} error={request?.error} onChange={(event) => setText(event.target.value)} />
         <footer className="app-modal__footer">
           <Button type="button" variant="secondary" onClick={() => finish(null)}>Cancel</Button>
           <Button type="submit" variant={request?.confirmTone === "danger" ? "danger" : "primary"} disabled={!text.trim()}>{request?.confirmLabel ?? "Confirm"}</Button>

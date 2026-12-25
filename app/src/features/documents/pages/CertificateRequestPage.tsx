@@ -14,13 +14,14 @@ import { InstitutionPicker } from "../../institution-admin/components/Institutio
 import { StudentPicker } from "../../students/components/StudentPicker";
 import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification, type RequestableStudent } from "../api/documentsApi";
 import "./documents.css";
-import { formatDateTime } from "../../../utils/dateUtils";
+import { formatDateTime, formatDay } from "../../../utils/dateUtils";
 
 // Starting text for a new certificate. This is a printed document that gets stored and printed as
 // written, so it keeps fixed colours on purpose (paper does not follow the dark theme). Not a screen style.
 const defaultTemplate = `<main style="font-family:Georgia,serif;max-width:760px;margin:48px auto;padding:48px;border:8px double #1e3a8a;text-align:center;color:#172554"><h1>OFFICIAL CERTIFICATE</h1><h2>{{institutionName}}</h2><p>This certifies</p><h1>{{studentName}}</h1><p>{{academicGroupLabel}}: {{academicGroup}}</p><p>{{certificateType}} · {{certificateNumber}}</p><p>Issued: {{issueDate}}</p><p>{{verificationUrl}}</p></main>`;
 
 // Plain sentence for a failed request: the server's own sentence when it wrote one for people, else ours.
+const forStudent = (name?: string | null, classLabel?: string | null) => name ? `${name}${classLabel ? ` (${classLabel})` : ""}` : "";
 const messageOf = (error: unknown, fallback: string) => feedback.formError(error, fallback);
 
 export default function CertificateRequestPage() {
@@ -96,7 +97,7 @@ export default function CertificateRequestPage() {
       const tasks: Promise<unknown>[] = [];
       if (canRequest || canPrepare || canTemplate) tasks.push(documentsApi.certificateTemplates(tenantId, institutionId).then(setTemplates));
       if (canRequest || canApprove || canPrepare || canOverride) tasks.push(documentsApi.certificateRequests(tenantId, institutionId).then(setRequests));
-      if (canPrepare || canRevoke) tasks.push(documentsApi.certificateIssuances(tenantId, institutionId).then(setIssuances));
+      if (canPrepare || canRevoke || canRequest) tasks.push(documentsApi.certificateIssuances(tenantId, institutionId).then(setIssuances));
       await Promise.all(tasks);
     } catch (e) { setError(messageOf(e, "We could not load the certificate records. Check your institution access and connection, then try again.")); }
     finally { setBusy(false); setListLoading(false); }
@@ -150,7 +151,10 @@ export default function CertificateRequestPage() {
     } catch (err) { fail(err, "The year-end withdrawal was not applied. Check that the transfer certificate is issued and dues are clear, then try again."); } finally { setBusy(false); }
   }
   async function approve(r: CertificateRequest) {
-    if (!tenantId) return; begin();
+    if (!tenantId) return;
+    const who = forStudent(r.studentName, r.classLabel);
+    const go = await confirm({ title: "Approve this certificate request?", message: who ? `Certificate for ${who}. Dues are checked again when it is issued.` : "Dues are checked again when the certificate is issued.", confirmLabel: "Approve", confirmTone: "primary" });
+    if (!go) return; begin();
     try {
       const result = await documentsApi.approveCertificate(tenantId, r.certificateRequestId);
       setNotice(result.status === "NO_DUES_PENDING"
@@ -168,7 +172,8 @@ export default function CertificateRequestPage() {
   }
   async function prepare(r: CertificateRequest) {
     if (!tenantId) return;
-    const go = await confirm({ title: "Issue this certificate?", message: "A certificate number is created and the request is closed. Dues are checked one last time.", confirmLabel: "Issue certificate", confirmTone: "primary" });
+    const who = forStudent(r.studentName, r.classLabel);
+    const go = await confirm({ title: "Issue this certificate?", message: (who ? `For ${who}. ` : "") + "A certificate number is created and the request is closed. Dues are checked one last time.", confirmLabel: "Issue certificate", confirmTone: "primary" });
     if (!go) return; begin();
     try {
       const result = await documentsApi.prepareCertificate(tenantId, r.certificateRequestId);
@@ -213,7 +218,7 @@ export default function CertificateRequestPage() {
       // Shown inside this panel. Before, an unknown code showed nothing next to the form (QA-015).
       const status = (err as { response?: { status?: number } })?.response?.status;
       setVerifyError(status === 404
-        ? "No certificate has this code. Check the code for typing mistakes and try again."
+        ? "No certificate has this number or code. Check it for typing mistakes and try again."
         : messageOf(err, "The certificate could not be verified. Check the code and try again."));
     } finally { setBusy(false); }
   }
@@ -224,7 +229,7 @@ export default function CertificateRequestPage() {
   return <div className="app-page">
     {dialog}
     {confirmDialog}
-    <PageHeader title="Certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its code." />
+    <PageHeader title="Certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its number or code." />
     {!canViewInternal && <Notice tone="warning">You do not have permission to manage certificates. You can still verify a certificate below. Ask your Admin for certificate access if you need to request or issue one.</Notice>}
     {Boolean(institutionsError) && (
       <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
@@ -330,9 +335,11 @@ export default function CertificateRequestPage() {
           return <li key={r.certificateRequestId} className="docs-item">
             <div className="docs-item__main">
               <p className="docs-item__title">{template?.name ?? "Certificate request"}</p>
+              {r.studentName && <p className="docs-item__meta">Student: {forStudent(r.studentName, r.classLabel)}</p>}
               <p className="docs-item__meta">{r.reason}</p>
               <div><StatusBadge value={r.status} label={r.status === "NO_DUES_PENDING" ? "Dues still open" : undefined} /></div>
               {r.rejectionReason && <p className="docs-item__problem">Rejection reason: {r.rejectionReason}</p>}
+              {r.noDuesOverrideAt && <p className="docs-item__meta">No-Dues overridden on {formatDay(r.noDuesOverrideAt)}{r.noDuesOverrideReason ? `. Reason: ${r.noDuesOverrideReason}` : ""}.{blockers.length > 0 && " The dues listed below were still open then."}</p>}
               {blockers.length > 0 && <ul className="docs-blockers">{blockers.map((x, i) => <li key={`${x.source}-${x.code}-${i}`}>{x.source}: {x.description}</li>)}</ul>}
             </div>
             <div className="docs-item__actions">
@@ -349,18 +356,19 @@ export default function CertificateRequestPage() {
         })}</ul>}
       </div>
     </Panel>}
-    {tab === "queue" && (canPrepare || canRevoke) && <Panel title="Issued certificates">
+    {tab === "queue" && (canPrepare || canRevoke || canRequest) && <Panel title="Issued certificates">
       <div className="app-panel__body">
         {issuances.length === 0 ? (
           <EmptyState icon="file-text" title="No certificates issued yet" description="Approve a request and issue it, and the certificate will be listed here." />
         ) : <ul className="docs-list">{issuances.map((i) => <li key={i.issuanceId} className="docs-item">
           <div className="docs-item__main">
             <p className="docs-item__title">{i.certificateNumber}</p>
+            {i.studentName && <p className="docs-item__meta">Student: {forStudent(i.studentName, i.classLabel)}</p>}
             <p className="docs-item__meta">Issued {formatDateTime(i.issuedAt)}</p>
             <div><StatusBadge value={i.revokedAt ? "REVOKED" : "ACTIVE"} label={i.revokedAt ? "Revoked" : "Valid"} /></div>
           </div>
           <div className="docs-item__actions">
-            {canPrepare && <Button size="sm" variant="secondary" onClick={() => void print(i)} busy={busy}>Print</Button>}
+            {(canPrepare || canRequest) && <Button size="sm" variant="secondary" onClick={() => void print(i)} busy={busy}>Print</Button>}
             {canRevoke && !i.revokedAt && <Button size="sm" variant="danger" onClick={() => void revoke(i)} busy={busy}>Revoke</Button>}
           </div>
         </li>)}</ul>}
@@ -376,11 +384,11 @@ export default function CertificateRequestPage() {
       </div>
     </Panel>}
     {tab === "queue" && printHtml && <PrintableCertificate html={printHtml} title={printTitle} />}
-    {tab === "verify" && <Panel title="Verify a certificate" description="A verification code shows only the certificate status and a few public details.">
+    {tab === "verify" && <Panel title="Verify a certificate" description="Enter the certificate number or the verification code. Only the status and a few public details are shown.">
       <div className="app-panel__body docs-toolbar">
-        <div className="docs-toolbar__grow"><TextField id="verify-code" label="Verification code" value={verificationCode} onChange={(e) => setVerificationCode(e.target.value)} /></div>
+        <div className="docs-toolbar__grow"><TextField id="verify-code" label="Certificate number or verification code" placeholder="For example CERT-2026-12-15-3E41223B" value={verificationCode} onChange={(e) => setVerificationCode(e.target.value)} /></div>
         <div className="docs-form-actions"><Button variant="secondary" onClick={() => void verify()} busy={busy} disabled={!verificationCode.trim()}>Verify</Button>
-          {!verificationCode.trim() && <p className="eds-field__hint">Enter the code first.</p>}</div>
+          {!verificationCode.trim() && <p className="eds-field__hint">Enter the certificate number or code first.</p>}</div>
       </div>
       {verifyError && <div className="app-panel__body"><Notice tone="danger">{verifyError}</Notice></div>}
       {verification && <div className="app-panel__body"><dl className="docs-facts">

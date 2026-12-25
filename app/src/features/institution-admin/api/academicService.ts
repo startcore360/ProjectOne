@@ -19,6 +19,15 @@ export interface GradingSchemeItem {
   status: string;
   effectiveFrom: string;
   createdAt: string;
+  /** Retest 22 Dec: the grade bands of this version, highest first. */
+  bands?: GradeBandInput[];
+}
+
+export interface GradeBandInput {
+  label: string;
+  lowerPercent: number;
+  gradePoints: number;
+  pass: boolean;
 }
 
 export interface SubjectAllocationItem {
@@ -162,9 +171,13 @@ export const academicService = {
   },
   createGradingScheme: async (
     tenantId: string,
-    req: { institutionId?: string; schemeName: string; effectiveFrom: string },
+    req: { institutionId?: string; schemeName: string; effectiveFrom: string; bands?: GradeBandInput[] },
   ): Promise<GradingSchemeItem> => {
     const res = await api.post<GradingSchemeItem>(`/v1/tenants/${tenantId}/grading-schemes`, req);
+    return res.data;
+  },
+  activateGradingScheme: async (tenantId: string, id: string): Promise<GradingSchemeItem> => {
+    const res = await api.post<GradingSchemeItem>(`/v1/tenants/${tenantId}/grading-schemes/${id}/activation`);
     return res.data;
   },
 

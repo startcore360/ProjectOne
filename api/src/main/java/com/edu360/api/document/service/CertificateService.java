@@ -30,15 +30,25 @@ import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.governance.service.NoDuesVerificationService;
+import com.edu360.api.approval.ApprovalNotifier;
+import org.springframework.beans.factory.annotation.Autowired;
 
 @Service
 public class CertificateService {
+    /** The printed certificate number issue() creates: CERT-YYYY-MM-DD-XXXXXXXX (8 hex characters). */
+    private static final java.util.regex.Pattern CERTIFICATE_NUMBER =
+            java.util.regex.Pattern.compile("(?i)CERT-\\d{4}-\\d{2}-\\d{2}-[0-9A-F]{8}");
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
     private final NoDuesVerificationService noDues;
     private final AuditLogService audit;
     private final ObjectMapper mapper;
     private final String signingSecret;
+    /** Optional: tells the Principal a request is waiting (FN-57). Absent in unit tests. */
+    private ApprovalNotifier approvalNotifier;
+
+    @Autowired(required = false)
+    public void setApprovalNotifier(ApprovalNotifier approvalNotifier) { this.approvalNotifier = approvalNotifier; }
 
     public CertificateService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             NoDuesVerificationService noDues, AuditLogService audit, ObjectMapper mapper,
@@ -53,14 +63,64 @@ public class CertificateService {
 
     public record Template(UUID certificateTemplateId, UUID institutionId, String type,
             String name, String templateHtml, String status, Integer rowVersion) { }
+    /**
+     * noDuesOverrideAt / noDuesOverrideReason: set when an authorised person recorded a No-Dues override.
+     * NEW-05 (flow report 22 Dec): without them the list still showed the fee blocker on an issued
+     * certificate, so the override looked like a bypass. Only the list fills them; other results use the
+     * shorter constructor and leave them empty.
+     */
     public record Request(UUID certificateRequestId, UUID institutionId, UUID studentId,
-            UUID templateId, String reason, String status, String duesJson, OffsetDateTime createdAt, String rejectionReason) { }
+            UUID templateId, String reason, String status, String duesJson, OffsetDateTime createdAt, String rejectionReason,
+            OffsetDateTime noDuesOverrideAt, String noDuesOverrideReason, String studentName, String classLabel) {
+        public Request(UUID certificateRequestId, UUID institutionId, UUID studentId, UUID templateId, String reason,
+                String status, String duesJson, OffsetDateTime createdAt, String rejectionReason,
+                OffsetDateTime noDuesOverrideAt, String noDuesOverrideReason) {
+            this(certificateRequestId, institutionId, studentId, templateId, reason, status, duesJson, createdAt,
+                    rejectionReason, noDuesOverrideAt, noDuesOverrideReason, null, null);
+        }
+        public Request(UUID certificateRequestId, UUID institutionId, UUID studentId, UUID templateId, String reason,
+                String status, String duesJson, OffsetDateTime createdAt, String rejectionReason) {
+            this(certificateRequestId, institutionId, studentId, templateId, reason, status, duesJson, createdAt,
+                    rejectionReason, null, null, null, null);
+        }
+    }
     public record Issuance(UUID certificateIssuanceId, String certificateNumber,
             String verificationCode, String verificationUrl, OffsetDateTime issuedAt) { }
     public record PublicVerification(String status, String studentName, String programName,
             String certificateType, OffsetDateTime issuedAt, String institutionName) { }
     public record IssuanceSummary(UUID issuanceId, UUID requestId, String certificateNumber,
-            OffsetDateTime issuedAt, OffsetDateTime revokedAt) { }
+            OffsetDateTime issuedAt, OffsetDateTime revokedAt, String studentName, String classLabel) {
+        public IssuanceSummary(UUID issuanceId, UUID requestId, String certificateNumber,
+                OffsetDateTime issuedAt, OffsetDateTime revokedAt) {
+            this(issuanceId, requestId, certificateNumber, issuedAt, revokedAt, null, null);
+        }
+    }
+
+    /** SQL: the student row (alias sp) belongs to the caller or is linked to them as an active guardian. Two user-id params. */
+    private static final String OWN_OR_GUARDIAN_SQL = """
+            (sp.user_account_id=?
+             OR EXISTS (SELECT 1 FROM app.student_guardian_link l
+                          JOIN app.guardian_profile g
+                            ON g.tenant_id=l.tenant_id AND g.guardian_profile_id=l.guardian_profile_id
+                         WHERE l.tenant_id=sp.tenant_id AND l.student_profile_id=sp.student_profile_id
+                           AND l.status='ACTIVE' AND g.user_account_id=?))""";
+
+    /** SQL: current school class / section label for a student id expression (null for colleges or no enrolment). */
+    private static String classLabelSql(String studentIdExpr) {
+        return "(SELECT concat_ws(' / ',sc.class_name,sec.section_name) FROM app.student_enrollment se"
+                + " JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id"
+                + " JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id"
+                + " WHERE se.tenant_id=cr.tenant_id AND se.student_profile_id=" + studentIdExpr
+                + " AND se.outcome='IN_PROGRESS' LIMIT 1)";
+    }
+
+    private boolean isOwnOrGuardian(UUID tenantId, UUID userId, UUID studentId) {
+        Boolean ok = jdbc.query("""
+                SELECT 1 FROM app.student_profile sp
+                 WHERE sp.tenant_id=? AND sp.student_profile_id=? AND """ + OWN_OR_GUARDIAN_SQL,
+                (org.springframework.jdbc.core.ResultSetExtractor<Boolean>) rs -> rs.next(), tenantId, studentId, userId, userId);
+        return Boolean.TRUE.equals(ok);
+    }
 
     public record RequestableStudent(UUID studentId, String studentName, UUID institutionId, String institutionName) { }
 
@@ -160,6 +220,15 @@ public class CertificateService {
                 """, rs -> rs.next() ? rs.getString(1) : null,
                 principal.tenantId(), institutionId, templateId);
         if (templateType == null) throw new ResourceNotFoundException("Certificate template not found.");
+        Boolean alreadyOpen = jdbc.query("""
+                SELECT 1 FROM app.certificate_request
+                 WHERE tenant_id=? AND student_id=? AND template_id=?
+                   AND status NOT IN ('ISSUED','REJECTED','REVOKED') LIMIT 1
+                """, (org.springframework.jdbc.core.ResultSetExtractor<Boolean>) rs -> rs.next(), principal.tenantId(), studentId, templateId);
+        if (Boolean.TRUE.equals(alreadyOpen)) {
+            throw new BusinessRuleViolationException("CERTIFICATE_REQUEST_ALREADY_OPEN",
+                    "A request for this certificate is already open for this student.");
+        }
         NoDuesVerificationService.ClearanceResult clearance = verifyNoDues(studentId);
         String status = clearance.clear() ? "REQUESTED" : "NO_DUES_PENDING";
         String dues;
@@ -175,6 +244,12 @@ public class CertificateService {
                 status, dues, principal.userAccountId(), principal.userAccountId());
         audit.record(new AuditEntry(AuditEventType.CREATE, "CERTIFICATE_REQUEST",
                 "CERTIFICATE_REQUEST", id, institutionId, null, Map.of("status", status), 1, "P", "SUCCESS"));
+        if (approvalNotifier != null) {
+            try {
+                approvalNotifier.notifyApprovers(principal.tenantId(), institutionId, "SCHOOL_PRINCIPAL", id,
+                        "CERTIFICATE_REQUEST", 1, principal.userAccountId());
+            } catch (RuntimeException ex) { /* a failed notification must not undo the request */ }
+        }
         return new Request(id, institutionId, studentId, templateId, reason.trim(), status, dues, null, null);
     }
 
@@ -191,23 +266,30 @@ public class CertificateService {
         }
         String sql = """
                 SELECT cr.certificate_request_id,cr.institution_id,cr.student_id,cr.template_id,cr.reason,cr.status,
-                       cr.dues_json::text,cr.created_at,cr.rejection_reason
+                       cr.dues_json::text,cr.created_at,cr.rejection_reason,
+                       cr.no_dues_override_at,cr.no_dues_override_reason,
+                       (SELECT sp0.full_name FROM app.student_profile sp0
+                         WHERE sp0.tenant_id=cr.tenant_id AND sp0.student_profile_id=cr.student_id),
+                       """ + classLabelSql("cr.student_id") + """
                   FROM app.certificate_request cr
                  WHERE cr.tenant_id=? AND cr.institution_id=?
                 """ + ((canPrepare || canApprove || canOverride) ? "" : """
                   AND EXISTS (SELECT 1 FROM app.student_profile sp
                                WHERE sp.tenant_id=cr.tenant_id AND sp.student_profile_id=cr.student_id
-                                 AND sp.user_account_id=?)
-                """) + " ORDER BY cr.created_at DESC";
+                                 AND """ + OWN_OR_GUARDIAN_SQL + ")") + " ORDER BY cr.created_at DESC";
         List<Request> result = (canPrepare || canApprove || canOverride)
                 ? jdbc.query(sql, (rs, n) -> new Request(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
                     rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getString(5),
-                    rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9)),
+                    rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9),
+                    rs.getObject(10, OffsetDateTime.class), rs.getString(11),
+                    rs.getString(12), blankToNull(rs.getString(13))),
                     principal.tenantId(), institutionId)
                 : jdbc.query(sql, (rs, n) -> new Request(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
                     rs.getObject(3, UUID.class), rs.getObject(4, UUID.class), rs.getString(5),
-                    rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9)),
-                    principal.tenantId(), institutionId, principal.userAccountId());
+                    rs.getString(6), rs.getString(7), rs.getObject(8, OffsetDateTime.class), rs.getString(9),
+                    rs.getObject(10, OffsetDateTime.class), rs.getString(11),
+                    rs.getString(12), blankToNull(rs.getString(13))),
+                    principal.tenantId(), institutionId, principal.userAccountId(), principal.userAccountId());
         String auditAction = canPrepare ? "CERTIFICATE_PREPARE"
                 : canApprove ? "CERTIFICATE_APPROVE"
                 : canOverride ? "NO_DUES_OVERRIDE" : "CERTIFICATE_REQUEST";
@@ -313,19 +395,37 @@ public class CertificateService {
     public List<IssuanceSummary> issuances(TenantPrincipal principal, UUID institutionId) {
         RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
         RbacScope scope = permissions.targetScope(caller, institutionId, null);
-        if (!permissions.can(caller, "CERTIFICATE_PREPARE", scope, RbacTarget.NONE).allowed()
-                && !permissions.can(caller, "CERTIFICATE_REVOKE", scope, RbacTarget.NONE).allowed()) {
+        boolean staff = permissions.can(caller, "CERTIFICATE_PREPARE", scope, RbacTarget.NONE).allowed()
+                || permissions.can(caller, "CERTIFICATE_REVOKE", scope, RbacTarget.NONE).allowed();
+        boolean requester = !staff && permissions.can(caller, "CERTIFICATE_REQUEST", scope, RbacTarget.NONE).allowed();
+        if (!staff && !requester) {
             throw new com.edu360.api.exception.UnauthorizedException("Certificate issuance access is not granted.");
         }
-        List<IssuanceSummary> result = jdbc.query("""
-                SELECT certificate_issuance_id,certificate_request_id,certificate_number,issued_at,revoked_at
-                  FROM app.certificate_issuance
-                 WHERE tenant_id=? AND institution_id=?
-                 ORDER BY issued_at DESC
-                """, (rs, n) -> new IssuanceSummary(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                rs.getString(3), rs.getObject(4, OffsetDateTime.class), rs.getObject(5, OffsetDateTime.class)),
-                principal.tenantId(), institutionId);
-        String auditAction = permissions.can(caller, "CERTIFICATE_PREPARE", scope, RbacTarget.NONE).allowed()
+        // A student or parent sees only issued certificates of their own record or linked children (FN-56).
+        String sql = """
+                SELECT ci.certificate_issuance_id,ci.certificate_request_id,ci.certificate_number,ci.issued_at,ci.revoked_at,
+                       (SELECT sp0.full_name FROM app.student_profile sp0
+                         WHERE sp0.tenant_id=cr.tenant_id AND sp0.student_profile_id=cr.student_id),
+                       """ + classLabelSql("cr.student_id") + """
+                  FROM app.certificate_issuance ci
+                  JOIN app.certificate_request cr ON cr.tenant_id=ci.tenant_id
+                   AND cr.certificate_request_id=ci.certificate_request_id
+                 WHERE ci.tenant_id=? AND ci.institution_id=?
+                """ + (staff ? "" : """
+                   AND cr.status='ISSUED'
+                   AND EXISTS (SELECT 1 FROM app.student_profile sp
+                                WHERE sp.tenant_id=cr.tenant_id AND sp.student_profile_id=cr.student_id
+                                  AND """ + OWN_OR_GUARDIAN_SQL + ")") + " ORDER BY ci.issued_at DESC";
+        org.springframework.jdbc.core.RowMapper<IssuanceSummary> mapRow = (rs, n) -> new IssuanceSummary(
+                rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3),
+                rs.getObject(4, OffsetDateTime.class), rs.getObject(5, OffsetDateTime.class),
+                rs.getString(6), blankToNull(rs.getString(7)));
+        List<IssuanceSummary> result = staff
+                ? jdbc.query(sql, mapRow, principal.tenantId(), institutionId)
+                : jdbc.query(sql, mapRow, principal.tenantId(), institutionId,
+                        principal.userAccountId(), principal.userAccountId());
+        String auditAction = !staff ? "CERTIFICATE_REQUEST"
+                : permissions.can(caller, "CERTIFICATE_PREPARE", scope, RbacTarget.NONE).allowed()
                 ? "CERTIFICATE_PREPARE" : "CERTIFICATE_REVOKE";
         audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, auditAction,
                 "CERTIFICATE_ISSUANCE", institutionId, institutionId, null,
@@ -382,7 +482,16 @@ public class CertificateService {
                 Map.entry("academicGroupLabel", rs.getString(12))) : null,
                 principal.tenantId(), issuanceId);
         if (row == null) throw new ResourceNotFoundException("Certificate issuance not found.");
-        authorize(principal, (UUID) row.get("institutionId"), "CERTIFICATE_PREPARE", RbacTarget.NONE);
+        UUID printInstitution = (UUID) row.get("institutionId");
+        RbacPrincipal printCaller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
+        RbacScope printScope = permissions.targetScope(printCaller, printInstitution, null);
+        if (!permissions.can(printCaller, "CERTIFICATE_PREPARE", printScope, RbacTarget.NONE).allowed()) {
+            // FN-56: a student or parent may print their own / their child's issued certificate.
+            if (!(permissions.can(printCaller, "CERTIFICATE_REQUEST", printScope, RbacTarget.NONE).allowed()
+                    && isOwnOrGuardian(principal.tenantId(), principal.userAccountId(), (UUID) row.get("studentId")))) {
+                authorize(principal, printInstitution, "CERTIFICATE_PREPARE", RbacTarget.NONE);
+            }
+        }
         String code = certificateCode(principal.tenantId(), issuanceId, (String) row.get("certificateNumber"));
         String html = (String) row.get("templateHtml");
         html = html.replace("{{studentName}}", html((String) row.get("studentName")))
@@ -474,6 +583,16 @@ public class CertificateService {
 
     @Transactional(readOnly = true)
     public PublicVerification verifyPublic(String code) {
+        // CI-026 (decided 22 Dec 2026): people verify with the number printed on the certificate
+        // (CERT-YYYY-MM-DD-XXXXXXXX). Exact format only; same limited result and rate limit as the signed code.
+        if (code != null && CERTIFICATE_NUMBER.matcher(code.trim()).matches()) {
+            return jdbc.query("""
+                    SELECT verification_status,student_name,program_name,certificate_type,issued_at,institution_name
+                      FROM app.fn_public_certificate_verify_by_number(?)
+                    """, rs -> rs.next() ? new PublicVerification(rs.getString(1), rs.getString(2),
+                    rs.getString(3), rs.getString(4), rs.getObject(5, OffsetDateTime.class), rs.getString(6)) : null,
+                    code.trim().toUpperCase(java.util.Locale.ROOT));
+        }
         if (code == null || code.length() < 32 || code.length() > 256
                 || !code.matches("[A-Za-z0-9_.-]+")) {
             throw new ResourceNotFoundException("Certificate not found.");
@@ -506,6 +625,8 @@ public class CertificateService {
         }
         return row;
     }
+
+    private static String blankToNull(String v) { return v == null || v.isBlank() ? null : v; }
 
     private UUID studentUser(UUID tenantId, UUID studentId) {
         return jdbc.query("""

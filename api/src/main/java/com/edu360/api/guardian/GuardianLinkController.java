@@ -218,19 +218,9 @@ public class GuardianLinkController {
                     AND status<>'NOT_HELD'
                 HAVING count(*) FILTER(WHERE status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))>0
                 """,tenantId,institutionId,enrollmentId,tenantId,institutionId,enrollmentId);
-            case "results" -> jdbc.queryForList("""
-                SELECT ex.exam_name,r.total_marks,r.max_total_marks,r.percentage,r.overall_outcome,
-                       r.semester_gpa,r.cgpa,rp.published_at
-                  FROM app.result r
-                  JOIN app.exam ex ON ex.tenant_id=r.tenant_id AND ex.exam_id=r.exam_id
-                  JOIN app.result_publication rp ON rp.tenant_id=r.tenant_id AND rp.exam_id=r.exam_id
-                   AND rp.institution_id=r.institution_id
-                  JOIN app.student_enrollment e ON e.tenant_id=r.tenant_id AND e.enrollment_id=r.enrollment_id
-                 WHERE r.tenant_id=? AND r.institution_id=? AND e.student_profile_id=?
-                   AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
-                   AND r.status='PUBLISHED' AND rp.status='PUBLISHED'
-                 ORDER BY rp.published_at DESC
-                """,tenantId,institutionId,student.getStudentProfileId());
+            // BLK-09: legacy results, published exam cycles and published report cards.
+            case "results" -> new com.edu360.api.academic.PublishedResultsReader(jdbc)
+                    .forStudent(tenantId,institutionId,student.getStudentProfileId());
             case "fees" -> jdbc.queryForList("""
                 SELECT i.student_installment_id AS item_key,i.installment_no,i.due_date,i.billed_amount,i.status,v.net_due
                   FROM app.student_fee_account fa

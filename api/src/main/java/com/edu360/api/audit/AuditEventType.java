@@ -110,6 +110,14 @@ public enum AuditEventType {
     STAFF_ASSIGNMENT_ENDED,
     STAFF_SERVICE_RECORD_ADDED,
     SUBJECT_ALLOCATION_CREATED,
+    /** BLK-09: an exam cycle's results were published (D5 publishResults, RESULT_PUBLISH). */
+    RESULT_PUBLISHED,
+    /** BLK-09: draft yearly report cards were generated for a class from approved marks. */
+    REPORT_CARDS_GENERATED,
+    /** BLK-09: one report card passed the publish gate and was published. */
+    REPORT_CARD_PUBLISHED,
+    /** FN-10 (migration 160): a Principal withdrew a published report card to DRAFT, with a reason. */
+    REPORT_CARD_WITHDRAWN,
     SUBJECT_ALLOCATION_ENDED,
     CREATE,
     EDIT,

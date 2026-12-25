@@ -47,6 +47,13 @@ public class EventNotificationJob {
     private static final Logger log = LoggerFactory.getLogger(EventNotificationJob.class);
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy");
     private static final int MAX_RECIPIENTS = 2000;
+    /** Group notice kinds and the column that holds the group id once a student's section is joined up the tree. */
+    static final java.util.Map<String, String> GROUP_COLUMN = java.util.Map.of(
+            "CLASS", "sec.class_id",
+            "SECTION", "sec.section_id",
+            "SEMESTER", "sem.semester_id",
+            "PROGRAM", "pr.program_id",
+            "DEPARTMENT", "pr.department_id");
 
     private final TenantRepository tenants;
     private final TenantSystemActorProvisioner systemActors;
@@ -193,11 +200,23 @@ public class EventNotificationJob {
                 to.addAll(guardiansOfInstitution(t, inst));
             } else if ("SECTION".equals(kind) && audienceId != null) {
                 to.addAll(studentsAndGuardiansOfSection(t, audienceId));
-            } else {
+            } else if (kind != null && GROUP_COLUMN.containsKey(kind)) {
+                // FN-48: a class, programme, semester or department notice goes only to that group, never to the
+                // whole institution. A group notice without a group id goes to no one (fail closed).
+                if (audienceId != null) {
+                    to.addAll(studentsAndGuardiansOfGroup(t, inst, kind, audienceId));
+                    if ("DEPARTMENT".equals(kind)) to.addAll(staffOfDepartment(t, inst, audienceId));
+                } else {
+                    log.warn("event=notice_notify status=skipped reason=missing_audience_id notice={} kind={}", id, kind);
+                }
+            } else if ("INSTITUTION".equals(kind)) {
                 to.addAll(staffUsers(t, inst));
                 to.addAll(roleHolders(t, inst, null));
                 to.addAll(guardiansOfInstitution(t, inst));
                 to.addAll(studentsOfInstitution(t, inst));
+            } else {
+                // An audience this job does not know: tell no one rather than everyone.
+                log.warn("event=notice_notify status=skipped reason=unknown_audience notice={} kind={}", id, kind);
             }
             to.remove(author);
             to.remove(null); // a student without a sign-in account has no one to notify
@@ -443,6 +462,55 @@ public class EventNotificationJob {
                  WHERE e.tenant_id=? AND e.section_id=? AND e.outcome='IN_PROGRESS'
                 """, (rs, i) -> rs.getObject(1, UUID.class), t, section));
         return new ArrayList<>(out);
+    }
+
+    /**
+     * Students with an IN_PROGRESS enrolment in the given class / section / semester / programme / department of this
+     * institution, plus their ACTIVE-linked parents. Same group match as the notice board's audience rule
+     * ({@code NoticeAudienceFilter}). The column comes from a fixed map, never from user input.
+     */
+    List<UUID> studentsAndGuardiansOfGroup(UUID t, UUID institution, String kind, UUID audienceId) {
+        String column = kind == null ? null : GROUP_COLUMN.get(kind);
+        if (column == null || audienceId == null) return List.of();
+        String groupJoins = """
+                  JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id
+                   AND sec.section_id=se.section_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id
+                   AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id
+                   AND py.program_year_id=sem.program_year_id
+                  LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id
+                   AND pr.program_id=py.program_id
+                """;
+        String groupWhere = " WHERE se.tenant_id=? AND se.institution_id=? AND se.outcome='IN_PROGRESS' AND "
+                + column + "=?\n";
+        Set<UUID> out = new LinkedHashSet<>();
+        out.addAll(jdbc.query("""
+                SELECT DISTINCT sp.user_account_id FROM app.student_enrollment se
+                  JOIN app.student_profile sp ON sp.tenant_id=se.tenant_id AND sp.student_profile_id=se.student_profile_id
+                   AND sp.institution_id=se.institution_id
+                """ + groupJoins + groupWhere + "   AND sp.user_account_id IS NOT NULL",
+                (rs, i) -> rs.getObject(1, UUID.class), t, institution, audienceId));
+        out.addAll(jdbc.query("""
+                SELECT DISTINCT gp.user_account_id FROM app.student_enrollment se
+                  JOIN app.student_profile sp ON sp.tenant_id=se.tenant_id AND sp.student_profile_id=se.student_profile_id
+                   AND sp.institution_id=se.institution_id
+                  JOIN app.student_guardian_link l ON l.tenant_id=se.tenant_id AND l.student_profile_id=se.student_profile_id
+                   AND l.status='ACTIVE'
+                  JOIN app.guardian_profile gp ON gp.tenant_id=l.tenant_id AND gp.guardian_profile_id=l.guardian_profile_id
+                """ + groupJoins + groupWhere + "   AND gp.user_account_id IS NOT NULL",
+                (rs, i) -> rs.getObject(1, UUID.class), t, institution, audienceId));
+        return new ArrayList<>(out);
+    }
+
+    /** Staff with an ACTIVE assignment in the given department of this institution. */
+    List<UUID> staffOfDepartment(UUID t, UUID institution, UUID department) {
+        return jdbc.query("""
+                SELECT DISTINCT st.user_account_id FROM app.staff_profile st
+                  JOIN app.staff_assignment sa ON sa.tenant_id=st.tenant_id AND sa.staff_profile_id=st.staff_profile_id
+                 WHERE st.tenant_id=? AND sa.institution_id=? AND sa.status='ACTIVE' AND sa.department_id=?
+                   AND st.user_account_id IS NOT NULL
+                """, (rs, i) -> rs.getObject(1, UUID.class), t, institution, department);
     }
 
     List<UUID> studentAndGuardians(UUID t, UUID studentProfile) {

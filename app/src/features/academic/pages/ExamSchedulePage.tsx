@@ -623,7 +623,7 @@ export default function ExamSchedulePage() {
                 <td>
                   {item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}
                 </td>
-                <td>{subjectNameByOffering.get(item.course_offering_id) ?? "Subject"}</td>
+                <td>{offeringLabelById.get(item.course_offering_id) ?? "Subject"}</td>
                 <td>
                   {item.room_id ? (roomNameById.get(item.room_id) ?? "Room") : "Not assigned"}
                 </td>

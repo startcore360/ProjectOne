@@ -1,5 +1,5 @@
 import { store } from "../store";
-import { clearUser, setUser, type AuthUser } from "../store/slices/authSlice";
+import { clearUser, setBootError, setUser, type AuthUser } from "../store/slices/authSlice";
 import { setPlatformPermissions } from "../store/slices/platformPermissionsSlice";
 import { clearAllSessionState } from "./sessionCleanup";
 import { clearTenantPermissions } from "../store/slices/tenantPermissionsSlice";
@@ -69,6 +69,7 @@ export const hydrateAuth = async () => {
   try {
     const { data } = await authService.me();
     const user = toAuthUser(data);
+    store.dispatch(setBootError(false));
     store.dispatch(setUser(user));
     store.dispatch(clearTenantPermissions());
     // Deliberately not awaited: bootstrapAuth blocks the app's first render on hydrateAuth(),
@@ -77,7 +78,14 @@ export const hydrateAuth = async () => {
     // it here used to delay first paint by a second full round trip for no reason.
     if (user.tenantId && !user.platformRole) void tenantPermissionsService.reload();
     return user;
-  } catch {
+  } catch (error) {
+    // Only a real "not signed in" answer ends the session. A 5xx or a network failure means the
+    // server is unreachable, not that the login is bad: keep the tokens and show a Retry screen.
+    const status = (error as { response?: { status?: number } })?.response?.status;
+    if (status !== 401 && status !== 403) {
+      store.dispatch(setBootError(true));
+      return null;
+    }
     clearTokens();
     store.dispatch(clearUser());
     store.dispatch(setPlatformPermissions(null));

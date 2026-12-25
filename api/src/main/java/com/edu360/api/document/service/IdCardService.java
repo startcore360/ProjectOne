@@ -193,10 +193,10 @@ public class IdCardService {
               LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id
                 AND pr.program_id=py.program_id
              WHERE sp.tenant_id=? AND sp.institution_id=? AND sp.status='ACTIVE'
-               AND sp.user_account_id IS NOT NULL AND\s"""+predicate+"""
+               AND\s"""+predicate+"""
                AND NOT EXISTS(SELECT 1 FROM app.id_card_issuance i
                  WHERE i.tenant_id=sp.tenant_id AND i.institution_id=sp.institution_id
-                   AND i.user_id=sp.user_account_id AND i.status='ACTIVE')
+                   AND i.student_profile_id=sp.student_profile_id AND i.status='ACTIVE')
              ORDER BY sp.student_profile_id LIMIT 101
             """,(rs,n)->rs.getObject(1,UUID.class),principal.tenantId(),institutionId,scopeId);
         if(profileIds.isEmpty()) throw new BusinessRuleViolationException("ID_CARD_BATCH_EMPTY","No eligible students without an active card were found in this academic group.");
@@ -258,6 +258,14 @@ public class IdCardService {
                     "A valid, issued fee receipt is required for an identity-card replacement.");
         }
         verifyReplacementFeeReceipt(principal.tenantId(), original.institutionId(), issuanceId, feeReceiptId);
+        // UX-40: one receipt pays for one replacement (uq_id_card_replacement_receipt); say so in plain words.
+        Integer used = jdbc.queryForObject(
+                "SELECT count(*) FROM app.id_card_replacement WHERE tenant_id=? AND fee_receipt_id=?",
+                Integer.class, principal.tenantId(), feeReceiptId);
+        if (used != null && used > 0) {
+            throw new BusinessRuleViolationException("REPLACEMENT_FEE_RECEIPT_USED",
+                    "This receipt was already used for another card replacement. Each replacement needs its own paid receipt.");
+        }
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO app.id_card_replacement
@@ -287,7 +295,7 @@ public class IdCardService {
               JOIN app.student_installment si ON si.tenant_id=pa.tenant_id AND si.student_installment_id=pa.student_installment_id
               JOIN app.student_fee_account sfa ON sfa.tenant_id=si.tenant_id AND sfa.student_fee_account_id=si.student_fee_account_id
               JOIN app.student_profile sp ON sp.tenant_id=sfa.tenant_id AND sp.student_profile_id=sfa.student_profile_id
-             WHERE r.tenant_id=? AND r.institution_id=? AND r.receipt_number=? AND r.status='ISSUED'
+             WHERE r.tenant_id=? AND r.institution_id=? AND upper(r.receipt_label)=upper(?) AND r.status='ISSUED'
                AND p.status='PAID' AND (?::uuid IS NULL OR sp.student_profile_id=?)
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,
             principal.tenantId(),original.institutionId(),receiptNumber.trim(),
@@ -515,11 +523,14 @@ public class IdCardService {
         if (expiryDate != null && expiryDate.isBefore(LocalDate.now())) {
             throw new BusinessRuleViolationException("ID_CARD_EXPIRY_INVALID", "Expiry date must be today or later.");
         }
+        // ID card without a sign-in account (22 Dec): one active card per PERSON (student or staff profile),
+        // matching sql/154's unique indexes; the person may have no account.
         Integer activeCards = jdbc.query("""
                 SELECT count(*) FROM app.id_card_issuance
-                 WHERE tenant_id=? AND institution_id=? AND user_id=? AND status='ACTIVE'
+                 WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'
+                   AND (student_profile_id=? OR staff_profile_id=?)
                 """, rs -> rs.next() ? rs.getInt(1) : 0,
-                principal.tenantId(), institutionId, profile.userId());
+                principal.tenantId(), institutionId, profile.studentProfileId(), profile.staffProfileId());
         if (activeCards != null && activeCards > 0) {
             throw new BusinessRuleViolationException("ID_CARD_ALREADY_ACTIVE",
                     "This person already has an active identity card in the institution. Use the replacement workflow.");
@@ -585,7 +596,6 @@ public class IdCardService {
                     rs.getObject(3, UUID.class), null, rs.getString(4), rs.getString(5)) : null,
                     tenantId, institutionId, profileId);
             if (profile == null) throw new ResourceNotFoundException("Student profile not found.");
-            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "This student does not have a sign-in account yet, so an identity card cannot be issued. Create a sign-in account from this student's profile, then issue the card again.");
             return profile;
         }
         if ("STAFF".equals(subjectType)) {
@@ -602,7 +612,6 @@ public class IdCardService {
                     null, rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6)) : null,
                     tenantId, institutionId, profileId);
             if (profile == null) throw new ResourceNotFoundException("Staff profile not found in this institution.");
-            if (profile.userId() == null) throw new BusinessRuleViolationException("PROFILE_USER_NOT_LINKED", "This staff member does not have a sign-in account yet, so an identity card cannot be issued. Add them under Users & roles, then issue the card again.");
             return profile;
         }
         throw new BusinessRuleViolationException("ID_CARD_SUBJECT_INVALID", "Subject type must be STUDENT or STAFF.");
@@ -645,7 +654,8 @@ public class IdCardService {
             card.subjectType(),tenantId,card.profileId());
         FileObject photo=null;
         if(photoFileId!=null) photo=fileObjects.findById(new FileObjectId(tenantId,photoFileId)).orElse(null);
-        if(photo==null) photo=fileObjects.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+        // No sign-in account (sql/154): there is no "uploaded by" to fall back on, so only the profile photo is used.
+        if(photo==null && card.userId()!=null) photo=fileObjects.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
                 tenantId,card.userId(),"PROFILE_PHOTO","ACTIVE","CLEAN").orElse(null);
         if(photo==null||!"ACTIVE".equals(photo.getStatus())||!"CLEAN".equals(photo.getScanStatus())
                 || !"PROFILE_PHOTO".equals(photo.getPurpose())
@@ -672,7 +682,8 @@ public class IdCardService {
                     "The identity-card signing key is not configured with at least 32 characters.");
         }
         String payload = String.join("|", tenantId.toString(), institutionId.toString(),
-                subjectType, profileId.toString(), userId.toString(), cardNumber, issueDate.toString(),
+                // "" when the holder has no sign-in account (sql/154); unchanged for every card that has one.
+                subjectType, profileId.toString(), userId == null ? "" : userId.toString(), cardNumber, issueDate.toString(),
                 expiryDate == null ? "" : expiryDate.toString());
         try {
             Mac mac = Mac.getInstance("HmacSHA256");

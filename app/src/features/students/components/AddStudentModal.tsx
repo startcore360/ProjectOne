@@ -287,6 +287,12 @@ export function AddStudentModal({
                   </option>
                 ))}
               </SelectField>
+              {/* UX-44: say before saving that this class gives each new student their own sign-in. */}
+              {classes.find((item) => item.classId === choices.find((choice) => choice.section.sectionId === form.sectionId)?.section.classId)?.studentLoginEnabled && (
+                <p className="eds-field__hint">
+                  Student sign-in is on for this class, so a sign-in is created for this student. Its one-time details are shown after you add them.
+                </p>
+              )}
             </>
           )}
         </div>

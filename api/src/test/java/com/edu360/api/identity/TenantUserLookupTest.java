@@ -193,6 +193,26 @@ class TenantUserLookupTest {
     }
 
     @Test
+    void activationWithoutEmailAuditsAccountId() {
+        // A student issued only a login ID and temporary password has no email; audit_logs.email is NOT NULL.
+        account.setStatus(UserAccountStatus.PENDING_ACTIVATION);
+        account.setEmail(null);
+        when(accounts.updateStatusIfMatches(TENANT_ID, USER_ID, UserAccountStatus.ACTIVE, UserAccountStatus.PENDING_ACTIVATION))
+                .thenReturn(1);
+
+        TenantUserLookup.ResolvedUser resolved = lookup().resolveActiveUser(tenant, "tenant-realm", "subject");
+
+        assertThat(resolved.account().getStatus()).isEqualTo(UserAccountStatus.ACTIVE);
+        verify(auditLogService).record(
+                eq(AuditEventType.USER_ACTIVATED),
+                isNull(),
+                eq(USER_ID.toString()),
+                isNull(),
+                contains("activated on first login")
+        );
+    }
+
+    @Test
     void auditFailureLeavesStatusPendingActivationAndFailsRequest() {
         account.setStatus(UserAccountStatus.PENDING_ACTIVATION);
         when(accounts.updateStatusIfMatches(TENANT_ID, USER_ID, UserAccountStatus.ACTIVE, UserAccountStatus.PENDING_ACTIVATION))

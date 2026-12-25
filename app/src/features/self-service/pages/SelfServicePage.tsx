@@ -27,7 +27,7 @@ import {
   type LeaveRequestItem,
   type NoticeItem,
 } from "../api/selfServiceApi";
-import { formatDay } from "../../../utils/dateUtils";
+import { formatDateTime, formatDay } from "../../../utils/dateUtils";
 
 export default function SelfServicePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
@@ -178,7 +178,7 @@ export default function SelfServicePage() {
                   <Button variant="secondary" onClick={async () => { try { await selfServiceApi.acknowledgeNotice(tenantId, n.institutionId!, n.noticeId); await loadNotices(); } catch { setNoticesError("Notice acknowledgment could not be saved. Please try again."); } }}>Acknowledge</Button>
                 )}
                 <div className="app-card__meta">
-                  Posted by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : humanizeCode(n.authoredActiveRole)} •{n.publishedAt ? new Date(n.publishedAt).toLocaleDateString() : "Just now"}
+                  Posted by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : humanizeCode(n.authoredActiveRole)} •{n.publishedAt ? formatDay(n.publishedAt) : "Just now"}
                 </div>
               </div>
             ))
@@ -253,7 +253,10 @@ export default function SelfServicePage() {
                       {r.lossOfPayDays && r.lossOfPayDays > 0 ? ` (${r.lossOfPayDays} unpaid, no balance left)` : ""}
                     </td>
                     <td>{r.reason}</td>
-                    <td><StatusBadge status={r.status} /></td>
+                    <td>
+                      <StatusBadge status={r.status} />
+                      {r.status === "REJECTED" && r.rejectionRemark && <p className="app-note">Reason: {r.rejectionRemark}</p>}
+                    </td>
                   </tr>
                 ))}
               </DataTable>
@@ -309,7 +312,7 @@ export default function SelfServicePage() {
                     </div>
                     {n.body && <div className="app-card__body">{n.body}</div>}
                     <div className="app-card__meta">
-                      {new Date(n.createdAt).toLocaleString()}
+                      {formatDateTime(n.createdAt)}
                       {unread && (
                         <button
                           type="button"

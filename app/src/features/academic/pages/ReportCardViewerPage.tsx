@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import {
   Button,
+  DataTable,
   EmptyState,
   Notice,
   PageHeader,
@@ -9,12 +12,18 @@ import {
   SkeletonCard,
   StatusBadge,
   TextField,
+  useReasonDialog,
 } from "../../../design-system/components";
 import { useConfirm, useInstitutions } from "../../../hooks";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import PublishGateBlockModal from "../components/PublishGateBlockModal";
+import {
+  institutionService,
+  type SchoolClassItem,
+  type SectionItem,
+} from "../../institution-admin/api/institutionService";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 type Card = {
@@ -40,9 +49,281 @@ type CardRow = {
   status: string;
 };
 
+/** One student of a class on the class report-card review (GET /report-cards/class). */
+export type ClassCardRow = {
+  student_profile_id: string;
+  student_name: string;
+  student_code: string;
+  report_card_id: string | null;
+  status: string | null;
+  grade_letter: string | null;
+  total_marks: number | null;
+  max_total_marks: number | null;
+  percentage: number | null;
+  waiting_papers: number;
+  fee_due: number | null;
+};
+type ClassOutcome = {
+  student_profile_id: string;
+  student_name: string;
+  outcome: "PUBLISHED" | "HELD_FEES_DUE" | "WAITING_FOR_MARKS" | "BLOCKED";
+  fee_due?: number | null;
+  waiting_papers?: number | null;
+  message?: string | null;
+};
+type PublishClassResult = {
+  published: number;
+  held_fees_due: number;
+  waiting_for_marks: number;
+  blocked: number;
+  results: ClassOutcome[];
+  students: ClassCardRow[];
+};
+
+const rupees = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+
+function outcomeText(item: ClassOutcome): string {
+  switch (item.outcome) {
+    case "PUBLISHED":
+      return "Published";
+    case "HELD_FEES_DUE":
+      return `Held – fees due ${rupees.format(Number(item.fee_due ?? 0))}`;
+    case "WAITING_FOR_MARKS":
+      return `Waiting for marks (${item.waiting_papers ?? 0} subject${item.waiting_papers === 1 ? "" : "s"})`;
+    default:
+      return item.message || "Could not be published";
+  }
+}
+
+function cardStatusLabel(row: ClassCardRow): string {
+  if (!row.status) return "Not made yet";
+  if (row.status === "PUBLISHED") return "Published";
+  // UX-41: the hold comes from the data (fees due, marks waiting), so it is still shown after a reload.
+  if (row.status === "DRAFT" && Number(row.fee_due ?? 0) > 0) return `Draft – held, fees due ${rupees.format(Number(row.fee_due))}`;
+  if (row.status === "DRAFT" && row.waiting_papers > 0) return "Draft – waiting for marks";
+  if (row.status === "DRAFT") return "Draft";
+  return row.status;
+}
+
+// RT-04: onChanged lets the page reload its "Report card" list after drafts are made or a class is published.
+function ClassReportCards({ tenantId, institutionId, onChanged }: { tenantId: string; institutionId: string; onChanged?: () => void }) {
+  const { can } = useTenantAccess();
+  const canPublish = can("RESULT_PUBLISH");
+  const { confirm, dialog } = useConfirm();
+  const [sections, setSections] = useState<SectionItem[]>([]);
+  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
+  const [sectionId, setSectionId] = useState("");
+  const [rows, setRows] = useState<ClassCardRow[]>([]);
+  const [outcomes, setOutcomes] = useState<ClassOutcome[]>([]);
+  const [summary, setSummary] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState<"" | "generate" | "publish">("");
+
+  useEffect(() => {
+    let active = true;
+    setSectionId("");
+    setRows([]);
+    Promise.all([
+      institutionService.listSections(tenantId, institutionId).catch(() => [] as SectionItem[]),
+      institutionService.listSchoolClasses(tenantId, institutionId).catch(() => [] as SchoolClassItem[]),
+    ]).then(([sectionList, classList]) => {
+      if (!active) return;
+      setSections(sectionList.filter((item) => item.status === "ACTIVE"));
+      setClasses(classList);
+    });
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId]);
+
+  const sectionLabel = useCallback(
+    (item: SectionItem) => {
+      const className = classes.find((c) => c.classId === item.classId)?.className;
+      return className ? `${className} – ${item.sectionName}` : item.sectionName;
+    },
+    [classes],
+  );
+
+  const loadClass = useCallback(
+    async (wanted: string) => {
+      if (!wanted) return;
+      setLoading(true);
+      setError("");
+      try {
+        const response = await api.get<ClassCardRow[]>(
+          `/api/tenants/${tenantId}/academic/report-cards/class`,
+          { params: { institutionId, sectionId: wanted } },
+        );
+        setRows(response.data ?? []);
+      } catch (cause) {
+        setRows([]);
+        setError(getApiErrorMessage(cause));
+      } finally {
+        setLoading(false);
+      }
+    },
+    [tenantId, institutionId],
+  );
+
+  async function generate() {
+    if (!sectionId || busy) return;
+    setBusy("generate");
+    setError("");
+    setSummary("");
+    setOutcomes([]);
+    try {
+      const response = await api.post<ClassCardRow[]>(
+        `/api/tenants/${tenantId}/academic/report-cards/generate`,
+        { institutionId, sectionId },
+      );
+      setRows(response.data ?? []);
+      setSummary("Draft report cards are ready. Check the marks below, then publish the class.");
+      onChanged?.();
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function publishClass() {
+    if (!sectionId || busy) return;
+    const ok = await confirm({
+      title: "Publish report cards for this class?",
+      message:
+        "Each student's yearly report card is published on its own. Cards of students with fees due or marks still waiting are held back and listed after publishing.",
+      confirmLabel: "Publish class",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setBusy("publish");
+    setError("");
+    setSummary("");
+    try {
+      const response = await api.post<PublishClassResult>(
+        `/api/tenants/${tenantId}/academic/report-cards/publish-class`,
+        { institutionId, sectionId },
+      );
+      const data = response.data;
+      setRows(data.students ?? []);
+      setOutcomes(data.results ?? []);
+      onChanged?.();
+      setSummary(
+        `${data.published} published, ${data.held_fees_due} held for fees, ${data.waiting_for_marks} waiting for marks` +
+          (data.blocked ? `, ${data.blocked} could not be published` : "") +
+          ".",
+      );
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const drafts = rows.filter((row) => row.status === "DRAFT").length;
+
+  return (
+    <Panel
+      title="Class report cards"
+      description="Make the yearly report card for every student of a class from their approved marks, review it, then publish the class."
+    >
+      <div className="app-panel__body">
+        <SelectField
+          id="report-card-class"
+          label="Class"
+          value={sectionId}
+          onChange={(event) => {
+            setSectionId(event.target.value);
+            setOutcomes([]);
+            setSummary("");
+            setRows([]);
+            if (event.target.value) void loadClass(event.target.value);
+          }}
+        >
+          <option value="">{sections.length ? "Choose a class" : "No classes yet"}</option>
+          {sections.map((item) => (
+            <option key={item.sectionId} value={item.sectionId}>
+              {sectionLabel(item)}
+            </option>
+          ))}
+        </SelectField>
+        {error && <Notice tone="danger">{error}</Notice>}
+        {summary && <Notice tone="info">{summary}</Notice>}
+        {sectionId && canPublish && (
+          <div className="app-inline-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={Boolean(busy) || loading || rows.length === 0}
+              busy={busy === "generate"}
+              onClick={() => void generate()}
+            >
+              Make draft report cards
+            </Button>
+            <Button
+              type="button"
+              disabled={Boolean(busy) || loading || drafts === 0}
+              busy={busy === "publish"}
+              title={drafts === 0 ? "Make the draft report cards first." : undefined}
+              onClick={() => void publishClass()}
+            >
+              Publish class
+            </Button>
+          </div>
+        )}
+        {loading && <SkeletonCard />}
+        {sectionId && !loading && (
+          <DataTable
+            headers={["Student", "Marks", "Grade", "Subjects waiting", "Fees due", "Report card"]}
+            pagination={false}
+            empty={rows.length === 0}
+            emptyMessage="No active students in this class."
+          >
+            {rows.map((row) => {
+              const outcome = outcomes.find((item) => item.student_profile_id === row.student_profile_id);
+              return (
+                <tr key={row.student_profile_id}>
+                  <td>
+                    {row.student_name} ({row.student_code})
+                  </td>
+                  <td>
+                    {row.max_total_marks
+                      ? `${row.total_marks} / ${row.max_total_marks} (${row.percentage}%)`
+                      : "—"}
+                  </td>
+                  <td>{row.grade_letter ?? "—"}</td>
+                  <td>{row.waiting_papers > 0 ? row.waiting_papers : "None"}</td>
+                  <td>{Number(row.fee_due ?? 0) > 0 ? rupees.format(Number(row.fee_due)) : "None"}</td>
+                  <td>
+                    {outcome ? (
+                      <StatusBadge
+                        label={outcomeText(outcome)}
+                        status={outcome.outcome === "PUBLISHED" ? "PUBLISHED" : outcome.outcome === "BLOCKED" ? "REJECTED" : "PENDING"}
+                      />
+                    ) : (
+                      <StatusBadge label={cardStatusLabel(row)} status={row.status === "DRAFT" && (Number(row.fee_due ?? 0) > 0 || row.waiting_papers > 0) ? "PENDING" : row.status ?? "DRAFT"} />
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </DataTable>
+        )}
+      </div>
+      {dialog}
+    </Panel>
+  );
+}
+
 export default function ReportCardViewerPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { institutions } = useInstitutions(tenantId);
+  const access = useTenantAccess();
+  const canPublishResults = access.can("RESULT_PUBLISH");
+  // FN-10: the School Principal (RESULT_WITHDRAW) may withdraw a published card to remake it.
+  const canWithdrawResults = access.can("RESULT_WITHDRAW");
+  const { ask, dialog: reasonDialog } = useReasonDialog();
   const [institutionId, setInstitutionId] = useState("");
   const [rows, setRows] = useState<CardRow[]>([]);
   const [reportCardId, setReportCardId] = useState("");
@@ -53,6 +334,8 @@ export default function ReportCardViewerPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [listVersion, setListVersion] = useState(0);
+  const refreshList = useCallback(() => setListVersion((v) => v + 1), []);
   const { confirm, dialog } = useConfirm();
 
   useEffect(() => {
@@ -65,7 +348,7 @@ export default function ReportCardViewerPage() {
     return () => {
       active = false;
     };
-  }, [tenantId, institutionId]);
+  }, [tenantId, institutionId, listVersion]);
 
   async function load(idOverride?: string) {
     const wanted = (idOverride ?? reportCardId).trim();
@@ -118,6 +401,31 @@ export default function ReportCardViewerPage() {
     }
   }
 
+  async function withdrawCard() {
+    if (!tenantId || !card) return;
+    const why = await ask({
+      title: "Withdraw this report card?",
+      description: `${card.full_name} and their guardians will no longer see it. It goes back to Draft, so you can make it again (for example to add the grade) and publish it again.`,
+      label: "Reason for withdrawing",
+      confirmLabel: "Withdraw report card",
+      confirmTone: "danger",
+    });
+    if (!why) return;
+    setBusy(true);
+    setError("");
+    setFeedback("");
+    try {
+      await api.post(`/api/tenants/${tenantId}/academic/report-cards/${card.report_card_id}/withdraw`, { reason: why });
+      setCard({ ...card, status: "DRAFT" });
+      refreshList();
+      setFeedback("The report card was withdrawn and is a draft again. Make the class drafts again to refresh its marks and grade, then publish it.");
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function downloadPdf() {
     if (!tenantId || !card) return;
     setBusy(true);
@@ -145,10 +453,16 @@ export default function ReportCardViewerPage() {
     <div className="app-page">
       <PageHeader
         title="Results"
-        description="Review a student's published academic record, download the PDF report card and publish only after the existing result checks pass."
+        description="Make and publish yearly report cards for a class, or open one student's report card to print it."
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {feedback && <Notice tone="success">{feedback}</Notice>}
+      {canPublishResults && (
+        <Notice tone="info">
+          Exam results are published class by class on the{" "}
+          <Link to="/academic/results">Publish results</Link> page, once every mark is approved.
+        </Notice>
+      )}
       <Panel
         title="Find report card"
         description="Choose a report card from the list. If you were given a reference, you can enter it instead."
@@ -199,6 +513,9 @@ export default function ReportCardViewerPage() {
           </form>
         </div>
       </Panel>
+      {tenantId && institutionId && (
+        <ClassReportCards tenantId={tenantId} institutionId={institutionId} onChanged={refreshList} />
+      )}
       {loading && <SkeletonCard />}
       {!loading && !card && !error && (
         <EmptyState
@@ -251,11 +568,17 @@ export default function ReportCardViewerPage() {
                 Publish report card
               </Button>
             )}
+            {card.status === "PUBLISHED" && canWithdrawResults && (
+              <Button type="button" variant="danger" disabled={busy} onClick={() => void withdrawCard()}>
+                Withdraw report card
+              </Button>
+            )}
           </div>
         </Panel>
       )}
       <PublishGateBlockModal open={blocked} reason={reason} onClose={() => setBlocked(false)} />
       {dialog}
+      {reasonDialog}
     </div>
   );
 }

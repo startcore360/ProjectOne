@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Form, PageHeader, Button, SelectField, TextAreaField, TextField, CheckboxField, DataTable, EmptyState, ErrorState, Notice, Panel } from "../../../design-system/components";
 import { feedback, useConfirm, useInstitutions } from "../../../hooks";
 import { PersonPicker } from "../components/PersonPicker";
@@ -8,13 +8,16 @@ import { useAppSelector } from "../../../store/hooks";
 import { campusOperationsApi } from "../api/campusOperationsApi";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { formatDateTime } from "../../../utils/dateUtils";
 
 const availableChannels = ["IN_APP", "PUSH", "SMS", "EMAIL"] as const;
 type Channel = typeof availableChannels[number];
 
 const NO_ACTIONS: string[] = [];
 
-function dispatchStatusText(status: string): string {
+function dispatchStatusText(status: string, channel?: string): string {
+  // RT-05: an in-app message needs no outside provider; once SENT it is already in the person's notifications.
+  if (channel === "IN_APP" && (status === "SENT" || status === "DELIVERED")) return "Delivered to their in-app notifications";
   switch (status) {
     case "SENT": return "Accepted by provider — delivery not confirmed";
     case "DELIVERED": return "Delivered";
@@ -68,6 +71,11 @@ export default function MessageComposerPage() {
   const [historyError, setHistoryError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Retest 22 Dec: one click queued the same message three times. A ref blocks a second send before React re-renders.
+  const sendingRef = useRef(false);
+  const [mine, setMine] = useState<Array<{ id: string; channel: string; status: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
+  const [mineError, setMineError] = useState("");
+  const [mineLoading, setMineLoading] = useState(false);
 
   useEffect(() => {
     // Wait for the institution: without it the server answers 400 and the page said recipients could not load.
@@ -109,6 +117,23 @@ export default function MessageComposerPage() {
   }, [tenant, institution, actions]);
   useEffect(() => { void loadHistory(); }, [loadHistory]);
 
+  const loadMine = useCallback(async () => {
+    if (!tenant || !institution || !canSend) return;
+    setMineLoading(true); setMineError("");
+    try { setMine(await campusOperationsApi.myDispatches(tenant, institution)); }
+    catch (err) { setMine([]); setMineError(feedback.formError(err, "We could not load the messages you sent. Check your connection, then try again.")); }
+    finally { setMineLoading(false); }
+  }, [tenant, institution, canSend]);
+  useEffect(() => { void loadMine(); }, [loadMine]);
+
+  /** Pasted or browser-filled text can reach the box without a change event, so read what the box really holds. */
+  const liveBody = () => {
+    const box = document.getElementById("msg-body") as HTMLTextAreaElement | null;
+    const value = box ? box.value : body;
+    if (value !== body) setBody(value);
+    return value;
+  };
+
   const saveTemplate = async () => {
     if (!tenant || !institution || !templateCode.trim() || !templateBody.trim()) return;
     setBusy(true); setStatus(""); setStatusTone("info");
@@ -122,24 +147,27 @@ export default function MessageComposerPage() {
     finally { setBusy(false); }
   };
   const send = async () => {
-    if (!tenant || !institution || !body.trim() || channels.length === 0) return;
+    if (sendingRef.current) return;
+    const text = mode === "INDIVIDUAL" ? liveBody() : body;
+    if (!tenant || !institution || !text.trim() || channels.length === 0) return;
     if (mode === "INDIVIDUAL" && !recipient) return;
     if (mode === "GROUP" && (!audienceId || !templateId)) { setStatus("Choose a group, audience and saved template before sending."); setStatusTone("danger"); return; }
     if (mode === "GROUP") {
       const go = await confirm({ title: "Send to the whole group?", message: "Everyone in the chosen audience will be queued to receive this message.", confirmLabel: "Queue messages", confirmTone: "primary" });
       if (!go) return;
     }
+    sendingRef.current = true;
     setBusy(true); setStatus(""); setStatusTone("info");
     try {
       const result = mode === "GROUP"
         ? await campusOperationsApi.dispatchGroup(tenant, { institutionId: institution, groupType, audienceKind, audienceId, templateId, channels })
-        : await campusOperationsApi.dispatch(tenant, { institutionId: institution, ...personBody(recipient, "recipientUserId", "recipientStudentId"), body: body.trim(), channels });
+        : await campusOperationsApi.dispatch(tenant, { institutionId: institution, ...personBody(recipient, "recipientUserId", "recipientStudentId"), body: text.trim(), channels });
       if (result.status === "WAITING_PROVIDER") { setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider."); setStatusTone("warning"); }
       else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update."); setStatusTone("success"); }
       if (mode === "INDIVIDUAL") setBody("");
-      await loadHistory();
+      await Promise.all([loadHistory(), loadMine()]);
     } catch (err) { setStatus(feedback.formError(err, "The message could not be saved. Check the recipient or audience and the selected channels, then try again.")); setStatusTone("danger"); }
-    finally { setBusy(false); }
+    finally { sendingRef.current = false; setBusy(false); }
   };
 
   return <div className="app-page">
@@ -159,6 +187,8 @@ export default function MessageComposerPage() {
             peopleWord={(u) => u.userType === "GUARDIAN" ? "Parent" : u.userType === "GOVERNANCE" ? "Management" : "Staff"}
             value={recipient} onChange={setRecipient} />
           <TextAreaField id="msg-body" label="Message *" value={body} onChange={(event) => setBody(event.target.value)}
+            onInput={(event) => setBody(event.currentTarget.value)}
+            onPaste={(event) => { const box = event.currentTarget; window.setTimeout(() => setBody(box.value), 0); }}
             maxLength={2000} rows={5} required placeholder="Write your message here..." />
         </>}
         {mode === "GROUP" && <div className="app-stack">
@@ -254,6 +284,29 @@ export default function MessageComposerPage() {
         </Notice>
       )}
     </Panel>
+    {canSend && (
+      <Panel title="My sent messages" description="Messages you sent, newest first, with what happened to each one.">
+        {mineError && <ErrorState title="Your messages did not load" message={mineError} action={<Button variant="secondary" size="sm" onClick={() => void loadMine()}>Try again</Button>} />}
+        {mine.length === 0 && !mineError && !mineLoading ? (
+          <EmptyState icon="file-text" title="You have not sent any messages yet" description="Messages you send from this page will be listed here with their delivery status." />
+        ) : !mineError && (
+          <DataTable ariaLabel="My sent messages" loading={mineLoading} loadingLabel="Loading your sent messages" showPageSize={false}
+            headers={["Recipient", "Message", "Channel", "Status", "Created", "Delivered", "Failure"]}>
+            {mine.map((item) => (
+              <tr key={item.id}>
+                <td>{item.recipient}</td>
+                <td>{item.message_body}</td>
+                <td>{item.channel.replace("_", " ")}</td>
+                <td>{dispatchStatusText(item.status, item.channel)}</td>
+                <td>{formatDateTime(item.created_at)}</td>
+                <td>{item.delivered_at ? formatDateTime(item.delivered_at) : "—"}</td>
+                <td>{item.failure_reason ?? "—"}</td>
+              </tr>
+            ))}
+          </DataTable>
+        )}
+      </Panel>
+    )}
     {actions.includes("DELIVERY_FAILURES_VIEW") && (
       <Panel title="Dispatch history" description="Recent delivery attempts and statuses for this institution.">
         {historyError && <ErrorState title="History did not load" message={historyError} action={<Button variant="secondary" size="sm" onClick={() => void loadHistory()}>Try again</Button>} />}
@@ -269,10 +322,10 @@ export default function MessageComposerPage() {
                 <td>{item.recipient}</td>
                 <td>{item.message_body}</td>
                 <td>{item.channel.replace("_", " ")}</td>
-                <td>{dispatchStatusText(item.status)}</td>
-                <td>{new Date(item.created_at).toLocaleString()}</td>
-                <td>{item.sent_at ? new Date(item.sent_at).toLocaleString() : "—"}</td>
-                <td>{item.delivered_at ? new Date(item.delivered_at).toLocaleString() : "—"}</td>
+                <td>{dispatchStatusText(item.status, item.channel)}</td>
+                <td>{formatDateTime(item.created_at)}</td>
+                <td>{item.sent_at ? formatDateTime(item.sent_at) : "—"}</td>
+                <td>{item.delivered_at ? formatDateTime(item.delivered_at) : "—"}</td>
                 <td>{item.failure_reason ?? "—"}</td>
               </tr>
             ))}

@@ -215,8 +215,20 @@ public class ExaminationService {
                 """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, cycleId);
         if (institutionId == null) throw new ResourceNotFoundException("Exam cycle not found.");
         authorizeAny(tenantId, actor, institutionId, "EXAM_SCHEDULE_INTERNAL", "EXAM_VIEW", "MARKS_ENTER");
+        // RT-02d: can_enter_marks mirrors assertCanEnterMarksForOffering (MARKS_ENTER, and an exam controller
+        // or a teacher allocated to the paper's subject), so the marks page can grey out papers the caller
+        // would be refused on. A display hint only: enterMarks still checks on every save.
+        RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
+        boolean marksEnter = permissions.can(principal, "MARKS_ENTER", RbacScope.institution(institutionId), RbacTarget.NONE).allowed();
+        boolean examController = permissions.can(principal, "EXAM_SCHEDULE_INTERNAL", RbacScope.institution(institutionId), RbacTarget.NONE).allowed();
         return jdbc.queryForList("""
-                SELECT es.*, ec.cycle_name, ec.cycle_type, sub.subject_name AS subject_name, sc.class_name AS class_name
+                SELECT es.*, ec.cycle_name, ec.cycle_type, sub.subject_name AS subject_name, sc.class_name AS class_name,
+                       (?::boolean AND (?::boolean OR EXISTS (
+                            SELECT 1 FROM app.subject_allocation sa
+                              JOIN app.staff_assignment st ON st.tenant_id = sa.tenant_id AND st.staff_assignment_id = sa.staff_assignment_id
+                              JOIN app.staff_profile sp ON sp.tenant_id = st.tenant_id AND sp.staff_profile_id = st.staff_profile_id
+                             WHERE sa.tenant_id = es.tenant_id AND sa.course_offering_id = es.course_offering_id
+                               AND sa.status = 'ACTIVE' AND sp.user_account_id = ?))) AS can_enter_marks
                   FROM app.exam_schedule es JOIN app.exam_cycle ec
                     ON ec.tenant_id = es.tenant_id AND ec.exam_cycle_id = es.exam_cycle_id
                   LEFT JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
@@ -224,7 +236,7 @@ public class ExaminationService {
                   LEFT JOIN app.school_class sc ON sc.tenant_id = co.tenant_id AND sc.class_id = co.class_id
                  WHERE es.tenant_id = ? AND es.exam_cycle_id = ?
                  ORDER BY es.exam_date, es.start_time
-                """, tenantId, cycleId);
+                """, marksEnter, examController, actor.userAccountId(), tenantId, cycleId);
     }
 
     @Transactional
@@ -250,6 +262,20 @@ public class ExaminationService {
         if (enrolled == null || enrolled == 0) {
             throw new BusinessRuleViolationException("MARKS_STUDENT_NOT_IN_CLASS",
                     "This student is not in the class for this paper, so marks cannot be entered.");
+        }
+        // School marks chain (migration 156): once a section's paper is sent for approval or approved, its marks
+        // are frozen; a sent-back paper (REJECTED) opens them again for correction.
+        Integer frozen = jdbc.queryForObject("""
+                SELECT count(*) FROM app.exam_paper_submission ps
+                  JOIN app.student_enrollment e ON e.tenant_id = ps.tenant_id AND e.section_id = ps.section_id
+                 WHERE ps.tenant_id = ? AND ps.exam_schedule_id = ? AND e.student_profile_id = ?
+                   AND e.academic_session_id = ? AND ps.status IN ('SUBMITTED','APPROVED')
+                """, Integer.class, tenantId, request.examScheduleId(), request.studentProfileId(),
+                offering.get("academic_session_id"));
+        if (frozen != null && frozen > 0) {
+            throw new BusinessRuleViolationException("MARKS_SENT_FOR_APPROVAL",
+                    "This paper has been sent for approval for this student's section, so its marks cannot be changed now. "
+                            + "If the approver sends it back, you can correct it.");
         }
         if (request.isAbsent() && request.marksObtained() != null) {
             throw new BusinessRuleViolationException("ABSENT_MARKS_CONFLICT", "An absent student cannot also have a marks value.");
@@ -355,7 +381,15 @@ public class ExaminationService {
         if (!actor.userAccountId().equals(mark.get("course_teacher_user_id"))) {
             throw new BusinessRuleViolationException("COURSE_TEACHER_REQUIRED", "Only the assigned course teacher may complete the first moderation tier.");
         }
-        authorize(tenantId, actor, "MARKS_SUBMIT", institutionForSchedule(tenantId, (UUID) mark.get("exam_schedule_id")));
+        UUID markInstitutionId = institutionForSchedule(tenantId, (UUID) mark.get("exam_schedule_id"));
+        // BLK-06 (retest 22 Dec): a school has no external examiner. The screen already hides this college step
+        // for a school, but the server accepted it, and the mark then sat at MODERATION_PENDING where nobody could
+        // decide it. A school's marks go straight to the Principal, so the college tier is refused here.
+        if (isSchoolInstitution(tenantId, markInstitutionId)) {
+            throw new BusinessRuleViolationException("MARKS_SINGLE_TIER_SCHOOL_ONLY",
+                    "A school's marks go straight to the Principal for approval. There is no course-teacher step.");
+        }
+        authorize(tenantId, actor, "MARKS_SUBMIT", markInstitutionId);
         jdbc.update("""
                 UPDATE app.exam_mark SET course_teacher_decision = 'APPROVED', status = 'MODERATION_PENDING',
                        updated_at = now(), updated_by = ?, row_version = row_version + 1
@@ -420,20 +454,20 @@ public class ExaminationService {
                   LEFT JOIN app.subject sub ON sub.tenant_id = co.tenant_id AND sub.subject_id = co.subject_id
                   LEFT JOIN app.school_class sc ON sc.tenant_id = co.tenant_id AND sc.class_id = co.class_id
                   JOIN app.student_profile sp ON sp.tenant_id = em.tenant_id AND sp.student_profile_id = em.student_profile_id
-                 WHERE em.tenant_id = ? AND ec.institution_id = ? AND em.status = 'ENTERED'
+                 WHERE em.tenant_id = ? AND ec.institution_id = ?
+                   AND (em.status = 'ENTERED' OR (em.status = 'MODERATION_PENDING' AND ?))
                  ORDER BY ec.start_date DESC, sub.subject_name, sp.full_name
                  LIMIT 500
-                """, tenantId, institutionId);
+                """, tenantId, institutionId, isSchoolInstitution(tenantId, institutionId));
     }
 
     /**
-     * BLK-06. The Principal (or exam in-charge) approves or rejects a school's entered marks in one tier.
-     * A rejection returns the mark to the subject teacher with a reason so they can correct and re-enter.
-     * Guards: the paper must belong to a SCHOOL institution (the college two-tier path is untouched), the
-     * approver must hold MARKS_APPROVE_PRINCIPAL, and the approver must not be the teacher who entered the
-     * marks (no self-approval). On approval the mark becomes APPROVED, which clears the report-card publish gate.
+     * BLK-06 (closed on the retest of 22 Dec). Schools used to approve marks one at a time here. A school's marks now
+     * follow the spec chain (D1 Part II §7, MARKS_SCHOOL): the teacher sends the paper for approval, the section's
+     * Class Teacher reviews it, then the Principal approves it in Approvals. Approving one mark at a time skipped the
+     * Class Teacher, so this path only explains where approval now happens. Colleges keep their two-tier moderation.
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public Map<String, Object> principalApproveMarks(UUID tenantId, TenantPrincipal actor, UUID markId,
             String decision, String comment) {
         Map<String, Object> mark = mark(tenantId, markId);
@@ -442,24 +476,9 @@ public class ExaminationService {
             throw new BusinessRuleViolationException("MARKS_SINGLE_TIER_SCHOOL_ONLY",
                     "Direct Principal approval is for schools. This institution uses course-teacher and external moderation.");
         }
-        if (actor.userAccountId().equals(mark.get("course_teacher_user_id"))) {
-            throw new BusinessRuleViolationException("MARKS_SELF_APPROVAL_DENIED",
-                    "You entered these marks, so you cannot approve them. Another approver must decide.");
-        }
-        if (!List.of("APPROVED", "REJECTED").contains(decision)) {
-            throw new BusinessRuleViolationException("INVALID_MODERATION_DECISION", "Decision must be APPROVED or REJECTED.");
-        }
-        if (!"ENTERED".equals(mark.get("status"))) {
-            throw new BusinessRuleViolationException("MARKS_NOT_AWAITING_APPROVAL",
-                    "These marks are no longer waiting for approval. Refresh the list to see their current status.");
-        }
-        authorize(tenantId, actor, "MARKS_APPROVE_PRINCIPAL", institutionId);
-        jdbc.update("""
-                UPDATE app.exam_mark SET status = ?, external_examiner_comment = ?,
-                       updated_at = now(), updated_by = ?, row_version = row_version + 1
-                 WHERE tenant_id = ? AND exam_mark_id = ? AND status = 'ENTERED'
-                """, decision, comment, actor.userAccountId(), tenantId, markId);
-        return mark(tenantId, markId);
+        throw new BusinessRuleViolationException("MARKS_APPROVE_IN_APPROVALS",
+                "Marks are now approved paper by paper. The teacher sends the paper for approval, "
+                        + "the Class Teacher reviews it, and it then reaches the Principal in Approvals.");
     }
 
     private boolean isSchoolInstitution(UUID tenantId, UUID institutionId) {

@@ -14,9 +14,10 @@ import {
   TextAreaField,
   TextField,
 } from "../../../design-system/components";
-import { useInstitutions } from "../../../hooks";
+import { useConfirm, useInstitutions } from "../../../hooks";
 import {
   institutionService,
+  type SchoolClassItem,
   type SectionItem,
 } from "../../institution-admin/api/institutionService";
 
@@ -56,6 +57,7 @@ export default function AttendanceCorrectionRequestPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { institutions } = useInstitutions(tenantId);
   const [sections, setSections] = useState<SectionItem[]>([]);
+  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
   const [groups, setGroups] = useState<SubjectGroup[]>([]);
   const [registerType, setRegisterType] = useState("SECTION");
   const [institutionId, setInstitutionId] = useState("");
@@ -73,6 +75,10 @@ export default function AttendanceCorrectionRequestPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  // FN-22: cancelling a whole session that should not have been held (wrong date, holiday).
+  const [cancelSessionId, setCancelSessionId] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
+  const { confirm, dialog } = useConfirm();
 
   useEffect(() => {
     if (!tenantId || !institutionId) {
@@ -86,13 +92,22 @@ export default function AttendanceCorrectionRequestPage() {
     institutionService
       .listSections(tenantId, institutionId)
       .then((result) => {
-        if (active) setSections(result ?? []);
+        // UX-29: archived sections are not offered.
+        if (active) setSections((result ?? []).filter((item) => item.status === "ACTIVE"));
       })
       .catch(() => {
         if (active)
           setError(
             "Classes or sections could not be loaded. Contact your institution administrator.",
           );
+      });
+    institutionService
+      .listSchoolClasses(tenantId, institutionId)
+      .then((result) => {
+        if (active) setClasses(result ?? []);
+      })
+      .catch(() => {
+        if (active) setClasses([]);
       });
     api
       .get<SubjectGroup[]>(`/api/tenants/${tenantId}/academic/attendance/subject-groups`, {
@@ -146,6 +161,49 @@ export default function AttendanceCorrectionRequestPage() {
     [rows],
   );
   const selected = submittedEntries.find((row) => row.attendance_entry_id === entryKey);
+  // UX-29: "Grade 1 – A", not a bare "A" that looks the same for every class.
+  const sectionLabel = (item: SectionItem) => {
+    const className = classes.find((cls) => cls.classId === item.classId)?.className;
+    return className ? `${className} – ${item.sectionName}` : item.sectionName;
+  };
+  const sessions = useMemo(() => {
+    const seen = new Map<string, { id: string; label: string; students: number }>();
+    for (const row of submittedEntries) {
+      const current = seen.get(row.attendance_session_id);
+      if (current) current.students += 1;
+      else seen.set(row.attendance_session_id, { id: row.attendance_session_id, label: row.session_label || "Whole day", students: 1 });
+    }
+    return [...seen.values()];
+  }, [submittedEntries]);
+  const cancelTarget = sessions.length === 1 ? sessions[0] : sessions.find((item) => item.id === cancelSessionId);
+
+  async function requestCancel() {
+    if (!tenantId || !cancelTarget || !cancelReason.trim()) return;
+    const ok = await confirm({
+      title: "Ask to cancel this session?",
+      message: `${cancelTarget.label} on ${date} for ${cancelTarget.students} student${cancelTarget.students === 1 ? "" : "s"} will be marked "Not held" once the approver agrees, and it will no longer count in attendance percentages. Until then nothing changes.`,
+      confirmLabel: "Send for approval",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      await api.post(`/api/tenants/${tenantId}/academic/attendance/corrections/session-cancellations`, {
+        institutionId,
+        attendanceSessionId: cancelTarget.id,
+        reason: cancelReason.trim(),
+      });
+      setNotice("Your request to cancel this session was sent for approval. The attendance stays as it is until it is approved.");
+      setCancelReason("");
+      setCancelSessionId("");
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -235,7 +293,7 @@ export default function AttendanceCorrectionRequestPage() {
               <option value="">Choose a class or section</option>
               {sections.map((item) => (
                 <option key={item.sectionId} value={item.sectionId}>
-                  {item.sectionName}
+                  {sectionLabel(item)}
                 </option>
               ))}
             </SelectField>
@@ -291,8 +349,9 @@ export default function AttendanceCorrectionRequestPage() {
               <option value="">Choose a student</option>
               {submittedEntries.map((row) => (
                 <option key={row.attendance_entry_id ?? ""} value={row.attendance_entry_id ?? ""}>
-                  {row.session_label} · {row.full_name ?? "Student"} ·{" "}
-                  {attendanceStatusLabel(row.attendance_status ?? "")}
+                  {[row.session_label, row.full_name ?? "Student", attendanceStatusLabel(row.attendance_status ?? "")]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </option>
               ))}
             </SelectField>
@@ -306,7 +365,6 @@ export default function AttendanceCorrectionRequestPage() {
               <option value="PRESENT">Present</option>
               <option value="ABSENT">Absent</option>
               <option value="ON_APPROVED_LEAVE">On approved leave</option>
-              <option value="NOT_HELD">Not held</option>
             </SelectField>
             <TextAreaField
               id="correction-reason"
@@ -324,6 +382,45 @@ export default function AttendanceCorrectionRequestPage() {
           </Form>
         )}
       </Panel>
+      {submittedEntries.length > 0 && !loading && (
+        <Panel
+          title="Cancel the whole session"
+          description="Use this when the session should never have counted, for example a holiday or a wrong date. Every student's entry becomes Not held after approval."
+        >
+          <Form className="app-form" onSubmit={(event) => { event.preventDefault(); void requestCancel(); }}>
+            {sessions.length > 1 && (
+              <SelectField
+                id="cancel-session"
+                label="Session to cancel"
+                required
+                value={cancelSessionId}
+                onChange={(event) => setCancelSessionId(event.target.value)}
+              >
+                <option value="">Choose a session</option>
+                {sessions.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label} · {item.students} student{item.students === 1 ? "" : "s"}
+                  </option>
+                ))}
+              </SelectField>
+            )}
+            <TextAreaField
+              id="cancel-reason"
+              label="Why should this session not count?"
+              required
+              rows={2}
+              value={cancelReason}
+              onChange={(event) => setCancelReason(event.target.value)}
+            />
+            <div className="app-inline-actions">
+              <Button type="submit" variant="secondary" busy={saving} disabled={saving || !cancelTarget || !cancelReason.trim()}>
+                Cancel this session
+              </Button>
+            </div>
+          </Form>
+        </Panel>
+      )}
+      {dialog}
     </div>
   );
 }

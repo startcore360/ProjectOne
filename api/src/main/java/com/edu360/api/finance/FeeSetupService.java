@@ -384,7 +384,7 @@ public class FeeSetupService {
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> dues(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
-        authorizeLedger(actor, tenantId, institutionId, "DUES_STATUS_VIEW");
+        authorizeLedger(actor, tenantId, institutionId, "LEDGER_VIEW");
         return jdbc.queryForList("""
             SELECT student_name AS "studentName", student_code AS "studentCode",
                    class_or_program AS "classOrProgram", program_year AS "programYear",

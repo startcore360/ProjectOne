@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { formatDateTime } from "../../../utils/dateUtils";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
@@ -136,7 +137,7 @@ export default function AssignmentManagementPage() {
     const ok = await confirm({
       title: publishing ? "Publish this assignment?" : "Close this assignment?",
       message: publishing
-        ? `Students will see "${row.title}" and can start submitting.`
+        ? `"${row.title}" will be visible to students and parents from now on.`
         : `Students will no longer be able to submit "${row.title}".`,
       confirmLabel: publishing ? "Publish" : "Close assignment",
       confirmTone: publishing ? "primary" : "danger",
@@ -321,7 +322,7 @@ export default function AssignmentManagementPage() {
                 <td>{row.title}</td>
                 <td>{sectionNameById.get(row.section_id) ?? "Section"}</td>
                 <td>{row.max_marks}</td>
-                <td>{new Date(row.due_at).toLocaleString()}</td>
+                <td>{formatDateTime(row.due_at)}</td>
                 <td>
                   <StatusBadge status={row.status} />
                 </td>

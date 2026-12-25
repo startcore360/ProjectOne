@@ -84,6 +84,38 @@ public class RolePortalReadController {
             """,tenantId,s.getInstitutionId(),s.getStudentProfileId()));
     }
 
+    /**
+     * FN-52 (decision 23 Dec 2026): the student's own Homework page. View-only (D3: a school student holds
+     * ASSIGNMENT_VIEW_OWN, not ASSIGNMENT_SUBMIT). Published homework of the student's current section only,
+     * from 14 days ago onwards, soonest due first.
+     */
+    @GetMapping("/student/homework/list")
+    public ResponseEntity<List<Map<String,Object>>> studentHomeworkList(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorizeOwn(tenantId,p,"ASSIGNMENT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(homeworkFor(tenantId,s));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/homework")
+    public ResponseEntity<List<Map<String,Object>>> guardianHomework(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"ASSIGNMENT_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok(homeworkFor(tenantId,s));
+    }
+
+    private List<Map<String,Object>> homeworkFor(UUID tenantId,StudentProfile s) {
+        return jdbc.queryForList("""
+            SELECT a.assignment_id,a.title,a.description,a.due_at,a.max_marks,sub.subject_name
+              FROM app.student_enrollment e
+              JOIN app.assignment a ON a.tenant_id=e.tenant_id AND a.section_id=e.section_id AND a.institution_id=e.institution_id
+              LEFT JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
+              LEFT JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
+               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND a.status='PUBLISHED' AND a.due_at >= CURRENT_DATE - 14
+             ORDER BY a.due_at,a.title
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+    }
+
     @GetMapping("/student/attendance")
     public ResponseEntity<Map<String,Object>> studentAttendance(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
@@ -400,26 +432,19 @@ public class RolePortalReadController {
         }
     }
 
+    /** BLK-09: legacy results, published exam cycles and published report cards (see PublishedResultsReader). */
     private List<Map<String,Object>> publishedResults(UUID tenantId,StudentProfile s) {
-        return jdbc.queryForList("""
-            SELECT r.result_id AS item_key,e.exam_name,r.total_marks,r.max_total_marks,r.percentage,
-                   r.overall_outcome,r.semester_gpa,r.cgpa,r.calculated_at
-              FROM app.student_enrollment en
-              JOIN app.result r ON r.tenant_id=en.tenant_id AND r.enrollment_id=en.enrollment_id
-              JOIN app.exam e ON e.tenant_id=r.tenant_id AND e.institution_id=r.institution_id AND e.exam_id=r.exam_id
-              JOIN app.result_publication pub ON pub.tenant_id=r.tenant_id AND pub.exam_id=r.exam_id
-                   AND pub.institution_id=r.institution_id AND pub.status='PUBLISHED'
-                   AND (pub.section_id IS NULL OR pub.section_id=en.section_id)
-             WHERE en.tenant_id=? AND en.institution_id=? AND en.student_profile_id=? AND r.institution_id=en.institution_id AND en.outcome='IN_PROGRESS'
-               AND r.status='PUBLISHED'
-             ORDER BY pub.published_at DESC
-            """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+        return new com.edu360.api.academic.PublishedResultsReader(jdbc)
+                .forStudent(tenantId,s.getInstitutionId(),s.getStudentProfileId());
     }
 
     private List<Map<String,Object>> feeDues(UUID tenantId,StudentProfile s) {
         return jdbc.queryForList("""
-            SELECT i.student_installment_id AS item_key,i.installment_no,i.due_date,i.billed_amount,
-                   i.status,fa.currency_code
+            SELECT i.student_installment_id AS item_key,
+                   -- UX-35: a parent sees "Overdue" on an unpaid instalment past its due date, as the accountant does.
+                   'Instalment '||i.installment_no||CASE WHEN i.due_date<CURRENT_DATE THEN ' · Overdue' ELSE '' END AS title,
+                   i.due_date,i.billed_amount,i.installment_no,
+                   i.status,(i.due_date<CURRENT_DATE) AS overdue,fa.currency_code
               FROM app.student_fee_account fa JOIN app.fee_assignment f ON f.tenant_id=fa.tenant_id AND f.institution_id=?
                    AND f.student_fee_account_id=fa.student_fee_account_id AND f.status='ACTIVE'
               JOIN app.student_installment i ON i.tenant_id=f.tenant_id AND i.institution_id=f.institution_id

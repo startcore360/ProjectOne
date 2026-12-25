@@ -28,6 +28,9 @@ function idCardStatusLabel(value:string):string {
 }
 // Plain sentence for a failed request: the server's own sentence when it wrote one for people, else ours.
 const messageOf = (error: unknown, fallback: string) => feedback.formError(error, fallback);
+const isConflict = (error: unknown) => (error as { response?: { status?: number } })?.response?.status === 409;
+const DEFAULT_TEMPLATE_NAME = "Standard identity card";
+const DEFAULT_FIELDS_CONFIG = '{"showInstitution":true,"showProfileCode":true,"showCardNumber":true,"showIssueDate":true,"showExpiry":true,"showQr":true,"headerColor":"#172554","backgroundColor":"#ffffff","textColor":"#0f172a"}';
 
 export default function IdCardManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -48,9 +51,11 @@ export default function IdCardManagementPage() {
   const [templates, setTemplates] = useState<IdCardTemplate[]>([]);
   const [cards, setCards] = useState<IdCard[]>([]);
   const [replacements, setReplacements] = useState<IdCardReplacement[]>([]);
-  const [templateName, setTemplateName] = useState("Standard identity card");
+  const [templateName, setTemplateName] = useState(DEFAULT_TEMPLATE_NAME);
   const [layout, setLayout] = useState<"PORTRAIT" | "LANDSCAPE">("PORTRAIT");
-  const [fieldsConfigJson, setFieldsConfigJson] = useState('{"showInstitution":true,"showProfileCode":true,"showCardNumber":true,"showIssueDate":true,"showExpiry":true,"showQr":true,"headerColor":"#172554","backgroundColor":"#ffffff","textColor":"#0f172a"}');
+  const [fieldsConfigJson, setFieldsConfigJson] = useState(DEFAULT_FIELDS_CONFIG);
+  // The design being edited; null = the form creates a new design.
+  const [editingTemplate, setEditingTemplate] = useState<IdCardTemplate | null>(null);
   const [subjectType, setSubjectType] = useState<"STUDENT" | "STAFF">("STUDENT");
   const [profileId, setProfileId] = useState("");
   const [templateId, setTemplateId] = useState("");
@@ -113,11 +118,31 @@ export default function IdCardManagementPage() {
     setReplacements([]);
     setSelectedIds([]);
     setPreviewSvg("");
+    setEditingTemplate(null);
   }, [institutionId]);
   // Records load as soon as the institution is known (QA-016); "Load records" now only refreshes them.
   useEffect(() => { void load(); }, [load]);
 
-  async function createTemplate(event: FormEvent<HTMLFormElement>) {
+  function resetTemplateForm() {
+    setEditingTemplate(null);
+    setTemplateName(DEFAULT_TEMPLATE_NAME);
+    setLayout("PORTRAIT");
+    setFieldsConfigJson(DEFAULT_FIELDS_CONFIG);
+    setFieldErrors({});
+  }
+
+  function startEditTemplate(template: IdCardTemplate) {
+    setEditingTemplate(template);
+    setTemplateName(template.name);
+    setLayout(template.layout);
+    let pretty = template.fieldsConfigJson;
+    try { pretty = JSON.stringify(JSON.parse(template.fieldsConfigJson)); } catch { /* keep the stored text */ }
+    setFieldsConfigJson(pretty);
+    setFieldErrors({}); setError(""); setNotice("");
+    document.getElementById("id-template-name")?.focus();
+  }
+
+  async function saveTemplate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId) return;
     const problems: Record<string, string> = {};
@@ -127,13 +152,30 @@ export default function IdCardManagementPage() {
     if (Object.keys(problems).length > 0) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const template = await documentsApi.createIdCardTemplate(tenantId, institutionId, {
-        name: templateName, layout, fieldsConfigJson,
-      });
-      setNotice("Card design created. Select it when you issue a card or a batch of cards.");
-      setTemplateId(template.templateId);
+      if (editingTemplate) {
+        await documentsApi.updateIdCardTemplate(tenantId, editingTemplate.templateId, editingTemplate.rowVersion, {
+          name: templateName, layout, backgroundImageRef: editingTemplate.backgroundImageRef, fieldsConfigJson,
+        });
+        setNotice("Card design updated.");
+        resetTemplateForm();
+      } else {
+        const template = await documentsApi.createIdCardTemplate(tenantId, institutionId, {
+          name: templateName, layout, fieldsConfigJson,
+        });
+        setNotice("Card design created. Select it when you issue a card or a batch of cards.");
+        setTemplateId(template.templateId);
+      }
       await load();
-    } catch (cause) { setFieldErrors(feedback.fieldErrors(cause)); setError(messageOf(cause, "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues.")); }
+    } catch (cause) {
+      setFieldErrors(feedback.fieldErrors(cause));
+      if (editingTemplate && isConflict(cause)) {
+        setError("Someone else changed this design. Click Cancel, then Edit again to load the latest version.");
+      } else {
+        setError(messageOf(cause, editingTemplate
+          ? "The card design could not be saved. Check the design fields and your access, then contact your Admin if it continues."
+          : "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues."));
+      }
+    }
     finally { setBusy(false); }
   }
 
@@ -206,19 +248,29 @@ export default function IdCardManagementPage() {
     const reason = await ask({ title: "Ask for a replacement card", description: "Say why the card needs replacing. A fee receipt is needed in the next step.",
       label: "Why does it need replacing? (lost, damaged or incorrect)", confirmLabel: "Next" });
     if (!reason) return;
-    const feeReceiptNumber = await ask({ title: "Enter the fee receipt", description: "The replacement fee must already be paid. Use the receipt number exactly as printed.",
-      label: "Receipt number", singleLine: true, confirmLabel: "Submit request" });
-    if (!feeReceiptNumber) return;
-    if (feeReceiptNumber.trim().length > 80) { setError("Enter the receipt number exactly as printed on the paid replacement receipt (up to 80 characters). Contact your Admin if you do not have the receipt."); return; }
-    setBusy(true); setError(""); setNotice("");
-    try {
-      await documentsApi.requestReplacement(tenantId, card.issuanceId, {
-        reason: reason.trim(), feeReceiptNumber: feeReceiptNumber.trim(),
-      });
-      setNotice("Your replacement request was submitted for review.");
-      await load();
-    } catch (cause) { setError(messageOf(cause, "The replacement request was not submitted. Check the loss or damage reason and paid, non-void receipt number, then contact your Admin if it continues.")); }
-    finally { setBusy(false); }
+    // UX-40: a refused receipt opens the receipt step again with the reason shown; the loss reason is kept.
+    let receiptError = "";
+    let lastReceipt = "";
+    for (;;) {
+      const feeReceiptNumber = await ask({ title: "Enter the fee receipt", description: "The replacement fee must already be paid. Use the receipt number exactly as printed.",
+        label: "Receipt number", singleLine: true, confirmLabel: "Submit request", initialValue: lastReceipt, error: receiptError || undefined });
+      if (!feeReceiptNumber) return;
+      lastReceipt = feeReceiptNumber.trim();
+      if (lastReceipt.length > 80) { receiptError = "Enter the receipt number exactly as printed (up to 80 characters)."; continue; }
+      setBusy(true); setError(""); setNotice("");
+      try {
+        await documentsApi.requestReplacement(tenantId, card.issuanceId, { reason: reason.trim(), feeReceiptNumber: lastReceipt });
+        setNotice("Your replacement request was submitted for review.");
+        await load();
+        return;
+      } catch (cause) {
+        const status = (cause as { response?: { status?: number } })?.response?.status;
+        const message = messageOf(cause, "The replacement request was not submitted. Check the loss or damage reason and paid, non-void receipt number, then contact your Admin if it continues.");
+        if (status === 409 || status === 422 || status === 400) { receiptError = message; continue; }
+        setError(message);
+        return;
+      } finally { setBusy(false); }
+    }
   }
 
   async function decideReplacement(replacement: IdCardReplacement, approve: boolean) {
@@ -230,6 +282,8 @@ export default function IdCardManagementPage() {
     setBusy(true); setError(""); setNotice("");
     try {
       await documentsApi.decideReplacement(tenantId, replacement.replacementId, { approve, note: note.trim() });
+      // UX-21: the notice sits at the top of the page, often out of view, so the outcome is also shown as a toast.
+      feedback.success(approve ? "Replacement approved. A new card was issued." : "Replacement request rejected.");
       setNotice(approve ? "Replacement approved and a new card issued. Download the new card PDF and return the invalid card to your Admin." : "Replacement request rejected with the recorded reason. Contact your Admin if you need to submit corrected evidence.");
       await load();
     } catch (cause) { setError(messageOf(cause, "The replacement decision was not saved. Check that the request is still pending and your approval permission is active, then contact your Admin if it continues.")); }
@@ -309,7 +363,8 @@ export default function IdCardManagementPage() {
       <Tabs ariaLabel="ID card sections" activeId={activeTab} onChange={setTab} items={tabItems} />
 
       {activeTab === "templates" && canManageTemplate && <Panel title="Card designs" description="Choose portrait or landscape, which details show on the card, and the card colours.">
-        <Form className="app-form-grid" onSubmit={createTemplate} noValidate>
+        <Form className="app-form-grid" onSubmit={saveTemplate} noValidate>
+          {editingTemplate && <div className="docs-span-all"><Notice tone="info">Editing: {editingTemplate.name}</Notice></div>}
           <TextField id="id-template-name" label="Design name" required value={templateName} error={fieldErrors.name}
             onChange={(e) => { setTemplateName(e.target.value); clearField("name"); }} />
           <SelectField id="id-template-layout" label="Layout" value={layout} error={fieldErrors.layout} onChange={(e) => setLayout(e.target.value as "PORTRAIT" | "LANDSCAPE")}>
@@ -320,7 +375,10 @@ export default function IdCardManagementPage() {
               hint="Leave the standard text as it is unless you know what to change. Colours are written as codes such as #172554."
               onChange={(e) => { setFieldsConfigJson(e.target.value); clearField("fieldsConfigJson"); }} />
           </div>
-          <div className="docs-form-actions"><Button type="submit" busy={busy}>Create design</Button></div>
+          <div className="docs-form-actions"><div className="docs-form-actions__row">
+            {editingTemplate && <Button variant="secondary" onClick={resetTemplateForm} disabled={busy}>Cancel</Button>}
+            <Button type="submit" busy={busy}>{editingTemplate ? "Save changes" : "Create design"}</Button>
+          </div></div>
         </Form>
         <div className="app-panel__body">
           {templates.length === 0 ? (
@@ -329,7 +387,12 @@ export default function IdCardManagementPage() {
             <ul className="docs-list">
               {templates.map((template) => <li key={template.templateId} className="docs-item">
                 <div className="docs-item__main"><p className="docs-item__title">{template.name}</p><p className="docs-item__meta">{template.layout === "PORTRAIT" ? "Portrait" : "Landscape"}</p></div>
-                <StatusBadge value={template.status} label={idCardStatusLabel(template.status)} />
+                <div className="docs-item__actions">
+                  <StatusBadge value={template.status} label={idCardStatusLabel(template.status)} />
+                  <Button size="sm" variant="secondary" onClick={() => startEditTemplate(template)}
+                    disabled={busy || editingTemplate?.templateId === template.templateId}
+                    aria-label={`Edit ${template.name}`}>Edit</Button>
+                </div>
               </li>)}
             </ul>
           )}

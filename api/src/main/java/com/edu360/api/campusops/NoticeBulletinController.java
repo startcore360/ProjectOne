@@ -44,6 +44,30 @@ public class NoticeBulletinController {
             @RequestParam UUID institutionId,@RequestBody NoticeApprovalRequest request,Authentication auth) {
         return service.approveNotice(tenantId,principal(auth,tenantId),institutionId,noticeId,request.reason());
     }
+    /** QA TC-23: the approver rejects a waiting notice with a reason (final). */
+    @PostMapping("/{noticeId}/reject")
+    public Map<String,Object> reject(@PathVariable UUID tenantId,@PathVariable UUID noticeId,
+            @RequestParam UUID institutionId,@RequestBody NoticeApprovalRequest request,Authentication auth) {
+        return service.rejectNotice(tenantId,principal(auth,tenantId),institutionId,noticeId,request.reason());
+    }
+    /** QA TC-23: the author withdraws a waiting notice back to their drafts. */
+    @PostMapping("/{noticeId}/withdraw")
+    public Map<String,Object> withdraw(@PathVariable UUID tenantId,@PathVariable UUID noticeId,
+            @RequestParam UUID institutionId,Authentication auth) {
+        return service.withdrawNotice(tenantId,principal(auth,tenantId),institutionId,noticeId);
+    }
+    /** FN-45: the author edits a draft (title, message, read acknowledgement). */
+    @PutMapping("/{noticeId}")
+    public Map<String,Object> updateDraft(@PathVariable UUID tenantId,@PathVariable UUID noticeId,
+            @RequestBody NoticeDraftUpdate request,Authentication auth) {
+        return service.updateNoticeDraft(tenantId,principal(auth,tenantId),noticeId,request);
+    }
+    /** FN-45: the author discards a draft; it is archived, not deleted. */
+    @PostMapping("/{noticeId}/discard")
+    public Map<String,Object> discardDraft(@PathVariable UUID tenantId,@PathVariable UUID noticeId,
+            @RequestParam UUID institutionId,Authentication auth) {
+        return service.discardNoticeDraft(tenantId,principal(auth,tenantId),institutionId,noticeId);
+    }
     @PostMapping("/{noticeId}/acknowledgment") @ResponseStatus(HttpStatus.NO_CONTENT)
     public void acknowledge(@PathVariable UUID tenantId,@PathVariable UUID noticeId,@RequestParam UUID institutionId,Authentication auth) {
         service.acknowledgeNotice(tenantId,principal(auth,tenantId),institutionId,noticeId);
@@ -63,4 +87,5 @@ public class NoticeBulletinController {
         }
     }
     public record NoticeApprovalRequest(String reason) {}
+    public record NoticeDraftUpdate(UUID institutionId,String title,String body,boolean requiresAcknowledgment) {}
 }

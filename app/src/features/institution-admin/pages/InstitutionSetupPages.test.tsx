@@ -1026,7 +1026,9 @@ describe("Institution setup action screens", () => {
     await screen.findAllByText("Grade 1");
     fireEvent.click(screen.getByRole("button", { name: "Archive" }));
     expect(await screen.findByText(/still has 1 active section/i)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Archive record" })).toBeDisabled();
+    // TC-13: the action is hidden (not just greyed out) while it cannot succeed; only Cancel remains.
+    expect(screen.queryByRole("button", { name: "Archive record" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
   });
 
   it("moves a class up by swapping positions with the class above", async () => {

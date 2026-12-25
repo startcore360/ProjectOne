@@ -60,6 +60,11 @@ public class DispatchWorker {
                 DispatchProviderResult result=provider.send(message);
                 markSent(message,result.providerMessageId());
             } catch(Exception ex) {
+                // Retest 22 Dec: the real cause (a missing notification code) was hidden behind the generic text
+                // and never logged. Users still see only the plain reason; operators get the cause, not the body.
+                Throwable root=ex; while(root.getCause()!=null && root.getCause()!=root) root=root.getCause();
+                log.warn("event=dispatch_failed dispatch_id={} channel={} cause={}: {}",message.dispatchId(),
+                        message.channel(),root.getClass().getSimpleName(),root.getMessage());
                 markFailed(message,safeReason(ex));
             }
         }

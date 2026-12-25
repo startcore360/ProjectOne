@@ -151,7 +151,8 @@ public class UserDeactivationController {
         auditLogService.record(
                 AuditEventType.USER_DEACTIVATED,
                 null,
-                account.getEmail(),
+                // audit_logs.email is NOT NULL; students often have no email, so fall back to the account id.
+                account.getEmail() == null || account.getEmail().isBlank() ? userId.toString() : account.getEmail(),
                 "0.0.0.0",
                 "User account " + userId + " deactivated and roles ended by admin " + principal.userAccountId());
 

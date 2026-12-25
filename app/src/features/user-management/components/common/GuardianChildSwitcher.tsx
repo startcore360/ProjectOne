@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
-import { Badge, Button, EmptyState, ErrorState, Notice, Panel, SelectField, SkeletonCard, SkeletonText } from "../../../../design-system/components";
+import { useSearchParams } from "react-router-dom";
+import { Badge, Button, EmptyState, ErrorState, MetricCard, Notice, Panel, SelectField, SkeletonCard, SkeletonText } from "../../../../design-system/components";
 import api from "../../../../services/axios";
 import { RolePortalFeed } from "../../../dashboard/components/RolePortalFeed";
+import { PublishedResultsFeed } from "../../../dashboard/components/PublishedResultsFeed";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
 import { EngagementStudentPanel } from "../../../dashboard/components/EngagementPanels";
 import { GuardianComplaintPanel } from "./GuardianComplaintPanel";
+import { formatDay } from "../../../../utils/dateUtils";
+import { HomeworkList } from "../../../dashboard/components/HomeworkList";
 
 export type GuardianChild = {
   studentProfileId: string;
@@ -15,6 +19,55 @@ export type GuardianChild = {
   status: string;
   primaryGuardian: boolean;
 };
+
+/** Parent menu sections (retest 22 Dec, D10 Parent "Family space"): ?view= on /guardian/portal. */
+type ParentView = "overview" | "attendance" | "results" | "fees" | "homework";
+const PARENT_VIEWS: ParentView[] = ["overview", "attendance", "results", "fees", "homework"];
+
+type AttendanceSummary = { marked_sessions?: number; present_sessions?: number; attendance_percentage?: number | string | null };
+type FeeDue = { billed_amount?: number | string; due_date?: string };
+
+const rupees = (value: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Math.round(value));
+
+/** The parent's headline figures for one child. Each figure loads on its own; one failing does not hide the others. */
+function ParentKpis({ tenantId, childId, showFees }: { tenantId: string; childId: string; showFees: boolean }) {
+  const [attendance, setAttendance] = useState<string>("…");
+  const [attendanceNote, setAttendanceNote] = useState("");
+  const [results, setResults] = useState<string>("…");
+  const [fees, setFees] = useState<string>("…");
+  const [feesNote, setFeesNote] = useState("");
+  useEffect(() => {
+    let current = true;
+    const base = `/api/tenants/${tenantId}/portal/guardian/children/${childId}`;
+    api.get<AttendanceSummary>(`${base}/attendance`).then(({ data }) => {
+      if (!current) return;
+      const pct = data?.attendance_percentage;
+      setAttendance(pct == null ? "—" : `${Math.round(Number(pct))}%`);
+      setAttendanceNote(data?.marked_sessions ? `${data.present_sessions ?? 0} of ${data.marked_sessions} days present` : "No attendance marked yet");
+    }).catch(() => { if (current) { setAttendance("—"); setAttendanceNote("Could not load. Refresh the page to try again."); } });
+    api.get<unknown[]>(`${base}/results`).then(({ data }) => {
+      if (current) setResults(String(Array.isArray(data) ? data.length : 0));
+    }).catch(() => { if (current) setResults("—"); });
+    if (showFees) {
+      api.get<FeeDue[]>(`${base}/fees`).then(({ data }) => {
+        if (!current) return;
+        const rows = Array.isArray(data) ? data : [];
+        setFees(rupees(rows.reduce((sum, row) => sum + Number(row.billed_amount ?? 0), 0)));
+        const next = rows[0]?.due_date;
+        setFeesNote(next ? `Next due ${formatDay(next)}` : "Nothing due");
+      }).catch(() => { if (current) { setFees("—"); setFeesNote("Could not load. Refresh the page to try again."); } });
+    }
+    return () => { current = false; };
+  }, [tenantId, childId, showFees]);
+  return (
+    <div className="kpi-grid">
+      <MetricCard label="Attendance this term" value={attendance} context={attendanceNote} icon="check-circle" showSparkline={false} />
+      <MetricCard label="Published results" value={results} context="Results appear after the school publishes them" icon="chart" showSparkline={false} />
+      {showFees && <MetricCard label="Fees due" value={fees} context={feesNote} icon="wallet" showSparkline={false} />}
+    </div>
+  );
+}
 
 type GuardianChildSwitcherProps = {
   value: string;
@@ -28,6 +81,9 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
   const { can, loading: permissionsLoading, error: permissionsError } = useTenantAccess();
+  const [params] = useSearchParams();
+  const requestedView = params.get("view") as ParentView | null;
+  const view: ParentView = requestedView && PARENT_VIEWS.includes(requestedView) ? requestedView : "overview";
 
   const loadChildren = useCallback(async () => {
     setLoading(true);
@@ -103,9 +159,13 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
   const selectedIsCollege = selected?.institutionType === "COLLEGE";
   const classLabel = selectedIsCollege ? "Program and Semester" : "Class and Section";
   const staffLabel = selectedIsCollege ? "Faculty" : "Class Teacher";
+  const canSeeFees = Boolean(selected?.primaryGuardian) && !permissionsLoading && !permissionsError && can("FEE_VIEW_OWN");
+  const canPay = !permissionsLoading && !permissionsError && can("FEE_PAY_ONLINE");
+  const show = (section: ParentView) => view === "overview" || view === section;
   return (
-    <div className="app-page app-page--narrow">
-      <Panel title="Today · Your children" description="Choose a child from the active guardian links verified by the institution.">
+    // Retest 22 Dec: full width like the other dashboards (was app-page--narrow, which left a blank band).
+    <div className="app-guardian">
+      <Panel title="Your children" description="Pick a child to see their attendance, results and fees.">
         <div className="app-list-toolbar">
           <SelectField
             id="guardian-child-select"
@@ -117,38 +177,41 @@ export function GuardianChildSwitcher({ value, onChange, tenantId }: GuardianChi
               label: child.fullName,
             }))}
           />
-          <span className="app-list-toolbar__count">{children.length} active {children.length === 1 ? "child" : "children"}</span>
+          <span className="app-list-toolbar__count">{children.length} {children.length === 1 ? "child" : "children"}</span>
         </div>
       </Panel>
       {selected && (
-        <Panel title="Selected child" description="Read-only profile information available to your guardian account.">
-          <div className="app-child-card">
-            <div className="app-child-card__avatar" aria-hidden="true">{selected.fullName.slice(0, 1).toUpperCase()}</div>
-            <div className="app-child-card__identity">
-              <span className="app-child-card__eyebrow">STUDENT PROFILE</span>
-              <h2>{selected.fullName}</h2>
-              <p>Linked child</p>
+        <>
+          {view === "overview" && <ParentKpis tenantId={tenantId} childId={selected.studentProfileId} showFees={canSeeFees} />}
+          <Panel title={selected.fullName} description={selected.status === "ACTIVE" ? "Active student" : selected.status}
+            action={<Badge tone="success">{selected.status === "ACTIVE" ? "Active" : selected.status}</Badge>}>
+            <div className="app-content-grid">
+              {show("attendance") && <RolePortalFeed title="Attendance" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/attendance`} emptyTitle="No attendance recorded" emptyMessage={`No attendance has been marked for this child yet this term. Contact the ${staffLabel} if this seems wrong.`} description="THIS TERM" />}
+              {show("results") && <PublishedResultsFeed endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyMessage={`Results appear here once the school publishes them. Contact the ${staffLabel} for an update.`} description="Approved and published marks, subject by subject" />}
+              {view === "overview" && (
+                <Panel title={selectedIsCollege ? "Program notices" : "Class notices"} description={`FOR THIS CHILD'S ${classLabel.toUpperCase()}`}>
+                  <Notice tone="info">
+                    For class news or anything urgent, contact the {staffLabel} or the school office.
+                  </Notice>
+                </Panel>
+              )}
+              {/* FN-52: view-only homework for the chosen child (its own menu item, not on the overview). */}
+              {view === "homework" && !permissionsLoading && !permissionsError && can("ASSIGNMENT_VIEW_OWN") &&
+                <HomeworkList endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/homework`} teacherLabel={staffLabel} />}
+              {show("fees") && canSeeFees && <>
+                <RolePortalFeed title="Fees due" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/fees`} emptyTitle="No fees due" emptyMessage="Nothing is unpaid for this child. Contact the school office if you think this is wrong." description="UNPAID INSTALMENTS" actionHref={canPay ? "/guardian/payments" : undefined} actionLabel="Pay fees" />
+                <RolePortalFeed title="Receipts" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/receipts`} emptyTitle="No receipts yet" emptyMessage="Receipts appear here after a payment is recorded. Contact the school office for older payments." description="ISSUED RECEIPTS" actionHref={canPay ? "/guardian/payments" : undefined} actionHrefField="payment_key" actionQueryParam="paymentId" actionLabel="Open receipt" />
+              </>}
+              {view === "fees" && !canSeeFees && !permissionsLoading && (
+                <Notice tone="info">Fees and receipts are shown to the child's main (primary) guardian. Contact the school office if that should be you.</Notice>
+              )}
             </div>
-            <Badge tone="success">{selected.status === "ACTIVE" ? "Active" : selected.status}</Badge>
-          </div>
-          <div className="app-content-grid">
-            <RolePortalFeed title="Attendance" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/attendance`} emptyTitle="No attendance recorded" emptyMessage={`No held attendance sessions are recorded for this child's current enrollment. Contact the ${staffLabel} if this seems incorrect.`} description="LINKED CHILD · TERM TO DATE" />
-            <RolePortalFeed title="Published results" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/results`} emptyTitle="No published results yet" emptyMessage={`Results appear only after the institution publishes them. Contact the ${staffLabel} for an update.`} description="PUBLISHED RESULTS ONLY" />
-            <Panel title={selectedIsCollege ? "Program notices" : "Class notices"} description={`PUBLISHED TO THIS CHILD'S ${classLabel.toUpperCase()}`}>
-              <Notice tone="info">
-                Notices for this child's class are shown under Self-service, Notices. Contact the {staffLabel} or institution Admin for urgent information.
-              </Notice>
-            </Panel>
-            {selected.primaryGuardian && !permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <>
-              <RolePortalFeed title="Fees due" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/fees`} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on this child's active fee account. Contact the Finance Office if you believe this is incorrect." description="OWN CHILD'S FEES" actionHref={!permissionsLoading && !permissionsError && can("FEE_PAY_ONLINE") ? "/guardian/payments" : undefined} actionLabel="Pay fees" />
-              <RolePortalFeed title="Receipts" endpoint={`/api/tenants/${tenantId}/portal/guardian/children/${selected.studentProfileId}/receipts`} emptyTitle="No receipts available" emptyMessage="No issued receipts were found for this child's fee account. Contact the Finance Office for payment records." description="ISSUED RECEIPTS" actionHref={!permissionsLoading && !permissionsError && can("FEE_PAY_ONLINE") ? "/guardian/payments" : undefined} actionHrefField="payment_key" actionQueryParam="paymentId" actionLabel="Open receipt" />
-            </>}
-          </div>
-          <GuardianComplaintPanel tenantId={tenantId} institutionId={selected.institutionId} />
-        </Panel>
+            {view === "overview" && <GuardianComplaintPanel tenantId={tenantId} institutionId={selected.institutionId} />}
+          </Panel>
+        </>
       )}
       <div className="app-dashboard__extension-slot" data-feature-slot="C19">
-        {selected && <EngagementStudentPanel
+        {selected && view === "overview" && <EngagementStudentPanel
           endpoint={`/api/tenants/${tenantId}/engagement/guardian/children/${selected.studentProfileId}`}
           title="Your child's streaks and badges"
         />}

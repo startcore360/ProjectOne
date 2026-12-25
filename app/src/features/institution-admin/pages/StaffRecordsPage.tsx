@@ -27,7 +27,7 @@ import {
   isPhoneBlank,
 } from "../../../design-system/components";
 import { getApiErrorMessage, getApiFieldErrors } from "../../../services/apiHelper";
-import { useFormErrors, useInstitutions } from "../../../hooks";
+import { useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
 import { useDebounce } from "../../../hooks/useDebounce";
 import { focusFormField } from "../../../lib/focusFormField";
 import { useAppSelector } from "../../../store/hooks";
@@ -63,7 +63,7 @@ import { StaffPersonalDetailsPanel } from "../components/staff/StaffPersonalDeta
 import api from "../../../services/axios";
 import { StaffOverviewTab } from "../components/staff/StaffOverviewTab";
 import { StaffOnboardingChecklistPanel } from "../components/staff/StaffOnboardingChecklistPanel";
-import { getLocalDateString } from "../../../utils/dateUtils";
+import { formatDay, getLocalDateString } from "../../../utils/dateUtils";
 import { emergencyContactProblems } from "../../../lib/emergencyContactRule";
 
 type LoadState = "idle" | "loading" | "loaded" | "error";
@@ -610,6 +610,7 @@ export default function StaffRecordsPage() {
   };
 
   /** Saves only the status (and the leaving date), so nothing else on the profile is re-sent or cleared. */
+  const { confirm: confirmStatus, dialog: statusConfirmDialog } = useConfirm();
   const saveStatus = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !selected || !profileDraft || !etag) return;
@@ -617,6 +618,19 @@ export default function StaffRecordsPage() {
     if (nextStatus === "LEFT" && !profileDraft.leftOn) {
       setEditFieldError("leftOn", "Enter the date the person left service.");
       return;
+    }
+    // UX-12: status switches sign-in on or off, so it is confirmed first (students already confirm a withdrawal).
+    if (nextStatus !== (selected.employmentStatus ?? "ACTIVE")) {
+      const label = nextStatus === "ACTIVE" ? "Active" : nextStatus === "LEFT" ? "Left service" : "Inactive";
+      const ok = await confirmStatus({
+        title: `Set ${selected.fullName} to ${label}?`,
+        message: nextStatus === "ACTIVE"
+          ? "Their sign-in will work again."
+          : "Their sign-in will be switched off straight away. You can set them back to Active later.",
+        confirmLabel: `Yes, set to ${label}`,
+        confirmTone: nextStatus === "ACTIVE" ? "primary" : "danger",
+      });
+      if (!ok) return;
     }
     setSavingProfile(true);
     setFeedback(null);
@@ -979,6 +993,7 @@ export default function StaffRecordsPage() {
 
   return (
     <div className="app-page">
+      {statusConfirmDialog}
       {header}
       {staffId && summary && summary.subjects.length > 0 && (
         <p className="app-note" aria-label="Subjects handled">
@@ -1138,7 +1153,7 @@ export default function StaffRecordsPage() {
                     </td>
                     <td>{person.staffCode}</td>
                     <td>{person.staffCategory ? humanize(person.staffCategory) : "Not set"}</td>
-                    <td>{person.joinedOn ?? "—"}</td>
+                    <td>{person.joinedOn ? formatDay(person.joinedOn) : "—"}</td>
                     <td>
                       <Badge tone={person.employmentStatus === "ACTIVE" ? "success" : "neutral"}>
                         {humanize(person.employmentStatus)}

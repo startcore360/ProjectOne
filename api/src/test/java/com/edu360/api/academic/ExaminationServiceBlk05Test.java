@@ -7,6 +7,8 @@ import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
@@ -16,6 +18,7 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.ResultSetExtractor;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
@@ -133,5 +136,46 @@ class ExaminationServiceBlk05Test {
         assertThatThrownBy(() -> new ExaminationService(jdbc, perms).enterMarks(tenant, actor, request()))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("not in the class");
+    }
+
+    @Test
+    void marksCannotChangeOnceTheSectionsPaperIsSentForApproval() {
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        PermissionEvaluatorService perms = mock(PermissionEvaluatorService.class);
+        when(jdbc.queryForMap(anyString(), any(Object[].class))).thenReturn(offering());
+        when(perms.can(any(), eq("EXAM_SCHEDULE_INTERNAL"), any(), any()))
+                .thenReturn(PermissionDecision.deny("X", "not an exam controller"));
+        when(jdbc.queryForObject(contains("subject_allocation"), eq(Integer.class), any(Object[].class)))
+                .thenReturn(1);
+        when(jdbc.queryForObject(contains("student_enrollment"), eq(Integer.class), any(Object[].class)))
+                .thenReturn(1);
+        when(jdbc.queryForObject(contains("exam_paper_submission"), eq(Integer.class), any(Object[].class)))
+                .thenReturn(1);
+
+        assertThatThrownBy(() -> new ExaminationService(jdbc, perms).enterMarks(tenant, actor, request()))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .hasMessageContaining("sent for approval");
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void paperListFlagsWhetherTheCallerMayEnterMarks() {
+        // RT-02d: a teacher with MARKS_ENTER who is not an exam controller gets can_enter_marks from their own
+        // subject allocation (the query is told: marks-enter = true, exam-controller = false, this user).
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        PermissionEvaluatorService perms = mock(PermissionEvaluatorService.class);
+        UUID cycleId = UUID.randomUUID();
+        when(jdbc.query(contains("FROM app.exam_cycle"), any(ResultSetExtractor.class), any(Object[].class)))
+                .thenReturn(institution);
+        when(perms.can(any(), eq("MARKS_ENTER"), any(), any())).thenReturn(PermissionDecision.allow());
+        lenient().when(perms.can(any(), eq("EXAM_VIEW"), any(), any())).thenReturn(PermissionDecision.deny("X", "no"));
+        when(perms.can(any(), eq("EXAM_SCHEDULE_INTERNAL"), any(), any()))
+                .thenReturn(PermissionDecision.deny("X", "not an exam controller"));
+
+        new ExaminationService(jdbc, perms).schedules(tenant, actor, cycleId);
+
+        verify(jdbc).queryForList(contains("AS can_enter_marks"),
+                eq(true), eq(false), eq(actor.userAccountId()), eq(tenant), eq(cycleId));
     }
 }

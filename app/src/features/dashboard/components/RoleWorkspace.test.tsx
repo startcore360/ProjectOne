@@ -184,7 +184,7 @@ describe("RoleWorkspace", () => {
     renderWorkspace("SCHOOL_ADMIN");
     expect(await screen.findByRole("link", { name: /Staff: 1/ })).toBeInTheDocument();
     expect(screen.queryByText(/You don.t have access to this information/)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Try again/ })).not.toBeInTheDocument();
   });
 
   it("puts the setup guide first for a new institution with no students or staff", async () => {
@@ -258,7 +258,7 @@ describe("RoleWorkspace", () => {
     vi.mocked(dashboardService.getSummary).mockRejectedValueOnce({ response: { status: 403 } });
     renderWorkspace("SCHOOL_ADMIN");
     expect(await screen.findByText("You don't have access to these dashboard figures. Contact your Admin if you need access.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Try again/ })).not.toBeInTheDocument();
   });
 
   it("loads institution-scoped metrics for College Admin", async () => {
@@ -275,19 +275,25 @@ describe("RoleWorkspace", () => {
   it("loads principal oversight metrics and role panels", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { institutionId: "institution-1", metrics: {
       studentAttendanceToday: { status: "SUCCESS", value: { present: 48, absent: 4, onLeave: 1, marked: 53 } },
+      marksAwaitingApproval: { status: "SUCCESS", value: 3 },
       resultsAwaitingApproval: { status: "SUCCESS", value: 6 },
       staffOnLeave: { status: "SUCCESS", value: 2 },
       pendingApprovals: { status: "SUCCESS", value: 3 },
       substitutesNeededToday: { status: "SUCCESS", value: 1 },
     } } } as never);
     renderWorkspace("PRINCIPAL_COLLEGE");
-    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toHaveAttribute("href", "/academic/marks"); });
+    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results ready to publish: 6/ })).toHaveAttribute("href", "/academic/results"); });
+    // BLK-06 (retest 22 Dec): marks waiting for the Principal are counted on their own tile and open the Marks page.
+    expect(screen.getByRole("link", { name: /Marks papers awaiting approval: 3/ })).toHaveAttribute("href", "/approvals");
     expect(screen.getByText("Approval desk")).toBeInTheDocument();
+    // TC-19: the approval card opens Approvals; description-only cards are not links.
+    expect(screen.getByRole("link", { name: /Approval desk/ })).toHaveAttribute("href", "/approvals");
+    expect(screen.queryByRole("link", { name: /Academic pulse/ })).not.toBeInTheDocument();
     expect(screen.getByText("Academic pulse")).toBeInTheDocument();
     expect(screen.getByText("College oversight")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Staff on leave: 2/ })).toHaveAttribute("href", "/admin/institutions/institution-1/leave-calendar");
-    expect(screen.getByRole("link", { name: /Substitutes needed today: 1/ })).toHaveAttribute("href", "/admin/institutions/institution-1/staff-attendance/register");
+    expect(screen.getByRole("link", { name: /Staff absent or on leave today: 1/ })).toHaveAttribute("href", "/admin/institutions/institution-1/staff-attendance/register");
   });
 
   it("uses Principal and Management oversight metrics for Management", async () => {
@@ -303,10 +309,10 @@ describe("RoleWorkspace", () => {
     } } as never);
     renderWorkspace("MANAGEMENT");
     expect(await screen.findByRole("link", { name: /Attendance today: 120 present/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Results awaiting approval: 4/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Results ready to publish: 4/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Staff on leave: 3/ })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Pending approvals: 5/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Substitutes needed today: 2/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Staff absent or on leave today: 2/ })).toBeInTheDocument();
     expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
   });
 
@@ -374,7 +380,7 @@ describe("RoleWorkspace", () => {
     } } as never);
     renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
     expect(await screen.findByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Results awaiting approval: 6/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Results ready to publish: 6/ })).toBeInTheDocument();
     expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
     expect(screen.getByText(/4 absent/)).toBeInTheDocument();
   });

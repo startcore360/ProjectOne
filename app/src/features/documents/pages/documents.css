@@ -11,6 +11,7 @@
 .docs-toolbar__grow { flex: 1 1 18rem; min-width: 0; }
 
 .docs-form-actions { display: grid; gap: var(--space-2); justify-items: start; }
+.docs-form-actions__row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 
 .docs-two-col {
   display: grid;

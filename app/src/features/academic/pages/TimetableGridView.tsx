@@ -1765,10 +1765,13 @@ export default function TimetableGridView() {
                   <span className="timetable-legend__swatch timetable-legend__swatch--published" />
                   Published
                 </li>
-                <li>
-                  <span className="timetable-legend__swatch timetable-legend__swatch--clash" />
-                  Clash or problem: see Problems to fix above the grid
-                </li>
+                {/* Only when something is wrong, so it never contradicts "No problems found". */}
+                {problems.length > 0 && (
+                  <li>
+                    <span className="timetable-legend__swatch timetable-legend__swatch--clash" />
+                    Clash or problem: see Problems to fix above the grid
+                  </li>
+                )}
               </ul>
               {narrow ? (
                 <div className="timetable-days">

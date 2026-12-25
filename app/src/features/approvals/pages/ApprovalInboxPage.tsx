@@ -15,6 +15,9 @@ import {
 import { useConfirm, useFeedback } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
+import { formatDateTime } from "../../../utils/dateUtils";
+import { campusOperationsApi } from "../../campus-operations/api/campusOperationsApi";
+import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import {
   approvalDelegationService,
   type ApprovalInboxItem,
@@ -22,10 +25,11 @@ import {
 } from "../../institution-admin/api/approvalDelegationService";
 
 type Decision = "APPROVED" | "REJECTED";
+// TC-02 (flow report 22 Dec): the browser default printed "12/22/2026, 4:44:21 PM"; every other screen
+// uses the shared "22 Dec 2026, 16:44" format.
 const formatDate = (value?: string | null) => {
-  if (!value) return "Date unavailable";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Date unavailable" : date.toLocaleString();
+  const text = formatDateTime(value);
+  return text === "\u2014" ? "Date unavailable" : text;
 };
 const readable = (value: string) =>
   value
@@ -58,6 +62,44 @@ export default function ApprovalInboxPage() {
   const [search, setSearch] = useState("");
   const [decisionError, setDecisionError] = useState("");
   const [view, setView] = useState<"waiting" | "mine">("waiting");
+  // TC-01 (flow report 22 Dec): notices are approved on the Notices page, so they never reached this inbox.
+  // Same rule as the Notices page banner: a publisher sees notices waiting that someone else wrote and the
+  // server says they may approve. The server still enforces author-cannot-approve.
+  const currentUserId = useAppSelector((state) => state.auth.user?.id ?? "");
+  const canApproveNotices = useAppSelector((state) => {
+    const actions = state.tenantPermissions?.current?.allowedActions ?? [];
+    return ["NOTICE_PUBLISH_INSTITUTION", "NOTICE_PUBLISH_CLASS_DEPT", "NOTICE_PUBLISH_UNIVERSITY"].some(
+      (action) => actions.includes(action),
+    );
+  });
+  const activeInstitutionId = useActiveInstitutionId();
+  const [noticesWaiting, setNoticesWaiting] = useState(0);
+  useEffect(() => {
+    if (!tenantId || !activeInstitutionId || !canApproveNotices) {
+      setNoticesWaiting(0);
+      return;
+    }
+    let active = true;
+    campusOperationsApi
+      .notices(tenantId, activeInstitutionId)
+      .then((notices) => {
+        if (!active) return;
+        setNoticesWaiting(
+          notices.filter(
+            (notice) =>
+              notice.status === "PENDING_APPROVAL" &&
+              notice.created_by !== currentUserId &&
+              notice.can_approve !== false,
+          ).length,
+        );
+      })
+      .catch(() => {
+        if (active) setNoticesWaiting(0);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId, activeInstitutionId, canApproveNotices, currentUserId]);
 
   const loadInbox = useCallback(
     async (preferredId?: string) => {
@@ -257,6 +299,15 @@ export default function ApprovalInboxPage() {
             </Button>
           }
         />
+      )}
+      {view === "waiting" && noticesWaiting > 0 && (
+        <Notice tone="info">
+          <strong>
+            {noticesWaiting === 1 ? "1 notice is" : `${noticesWaiting} notices are`} waiting for your approval.
+          </strong>{" "}
+          Notices are approved on the Notices page, not in this inbox.{" "}
+          <Link to="/notices">Open notices</Link>
+        </Notice>
       )}
       {decisionError && (
         <Notice tone="danger" onDismiss={() => setDecisionError("")}>

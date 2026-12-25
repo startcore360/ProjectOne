@@ -10,6 +10,8 @@ export type SalaryTemplateComponent = { componentId: string; amount: number | nu
 export type SalaryTemplate = {
   templateId: string; staffCategory: "TEACHING" | "NON_TEACHING" | "CONTRACT";
   templateName: string; basicAmount: number; components: SalaryTemplateComponent[];
+  /** NEW-08: a fixed component equal to the basic, so pay using this template counts the basic twice. */
+  paysBasicTwice?: boolean;
 };
 export type SalaryAssignment = {
   revisionId: string; effectiveFrom: string; basicAmount: number; approvalStatus: "PENDING" | "APPROVED" | "REJECTED";
@@ -66,6 +68,14 @@ export const payrollService = {
   }) {
     const response = await api.post<SalaryTemplate>(`${base(tenantId, institutionId)}/salary-templates`, payload);
     return response.data;
+  },
+  /** NEW-08: hide a template from new salaries. Salaries already set keep their own copy. */
+  async retireSalaryTemplate(tenantId: string, institutionId: string, templateId: string) {
+    await api.post(`${base(tenantId, institutionId)}/salary-templates/${templateId}/retire`);
+  },
+  /** NEW-08: hide a component. Refused (422) while an active template still uses it. */
+  async retireSalaryComponent(tenantId: string, institutionId: string, componentId: string) {
+    await api.post(`${base(tenantId, institutionId)}/salary-components/${componentId}/retire`);
   },
   async salaryAssignments(tenantId: string, institutionId: string, staffProfileId: string) {
     const response = await api.get<SalaryAssignment[]>(`${base(tenantId, institutionId)}/salary-assignments/${staffProfileId}`);

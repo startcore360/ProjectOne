@@ -160,4 +160,46 @@ describe("PayrollPage",()=>{
     expect(sent.componentName).toBe("House rent allowance");
     expect(sent.amount).toBe(5000);
   });
+  it("NEW-08: offers to send the salary without the component that repeats the basic",async()=>{
+    vi.mocked(payrollService.salaryComponents).mockResolvedValue([
+      {componentId:"c-basic",componentName:"Basic Pay",componentKind:"EARNING",calculationBasis:"FIXED",amount:25000,percentage:null,statutory:false},{componentId:"c-hra",componentName:"HRA",componentKind:"EARNING",calculationBasis:"PERCENTAGE_OF_BASIC",amount:null,percentage:40,statutory:false},
+    ] as never);
+    vi.mocked(payrollService.salaryTemplates).mockResolvedValue([{templateId:"t1",staffCategory:"TEACHING",templateName:"Teaching staff standard",basicAmount:25000,
+      components:[{componentId:"c-basic",amount:25000,percentage:null},{componentId:"c-hra",amount:null,percentage:40}]}]);
+    vi.mocked(payrollService.salaryAssignments).mockResolvedValue([]);
+    vi.mocked(staffService.list).mockResolvedValue({items:[{id:"s1",fullName:"Asha Rao"}],page:{limit:100,nextCursor:null,hasMore:false,totalCount:1}} as never);
+    vi.mocked(payrollService.submitSalaryAssignment)
+      .mockRejectedValueOnce({isAxiosError:true,response:{status:422,data:{status:422,code:"SALARY_BASIC_DUPLICATED",error:"This salary already pays a monthly basic of 25000."}}})
+      .mockResolvedValueOnce({} as never);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("button",{name:"Set salary"}));
+    fireEvent.change(screen.getByLabelText(/Staff member/),{target:{value:"s1"}});
+    fireEvent.change(screen.getByLabelText(/Salary template/),{target:{value:"t1"}});
+    fireEvent.change(screen.getByLabelText(/Reason for salary change/),{target:{value:"New joiner salary"}});
+    fireEvent.click(screen.getByRole("button",{name:"Submit for approval"}));
+
+    const fix=await screen.findByRole("button",{name:"Leave out the repeated basic and submit"});
+    expect(screen.getByText(/also adds Basic Pay, which\s+pays basic a second time/)).toBeInTheDocument();
+    fireEvent.click(fix);
+    await vi.waitFor(()=>expect(payrollService.submitSalaryAssignment).toHaveBeenCalledTimes(2));
+    const second=vi.mocked(payrollService.submitSalaryAssignment).mock.calls[1][2] as {components:{componentId:string}[]};
+    expect(second.components.map((c)=>c.componentId)).toEqual(["c-hra"]);
+  });
+  it("FN-49: the template form warns that a 'basic' line pays basic twice and shows the monthly total",async()=>{
+    vi.mocked(payrollService.salaryComponents).mockResolvedValue([
+      {componentId:"c-basic",componentCode:"BP",componentName:"Basic Pay",componentKind:"EARNING",calculationBasis:"FIXED",amount:25000,percentage:null,statutory:false},
+      {componentId:"c-hra",componentCode:"HRA",componentName:"HRA",componentKind:"EARNING",calculationBasis:"PERCENTAGE_OF_BASIC",amount:null,percentage:40,statutory:false},
+    ] as never);
+    vi.mocked(payrollService.salaryTemplates).mockResolvedValue([]);
+    vi.mocked(payrollService.salaryAssignments).mockResolvedValue([]);
+    vi.mocked(staffService.list).mockResolvedValue({items:[],page:{limit:100,nextCursor:null,hasMore:false,totalCount:0}} as never);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("button",{name:"New template"}));
+    fireEvent.change(screen.getByLabelText(/Monthly basic salary/),{target:{value:"26000"}});
+    fireEvent.click(screen.getByLabelText("HRA"));
+    expect(screen.getByText(/Monthly earnings before deductions: ₹36,400/)).toBeInTheDocument();
+    expect(screen.queryByText(/pays basic a second time/)).toBeNull();
+    fireEvent.click(screen.getByLabelText("Basic Pay"));
+    expect(screen.getByText(/Basic Pay pays basic a second time/)).toBeInTheDocument();
+  });
 });

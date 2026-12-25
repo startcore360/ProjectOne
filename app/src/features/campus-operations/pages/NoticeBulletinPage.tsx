@@ -18,7 +18,7 @@ import {
   Tabs,
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
-import { feedback, useInstitutions } from "../../../hooks";
+import { feedback, useConfirm, useInstitutions } from "../../../hooks";
 import { campusOperationsApi, type Notice as NoticeType } from "../api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { RoleChecklist } from "../../institution-admin/components/RoleChecklist";
@@ -48,6 +48,7 @@ export default function NoticeBulletinPage() {
   const [selectedInstitution, setSelectedInstitution] = useState(activeInstitution);
   const [items, setItems] = useState<NoticeType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState("");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -68,6 +69,15 @@ export default function NoticeBulletinPage() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [approving, setApproving] = useState<NoticeType | null>(null);
   const [approveReason, setApproveReason] = useState("");
+  // TC-23: the approver may reject a waiting notice (final, with a reason); the author may withdraw it back to drafts.
+  const [rejecting, setRejecting] = useState<NoticeType | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  // FN-45: the author may correct or discard a draft.
+  const [editing, setEditing] = useState<NoticeType | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editBody, setEditBody] = useState("");
+  const [editAck, setEditAck] = useState(false);
+  const { confirm, dialog } = useConfirm();
 
   // Until the person picks one: their own institution, else the first one in the list.
   const effectiveInstitution = selectedInstitution || activeInstitution || institutions[0]?.institutionId || "";
@@ -92,10 +102,12 @@ export default function NoticeBulletinPage() {
     }
     setLoading(true);
     setError("");
+    setLoadFailed(false);
     setItems([]);
     try {
       setItems(await campusOperationsApi.notices(tenant, effectiveInstitution));
     } catch {
+      setLoadFailed(true);
       setError("We could not load the notices. Check your connection and institution access, then try again.");
     } finally {
       setLoading(false);
@@ -144,6 +156,45 @@ export default function NoticeBulletinPage() {
     catch (err) { setError(feedback.formError(err, "The notice could not be approved. The person who prepared it cannot approve it, so ask another approver.")); }
     finally { setBusy(false); }
   };
+  const reject = async (notice: NoticeType, reasonText: string) => {
+    if (!tenant || !effectiveInstitution || !reasonText.trim()) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await campusOperationsApi.rejectNotice(tenant, effectiveInstitution, notice.notice_id, reasonText.trim()); setSuccessMsg("The notice was rejected. It will not be published, and the author can see your reason."); await load(); }
+    catch (err) { const msg = feedback.formError(err, "The notice could not be rejected. Refresh the page and try again."); await load(); setError(msg); }
+    finally { setBusy(false); }
+  };
+  const withdraw = async (notice: NoticeType) => {
+    if (!tenant || !effectiveInstitution) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await campusOperationsApi.withdrawNotice(tenant, effectiveInstitution, notice.notice_id); setSuccessMsg("The notice was withdrawn and is back in your drafts. Send it for approval again when it is ready."); setFilter("draft"); await load(); }
+    catch (err) { const msg = feedback.formError(err, "The notice could not be withdrawn. It may already have been approved or rejected. Refresh the page."); await load(); setError(msg); }
+    finally { setBusy(false); }
+  };
+  const openEdit = (notice: NoticeType) => {
+    setEditTitle(notice.title); setEditBody(notice.body); setEditAck(notice.requires_acknowledgment); setEditing(notice);
+  };
+  const saveEdit = async () => {
+    if (!tenant || !effectiveInstitution || !editing || !editTitle.trim() || !editBody.trim()) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try {
+      await campusOperationsApi.updateNoticeDraft(tenant, effectiveInstitution, editing.notice_id, { title: editTitle.trim(), body: editBody.trim(), requiresAcknowledgment: editAck });
+      setEditing(null); setSuccessMsg("The draft was saved."); await load();
+    } catch (err) { setError(feedback.formError(err, "The draft could not be saved. Refresh the page and try again.")); }
+    finally { setBusy(false); }
+  };
+  const discard = async (notice: NoticeType) => {
+    if (!tenant || !effectiveInstitution) return;
+    const ok = await confirm({
+      title: `Discard the draft "${notice.title}"?`,
+      message: "It will no longer appear in your drafts. It is kept in the records and is not deleted.",
+      confirmLabel: "Discard draft",
+    });
+    if (!ok) return;
+    setBusy(true); setError(""); setSuccessMsg("");
+    try { await campusOperationsApi.discardNoticeDraft(tenant, effectiveInstitution, notice.notice_id); setSuccessMsg("The draft was discarded."); await load(); }
+    catch (err) { const msg = feedback.formError(err, "The draft could not be discarded. Refresh the page and try again."); await load(); setError(msg); }
+    finally { setBusy(false); }
+  };
   const publishSavedDraft = async (notice: NoticeType) => {
     if (!tenant || !effectiveInstitution) return;
     setBusy(true); setError(""); setSuccessMsg("");
@@ -154,11 +205,19 @@ export default function NoticeBulletinPage() {
 
   const count = (status: string) => items.filter((notice) => notice.status === status).length;
   const visible = items
-    .filter((notice) => filter === "all" || notice.status === ({ published: "PUBLISHED", draft: "DRAFT", pending: "PENDING_APPROVAL" } as Record<string, string>)[filter])
+    .filter((notice) => filter === "all" || notice.status === ({ published: "PUBLISHED", draft: "DRAFT", pending: "PENDING_APPROVAL", rejected: "REJECTED" } as Record<string, string>)[filter])
     .filter((notice) => !query.trim() || `${notice.title} ${notice.body}`.toLowerCase().includes(query.trim().toLowerCase()));
   const waitingForMe = canPublish ? items.filter((notice) => notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && notice.can_approve !== false) : [];
-  const statusTone = (status: string) => status === "PUBLISHED" ? "success" : status === "PENDING_APPROVAL" ? "warning" : "neutral";
-  const statusText = (status: string) => status === "PENDING_APPROVAL" ? "Waiting for approval" : status === "DRAFT" ? "Draft" : status === "PUBLISHED" ? "Published" : status.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  const statusTone = (status: string) => status === "PUBLISHED" ? "success" : status === "PENDING_APPROVAL" ? "warning" : status === "REJECTED" ? "danger" : "neutral";
+  // FN-48: who the notice goes to, on every card and for the approver.
+  const audienceText = (notice: NoticeType) => {
+    const kind = noticeAudienceOptions.find((option) => option.value === notice.audience_kind)?.label
+      ?? (notice.audience_kind === "PROGRAM" ? "A program" : notice.audience_kind === "SEMESTER" ? "A semester" : notice.audience_kind);
+    if (!notice.audience_label) return kind;
+    const short = kind.replace(/^A /, "");
+    return `${short.charAt(0).toUpperCase()}${short.slice(1)} – ${notice.audience_label}`;
+  };
+  const statusText = (status: string) => status === "PENDING_APPROVAL" ? "Waiting for approval" : status === "DRAFT" ? "Draft" : status === "PUBLISHED" ? "Published" : status === "REJECTED" ? "Rejected" : status.replaceAll("_", " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
   const toggle = (id: string) => setExpanded((old) => { const next = new Set(old); if (next.has(id)) next.delete(id); else next.add(id); return next; });
 
   return (
@@ -184,7 +243,7 @@ export default function NoticeBulletinPage() {
         <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
           action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
       )}
-      {error && <Notice tone="danger">{error}</Notice>}
+      {error && !loadFailed && <Notice tone="danger">{error}</Notice>}
       {successMsg && <Notice tone="success">{successMsg}</Notice>}
       {waitingForMe.length > 0 && (
         <Notice tone="warning">
@@ -199,6 +258,7 @@ export default function NoticeBulletinPage() {
             { id: "all", label: "All", count: items.length },
             { id: "published", label: "Published", count: count("PUBLISHED") },
             ...(canWrite ? [{ id: "draft", label: "Drafts", count: count("DRAFT") }, { id: "pending", label: "Waiting for approval", count: count("PENDING_APPROVAL") }] : []),
+            ...(canWrite && count("REJECTED") > 0 ? [{ id: "rejected", label: "Rejected", count: count("REJECTED") }] : []),
           ]} />
           <div className="notice-toolbar">
             <SearchBox label="Search" value={query} onChange={setQuery} placeholder="Search by title or message" />
@@ -208,6 +268,9 @@ export default function NoticeBulletinPage() {
             <div className="notice-loading" role="status" aria-label="Loading notices">
               {[0, 1, 2].map((n) => <SkeletonCard key={n}><SkeletonText height="1.25rem" width="40%" /><SkeletonText lines={2} height="0.875rem" /></SkeletonCard>)}
             </div>
+          ) : loadFailed && items.length === 0 ? (
+            <ErrorState title="Notices did not load" message="We could not load the notices. Check your connection and try again."
+              action={<Button variant="secondary" size="sm" onClick={() => void load()}>Retry</Button>} />
           ) : visible.length === 0 ? (
             <EmptyState
               title={items.length === 0 ? "No notices yet" : "No notices match"}
@@ -229,15 +292,26 @@ export default function NoticeBulletinPage() {
                         <Badge tone={statusTone(notice.status)}>{statusText(notice.status)}</Badge>
                       </span>
                     </header>
-                    {notice.published_at && <p className="notice-card__meta">Published {new Date(notice.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</p>}
+                    <p className="notice-card__meta">
+                      {notice.published_at ? `Published ${new Date(notice.published_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · ` : ""}Audience: {audienceText(notice)}
+                    </p>
+                    {notice.status === "REJECTED" && (
+                      <Notice tone="danger" inline>
+                        Rejected{notice.rejected_at ? ` on ${new Date(notice.rejected_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}. Reason: {notice.rejected_reason || "no reason given"}. It will not be published. Write a new notice if it is still needed.
+                      </Notice>
+                    )}
                     <p className={"notice-card__body" + (long && !open ? " notice-card__body--clamped" : "")}>{notice.body}</p>
                     {long && <Button size="sm" variant="tertiary" onClick={() => toggle(notice.notice_id)} aria-expanded={open}>{open ? "Show less" : "Show more"}</Button>}
                     <footer className="notice-card__footer">
-                      {notice.status === "PUBLISHED" && <span className="notice-card__meta">Read by {notice.read_receipt_count}</span>}
+                      {notice.status === "PUBLISHED" && <span className="notice-card__meta">{notice.requires_acknowledgment ? `Acknowledged by ${notice.read_receipt_count}` : "No acknowledgement asked"}</span>}
                       <span className="notice-card__actions">
                         {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>{submitOnly ? "Send for approval" : "Publish draft"}</Button>}
+                        {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" variant="secondary" onClick={() => openEdit(notice)} disabled={busy}>Edit</Button>}
+                        {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" variant="tertiary" onClick={() => void discard(notice)} disabled={busy}>Discard</Button>}
                         {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && notice.can_approve !== false && <Button size="sm" onClick={() => { setApproveReason(""); setApproving(notice); }} busy={busy}>Approve and publish</Button>}
+                        {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && notice.can_approve !== false && <Button size="sm" variant="danger" onClick={() => { setRejectReason(""); setRejecting(notice); }} disabled={busy}>Reject</Button>}
                         {notice.status === "PENDING_APPROVAL" && notice.created_by === currentUserId && <span className="notice-card__meta">Waiting for approval. Another person who can publish notices here (for example the Principal or another admin) must approve it. You cannot approve your own notice.</span>}
+                        {notice.status === "PENDING_APPROVAL" && notice.created_by === currentUserId && <Button size="sm" variant="secondary" onClick={() => void withdraw(notice)} busy={busy}>Withdraw</Button>}
                         {notice.requires_acknowledgment && notice.status === "PUBLISHED" && !notice.acknowledged && (
                           <Button size="sm" variant="secondary" onClick={async () => {
                             try { await campusOperationsApi.acknowledge(tenant, effectiveInstitution, notice.notice_id); await load(); }
@@ -299,6 +373,29 @@ export default function NoticeBulletinPage() {
           </footer>
         </Form>
       </Modal>
+      <Modal isOpen={Boolean(rejecting)} onClose={() => setRejecting(null)} size="md" title="Reject this notice"
+        description={rejecting ? `"${rejecting.title}" will not be published. This cannot be undone; the author sees your reason and can write a new notice.` : undefined}>
+        <Form className="app-form" onSubmit={(e) => { e.preventDefault(); if (rejecting && rejectReason.trim()) { const target = rejecting; setRejecting(null); void reject(target, rejectReason); } }}>
+          <TextAreaField id="notice-reject-reason" label="Reason for rejecting" hint="The author will see this reason." rows={3} required maxLength={1000} value={rejectReason} onChange={(event) => setRejectReason(event.target.value)} />
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setRejecting(null)}>Cancel</Button>
+            <Button type="submit" variant="danger" disabled={!rejectReason.trim()}>Reject notice</Button>
+          </footer>
+        </Form>
+      </Modal>
+      <Modal isOpen={Boolean(editing)} onClose={() => setEditing(null)} size="md" title="Edit draft"
+        description="Change the title or the message. To change who receives it, discard this draft and write a new notice.">
+        <Form className="app-form" onSubmit={(e) => { e.preventDefault(); void saveEdit(); }}>
+          <TextField id="notice-edit-title" label="Title" required maxLength={160} value={editTitle} onChange={(event) => setEditTitle(event.target.value)} />
+          <TextAreaField id="notice-edit-body" label="Message" rows={6} required maxLength={4000} value={editBody} onChange={(event) => setEditBody(event.target.value)} />
+          <CheckboxField id="notice-edit-ack" label="Ask readers to confirm they have read it" checked={editAck} onChange={(event) => setEditAck(event.target.checked)} />
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button type="submit" disabled={busy || !editTitle.trim() || !editBody.trim()} busy={busy}>Save draft</Button>
+          </footer>
+        </Form>
+      </Modal>
+      {dialog}
     </div>
   );
 }

@@ -44,6 +44,19 @@ public class ResultPublicationController {
         return service.publications(tenantId,principal(auth,tenantId),institutionId);
     }
 
+    /** BLK-09: exam cycles with per-class readiness (approved / waiting / missing marks, published). */
+    @GetMapping("/exam-cycles")
+    public List<Map<String,Object>> examCycles(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.examCycleReadiness(tenantId,principal(auth,tenantId),institutionId);
+    }
+
+    /** BLK-09: D5 publishResults for an exam cycle (same operation as POST /v1/tenants/{tenantId}/result-publications). */
+    @PostMapping("/publications")
+    public ResponseEntity<Map<String,Object>> publish(@PathVariable UUID tenantId,@Valid @RequestBody PublishResultsRequest request,Authentication auth) {
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
+                .body(service.publishExamCycle(tenantId,principal(auth,tenantId),request.institutionId(),request.examCycleId(),request.sectionId()));
+    }
+
     @PostMapping("/publications/{publicationId}/withdraw")
     public Map<String,Object> withdraw(@PathVariable UUID tenantId,@PathVariable UUID publicationId,
             @Valid @RequestBody WithdrawalRequest request,Authentication auth) {
@@ -68,4 +81,7 @@ public class ResultPublicationController {
     }
 
     public record WithdrawalRequest(@NotBlank String reason) {}
+    /** sectionId empty = the whole exam (unit OD-26). */
+    public record PublishResultsRequest(@jakarta.validation.constraints.NotNull UUID institutionId,
+            @jakarta.validation.constraints.NotNull UUID examCycleId, UUID sectionId) {}
 }

@@ -399,6 +399,24 @@ class RegB3SignInTest {
     }
 
     @Test
+    @DisplayName("Student whose Keycloak account is not fully set up is told to contact the admin, never sent to authenticator set-up")
+    void studentAccountNotFullySetUpIsNotSentToAuthenticatorSetup() {
+        studentIdResolvesToKeycloakUser();
+        accountResolves(account(UserType.STUDENT, null));
+        holdsRole("STUDENT_SCHOOL");
+        passwordVerified("stu.kc.user", passwordOnly());
+        when(keycloakAuthClient.login(REALM, "stu.kc.user", "pw"))
+                .thenThrow(new KeycloakAuthClient.AccountSetupRequiredException());
+
+        AuthChallengeException ex = challenge(catchThrowable(() ->
+                authService.login(httpRequest, "S2024001", "pw", "127.0.0.1")));
+
+        assertThat(ex.getStatus()).isEqualTo(403);
+        assertThat(ex.getCode()).isEqualTo("ACCOUNT_SETUP_INCOMPLETE");
+        verify(keycloakAdminClient, never()).startOtpEnrolment(any(), any());
+    }
+
+    @Test
     @DisplayName("REG-I02-4: college student ID with a wrong password gives 401")
     void regI02_4_studentIdWrongPassword() {
         studentIdResolvesToKeycloakUser();

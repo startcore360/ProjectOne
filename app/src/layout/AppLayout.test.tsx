@@ -176,6 +176,23 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     expect(within(nav).getByRole("link", { name: /Overview/i })).toBeInTheDocument();
   });
 
+  it("gives a parent the Family space menu (D10): Your child sections, filtered by the parent's actions", () => {
+    const parentActions = ["ATTENDANCE_VIEW_OWN", "RESULT_VIEW_OWN", "FEE_VIEW_OWN", "STUDENT_LEAVE_APPLY"];
+    mockCanTenantAny.mockImplementation((actions: readonly string[]) => actions.some((a) => parentActions.includes(a)));
+    renderLayout({ ...UNIVERSITY_ADMIN, id: "g1", displayName: "Ravi", userType: "GUARDIAN", roleCode: "PARENT_SCHOOL", roleName: "Parent (School)" },
+      "/guardian/portal?view=fees");
+    const nav = sidebar();
+    expect(within(nav).getByRole("link", { name: /Overview/i })).toBeInTheDocument();
+    expect(within(nav).getByRole("link", { name: /Attendance/i })).toHaveAttribute("href", "/guardian/portal?view=attendance");
+    expect(within(nav).getByRole("link", { name: /Results/i })).toHaveAttribute("href", "/guardian/portal?view=results");
+    expect(within(nav).getByRole("link", { name: /Medical exemption/i })).toBeInTheDocument();
+    // A parent cannot open the notice board (no notice action), so it is not offered.
+    expect(within(nav).queryByRole("link", { name: /Notices/i })).not.toBeInTheDocument();
+    // Only the section being viewed is marked current.
+    expect(within(nav).getByRole("link", { name: /Fees & receipts/i })).toHaveClass("is-active");
+    expect(within(nav).getByRole("link", { name: /Attendance/i })).not.toHaveClass("is-active");
+  });
+
   it("names the structure page for the level: classes for a school, academic structure for a college", () => {
     mockCanTenantAny.mockReturnValue(true);
     const school = renderLayout({ ...UNIVERSITY_ADMIN, roleCode: "SCHOOL_ADMIN", roleName: "School Admin" });

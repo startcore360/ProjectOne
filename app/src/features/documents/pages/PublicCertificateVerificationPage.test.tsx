@@ -23,12 +23,22 @@ describe("PublicCertificateVerificationPage (CI-026)", () => {
     vi.clearAllMocks();
   });
 
-  it("guides the user when they type the short certificate number instead of the code", async () => {
+  it("sends the printed certificate number to the server (CI-026, decided 22 Dec)", async () => {
+    vi.mocked(documentsApi.verifyCertificate).mockResolvedValue({
+      status: "VALID",
+      studentName: "Aarav",
+      programName: "Grade 1",
+      certificateType: "Bonafide certificate",
+      issuedAt: "2026-12-15T10:00:00Z",
+      institutionName: "Claude Institution",
+    } as never);
     renderPage();
-    fireEvent.change(screen.getByLabelText(/Verification code/), { target: { value: "EDU/2026/0012" } });
+    fireEvent.change(screen.getByLabelText(/Certificate number or verification code/), {
+      target: { value: " CERT-2026-12-15-3E41223B " },
+    });
     fireEvent.click(screen.getByRole("button", { name: /Verify certificate/ }));
-    expect(await screen.findByText(/looks like the certificate number/i)).toBeInTheDocument();
-    expect(documentsApi.verifyCertificate).not.toHaveBeenCalled();
+    await waitFor(() => expect(documentsApi.verifyCertificate).toHaveBeenCalledWith("CERT-2026-12-15-3E41223B"));
+    expect(await screen.findByText("Valid")).toBeInTheDocument();
   });
 
   it("verifies when a full-length code is entered", async () => {
@@ -41,7 +51,7 @@ describe("PublicCertificateVerificationPage (CI-026)", () => {
       institutionName: "Claude School",
     } as never);
     renderPage();
-    fireEvent.change(screen.getByLabelText(/Verification code/), { target: { value: LONG_CODE } });
+    fireEvent.change(screen.getByLabelText(/Certificate number or verification code/), { target: { value: LONG_CODE } });
     fireEvent.click(screen.getByRole("button", { name: /Verify certificate/ }));
     await waitFor(() => expect(documentsApi.verifyCertificate).toHaveBeenCalledWith(LONG_CODE));
     expect(await screen.findByText("Asha Rao")).toBeInTheDocument();

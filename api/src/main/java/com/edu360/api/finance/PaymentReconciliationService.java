@@ -364,9 +364,11 @@ public class PaymentReconciliationService {
             // NEW-03: auto-create a default receipt sequence on first use instead of failing, the same
             // as the offline payment path (OfflinePaymentService). Serialised by an advisory lock
             // because there is no unique constraint on (institution_id, financial_year).
-            jdbc.update("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))",
+            // BLK-04: run the lock as a query. jdbc.update() rejects a statement that returns a row
+            // ("A result was returned when none was expected"), which failed every first payment with HTTP 422.
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))",
                     new MapSqlParameterSource().addValue("k",
-                            tenantId + ":" + institutionId + ":" + financialYear));
+                            tenantId + ":" + institutionId + ":" + financialYear), rs -> null);
             prefix = jdbc.query("""
                 SELECT prefix FROM app.receipt_sequence
                  WHERE tenant_id=:tenantId AND institution_id=:institutionId AND financial_year=:financialYear

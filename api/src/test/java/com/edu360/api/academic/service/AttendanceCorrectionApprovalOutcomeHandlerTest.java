@@ -84,4 +84,49 @@ class AttendanceCorrectionApprovalOutcomeHandlerTest {
         verify(jdbc).update(contains("UPDATE app.attendance_correction_request"),any(Object[].class));
         verify(jdbc,never()).update(contains("UPDATE app.attendance_entry"),any(Object[].class));
     }
+
+    @Test
+    void fn22WholeSessionCancelMarksTheSessionThenEveryEntryNotHeld() {
+        UUID tenantId=UUID.randomUUID(),requestId=UUID.randomUUID(),approver=UUID.randomUUID();
+        UUID institution=UUID.randomUUID(),session=UUID.randomUUID();
+        ApprovalRequest request=ApprovalRequest.builder().subjectType("ATTENDANCE_CORRECTION_REQUEST").subjectId(requestId).build();
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+        when(jdbc.update(contains("UPDATE app.attendance_correction_request"),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForMap(contains("not_held_lines"),any(Object[].class))).thenReturn(Map.of(
+                "institution_id",institution,"attendance_session_id",session,"lines",2L,"not_held_lines",2L,"entries",2L));
+
+        handler.apply(tenantId,request,true,approver);
+
+        org.mockito.InOrder order=org.mockito.Mockito.inOrder(jdbc);
+        order.verify(jdbc).update(contains("UPDATE app.attendance_session SET held_status='NOT_HELD'"),eq(approver),eq(tenantId),eq(institution),eq(session));
+        order.verify(jdbc).update(contains("UPDATE app.attendance_entry SET status='NOT_HELD'"),eq(approver),eq(tenantId),eq(institution),eq(session));
+    }
+
+    @Test
+    void fn22AOneStudentCorrectionNeverTouchesTheSession() {
+        UUID tenantId=UUID.randomUUID(),requestId=UUID.randomUUID(),approver=UUID.randomUUID();
+        ApprovalRequest request=ApprovalRequest.builder().subjectType("ATTENDANCE_CORRECTION_REQUEST").subjectId(requestId).build();
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+        when(jdbc.update(contains("UPDATE app.attendance_correction_request"),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForMap(contains("not_held_lines"),any(Object[].class))).thenReturn(Map.of(
+                "institution_id",UUID.randomUUID(),"attendance_session_id",UUID.randomUUID(),"lines",1L,"not_held_lines",0L,"entries",2L));
+
+        handler.apply(tenantId,request,true,approver);
+
+        verify(jdbc,never()).update(contains("UPDATE app.attendance_session"),any(Object[].class));
+    }
+
+    @Test
+    void fn22StudentsAddedAfterTheRequestMakeItStale() {
+        UUID tenantId=UUID.randomUUID(),requestId=UUID.randomUUID(),approver=UUID.randomUUID();
+        ApprovalRequest request=ApprovalRequest.builder().subjectType("ATTENDANCE_CORRECTION_REQUEST").subjectId(requestId).build();
+        when(jdbc.queryForObject(anyString(),eq(Integer.class),any(Object[].class))).thenReturn(0);
+        when(jdbc.update(contains("UPDATE app.attendance_correction_request"),any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForMap(contains("not_held_lines"),any(Object[].class))).thenReturn(Map.of(
+                "institution_id",UUID.randomUUID(),"attendance_session_id",UUID.randomUUID(),"lines",2L,"not_held_lines",2L,"entries",3L));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(()->handler.apply(tenantId,request,true,approver))
+                .isInstanceOf(com.edu360.api.exception.BusinessRuleViolationException.class)
+                .hasMessageContaining("Students were added");
+    }
 }

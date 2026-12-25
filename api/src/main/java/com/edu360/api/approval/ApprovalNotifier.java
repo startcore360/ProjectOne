@@ -47,6 +47,9 @@ public class ApprovalNotifier {
         if (p.startsWith("PAYROLL_RUN")) return "monthly payroll";
         if (p.startsWith("PAYROLL_UNLOCK")) return "payroll unlock";
         if (p.equals("STAFF_BANK_CHANGE")) return "bank account change";
+        // QA TC-22: workflow codes such as TEACHER_LEAVE_SCHOOL must read as plain words, not "teacher leave school".
+        if (p.contains("LEAVE") && !p.contains("DELEGATION")) return "leave request";
+        if (p.startsWith("MARKS_")) return "exam marks";
         return switch (p) {
             case "FEE_STRUCTURE" -> "fee structure";
             case "CONCESSION" -> "fee concession";
@@ -63,12 +66,28 @@ public class ApprovalNotifier {
         };
     }
 
+    /** UX-39: "A leave request" / "An exam marks" never: "Exam marks" (plural) take no article. */
+    static String withArticle(String label) {
+        if (isPlural(label)) return Character.toUpperCase(label.charAt(0)) + label.substring(1);
+        return ("aeiou".indexOf(Character.toLowerCase(label.charAt(0))) >= 0 ? "An " : "A ") + label;
+    }
+
+    /** UX-39: "was" / "were" to match the label. */
+    static String wasOrWere(String label) {
+        return isPlural(label) ? "were" : "was";
+    }
+
+    private static boolean isPlural(String label) {
+        return label.endsWith("marks");
+    }
+
     /** Tells the holders of {@code roleCode} that a request is waiting for them. */
     public void notifyApprovers(UUID tenantId, UUID institutionId, String roleCode, UUID requestId,
             String processCode, int stepNo, UUID requesterUserId) {
         if (jdbc == null || notifier == null || roleCode == null) return;
         String title = "Waiting for your approval: " + label(processCode);
-        String body = "A " + label(processCode) + " needs your decision. Open Approvals to review it.";
+        String body = withArticle(label(processCode)) + (isPlural(label(processCode)) ? " need" : " needs")
+                + " your decision. Open Approvals to review it.";
         for (UUID user : holders(tenantId, institutionId, roleCode)) {
             if (user.equals(requesterUserId)) continue;
             notifier.notify(tenantId, user, institutionId, "APPROVAL_WAITING", title, body,
@@ -81,7 +100,7 @@ public class ApprovalNotifier {
     public void notifyRequester(UUID tenantId, UUID institutionId, UUID requestId, String processCode,
             UUID requesterUserId, UUID decidedBy, boolean approved, String remark) {
         if (notifier == null || requesterUserId == null) return;
-        String title = "Your " + label(processCode) + " was " + (approved ? "approved" : "rejected");
+        String title = "Your " + label(processCode) + " " + wasOrWere(label(processCode)) + " " + (approved ? "approved" : "rejected");
         String body = approved ? "It has been approved and applied."
                 : "Reason: " + (remark == null || remark.isBlank() ? "no reason given" : remark.trim())
                         + ". You can correct it and submit it again.";
@@ -96,7 +115,7 @@ public class ApprovalNotifier {
             UUID requesterUserId) {
         if (jdbc == null || notifier == null) return;
         String title = "No approver for: " + label(processCode);
-        String body = "A " + label(processCode) + " cannot be approved because no approver is set up. "
+        String body = withArticle(label(processCode)) + " cannot be approved because no approver is set up. "
                 + "Add a Principal or Management post, then ask for it to be sent again.";
         for (String role : List.of("SCHOOL_ADMIN", "MANAGEMENT")) {
             for (UUID user : holders(tenantId, institutionId, role)) {

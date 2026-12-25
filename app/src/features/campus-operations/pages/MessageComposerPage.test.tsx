@@ -5,7 +5,7 @@ import { clearInstitutionsCache } from "../../../hooks";
 const mockState = vi.hoisted(() => ({ auth: { user: { tenantId: "tenant-1" } }, institutionType: "SCHOOL", tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["MESSAGE_SEND","DELIVERY_FAILURES_VIEW"] } } }));
 import { campusOperationsApi } from "../api/campusOperationsApi";
 vi.mock("../../../store/hooks",()=>({useAppSelector:(fn:(state:typeof mockState)=>unknown)=>fn(mockState)}));
-vi.mock("../api/campusOperationsApi",()=>({campusOperationsApi:{dispatch:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER",message:"Messages are saved but not sent yet. Ask your Admin to connect a provider."}),dispatchGroup:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER"}),dispatchHistory:vi.fn().mockResolvedValue([]),messageTemplates:vi.fn().mockResolvedValue([{id:"template-1",template_code:"PARENT_UPDATE",channel:"IN_APP",subject:null,body:"Hello {{child_name}}"}]),messageAudiences:vi.fn().mockResolvedValue([{value:"class-1",label:"Grade 7"}]),saveMessageTemplate:vi.fn().mockResolvedValue({status:"SAVED"}),studentChoices:vi.fn().mockResolvedValue([{studentProfileId:"student-1",fullName:"Asha Rao",studentCode:"S-1",classLabel:"Grade 1 - A",hasSignIn:false,reachable:true}])}}));
+vi.mock("../api/campusOperationsApi",()=>({campusOperationsApi:{dispatch:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER",message:"Messages are saved but not sent yet. Ask your Admin to connect a provider."}),dispatchGroup:vi.fn().mockResolvedValue({status:"WAITING_PROVIDER"}),dispatchHistory:vi.fn().mockResolvedValue([]),myDispatches:vi.fn().mockResolvedValue([{id:"d-1",channel:"IN_APP",status:"DELIVERED",recipient:"Parent One",message_body:"Holiday tomorrow",failure_reason:null,sent_at:null,delivered_at:"2026-12-22T11:00:00Z",created_at:"2026-12-22T10:59:00Z"}]),messageTemplates:vi.fn().mockResolvedValue([{id:"template-1",template_code:"PARENT_UPDATE",channel:"IN_APP",subject:null,body:"Hello {{child_name}}"}]),messageAudiences:vi.fn().mockResolvedValue([{value:"class-1",label:"Grade 7"}]),saveMessageTemplate:vi.fn().mockResolvedValue({status:"SAVED"}),studentChoices:vi.fn().mockResolvedValue([{studentProfileId:"student-1",fullName:"Asha Rao",studentCode:"S-1",classLabel:"Grade 1 - A",hasSignIn:false,reachable:true}])}}));
 vi.mock("../../user-management/api/userManagementService",()=>({userManagementService:{listUsers:vi.fn().mockResolvedValue({data:{users:[{userAccountId:"user-1",displayName:"Parent One",email:"parent@example.test",userType:"PARENT"}]}})}}));
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "inst-1"}));
 vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn().mockImplementation(async()=>({items:[{institutionId:"inst-1",institutionType:mockState.institutionType}]}))}}));
@@ -58,5 +58,27 @@ describe("MessageComposerPage",()=>{
     await screen.findByText("Messages are saved but not sent yet. Ask your Admin to connect a provider.");
     expect(campusOperationsApi.dispatch).toHaveBeenLastCalledWith("tenant-1",expect.objectContaining({recipientStudentId:"student-1"}));
     expect(screen.queryByText(/Dispatch queued:/)).not.toBeInTheDocument();
+  });
+  it("lists the sender's own messages under My sent messages (retest 22 Dec)",async()=>{
+    render(<MessageComposerPage/>);
+    expect(await screen.findByText("My sent messages")).toBeInTheDocument();
+    expect(await screen.findByText("Holiday tomorrow")).toBeInTheDocument();
+    expect(campusOperationsApi.myDispatches).toHaveBeenCalledWith("tenant-1","inst-1");
+  });
+  it("sends text that reached the box through a paste or input event, and only once on a double click",async()=>{
+    let finish:(v:unknown)=>void=()=>{};
+    vi.mocked(campusOperationsApi.dispatch).mockClear().mockImplementationOnce(()=>new Promise((resolve)=>{finish=resolve;}) as never);
+    render(<MessageComposerPage/>);
+    fireEvent.change(await screen.findByLabelText(/^Recipient/),{target:{value:"user:user-1"}});
+    const box=screen.getByLabelText("Message *") as HTMLTextAreaElement;
+    box.value="Pasted notice";
+    fireEvent.input(box);
+    const button=screen.getByRole("button",{name:"Queue dispatch"});
+    fireEvent.click(button);
+    fireEvent.click(button);
+    finish({status:"QUEUED"});
+    await screen.findByText(/Message saved to the dispatch queue/);
+    expect(campusOperationsApi.dispatch).toHaveBeenCalledTimes(1);
+    expect(campusOperationsApi.dispatch).toHaveBeenCalledWith("tenant-1",expect.objectContaining({body:"Pasted notice"}));
   });
 });

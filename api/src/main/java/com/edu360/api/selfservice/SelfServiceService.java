@@ -1,6 +1,8 @@
 package com.edu360.api.selfservice;
 
+import com.edu360.api.campusops.NoticeAudienceFilter;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -142,13 +144,34 @@ public class SelfServiceService {
                         r.getStatus(),
                         r.getCreatedAt(),
                         r.getApprovalRequestId(),
-                        r.getLossOfPayDays()
+                        r.getLossOfPayDays(),
+                        "REJECTED".equals(r.getStatus()) ? rejectionRemark(tenantId, r.getApprovalRequestId()) : null
                 ))
                 .toList();
     }
 
+    /** UX-05: the remark of the step that rejected the request, so the table can show why. */
+    private String rejectionRemark(UUID tenantId, UUID approvalRequestId) {
+        if (jdbcTemplate == null || approvalRequestId == null) return null;
+        try {
+            return jdbcTemplate.query("""
+                    SELECT remark FROM app.approval_step
+                     WHERE tenant_id=? AND approval_request_id=? AND decision='REJECTED'
+                     ORDER BY step_no DESC LIMIT 1
+                    """, rs -> rs.next() ? rs.getString(1) : null, tenantId, approvalRequestId);
+        } catch (org.springframework.dao.DataAccessException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * FN-48: the notices this person may read. Notice-board items ({@code app.notice_bulletin}) pass two checks: the
+     * target roles (when any are set) and the audience rule shared with the institution notice board
+     * ({@link NoticeAudienceFilter}), so a "Staff only" notice never reaches a student or a parent. The user type must
+     * come from the authenticated principal.
+     */
     @Transactional(readOnly = true)
-    public List<NoticeDto> getNotices(UUID tenantId, UUID userId) {
+    public List<NoticeDto> getNotices(UUID tenantId, UUID userId, UserType userType) {
         authorizeSelfService(tenantId, userId);
         List<NoticeDto> notices = new java.util.ArrayList<>(noticeRepository.findByIdTenantIdAndStatusOrderByCreatedAtDesc(tenantId, "PUBLISHED")
                 .stream()
@@ -156,6 +179,9 @@ public class SelfServiceService {
                 .toList());
         if (jdbcTemplate != null) {
             String role = java.util.Objects.toString(TenantContext.currentActiveRoleCode(), "");
+            NoticeAudienceFilter.Clause audience = NoticeAudienceFilter.forViewer(userType, userId);
+            List<Object> args = new java.util.ArrayList<>(List.of(userId, tenantId, role));
+            args.addAll(audience.params());
             notices.addAll(jdbcTemplate.query("""
                 SELECT n.id,n.institution_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,
                        EXISTS(SELECT 1 FROM app.notice_acknowledgment a WHERE a.tenant_id=n.tenant_id AND a.notice_id=n.id AND a.user_id=?) AS acknowledged
@@ -163,12 +189,12 @@ public class SelfServiceService {
                  WHERE n.tenant_id=? AND n.status='PUBLISHED'
                    AND (n.expires_at IS NULL OR n.expires_at>now())
                    AND (n.target_roles_json='[]'::jsonb OR jsonb_exists(n.target_roles_json, ?))
-                """, (rs, row) -> new NoticeDto(
+                """ + audience.sql(), (rs, row) -> new NoticeDto(
                     rs.getObject("id", UUID.class), rs.getBoolean("is_urgent") ? "URGENT" : "INSTITUTION",
                     "CIRCULAR", rs.getString("title"), rs.getString("body"), "NOTICE_BULLETIN",
                     rs.getTimestamp("published_at")==null?null:rs.getTimestamp("published_at").toInstant(),
                     rs.getObject("institution_id", UUID.class),rs.getBoolean("requires_acknowledgment"),rs.getBoolean("acknowledged")),
-                    userId,tenantId,role));
+                    args.toArray()));
         }
         return notices.stream().sorted(java.util.Comparator.comparing(NoticeDto::publishedAt,
                 java.util.Comparator.nullsLast(java.util.Comparator.reverseOrder()))).toList();

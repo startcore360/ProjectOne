@@ -6,10 +6,10 @@ import {
 } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
-import { useInstitutions } from "../../../hooks";
+import { useConfirm, useInstitutions } from "../../../hooks";
 import { staffService, type StaffProfile } from "../../institution-admin/api/staffService";
 import { getApiErrorMessage } from "../../../services/apiHelper";
-import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
+import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryTemplateComponent, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
 import "./PayrollPage.css";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
@@ -56,6 +56,9 @@ export default function PayrollPage() {
   const [dialog, setDialog] = useState<"" | "component" | "template" | "assignment">("");
   // A pop-up's error stays in that pop-up and is cleared when a pop-up opens or closes.
   const [dialogError, setDialogError] = useState("");
+  // NEW-08 (retest 22 Dec): a template whose fixed earning repeats the basic is refused (SALARY_BASIC_DUPLICATED).
+  // The dialog then offers to send the salary without that repeated component, so basic is paid once.
+  const [repeatedBasic, setRepeatedBasic] = useState<SalaryTemplateComponent[]>([]);
   const [salaryErrors, setSalaryErrors] = useState<{ staff?: string; template?: string; effectiveFrom?: string; reason?: string }>({});
   useEffect(() => { setDialogError(""); setSalaryErrors({}); }, [dialog]);
   const [feedback, setFeedback] = useState<Feedback | null>(null);
@@ -82,6 +85,7 @@ export default function PayrollPage() {
   });
   const [paymentDraft, setPaymentDraft] = useState({ paymentReference: "", paymentDate: getLocalDateString() });
   const [unlockReason, setUnlockReason] = useState("");
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const activeTab: TabId = tabItems.some((item) => item.id === tab)
     ? tab : ((tabItems[0]?.id as TabId | undefined) ?? "salary");
@@ -237,6 +241,31 @@ export default function PayrollPage() {
     } finally { setWorking(false); }
   };
 
+  // NEW-08 (retest 22 Dec): a template or component built wrongly (e.g. basic pay counted twice) could not be
+  // removed, so salaries could never be set. Retiring hides it from new salaries; existing salaries keep their copy.
+  const retire = async (kind: "template" | "component", id: string, name: string) => {
+    if (!tenantId || !institutionId) return;
+    const ok = await confirm({
+      title: kind === "template" ? `Retire the template "${name}"?` : `Retire the component "${name}"?`,
+      message: kind === "template"
+        ? "It will no longer be offered when you set a salary. Salaries already set with it do not change."
+        : "It will no longer be offered in new templates. Salaries already set with it do not change.",
+      confirmLabel: kind === "template" ? "Retire template" : "Retire component",
+      confirmTone: "danger",
+    });
+    if (!ok) return;
+    setWorking(true);
+    setFeedback(null);
+    try {
+      if (kind === "template") await payrollService.retireSalaryTemplate(tenantId, institutionId, id);
+      else await payrollService.retireSalaryComponent(tenantId, institutionId, id);
+      await loadInstitutionData(institutionId);
+      setFeedback({ tone: "success", message: kind === "template" ? `The template "${name}" was retired.` : `The component "${name}" was retired.` });
+    } catch (err) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    } finally { setWorking(false); }
+  };
+
   const submitSalaryAssignment = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !institutionId) return;
@@ -251,14 +280,20 @@ export default function PayrollPage() {
       return;
     }
     setSalaryErrors({});
+    await sendSalary(selectedTemplate.components);
+  };
+
+  const sendSalary = async (componentsToSend: SalaryTemplateComponent[]) => {
+    if (!tenantId || !institutionId || !selectedTemplate) return;
     setWorking(true);
     setFeedback(null);
     setDialogError("");
+    setRepeatedBasic([]);
     try {
       await payrollService.submitSalaryAssignment(tenantId, institutionId, {
         institutionId, staffProfileId: selectedStaffId, effectiveFrom: assignmentDraft.effectiveFrom,
         basicAmount: selectedTemplate.basicAmount, salaryTemplateId: selectedTemplate.templateId,
-        components: selectedTemplate.components, reason: assignmentDraft.reason.trim(),
+        components: componentsToSend, reason: assignmentDraft.reason.trim(),
       });
       await loadSalaryHistory(selectedStaffId);
       setAssignmentDraft({ templateId: "", effectiveFrom: getLocalDateString(), reason: "" });
@@ -266,8 +301,29 @@ export default function PayrollPage() {
       setFeedback({ tone: "success", message: "Salary change submitted. It remains pending and will take effect only after an independent approval." });
     } catch (err) {
       setDialogError(getApiErrorMessage(err));
+      const code = (err as { response?: { data?: { code?: string } } })?.response?.data?.code;
+      if (code === "SALARY_BASIC_DUPLICATED") {
+        // Same rule as the server (FN-49): a fixed earning called "basic", or one equal to the basic, repeats the basic.
+        setRepeatedBasic(componentsToSend.filter((item) => isRepeatedBasic(item, selectedTemplate.basicAmount)));
+      }
     } finally { setWorking(false); }
   };
+
+  const componentMeta = (componentId: string) => components.find((item) => item.componentId === componentId);
+  const isRepeatedBasic = (item: SalaryTemplateComponent, basic: number) => {
+    const meta = componentMeta(item.componentId);
+    if (item.percentage != null || item.amount == null || (meta && meta.componentKind !== "EARNING")) return false;
+    const named = `${meta?.componentCode ?? ""} ${meta?.componentName ?? ""}`.toLowerCase().includes("basic");
+    return named || Number(item.amount) === Number(basic);
+  };
+  /** FN-49: the whole monthly pay before deductions, so the admin sees what will be paid. */
+  const monthlyEarnings = (template: SalaryTemplate) => template.components.reduce((total, item) => {
+    if (componentMeta(item.componentId)?.componentKind === "DEDUCTION") return total;
+    const line = item.amount != null ? Number(item.amount) : Math.round(Number(template.basicAmount) * Number(item.percentage ?? 0)) / 100;
+    return total + line;
+  }, Number(template.basicAmount));
+  const componentLabel = (componentId: string) =>
+    components.find((item) => item.componentId === componentId)?.componentName ?? "the repeated component";
 
   const createDraft = async () => {
     if (!tenantId || !institutionId) return;
@@ -397,6 +453,7 @@ export default function PayrollPage() {
 
   return (
     <div className="app-page payroll-page">
+      {confirmDialog}
       <PageHeader title="Salary & payroll"
         description={`Set up staff salary rules, prepare a monthly payroll preview and securely share payslips for this ${orgLabel}.`}
         actions={<SelectField autoSingle id="payroll-institution" label="Institution" value={institutionId}
@@ -415,12 +472,13 @@ export default function PayrollPage() {
               <Panel title="Salary components" description="Earnings and deductions, as a fixed amount or a share of basic pay."
                 action={<Button onClick={() => setDialog("component")}>Add component</Button>}>
                 {components.length === 0 ? <EmptyState title="No salary components yet" description="Add an earning or deduction to start building a salary template." /> : (
-                  <DataTable headers={["Name", "Type", "Amount", "Statutory"]}>
+                  <DataTable headers={["Name", "Type", "Amount", "Statutory", "Actions"]}>
                     {components.map((item) => <tr key={item.componentId}>
                       <td><strong>{item.componentName}</strong></td>
                       <td>{humanize(item.componentKind)}</td>
                       <td>{item.calculationBasis === "FIXED" ? money(item.amount) : `${item.percentage ?? 0}% of basic`}</td>
                       <td>{item.statutory ? <Badge tone="warning">Statutory</Badge> : "No"}</td>
+                      <td><Button size="sm" variant="secondary" disabled={working} onClick={() => void retire("component", item.componentId, item.componentName)}>Retire</Button></td>
                     </tr>)}
                   </DataTable>
                 )}
@@ -429,12 +487,16 @@ export default function PayrollPage() {
               <Panel title="Salary templates" description="A ready-made salary for a staff category. Use it when you give someone their pay."
                 action={<Button onClick={() => setDialog("template")}>New template</Button>}>
                 {templates.length === 0 ? <EmptyState title="No salary templates yet" description="Create a template for teaching, non-teaching or contract staff." /> : (
-                  <DataTable headers={["Name", "Staff category", "Basic per month", "Components"]}>
+                  <DataTable headers={["Name", "Staff category", "Basic per month", "Components", "Actions"]}>
                     {templates.map((item) => <tr key={item.templateId}>
-                      <td><strong>{item.templateName}</strong></td>
+                      <td>
+                        <strong>{item.templateName}</strong>
+                        {item.paysBasicTwice && <> <Badge tone="warning">Needs fixing – pays basic twice</Badge></>}
+                      </td>
                       <td>{humanize(item.staffCategory)}</td>
                       <td>{money(item.basicAmount)}</td>
                       <td>{item.components.length}</td>
+                      <td><Button size="sm" variant="secondary" disabled={working} onClick={() => void retire("template", item.templateId, item.templateName)}>Retire</Button></td>
                     </tr>)}
                   </DataTable>
                 )}
@@ -442,7 +504,7 @@ export default function PayrollPage() {
 
               {canManageStructure && canViewIndividualSalary && (
                 <Panel title="Staff salary" description="A new salary waits until a different person approves it."
-                  action={<Button onClick={() => setDialog("assignment")}>Set salary</Button>}>
+                  action={<Button onClick={() => { setRepeatedBasic([]); setDialogError(""); setDialog("assignment"); }}>Set salary</Button>}>
                   <div className="app-form">
                     <SelectField id="salary-history-staff" label="Show salary history for" value={selectedStaffId}
                       onChange={(e) => setSelectedStaffId(e.target.value)}
@@ -512,18 +574,51 @@ export default function PayrollPage() {
                             componentIds: e.target.checked ? [...current.componentIds, item.componentId]
                               : current.componentIds.filter((id) => id !== item.componentId) }))} />)}
                     </fieldset>
+                    {(() => {
+                      // FN-49: warn before saving that a ticked "basic" line pays basic twice, and show the monthly total.
+                      const basic = Number(templateDraft.basicAmount || 0);
+                      const ticked = templateDraft.componentIds.map((id) => componentMeta(id)).filter((c): c is SalaryComponent => Boolean(c));
+                      const repeats = ticked.filter((c) => c.componentKind === "EARNING" && c.calculationBasis === "FIXED"
+                        && `${c.componentCode} ${c.componentName}`.toLowerCase().includes("basic"));
+                      const total = ticked.reduce((sum, c) => c.componentKind !== "EARNING" ? sum
+                        : sum + (c.calculationBasis === "FIXED" ? Number(c.amount ?? 0) : Math.round(basic * Number(c.percentage ?? 0)) / 100), basic);
+                      return <>
+                        {repeats.length > 0 && basic > 0 && <Notice tone="warning" inline>
+                          {repeats.map((c) => c.componentName).join(", ")} pays basic a second time. The monthly basic above is already paid, so leave {repeats.length === 1 ? "it" : "them"} out. The template is refused otherwise.
+                        </Notice>}
+                        {basic > 0 && <p className="eds-field__hint" aria-live="polite">Monthly earnings before deductions: {money(total)}.</p>}
+                      </>;
+                    })()}
                     <footer className="app-modal__footer"><Button type="button" variant="secondary" onClick={() => setDialog("")}>Cancel</Button><Button type="submit" busy={working}>Save template</Button></footer>
                   </Form>
               </Modal>
               <Modal isOpen={dialog === "assignment"} onClose={() => setDialog("")} title="Set salary" description="The change is sent for approval. You cannot approve your own request." size="lg">
                 {dialogError && <Notice tone="danger">{dialogError}</Notice>}
+                {repeatedBasic.length > 0 && selectedTemplate && (
+                  <Notice tone="info">
+                    <p>
+                      This template also adds {repeatedBasic.map((item) => componentLabel(item.componentId)).join(", ")}, which
+                      pays basic a second time (the monthly basic is already {money(selectedTemplate.basicAmount)}). You can send
+                      this salary without it, so the basic is paid once. To stop this for everyone, retire the old template and create one without it.
+                    </p>
+                    <Button type="button" size="sm" busy={working}
+                      onClick={() => void sendSalary(selectedTemplate.components.filter((item) => !repeatedBasic.includes(item)))}>
+                      Leave out the repeated basic and submit
+                    </Button>
+                  </Notice>
+                )}
                 <Form className="app-form" onSubmit={submitSalaryAssignment} noValidate>
                   <SelectField id="salary-staff" label="Staff member" value={selectedStaffId}
                     onChange={(e) => { setSelectedStaffId(e.target.value); setSalaryErrors((c) => ({ ...c, staff: undefined })); }} error={salaryErrors.staff}
                     options={[{ value: "", label: "Choose staff member" }, ...staff.map((person) => ({ value: person.id, label: person.fullName }))]} />
                   <SelectField id="salary-assignment-template" label="Salary template" value={assignmentDraft.templateId}
-                    onChange={(e) => { setAssignmentDraft((current) => ({ ...current, templateId: e.target.value })); setSalaryErrors((c) => ({ ...c, template: undefined })); }} error={salaryErrors.template}
+                    onChange={(e) => { setRepeatedBasic([]); setAssignmentDraft((current) => ({ ...current, templateId: e.target.value })); setSalaryErrors((c) => ({ ...c, template: undefined })); }} error={salaryErrors.template}
                     options={[{ value: "", label: "Choose template" }, ...templates.map((item) => ({ value: item.templateId, label: `${item.templateName} — ${money(item.basicAmount)}` }))]} />
+                  {selectedTemplate && (
+                    <p className="eds-field__hint" aria-live="polite">
+                      Monthly earnings before deductions: {money(monthlyEarnings(selectedTemplate))} (basic {money(selectedTemplate.basicAmount)} plus the template's components).
+                    </p>
+                  )}
                   <DateField id="salary-effective-from" label="Effective from" value={assignmentDraft.effectiveFrom}
                     onChange={(e) => { setAssignmentDraft((current) => ({ ...current, effectiveFrom: e.target.value })); setSalaryErrors((c) => ({ ...c, effectiveFrom: undefined })); }} error={salaryErrors.effectiveFrom} required />
                   <TextAreaField id="salary-change-reason" label="Reason for salary change" value={assignmentDraft.reason}

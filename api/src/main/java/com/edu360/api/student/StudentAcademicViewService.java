@@ -61,18 +61,16 @@ public class StudentAcademicViewService {
     @Transactional(readOnly = true)
     public Map<String, Object> results(UUID tenantId, TenantPrincipal actor, UUID studentId) {
         UUID institutionId = authorize(tenantId, actor, studentId, "RESULT_VIEW");
-        List<Map<String, Object>> results = jdbc.queryForList("""
-                SELECT r.exam_id, ex.exam_name, r.total_marks, r.max_total_marks, r.percentage, r.overall_outcome
-                  FROM app.result r
-                  JOIN app.exam ex ON ex.tenant_id=r.tenant_id AND ex.exam_id=r.exam_id
-                  JOIN app.result_publication rp ON rp.tenant_id=r.tenant_id AND rp.exam_id=r.exam_id
-                   AND rp.institution_id=r.institution_id
-                  JOIN app.student_enrollment e ON e.tenant_id=r.tenant_id AND e.enrollment_id=r.enrollment_id
-                 WHERE r.tenant_id=? AND r.institution_id=? AND e.student_profile_id=?
-                   AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
-                   AND r.status='PUBLISHED' AND rp.status='PUBLISHED'
-                 ORDER BY rp.published_at DESC
-                """, tenantId, institutionId, studentId);
+        // FN-43: same source as the parent and student portals - legacy D4 results and published exam
+        // cycles (the marks model the school uses). Report cards stay in their own list below.
+        List<Map<String, Object>> results = new java.util.ArrayList<>();
+        for (Map<String, Object> row : new com.edu360.api.academic.PublishedResultsReader(jdbc)
+                .forStudent(tenantId, institutionId, studentId)) {
+            if (!"EXAM".equals(row.get("kind"))) continue;
+            Map<String, Object> exam = new java.util.LinkedHashMap<>(row);
+            exam.put("exam_id", row.get("item_key"));
+            results.add(exam);
+        }
         List<Map<String, Object>> reportCards = jdbc.queryForList("""
                 SELECT rc.report_card_id, s.session_label, rc.grade_letter
                   FROM app.report_card rc

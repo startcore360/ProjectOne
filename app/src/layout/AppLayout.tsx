@@ -36,6 +36,7 @@ import {
   personalNavigation,
   platformNavigation,
   studentNavigation,
+  guardianNavigation,
   supportSessionNavigation,
   tenantNavigation,
   type NavItem,
@@ -401,7 +402,9 @@ export default function AppLayout() {
     ? supportSessionNavigation
     : isPlatformConsole
       ? filterPlatformNavigation(platformNavigation, platformPermissionsLoaded ? serverActions : [])
-      : isStudent || user?.userType === "GUARDIAN"
+      : user?.userType === "GUARDIAN"
+        ? guardianNavigation.filter(canSee)
+        : isStudent
         ? studentNavigation
         : tenantNavigation(navLevel).filter(canSee);
 
@@ -537,8 +540,12 @@ export default function AppLayout() {
   // page names as its home (a page that lives under another menu item's address, like a school's leave policy,
   // which is reached at /admin/institutions/:id/leave-policy but belongs to "Leave policy", not "Institution").
   const homeOverride = NAV_HOME_OVERRIDES.find(([pattern]) => pattern.test(location.pathname))?.[1];
-  const matchesPath = (to: string) =>
-    to === location.pathname || (to !== "/" && to !== "/dashboard" && to !== "/platform" && location.pathname.startsWith(to + "/"));
+  // A menu item may point at a section of a page (the parent menu's "/guardian/portal?view=fees"): it is
+  // current only when both the address and that ?view= match.
+  const matchesPath = (to: string) => {
+    if (to.includes("?")) return to === location.pathname + location.search;
+    return to === location.pathname || (to !== "/" && to !== "/dashboard" && to !== "/platform" && location.pathname.startsWith(to + "/"));
+  };
   const currentNavTo = homeOverride && navigation.some((item) => item.to === homeOverride)
     ? homeOverride
     : navigation.filter((item) => matchesPath(item.to)).reduce<string | undefined>(

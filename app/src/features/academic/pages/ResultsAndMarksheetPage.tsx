@@ -14,6 +14,7 @@ import {
   TextField,
 } from "../../../design-system/components";
 import { useConfirm, useInstitutions } from "../../../hooks";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 type Exam = {
@@ -23,12 +24,30 @@ type Exam = {
   start_date: string;
   status: string;
 };
+/** One exam cycle for one class section, with how many marks are ready (GET /results/exam-cycles). */
+export type ExamCycleReadiness = {
+  exam_cycle_id: string;
+  cycle_name: string;
+  cycle_status: string;
+  section_id: string;
+  class_name: string;
+  section_name: string;
+  students: number;
+  papers: number;
+  expected_marks: number;
+  approved_marks: number;
+  pending_marks: number;
+  missing_marks: number;
+  publication_id: string | null;
+  published_at: string | null;
+};
 type Publication = {
   result_publication_id: string;
-  exam_id: string;
+  exam_id: string | null;
   exam_name: string;
   section_id: string | null;
   section_name: string | null;
+  class_name?: string | null;
   status: string;
   published_at: string;
   withdrawn_at: string | null;
@@ -50,6 +69,8 @@ type Marksheet = {
   lines: Array<{
     subject_name: string;
     marks_obtained: number | null;
+    /** UX-43: the paper's maximum; absent on legacy result lines. */
+    max_marks?: number | null;
     grade_label: string | null;
     grade_points: number | null;
     credits: number | null;
@@ -57,6 +78,12 @@ type Marksheet = {
     special_code: string | null;
   }>;
 };
+
+/** "Grade 1 A" for a section publication, "Whole exam" when it covers every class (FN-42). */
+function publicationScope(item: { class_name?: string | null; section_name: string | null }) {
+  if (!item.section_name) return "Whole exam";
+  return `${item.class_name ?? ""} ${item.section_name}`.trim();
+}
 
 function publicationStatusLabel(status: string) {
   return (
@@ -90,6 +117,8 @@ function examTypeLabel(type: string) {
         MIDTERM: "Mid-term examination",
         FINAL: "Final examination",
         INTERNAL: "Internal assessment",
+        MID_TERM: "Mid-term examination",
+        FINAL_SEMESTER: "Final examination",
       } as Record<string, string>
     )[type] ?? "Examination"
   );
@@ -122,23 +151,39 @@ export default function ResultsAndMarksheetPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // TC-20: a failed class-readiness list must say so, not look like "no exams yet".
+  const [cyclesError, setCyclesError] = useState("");
   const [message, setMessage] = useState("");
+  const [cycles, setCycles] = useState<ExamCycleReadiness[]>([]);
+  const [publishingKey, setPublishingKey] = useState("");
+  const { can } = useTenantAccess();
+  const canPublish = can("RESULT_PUBLISH");
 
   const loadInstitutionData = useCallback(async () => {
     if (!tenantId || !institutionId) return;
     setLoading(true);
     setError("");
+    setCyclesError("");
     try {
-      const [examResponse, publicationResponse] = await Promise.all([
+      const [examResponse, publicationResponse, cycleResponse] = await Promise.all([
         api.get<Exam[]>(`/api/tenants/${tenantId}/academic/results/exams`, {
           params: { institutionId },
         }),
         api.get<Publication[]>(`/api/tenants/${tenantId}/academic/results/publications`, {
           params: { institutionId },
         }),
+        api
+          .get<ExamCycleReadiness[]>(`/api/tenants/${tenantId}/academic/results/exam-cycles`, {
+            params: { institutionId },
+          })
+          .catch((cause) => {
+            setCyclesError(getApiErrorMessage(cause));
+            return { data: [] as ExamCycleReadiness[] };
+          }),
       ]);
       setExams(examResponse.data ?? []);
       setPublications(publicationResponse.data ?? []);
+      setCycles(cycleResponse.data ?? []);
     } catch (cause) {
       setError(getApiErrorMessage(cause));
     } finally {
@@ -151,6 +196,7 @@ export default function ResultsAndMarksheetPage() {
     else {
       setExams([]);
       setPublications([]);
+      setCycles([]);
       setMarksheet(null);
     }
   }, [institutionId, loadInstitutionData]);
@@ -194,12 +240,45 @@ export default function ResultsAndMarksheetPage() {
     }
   }
 
+  async function publishCycle(row: ExamCycleReadiness) {
+    if (!tenantId || !institutionId || publishingKey) return;
+    const classLabel = `${row.class_name} ${row.section_name}`.trim();
+    const ok = await confirm({
+      title: `Publish ${row.cycle_name} for ${classLabel}?`,
+      message:
+        "Students and guardians of this class will see their marks for every subject in this exam. Only a Principal can withdraw a published result.",
+      confirmLabel: "Publish results",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    const key = `${row.exam_cycle_id}:${row.section_id}`;
+    setPublishingKey(key);
+    setError("");
+    setMessage("");
+    try {
+      await api.post(`/api/tenants/${tenantId}/academic/results/publications`, {
+        institutionId,
+        examCycleId: row.exam_cycle_id,
+        sectionId: row.section_id,
+      });
+      setMessage(`${row.cycle_name} results for ${classLabel} are published.`);
+      await loadInstitutionData();
+    } catch (cause) {
+      setError(getApiErrorMessage(cause));
+    } finally {
+      setPublishingKey("");
+    }
+  }
+
   async function withdraw() {
     if (!tenantId || !publicationId || !withdrawReason.trim()) return;
+    const target = publications.find((item) => item.result_publication_id === publicationId);
     const ok = await confirm({
-      title: "Withdraw this published result?",
+      title: target
+        ? `Withdraw ${target.exam_name} for ${publicationScope(target)}?`
+        : "Withdraw this published result?",
       message:
-        "Students and guardians will no longer see this result until a new version is published.",
+        "Students and guardians will no longer see this exam result until a new version is published. A published report card is not changed: withdraw the report card too if it must be hidden.",
       confirmLabel: "Withdraw result",
     });
     if (!ok) return;
@@ -258,8 +337,8 @@ export default function ResultsAndMarksheetPage() {
   return (
     <div className="app-page">
       <PageHeader
-        title="Results and marksheets"
-        description="View school subject grade bands or college SGPA and CGPA. Manage result withdrawal and re-publication through the existing publication gate."
+        title="Publish results"
+        description="Publish each exam's results class by class, look up a student's marksheet, and withdraw or re-publish a result."
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="info">{message}</Notice>}
@@ -287,6 +366,87 @@ export default function ResultsAndMarksheetPage() {
             </option>
           ))}
         </SelectField>
+      </Panel>
+      <Panel
+        title="Publish exam results by class"
+        description="A class can be published when every student has an approved mark for every subject in that exam. Absent students need an absent mark."
+      >
+        {cyclesError && (
+          <Notice tone="danger">
+            The class list could not be loaded: {cyclesError}{" "}
+            <Button size="sm" variant="secondary" onClick={() => void loadInstitutionData()}>
+              Try again
+            </Button>
+          </Notice>
+        )}
+        {loading && cycles.length === 0 ? (
+          <SkeletonCard />
+        ) : !institutionId ? (
+          <EmptyState
+            title="Choose an institution"
+            description="The exams and their class readiness appear here."
+          />
+        ) : (
+          <DataTable
+            headers={["Exam", "Class", "Students", "Marks approved", "Still needed", "Status", ""]}
+            pagination={false}
+            empty={cycles.length === 0}
+            emptyMessage="No exams with timetabled papers yet. Schedule papers for a class to see it here."
+          >
+            {cycles.map((row) => {
+              const key = `${row.exam_cycle_id}:${row.section_id}`;
+              const stillNeeded = Number(row.missing_marks) + Number(row.pending_marks);
+              const published = Boolean(row.publication_id);
+              return (
+                <tr key={key}>
+                  <td>{row.cycle_name}</td>
+                  <td>{`${row.class_name} ${row.section_name}`.trim()}</td>
+                  <td>{row.students}</td>
+                  <td>
+                    {row.approved_marks} of {row.expected_marks}
+                  </td>
+                  <td>
+                    {stillNeeded === 0
+                      ? "None"
+                      : [
+                          Number(row.missing_marks) > 0 ? `${row.missing_marks} not entered` : "",
+                          Number(row.pending_marks) > 0 ? `${row.pending_marks} not approved` : "",
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                  </td>
+                  <td>
+                    {published ? (
+                      <StatusBadge label="Published" status="PUBLISHED" />
+                    ) : stillNeeded === 0 ? (
+                      <StatusBadge label="Ready to publish" status="APPROVED" />
+                    ) : (
+                      <StatusBadge label="Waiting for marks" status="PENDING" />
+                    )}
+                  </td>
+                  <td>
+                    {canPublish && !published && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={stillNeeded > 0 || Boolean(publishingKey)}
+                        busy={publishingKey === key}
+                        title={
+                          stillNeeded > 0
+                            ? "Every student needs an approved mark for every subject first."
+                            : undefined
+                        }
+                        onClick={() => void publishCycle(row)}
+                      >
+                        Publish results
+                      </Button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </DataTable>
+        )}
       </Panel>
       <Panel
         title="Find a student's marksheet"
@@ -359,7 +519,7 @@ export default function ResultsAndMarksheetPage() {
               {marksheet.lines.map((line, index) => (
                 <tr key={index}>
                   <td>{line.subject_name}</td>
-                  <td>{line.marks_obtained ?? specialCodeLabel(line.special_code)}</td>
+                  <td>{line.marks_obtained == null ? specialCodeLabel(line.special_code) : line.max_marks != null ? `${line.marks_obtained} / ${line.max_marks}` : line.marks_obtained}</td>
                   <td>{line.grade_label ?? "—"}</td>
                   <td>{line.grade_points ?? "—"}</td>
                   <td>
@@ -393,9 +553,7 @@ export default function ResultsAndMarksheetPage() {
               <option value="">Choose a publication</option>
               {publications.map((item) => (
                 <option key={item.result_publication_id} value={item.result_publication_id}>
-                  {item.exam_name}
-                  {item.section_name ? ` · ${item.section_name}` : " · Whole exam"} ·{" "}
-                  {publicationStatusLabel(item.status)}
+                  {item.exam_name} · {publicationScope(item)} · {publicationStatusLabel(item.status)}
                 </option>
               ))}
             </SelectField>

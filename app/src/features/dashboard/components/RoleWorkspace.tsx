@@ -16,6 +16,12 @@ import {
   NO_HERO_ROLES,
 } from "../../role-previews/roleDashboardCatalog";
 import { greeting, renderGreeting } from "../../../utils/greeting";
+
+/** Work-area cards that have a real page behind them (TC-19). The others are descriptions only. */
+const WORK_AREA_LINKS: Record<string, string> = {
+  "Approval desk": "/approvals",
+  "Final approval desk": "/approvals",
+};
 import { RolePortalFeed } from "./RolePortalFeed";
 import { SchoolLeadershipPanel } from "./SchoolLeadershipPanel";
 import { ClassParentContactsPanel } from "./ClassParentContactsPanel";
@@ -107,7 +113,7 @@ function MetricCards({ metrics, onRetry, showTrend = false }: { metrics: LiveMet
   return (
     <div className="kpi-grid">
       {metrics.map((metric) => (
-        <article key={metric.key} className="app-dashboard__metric">
+        <article key={metric.key} className={"app-dashboard__metric" + (onRetry && metric.status === "ERROR" ? " app-dashboard__metric--retry" : "")}>
           <Link to={metric.href} className="app-dashboard__metric-link" aria-label={metric.label + ": " + metric.value + ". Open " + metric.label + " list"}>
             <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
             {showTrend && metric.trend && metric.trend.length > 0 && (
@@ -120,8 +126,15 @@ function MetricCards({ metrics, onRetry, showTrend = false }: { metrics: LiveMet
               </div>
             )}
           </Link>
-          {onRetry && metric.status === "ERROR" && <Button size="sm" variant="secondary" onClick={() => onRetry(metric.key)}>Try again</Button>}
-          {onRetry && metric.status === "LOADING" && <span className="app-dashboard__data-status">Loading…</span>}
+          {/* Retest 22 Dec: retry and loading sit INSIDE the card (bottom-right corner), not as a button below it.
+              The button is a sibling of the card link (a button inside a link is invalid) drawn over the card. */}
+          {onRetry && metric.status === "ERROR" && (
+            <button type="button" className="app-dashboard__metric-retry" onClick={() => onRetry(metric.key)}
+              aria-label={"Try again: " + metric.label} title="Try again">
+              <Icon name="refresh" size={16} />
+            </button>
+          )}
+          {onRetry && metric.status === "LOADING" && <span className="app-dashboard__metric-status" role="status">Loading…</span>}
         </article>
       ))}
     </div>
@@ -422,13 +435,24 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
             </div>
           </div>
           <div className="app-role-insight-grid">
-            {content.panels.map(([title, eyebrow, description]) => (
-              <article className="app-role-insight" key={title}>
-                <p className="app-eyebrow">{eyebrow}</p>
-                <h3>{title}</h3>
-                <p>{description}</p>
-              </article>
-            ))}
+            {content.panels.map(([title, eyebrow, description]) => {
+              // TC-19: a card that looks like a tile must either open its page or read as information only.
+              const href = WORK_AREA_LINKS[title];
+              return href ? (
+                <Link className="app-role-insight app-role-insight--link" to={href} key={title}>
+                  <p className="app-eyebrow">{eyebrow}</p>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                  <span className="app-role-insight__open">Open <Icon name="chevron-right" size={14} aria-hidden="true" /></span>
+                </Link>
+              ) : (
+                <article className="app-role-insight" key={title}>
+                  <p className="app-eyebrow">{eyebrow}</p>
+                  <h3>{title}</h3>
+                  <p>{description}</p>
+                </article>
+              );
+            })}
           </div>
         </section>
       )}

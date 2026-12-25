@@ -2,8 +2,11 @@ import { Icon } from "../../../components/ui/Icon";
 import { PageHeader, Panel } from "../../../design-system/components";
 import { renderGreeting } from "../../../utils/greeting";
 import { RolePortalFeed } from "./RolePortalFeed";
+import { PublishedResultsFeed } from "./PublishedResultsFeed";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { EngagementStudentPanel } from "./EngagementPanels";
+import { HomeworkList } from "./HomeworkList";
+import { useSearchParams } from "react-router-dom";
 
 export interface StudentDashboardProps {
   name: string;
@@ -21,6 +24,19 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
   const isCollege = roleCode === "STUDENT_COLLEGE";
   const classLabel = isCollege ? "Program and Semester" : "Class and Section";
   const teacherLabel = isCollege ? "Faculty" : "Class Teacher";
+  const [params] = useSearchParams();
+
+  // FN-52: the Homework menu item opens /student/portal?view=homework, a view-only list of the student's homework.
+  if (params.get("view") === "homework") {
+    return (
+      <div className="app-dashboard app-page">
+        <PageHeader title="Homework" description={`Published homework for your ${classLabel.toLowerCase()}.`} />
+        {!permissionsLoading && !permissionsError && can("ASSIGNMENT_VIEW_OWN")
+          ? <HomeworkList endpoint={base + "/homework/list"} teacherLabel={teacherLabel} />
+          : !permissionsLoading && <p className="app-data-note">Homework is not available for your account. Ask your {teacherLabel}.</p>}
+      </div>
+    );
+  }
 
   return (
     <div className="app-dashboard app-page">
@@ -45,7 +61,7 @@ export function StudentDashboard({ name, roleCode, tenantId }: StudentDashboardP
       <Panel title="Your progress" description="Your own attendance and published results only">
       <div className="app-content-grid">
         <RolePortalFeed title="Attendance" endpoint={base + "/attendance"} emptyTitle="Attendance not recorded yet" emptyMessage={`No held attendance sessions have been recorded for your enrollment. Contact your ${teacherLabel} if this seems incorrect.`} description="Your attendance, term to date" />
-        <RolePortalFeed title="Published results" endpoint={base + "/results"} emptyTitle="No published results yet" emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="Approved and published assessments only" />
+        <PublishedResultsFeed endpoint={base + "/results"} emptyMessage="Your results will appear after the institution publishes them. Draft and unpublished marks are never shown." description="Approved and published assessments only" />
         {!permissionsLoading && !permissionsError && can("FEE_VIEW_OWN") && <RolePortalFeed title="Fees due" endpoint={base + "/fees"} emptyTitle="No fees due" emptyMessage="There are no unpaid installments on your active fee account. Contact the Finance Office if you believe this is incorrect." description="Your own fee account" actionHref={can("FEE_PAY_ONLINE") ? "/student/payments" : undefined} actionLabel="Pay fees" />}
       </div>
       </Panel>

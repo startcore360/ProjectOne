@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { useInstitutions } from "../../../hooks";
+import { useConfirm, useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
 import {
@@ -9,6 +9,7 @@ import {
   DataTable,
   DateField,
   EmptyState,
+  ErrorState,
   Modal,
   Notice,
   PageHeader,
@@ -160,7 +161,7 @@ export function StudentDirectoryPage() {
   const [showAdd, setShowAdd] = useState(
     () => new URLSearchParams(window.location.search).get("add") === "1",
   );
-  const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
+  const { institutions, loading: institutionsLoading, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenantId);
   // A school with one institution hides the picker, so the search must still be made for that institution:
   // people limited to one institution are refused a whole-tenant search.
   const onlyInstitutionId = institutions.length === 1 ? institutions[0].institutionId : "";
@@ -294,7 +295,22 @@ export function StudentDirectoryPage() {
         }
       />
 
-      {error && <Notice tone="danger">{error}</Notice>}
+      {Boolean(institutionsError) && (
+        <ErrorState
+          title="Institutions did not load"
+          message="We could not reach the server to load your institutions. Check your connection and try again."
+          action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Retry</Button>}
+        />
+      )}
+      {error && !rows.length ? (
+        <ErrorState
+          title="Students did not load"
+          message={error}
+          action={<Button variant="secondary" size="sm" onClick={() => void load(true)} busy={busy}>Retry</Button>}
+        />
+      ) : error ? (
+        <Notice tone="danger">{error}</Notice>
+      ) : null}
 
       <section className="app-panel" aria-label="Find students">
         <form
@@ -372,7 +388,8 @@ export function StudentDirectoryPage() {
               onChange={(e) => setFilters((v) => ({ ...v, sectionId: e.target.value }))}
             >
               <option value="">All classes</option>
-              {sections.map((item) => (
+              {/* CI-005 / TC-13: archived classes are not offered (unless already chosen). */}
+              {sections.filter((item) => !item.status || item.status === "ACTIVE" || item.sectionId === filters.sectionId).map((item) => (
                 <option key={item.sectionId} value={item.sectionId}>
                   {sectionDisplayLabel(item, classes)}
                 </option>
@@ -405,7 +422,7 @@ export function StudentDirectoryPage() {
         <DataTable
           headers={["Name", "Student ID", "Class", "Roll number", "Status"]}
           loading={busy && !rows.length}
-          empty={!rows.length && !busy}
+          empty={!rows.length && !busy && !error}
           emptyMessage="No students match these filters."
         >
           {rows.map((row) => (
@@ -577,6 +594,7 @@ export function StudentDetailPage() {
   const [chosenTab, setTab] = useState("");
   const tab = chosenTab || (canViewOverview ? "overview" : "profile");
   const [profile, setProfile] = useState<Record<string, unknown> | null>(null);
+  const { confirm: confirmStatus, dialog: statusConfirmDialog } = useConfirm();
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [dialog, setDialog] = useState<"" | "edit" | "status" | "guardian">("");
   const [saving, setSaving] = useState(false);
@@ -689,6 +707,7 @@ export function StudentDetailPage() {
 
   return (
     <div className="app-page">
+      {statusConfirmDialog}
       <PageHeader
         title={name}
         description={`Student code ${String(profile.student_code ?? "—")} · ${readable(profile.status)}`}
@@ -1114,11 +1133,21 @@ export function StudentDetailPage() {
       >
         <form
           className="app-form"
-          onSubmit={(e) =>
-            run(e, () =>
+          onSubmit={async (e) => {
+            e.preventDefault();
+            // UX-08: leaving the school (withdrawn, transferred, graduated...) is confirmed first, like archiving a class.
+            if (status !== "ACTIVE" && status !== String(profile.status ?? "")) {
+              const ok = await confirmStatus({
+                title: `Set ${name} to ${readable(status)}?`,
+                message: "They leave class lists, attendance registers and marks entry. The record is kept and is not deleted.",
+                confirmLabel: `Yes, set to ${readable(status)}`,
+              });
+              if (!ok) return;
+            }
+            await run(e, () =>
               studentApi.changeStatus(tenantId!, studentId!, { status, reason: statusReason }),
-            )
-          }
+            );
+          }}
         >
           {formError && <Notice tone="danger">{formError}</Notice>}
           <SelectField

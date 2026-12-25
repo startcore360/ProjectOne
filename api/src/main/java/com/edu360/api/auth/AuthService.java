@@ -358,9 +358,19 @@ public class AuthService {
         } catch (InvalidCredentialsException ex) {
             throw refused(realm, username, identifier, ipAddress, false);
         } catch (AccountSetupRequiredException ex) {
-            // The password is proven but Keycloak still holds a required step for this account
-            // (the attribute was set by another path after inspectAndCorrect read it).
-            throw enrolmentRequired(realm, username);
+            // The password is proven but Keycloak still holds a required step for this account.
+            // Only send the user to authenticator set-up when two-step was switched on by another
+            // path after inspectAndCorrect read it; otherwise the step is something else (e.g. a
+            // missing profile field) and the authenticator screen would never let them in.
+            boolean twoStepNow = keycloakAdminClient.findUser(realm, username)
+                    .map(u -> u.attributeTrue(KeycloakAdminClient.MFA_REQUIRED_ATTRIBUTE))
+                    .orElse(false);
+            if (twoStepNow) {
+                throw enrolmentRequired(realm, username);
+            }
+            auditLogService.record(AuditEventType.LOGIN_FAILURE, null, identifier, ipAddress,
+                    "Password accepted; Keycloak reports the account is not fully set up (ACCOUNT_SETUP_INCOMPLETE)");
+            throw AuthChallengeException.accountSetupIncomplete();
         }
     }
 

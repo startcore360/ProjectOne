@@ -160,6 +160,8 @@ public final class RbacTestWorld {
             ActionRow row = ACTIONS.get((String) inv.getArgument(0));
             return Optional.ofNullable(row).map(RbacTestWorld::catalogRow);
         });
+        lenient().when(actionCatalogRepository.findAll()).thenAnswer(inv ->
+                ACTIONS.values().stream().map(RbacTestWorld::catalogRow).toList());
 
         lenient().when(roleDefinitionRepository.findById(any())).thenAnswer(inv -> {
             RoleDefinitionId id = inv.getArgument(0);

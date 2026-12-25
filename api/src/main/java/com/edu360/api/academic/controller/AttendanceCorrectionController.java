@@ -33,6 +33,14 @@ public class AttendanceCorrectionController {
                 body.attendanceEntryId(), body.newStatus(), body.reason()));
     }
 
+    /** FN-22: ask to cancel a whole submitted session (every entry becomes Not held after approval). */
+    @PostMapping("/session-cancellations")
+    public ResponseEntity<Map<String, Object>> cancelSession(@PathVariable UUID tenantId,
+            @Valid @RequestBody SessionCancelRequest body, Authentication auth) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.requestSessionCancel(tenantId,
+                principal(auth, tenantId), body.institutionId(), body.attendanceSessionId(), body.reason()));
+    }
+
     private static TenantPrincipal principal(Authentication auth, UUID tenantId) {
         if (auth == null || !(auth.getPrincipal() instanceof TenantPrincipal p)) {
             throw new UnauthorizedException("Sign in with your institution account to request a correction.");
@@ -44,5 +52,8 @@ public class AttendanceCorrectionController {
     public record CorrectionRequest(@NotNull UUID institutionId, @NotNull UUID attendanceSessionId,
             @NotNull UUID attendanceEntryId,
             @NotBlank @Pattern(regexp = "PRESENT|ABSENT|ON_APPROVED_LEAVE|NOT_HELD") String newStatus,
+            @NotBlank String reason) {}
+
+    public record SessionCancelRequest(@NotNull UUID institutionId, @NotNull UUID attendanceSessionId,
             @NotBlank String reason) {}
 }

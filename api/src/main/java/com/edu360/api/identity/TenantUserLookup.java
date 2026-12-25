@@ -184,7 +184,8 @@ public class TenantUserLookup {
                 auditLogService.record(
                         AuditEventType.USER_ACTIVATED,
                         null,
-                        account.getEmail(),
+                        // Students often have no email, but audit_logs.email is NOT NULL: fall back to the account id.
+                        auditIdentity(account),
                         null,
                         "tenant=" + tenant.getTenantId() + " user=" + account.getId().getUserAccountId() + " activated on first login"
                 );
@@ -192,5 +193,10 @@ public class TenantUserLookup {
             return null;
         });
         account.setStatus(UserAccountStatus.ACTIVE);
+    }
+
+    private static String auditIdentity(UserAccount account) {
+        String email = account.getEmail();
+        return email == null || email.isBlank() ? account.getId().getUserAccountId().toString() : email;
     }
 }

@@ -21,10 +21,15 @@ export type RequestableStudent = { studentId: string; studentName: string; insti
 export type CertificateRequest = {
   certificateRequestId: string; institutionId: string; studentId: string;
   templateId: string; reason: string; status: string; duesJson: string; createdAt: string | null; rejectionReason: string | null;
+  /** Set when an authorised person recorded a No-Dues override (NEW-05). */
+  noDuesOverrideAt?: string | null; noDuesOverrideReason?: string | null;
+  /** Student the request is for, and their class / section (schools). */
+  studentName?: string | null; classLabel?: string | null;
 };
 export type CertificateIssuance = {
   issuanceId: string; requestId: string; certificateNumber: string;
   issuedAt: string; revokedAt: string | null;
+  studentName?: string | null; classLabel?: string | null;
 };
 export type CertificatePrepared = {
   certificateIssuanceId: string; certificateNumber: string;

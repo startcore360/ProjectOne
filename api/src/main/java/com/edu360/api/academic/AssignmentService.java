@@ -87,15 +87,30 @@ public class AssignmentService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID sectionId) {
         authorizeAny(tenantId, actor, institutionId, "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        // FN-52 (Round 4): ASSIGNMENT_VIEW_OWN means own. A student or parent sees only PUBLISHED work of their own
+        // (or their linked child's) current section; before, this listed every assignment in the tenant, drafts too.
+        boolean ownOnly = actor.userType() == com.edu360.api.identity.UserType.STUDENT
+                || actor.userType() == com.edu360.api.identity.UserType.GUARDIAN;
         return jdbc.queryForList("""
                 SELECT assignment_id, institution_id, section_id, course_offering_id, teacher_user_id,
                        title, description, max_marks, due_at, allow_late_submission,
                        late_penalty_percent_per_day, rubric_json, status, created_at
-                  FROM app.assignment
+                  FROM app.assignment a
                  WHERE tenant_id = ? AND (?::uuid IS NULL OR institution_id = ?)
                    AND (?::uuid IS NULL OR section_id = ?)
+                   AND (NOT ?::boolean OR (a.status = 'PUBLISHED' AND EXISTS (
+                        SELECT 1 FROM app.student_profile sp
+                          JOIN app.student_enrollment e ON e.tenant_id = sp.tenant_id AND e.student_profile_id = sp.student_profile_id
+                               AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
+                         WHERE sp.tenant_id = a.tenant_id AND e.section_id = a.section_id
+                           AND (sp.user_account_id = ? OR EXISTS (
+                                SELECT 1 FROM app.student_guardian_link gl
+                                  JOIN app.guardian_profile gp ON gp.tenant_id = gl.tenant_id AND gp.guardian_profile_id = gl.guardian_profile_id
+                                 WHERE gl.tenant_id = sp.tenant_id AND gl.student_profile_id = sp.student_profile_id
+                                   AND gl.status = 'ACTIVE' AND gp.user_account_id = ?)))))
                  ORDER BY due_at DESC
-                """, tenantId, institutionId, institutionId, sectionId, sectionId);
+                """, tenantId, institutionId, institutionId, sectionId, sectionId, ownOnly,
+                actor.userAccountId(), actor.userAccountId());
     }
 
     @Transactional(readOnly = true)
@@ -123,6 +138,23 @@ public class AssignmentService {
                 }} : null, tenantId, assignmentId);
         if (row == null) throw new ResourceNotFoundException("Assignment not found.");
         authorizeAny(tenantId, actor, (UUID) row.get("institutionId"), "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        // FN-52: a student or parent may open only published work of their own (or linked child's) section.
+        if ((actor.userType() == com.edu360.api.identity.UserType.STUDENT
+                || actor.userType() == com.edu360.api.identity.UserType.GUARDIAN)
+                && !Boolean.TRUE.equals(jdbc.queryForObject("""
+                    SELECT EXISTS (SELECT 1 FROM app.assignment a
+                      JOIN app.student_enrollment e ON e.tenant_id = a.tenant_id AND e.section_id = a.section_id
+                           AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
+                      JOIN app.student_profile sp ON sp.tenant_id = e.tenant_id AND sp.student_profile_id = e.student_profile_id
+                     WHERE a.tenant_id = ? AND a.assignment_id = ? AND a.status = 'PUBLISHED'
+                       AND (sp.user_account_id = ? OR EXISTS (
+                            SELECT 1 FROM app.student_guardian_link gl
+                              JOIN app.guardian_profile gp ON gp.tenant_id = gl.tenant_id AND gp.guardian_profile_id = gl.guardian_profile_id
+                             WHERE gl.tenant_id = sp.tenant_id AND gl.student_profile_id = sp.student_profile_id
+                               AND gl.status = 'ACTIVE' AND gp.user_account_id = ?)))
+                    """, Boolean.class, tenantId, assignmentId, actor.userAccountId(), actor.userAccountId()))) {
+            throw new ResourceNotFoundException("Assignment not found.");
+        }
         return row;
     }
 

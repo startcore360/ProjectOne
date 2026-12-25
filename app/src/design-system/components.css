@@ -2495,6 +2495,10 @@ progress.progress--thin { height: 6px; }
 
 /* Narrow page variant — profile, guardian and similar constrained-width layouts */
 .app-page--narrow { max-width: 960px; }
+/* Parent home (retest 22 Dec): full width like other dashboards, same rhythm as .app-page. */
+.app-guardian { display: grid; align-content: start; gap: var(--space-5); min-width: 0; }
+.app-guardian .app-panel > .eds-notice, .app-guardian .app-panel .app-panel > .eds-notice { margin: 0 var(--space-5) var(--space-5); }
+
 /* Avatar: larger 64px circle used on profile pages (app-user__avatar in the shell is 34px) */
 .app-avatar { display: grid; width: 64px; height: 64px; flex: none; place-items: center; border-radius: 50%; background: var(--color-bg-brand-soft); color: var(--color-text-brand-strong); font-size: var(--fs-h3); font-weight: 700; object-fit: cover; }
 .app-avatar--loading, .app-avatar--placeholder { background: var(--color-bg-subtle); color: var(--color-text-muted); }
@@ -3873,6 +3877,24 @@ html:has(.app-shell--tenant) .app-modal__body > form > footer {
 .app-role-insight{min-width:0;padding:19px;border:1px solid var(--color-border-divider);border-radius:var(--radius-lg);background:var(--color-bg-surface)}
 .app-role-insight h3{margin:0 0 8px;font-size:16px;letter-spacing:-.01em}
 .app-role-insight>p:last-child{margin:0;color:var(--color-text-muted);font-size:var(--fs-body-sm);line-height:1.55}
+.app-role-insight--link{display:flex;flex-direction:column;text-decoration:none;color:inherit;transition:border-color .15s,background-color .15s}
+.app-role-insight--link>p:last-of-type{margin:0;color:var(--color-text-muted);font-size:var(--fs-body-sm);line-height:1.55}
+.app-role-insight--link:hover{border-color:var(--color-action-primary);background:var(--color-bg-brand-soft)}
+.app-role-insight--link:focus-visible{outline:2px solid var(--color-focus);outline-offset:2px}
+.app-role-insight__open{display:inline-flex;align-items:center;gap:4px;margin-top:12px;color:var(--color-action-primary);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold)}
+/* Principal retest 22 Dec: the tile link fills the card (.kpi is height:100%), so a "Try again" button or
+   "Loading" note placed after it spilled below the tile and overlapped the card in the next row. The tile
+   is now a column: the card takes the free height and the retry control sits inside the tile, under it. */
+.app-dashboard__metric{display:flex;flex-direction:column;min-width:0}
+.app-dashboard__metric-link{display:block;flex:1 1 auto;min-width:0}
+.app-dashboard__metric{position:relative}
+/* Retry / loading live inside the KPI card, bottom-right; the context line leaves room for the icon. */
+.app-dashboard__metric--retry .kpi__context{padding-right:44px}
+.app-dashboard__metric-retry{position:absolute;right:18px;bottom:16px;width:32px;height:32px;display:grid;place-items:center;border-radius:var(--radius-md);border:1px solid var(--color-border-divider);background:var(--color-bg-subtle);color:var(--color-action-primary);cursor:pointer;transition:background-color .2s ease,transform .2s ease}
+.app-dashboard__metric-retry:hover{background:var(--color-bg-brand-soft, var(--color-bg-subtle));transform:rotate(-30deg)}
+.app-dashboard__metric-retry:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.app-dashboard__metric-status{position:absolute;right:22px;bottom:18px;color:var(--color-text-muted);font-size:var(--fs-caption)}
+@media (prefers-reduced-motion: reduce){.app-dashboard__metric-retry,.app-dashboard__metric-retry:hover{transition:none;transform:none}}
 .app-dashboard__data-status{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:16px;padding-top:13px;border-top:1px solid var(--color-border-divider);color:var(--color-text-muted);font-size:var(--fs-caption);line-height:1.5}
 .app-dashboard__refresh{display:inline-flex;min-height:36px;flex:none;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--color-border-control);border-radius:var(--radius-md);background:var(--color-bg-surface);color:var(--color-text);font:inherit;font-weight:650;cursor:pointer}
 .app-dashboard__refresh:hover:not(:disabled){border-color:var(--color-text-brand);color:var(--color-text-brand)}
@@ -5977,3 +5999,13 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
   .tt-stepper ol { grid-template-columns: 1fr; gap: var(--space-2); }
   .tt-stepper__text span { display: none; }
 }
+
+/* RT-03: published results, subject by subject (student dashboard + guardian child view). */
+.app-results-feed{display:grid;gap:var(--space-4, 16px);margin-top:12px}
+.app-results-feed__item{display:grid;gap:10px;padding-top:12px;border-top:1px solid var(--color-border-divider);min-width:0}
+.app-results-feed__head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.app-results-feed__head>div{display:grid;gap:2px;min-width:0}
+.app-results-feed__head strong{color:var(--color-text);font-size:var(--fs-body-sm);font-weight:var(--fw-semibold);overflow-wrap:anywhere}
+.app-results-feed__head span{color:var(--color-text-muted);font-size:var(--fs-caption)}
+.app-results-feed__total{margin:0;color:var(--color-text-muted);font-size:var(--fs-body-sm)}
+.app-results-feed__total strong{color:var(--color-text);font-weight:var(--fw-semibold)}

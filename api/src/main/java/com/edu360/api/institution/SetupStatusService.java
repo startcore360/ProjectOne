@@ -46,7 +46,19 @@ public class SetupStatusService {
             int classTeachersSet,
             int weeklyOffRules,
             int bellSchedules,
-            int timetableSlots) {}
+            int timetableSlots,
+            // College-only counts; always 0 for schools.
+            int departments,
+            int departmentsWithHod,
+            int programs,
+            int programYears,
+            int semesters,
+            int semesterSections,
+            int semesterCourses,
+            int semestersWithCourses,
+            int facultySlotsNeeded,
+            int facultySlotsFilled,
+            int mentorsSet) {}
 
     @Transactional(readOnly = true)
     public SetupStatus status(RbacPrincipal principal, UUID institutionId) {
@@ -66,8 +78,33 @@ public class SetupStatusService {
         // Weekly off and half-day rules are not tied to an academic year: count those in force today or later.
         int weeklyOff = count("SELECT count(*) FROM app.weekly_off_rule WHERE tenant_id=? AND institution_id=? "
                 + "AND (effective_to IS NULL OR effective_to >= current_date)", tenant, institutionId);
+        String type = null;
+        List<String> types = jdbc.queryForList("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",
+                String.class, tenant, institutionId);
+        if (!types.isEmpty()) {
+            type = types.get(0);
+        }
+        boolean college = "COLLEGE".equals(type);
+        int[] c = new int[11]; // college counts, same order as the record tail; all 0 for schools
+        if (college) {
+            c[0] = count("SELECT count(*) FROM app.department WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'",
+                    tenant, institutionId);
+            c[1] = count("SELECT count(*) FROM app.department d JOIN app.staff_assignment h ON h.tenant_id=d.tenant_id "
+                    + "AND h.staff_assignment_id=d.hod_staff_assignment_id AND h.status='ACTIVE' "
+                    + "WHERE d.tenant_id=? AND d.institution_id=? AND d.status='ACTIVE'", tenant, institutionId);
+            c[2] = count("SELECT count(*) FROM app.program WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'",
+                    tenant, institutionId);
+            c[3] = count("SELECT count(*) FROM app.program_year y JOIN app.program p ON p.tenant_id=y.tenant_id "
+                    + "AND p.program_id=y.program_id AND p.status='ACTIVE' WHERE y.tenant_id=? AND y.institution_id=?",
+                    tenant, institutionId);
+            c[4] = count("SELECT count(*) FROM app.semester m JOIN app.program_year y ON y.tenant_id=m.tenant_id "
+                    + "AND y.program_year_id=m.program_year_id JOIN app.program p ON p.tenant_id=y.tenant_id "
+                    + "AND p.program_id=y.program_id AND p.status='ACTIVE' WHERE m.tenant_id=? AND m.institution_id=?",
+                    tenant, institutionId);
+        }
         if (sessionRows.isEmpty()) {
-            return new SetupStatus(null, null, sessions, classes, 0, subjects, 0, 0, 0, 0, 0, weeklyOff, 0, 0);
+            return new SetupStatus(null, null, sessions, classes, 0, subjects, 0, 0, 0, 0, 0, weeklyOff, 0, 0,
+                    c[0], c[1], c[2], c[3], c[4], 0, 0, 0, 0, 0, 0);
         }
         UUID session = (UUID) sessionRows.get(0).get("academic_session_id");
         String label = (String) sessionRows.get(0).get("session_label");
@@ -96,8 +133,32 @@ public class SetupStatusService {
         int slots = count("SELECT count(*) FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND academic_session_id=?",
                 tenant, institutionId, session);
 
+        if (college) {
+            c[5] = count("SELECT count(*) FROM app.section WHERE tenant_id=? AND institution_id=? AND academic_session_id=? "
+                    + "AND status='ACTIVE' AND semester_id IS NOT NULL", tenant, institutionId, session);
+            c[6] = count("SELECT count(*) FROM app.course_offering WHERE tenant_id=? AND institution_id=? "
+                    + "AND academic_session_id=? AND semester_id IS NOT NULL", tenant, institutionId, session);
+            c[7] = count("SELECT count(DISTINCT semester_id) FROM app.course_offering WHERE tenant_id=? AND institution_id=? "
+                    + "AND academic_session_id=? AND semester_id IS NOT NULL", tenant, institutionId, session);
+            c[8] = count("SELECT count(*) FROM app.section s JOIN app.course_offering o ON o.tenant_id=s.tenant_id "
+                    + "AND o.semester_id=s.semester_id AND o.academic_session_id=s.academic_session_id "
+                    + "WHERE s.tenant_id=? AND s.institution_id=? AND s.academic_session_id=? AND s.status='ACTIVE'",
+                    tenant, institutionId, session);
+            c[9] = count("SELECT count(DISTINCT (a.section_id, a.course_offering_id)) FROM app.subject_allocation a "
+                    + "JOIN app.course_offering o ON o.tenant_id=a.tenant_id AND o.course_offering_id=a.course_offering_id "
+                    + "JOIN app.section s ON s.tenant_id=a.tenant_id AND s.section_id=a.section_id AND s.status='ACTIVE' "
+                    + "WHERE a.tenant_id=? AND a.institution_id=? AND a.status='ACTIVE' AND o.academic_session_id=? "
+                    + "AND o.semester_id IS NOT NULL", tenant, institutionId, session);
+            // mentor_assignment is per section (not per student): count distinct active semester sections with a current mentor.
+            c[10] = count("SELECT count(DISTINCT m.section_id) FROM app.mentor_assignment m "
+                    + "JOIN app.section s ON s.tenant_id=m.tenant_id AND s.section_id=m.section_id AND s.status='ACTIVE' "
+                    + "WHERE m.tenant_id=? AND m.institution_id=? AND s.academic_session_id=? AND s.semester_id IS NOT NULL "
+                    + "AND (m.effective_to IS NULL OR m.effective_to >= current_date)", tenant, institutionId, session);
+        }
+
         return new SetupStatus(session, label, sessions, classes, sections, subjects, classSubjects, classesWithSubjects,
-                needed, filled, classTeachers, weeklyOff, bell, slots);
+                needed, filled, classTeachers, weeklyOff, bell, slots,
+                c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9], c[10]);
     }
 
     private int count(String sql, Object... args) {

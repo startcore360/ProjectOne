@@ -59,6 +59,9 @@ import com.edu360.api.tenant.TenantContext;
  */
 @Service
 public class ApprovalInboxService {
+    /** D1 Part II §7 / AP-15: school marks, Class Teacher review then School Principal (migration 156). */
+    public static final String SCHOOL_MARKS_PROCESS = "MARKS_SCHOOL";
+
 
     private static final Logger log = LoggerFactory.getLogger(ApprovalInboxService.class);
 
@@ -319,7 +322,10 @@ public class ApprovalInboxService {
         step.setDecidedAt(now);
         step.setUpdatedAt(now);
         step.setUpdatedBy(userId);
-        approvalStepRepository.save(step);
+        // RT-02c: written to the database now, not at commit. Outcome handlers read this step back with
+        // plain SQL in the same transaction (the marks handler reads the rejection remark); without the
+        // flush they saw the old PENDING row and the teacher got "Sent back without a reason."
+        approvalStepRepository.saveAndFlush(step);
 
         String subjectNewStatus;
         if ("APPROVED".equals(decision)) {
@@ -495,6 +501,11 @@ public class ApprovalInboxService {
         if ("EXAM_TIMETABLE".equalsIgnoreCase(processCode)) {
             return "EXAM_SCHEDULE_APPROVE";
         }
+        if (SCHOOL_MARKS_PROCESS.equalsIgnoreCase(processCode)) {
+            // The request as a whole (bulk eligibility, read access) needs the Principal's approval right;
+            // the Class Teacher step is resolved per step below.
+            return "MARKS_APPROVE_PRINCIPAL";
+        }
         if ("FEE_STRUCTURE".equalsIgnoreCase(processCode) || "FEE_STRUCTURE".equalsIgnoreCase(subjectType)) {
             // QA-072: without this the fee-structure step had no action, so it never reached anyone's inbox.
             return "FEE_STRUCTURE_APPROVE";
@@ -547,6 +558,11 @@ public class ApprovalInboxService {
 
     /** Resolves each staff-leave step to its own Action Register permission. */
     public static String resolveApprovalAction(ApprovalRequest request, ApprovalStep step) {
+        if (request != null && step != null && SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode())) {
+            // D1 §7 school marks: step 1 the Class Teacher reviews, step 2 the School Principal approves.
+            return "CLASS_TEACHER".equalsIgnoreCase(step.getApproverRoleCode())
+                    ? "MARKS_REVIEW_CLASS_TEACHER" : "MARKS_APPROVE_PRINCIPAL";
+        }
         if (request == null || step == null || !isStaffLeaveApproval(request)) {
             return resolveApprovalAction(request);
         }
@@ -624,7 +640,26 @@ public class ApprovalInboxService {
                 run.setUpdatedBy(actor);
                 promotionRunRepository.save(run);
             });
-        } else if (isAttendanceProcess(request) || isStaffLeaveApproval(request)
+        } else {
+            // NEW-02: an outcome handler used to run only when its process was on the list below, so the
+            // exam timetable handler (EXAM_TIMETABLE) was never called: the approval said APPROVED while the
+            // exam cycle stayed PENDING_APPROVAL for ever. Now any registered handler that supports the request
+            // runs; the list only says which processes MUST have a handler (fail loudly if none is registered).
+            ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
+                    .findFirst().orElse(null);
+            if (handler != null) {
+                handler.apply(tenantId, request, approved, actor);
+            } else if (requiresOutcomeHandler(request)) {
+                throw new BusinessRuleViolationException("APPROVAL_HANDLER_NOT_REGISTERED",
+                        "No outcome handler is registered for approval process " + request.getProcessCode() + ".");
+            }
+        }
+    }
+
+    private boolean requiresOutcomeHandler(ApprovalRequest request) {
+        return "EXAM_TIMETABLE".equalsIgnoreCase(request.getProcessCode())
+                || SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode())
+                || isAttendanceProcess(request) || isStaffLeaveApproval(request)
                 || isStaffAttendanceCheckinReview(request)
                 || ("CONCESSION".equalsIgnoreCase(request.getProcessCode()) && "CONCESSION".equalsIgnoreCase(request.getSubjectType()))
                 || ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getProcessCode()) && "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType()))
@@ -637,13 +672,7 @@ public class ApprovalInboxService {
                 || "PAYROLL_UNLOCK_REQUEST".equalsIgnoreCase(request.getSubjectType())
                 || "STAFF_BANK_ACCOUNT_CHANGE".equalsIgnoreCase(request.getSubjectType())
                 || "COMMUNITY_POST".equalsIgnoreCase(request.getProcessCode())
-                || "EVENT".equalsIgnoreCase(request.getProcessCode())) {
-            ApprovalOutcomeHandler handler = outcomeHandlers.stream().filter(candidate -> candidate.supports(request))
-                    .findFirst().orElseThrow(() -> new BusinessRuleViolationException(
-                            "APPROVAL_HANDLER_NOT_REGISTERED",
-                            "No outcome handler is registered for approval process " + request.getProcessCode() + "."));
-            handler.apply(tenantId, request, approved, actor);
-        }
+                || "EVENT".equalsIgnoreCase(request.getProcessCode());
     }
 
     private static boolean isAttendanceCorrectionRequest(ApprovalRequest request) {
@@ -675,6 +704,21 @@ public class ApprovalInboxService {
         if (jdbcTemplate == null || request == null || request.getSubjectId() == null) return null;
         UUID tenantId=request.getId().getTenantId();
         try {
+            if ("EXAM_PAPER_SUBMISSION".equalsIgnoreCase(request.getSubjectType())) {
+                List<String> paper = jdbcTemplate.query("""
+                    SELECT CONCAT('Marks · ',COALESCE(sub.subject_name,'Subject'),' · ',
+                                  COALESCE(sc.class_name,'Class'),'-',sec.section_name,' · ',ec.cycle_name)
+                      FROM app.exam_paper_submission ps
+                      JOIN app.exam_schedule es ON es.tenant_id=ps.tenant_id AND es.exam_schedule_id=ps.exam_schedule_id
+                      JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
+                      JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                      LEFT JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+                      JOIN app.section sec ON sec.tenant_id=ps.tenant_id AND sec.section_id=ps.section_id
+                      LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+                     WHERE ps.tenant_id=? AND ps.exam_paper_submission_id=?
+                    """,(rs,n)->rs.getString(1),tenantId,request.getSubjectId());
+                if (!paper.isEmpty()) return paper.get(0);
+            }
             if ("ATTENDANCE_CORRECTION_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
                 List<String> staffCorrectionLabels = jdbcTemplate.query("""
                     SELECT CONCAT('Staff attendance correction · ',sp.full_name,' · ',
@@ -688,29 +732,44 @@ public class ApprovalInboxService {
                      WHERE cr.tenant_id=? AND cr.correction_request_id=?
                     """,(rs,n)->rs.getString(1),tenantId,request.getSubjectId());
                 if (!staffCorrectionLabels.isEmpty()) return staffCorrectionLabels.get(0);
+                // FN-44: the approver sees the change and the reason, not only who and when.
+                // FN-22: a request covering the whole session with every line NOT_HELD is a session cancel.
                 return jdbcTemplate.queryForObject("""
-                    SELECT CONCAT('Attendance correction · ',p.full_name,' · ',
-                           COALESCE(sc.class_name,pr.program_name,'Class or program'),' / ',
-                           COALESCE(sec.section_name,sm.label,'Section or semester'),' · ',
-                           to_char(s.attendance_date,'YYYY-MM-DD'))
-                    FROM app.attendance_correction_request acr
-                    JOIN app.attendance_session s ON s.tenant_id=acr.tenant_id AND s.institution_id=acr.institution_id
-                      AND s.attendance_session_id=acr.attendance_session_id
-                    JOIN app.attendance_correction ac ON ac.tenant_id=acr.tenant_id
-                      AND ac.attendance_correction_request_id=acr.attendance_correction_request_id
-                    JOIN app.attendance_entry ae ON ae.tenant_id=ac.tenant_id AND ae.institution_id=ac.institution_id
-                      AND ae.attendance_entry_id=ac.attendance_entry_id AND ae.academic_year=ac.academic_year
-                    JOIN app.student_enrollment se ON se.tenant_id=ae.tenant_id AND se.institution_id=ae.institution_id
-                      AND se.enrollment_id=ae.enrollment_id
-                    JOIN app.student_profile p ON p.tenant_id=se.tenant_id AND p.institution_id=se.institution_id
-                      AND p.student_profile_id=se.student_profile_id
-                    LEFT JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
-                    LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
-                    LEFT JOIN app.semester sm ON sm.tenant_id=sec.tenant_id AND sm.institution_id=sec.institution_id AND sm.semester_id=sec.semester_id
-                    LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.institution_id=sm.institution_id AND py.program_year_id=sm.program_year_id
-                    LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
-                    WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=? LIMIT 1
-                    """,String.class,tenantId,request.getSubjectId());
+                    WITH lines AS (
+                      SELECT ac.old_status, ac.new_status, p.full_name,
+                             COALESCE(sc.class_name,pr.program_name,'Class or program') AS class_name,
+                             COALESCE(sec.section_name,sm.label,'Section or semester') AS section_name
+                        FROM app.attendance_correction ac
+                        JOIN app.attendance_entry ae ON ae.tenant_id=ac.tenant_id AND ae.institution_id=ac.institution_id
+                          AND ae.attendance_entry_id=ac.attendance_entry_id AND ae.academic_year=ac.academic_year
+                        JOIN app.student_enrollment se ON se.tenant_id=ae.tenant_id AND se.institution_id=ae.institution_id
+                          AND se.enrollment_id=ae.enrollment_id
+                        JOIN app.student_profile p ON p.tenant_id=se.tenant_id AND p.institution_id=se.institution_id
+                          AND p.student_profile_id=se.student_profile_id
+                        LEFT JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
+                        LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id
+                        LEFT JOIN app.semester sm ON sm.tenant_id=sec.tenant_id AND sm.institution_id=sec.institution_id AND sm.semester_id=sec.semester_id
+                        LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.institution_id=sm.institution_id AND py.program_year_id=sm.program_year_id
+                        LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
+                       WHERE ac.tenant_id=? AND ac.attendance_correction_request_id=?
+                    )
+                    SELECT CASE
+                             WHEN (SELECT bool_and(new_status='NOT_HELD') FROM lines) THEN
+                               CONCAT('Cancel session (not held) · ',(SELECT min(class_name) FROM lines),' / ',
+                                      (SELECT min(section_name) FROM lines),' · ',to_char(s.attendance_date,'DD Mon YYYY'),
+                                      ' · ',(SELECT count(*) FROM lines),' students · Reason: ',acr.reason)
+                             ELSE
+                               CONCAT('Attendance correction · ',l.full_name,' · ',l.class_name,' / ',l.section_name,' · ',
+                                      to_char(s.attendance_date,'DD Mon YYYY'),' · ',
+                                      initcap(replace(l.old_status,'_',' ')),' → ',initcap(replace(l.new_status,'_',' ')),
+                                      ' · Reason: ',acr.reason)
+                           END
+                      FROM app.attendance_correction_request acr
+                      JOIN app.attendance_session s ON s.tenant_id=acr.tenant_id AND s.institution_id=acr.institution_id
+                        AND s.attendance_session_id=acr.attendance_session_id
+                      JOIN LATERAL (SELECT * FROM lines LIMIT 1) l ON true
+                     WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=?
+                    """,String.class,tenantId,request.getSubjectId(),tenantId,request.getSubjectId());
             }
             if ("LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())
                     || "STAFF_LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
@@ -778,7 +837,15 @@ public class ApprovalInboxService {
             if ("SALARY_CHANGE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
                 return jdbcTemplate.queryForObject("""
                     SELECT CONCAT('Salary change · ',sp.full_name,' · new basic ',a.basic_amount,
-                           COALESCE(' (was '||prev.basic_amount||')',''),' · from ',a.effective_from,
+                           COALESCE(' (was '||prev.basic_amount||')',''),
+                           -- FN-49: the approver sees the whole monthly pay before deductions, not only the basic.
+                           ' · monthly earnings ',a.basic_amount+COALESCE((SELECT sum(COALESCE(ac.amount,
+                                  round(a.basic_amount*ac.percentage/100,2)))
+                              FROM app.staff_salary_assignment_component ac
+                              JOIN app.salary_component c ON c.tenant_id=ac.tenant_id AND c.institution_id=ac.institution_id
+                                   AND c.salary_component_id=ac.salary_component_id AND c.component_kind='EARNING'
+                             WHERE ac.tenant_id=a.tenant_id AND ac.staff_salary_assignment_id=a.staff_salary_assignment_id),0),
+                           ' · from ',a.effective_from,
                            ' · Reason: ',a.change_reason)
                       FROM app.staff_salary_assignment a
                       JOIN app.staff_profile sp ON sp.tenant_id=a.tenant_id AND sp.staff_profile_id=a.staff_profile_id

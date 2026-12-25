@@ -277,9 +277,25 @@ run edu360_v4_test 151_v41_id_card_template_holder_type.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/151t_tests_id_card_template_holder_type.sql" > /dev/null
 run edu360_v4_test 152_v41_qa_fee_payroll_permissions.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/152t_tests_qa_fee_payroll_permissions.sql" > /dev/null
+run edu360_v4_test 153_v41_qa_retest_repairs.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/153t_tests_qa_retest_repairs.sql" > /dev/null
+run edu360_v4_test 154_v41_id_card_without_sign_in.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/154t_tests_id_card_without_sign_in.sql" > /dev/null
+run edu360_v4_test 155_v41_exam_cycle_result_publication.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/155t_tests_exam_cycle_result_publication.sql" > /dev/null
+run edu360_v4_test 156_v41_school_marks_paper_approval.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/156t_tests_school_marks_paper_approval.sql" > /dev/null
+run edu360_v4_test 157_v41_notice_reject_withdraw.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/157t_tests_notice_reject_withdraw.sql" > /dev/null
+run edu360_v4_test 158_v41_fee_balance_from_overdue_installments.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/158t_tests_fee_balance_from_overdue_installments.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_test 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
+run edu360_v4_test 159_v41_file_purpose_reconcile_again.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/159t_tests_file_purpose_reconcile_again.sql" > /dev/null
+run edu360_v4_test 160_v41_report_card_withdraw.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/160t_tests_report_card_withdraw.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
 $PSQL -At -d edu360_v4_test -c "SELECT 'SUMMARY | '||outcome||' | '||count(*) FROM public.test_result GROUP BY outcome" >> "$OUT"
 # B. full V3.3 reference data and count checks (AC-S5), plus idempotent second load
@@ -430,9 +446,25 @@ run edu360_v4_ref 151_v41_id_card_template_holder_type.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/151t_tests_id_card_template_holder_type.sql" > /dev/null
 run edu360_v4_ref 152_v41_qa_fee_payroll_permissions.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/152t_tests_qa_fee_payroll_permissions.sql" > /dev/null
+run edu360_v4_ref 153_v41_qa_retest_repairs.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/153t_tests_qa_retest_repairs.sql" > /dev/null
+run edu360_v4_ref 154_v41_id_card_without_sign_in.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/154t_tests_id_card_without_sign_in.sql" > /dev/null
+run edu360_v4_ref 155_v41_exam_cycle_result_publication.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/155t_tests_exam_cycle_result_publication.sql" > /dev/null
+run edu360_v4_ref 156_v41_school_marks_paper_approval.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/156t_tests_school_marks_paper_approval.sql" > /dev/null
+run edu360_v4_ref 157_v41_notice_reject_withdraw.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/157t_tests_notice_reject_withdraw.sql" > /dev/null
+run edu360_v4_ref 158_v41_fee_balance_from_overdue_installments.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/158t_tests_fee_balance_from_overdue_installments.sql" > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/132t_tests_standalone_owner_actions.sql" > /dev/null
 run edu360_v4_ref 112_v41_file_purpose_reconcile.sql > /dev/null  # last: it only adds purposes later migrations dropped
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/112t_tests_file_purpose_reconcile.sql" > /dev/null
+run edu360_v4_ref 159_v41_file_purpose_reconcile_again.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/159t_tests_file_purpose_reconcile_again.sql" > /dev/null
+run edu360_v4_ref 160_v41_report_card_withdraw.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/160t_tests_report_card_withdraw.sql" > /dev/null
 run edu360_v4_ref 59_v41_staff_qualification_and_leave_indexes.sql > /dev/null
 run edu360_v4_ref 60_v41_leave_delegation.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/59t_tests_staff_qualification_and_leave.sql" > /dev/null

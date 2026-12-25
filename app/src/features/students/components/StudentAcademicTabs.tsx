@@ -157,7 +157,7 @@ export function StudentResultsTab({ tenantId, studentId }: Props) {
             description="Results appear here after they are published."
           />
         ) : (
-          <DataTable headers={["Exam", "Marks", "Percentage", "Outcome"]}>
+          <DataTable headers={["Exam", "Marks", "Percentage", "Grade", "Outcome"]}>
             {data.results.map((result) => (
               <tr key={result.exam_id}>
                 <td>{result.exam_name}</td>
@@ -165,6 +165,7 @@ export function StudentResultsTab({ tenantId, studentId }: Props) {
                   {result.total_marks ?? "—"} / {result.max_total_marks ?? "—"}
                 </td>
                 <td>{result.percentage == null ? "—" : `${result.percentage}%`}</td>
+                <td>{result.grade_letter ?? "—"}</td>
                 <td>{result.overall_outcome ? readable(result.overall_outcome) : "—"}</td>
               </tr>
             ))}

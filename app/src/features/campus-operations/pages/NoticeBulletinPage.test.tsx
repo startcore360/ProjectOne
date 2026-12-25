@@ -7,7 +7,7 @@ import { clearInstitutionsCache } from "../../../hooks";
 const mockState = vi.hoisted(() => ({ auth: { user: { id: "me", tenantId: "tenant-1" } }, institutionType: "SCHOOL", tenantPermissions: { current: { institutionId: "inst-1", allowedActions: ["NOTICE_PUBLISH_INSTITUTION"] as string[] } } }));
 vi.mock("../../../store/hooks", () => ({ useAppSelector: (fn: (state: typeof mockState) => unknown) => fn(mockState) }));
 vi.mock("../api/campusOperationsApi", () => ({ campusOperationsApi: {
-  notices: vi.fn(), noticeAudiences: vi.fn(), saveNoticeDraft: vi.fn(), publishNoticeDraft: vi.fn(), approveNotice: vi.fn(), publishNotice: vi.fn(), acknowledge: vi.fn(),
+  notices: vi.fn(), noticeAudiences: vi.fn(), saveNoticeDraft: vi.fn(), publishNoticeDraft: vi.fn(), approveNotice: vi.fn(), rejectNotice: vi.fn(), withdrawNotice: vi.fn(), updateNoticeDraft: vi.fn(), discardNoticeDraft: vi.fn(), publishNotice: vi.fn(), acknowledge: vi.fn(),
 } }));
 vi.mock("../../institution-admin/api/institutionService", () => ({ institutionService: { listInstitutions: vi.fn().mockImplementation(async () => ({ items: [{ institutionId: "inst-1", institutionType: mockState.institutionType }] })) } }));
 
@@ -37,6 +37,15 @@ describe("NoticeBulletinPage", () => {
     // The long form is not on the page until it is asked for.
     expect(screen.queryByLabelText("Audience")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "New notice" }).length).toBeGreaterThan(0);
+  });
+
+  it("keeps an error with Retry (not the empty state) when notices fail to load", async () => {
+    vi.mocked(campusOperationsApi.notices).mockRejectedValueOnce(new Error("500"));
+    render(<NoticeBulletinPage />);
+    expect(await screen.findByText("Notices did not load")).toBeInTheDocument();
+    expect(screen.queryByText("No notices yet")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("No notices yet")).toBeInTheDocument();
   });
 
   it("offers institution-scoped class audience choices in the new-notice window", async () => {
@@ -133,5 +142,76 @@ describe("NoticeBulletinPage", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Approve and publish" }));
     await waitFor(() => expect(campusOperationsApi.approveNotice).toHaveBeenCalledWith("tenant-1", "inst-1", "n2", "Checked the amounts"));
     expect(prompt).not.toHaveBeenCalled();
+  });
+
+  it("TC-23: an approver rejects a waiting notice with a required reason", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" })] as never);
+    vi.mocked(campusOperationsApi.rejectNotice).mockResolvedValue({ status: "REJECTED" } as never);
+    render(<NoticeBulletinPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Reject notice" })).toBeDisabled();
+    fireEvent.change(within(dialog).getByLabelText(/Reason for rejecting/), { target: { value: "Wrong date" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reject notice" }));
+    await waitFor(() => expect(campusOperationsApi.rejectNotice).toHaveBeenCalledWith("tenant-1", "inst-1", "n2", "Wrong date"));
+    expect(await screen.findByText(/The notice was rejected/)).toBeInTheDocument();
+  });
+
+  it("TC-23: the author can withdraw a waiting notice but not reject or approve it", async () => {
+    mockState.tenantPermissions.current.allowedActions = ["NOTICE_SUBMIT"];
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n3", status: "PENDING_APPROVAL", created_by: "me" })] as never);
+    vi.mocked(campusOperationsApi.withdrawNotice).mockResolvedValue({ status: "DRAFT" } as never);
+    render(<NoticeBulletinPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
+    expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve and publish" })).not.toBeInTheDocument();
+    await waitFor(() => expect(campusOperationsApi.withdrawNotice).toHaveBeenCalledWith("tenant-1", "inst-1", "n3"));
+  });
+
+  it("TC-23: the author sees why their notice was rejected", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n4", status: "REJECTED", created_by: "me", published_at: null,
+      rejected_reason: "Wrong date", rejected_at: "2026-12-22T10:00:00Z" })] as never);
+    render(<NoticeBulletinPage />);
+    expect(await screen.findByText(/Reason: Wrong date/)).toBeInTheDocument();
+    expect(screen.getAllByText("Rejected").length).toBeGreaterThan(0);
+  });
+
+  it("FN-45: the author edits a draft's title and message", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "d1", title: "Old title", status: "DRAFT", created_by: "me", published_at: null })] as never);
+    vi.mocked(campusOperationsApi.updateNoticeDraft).mockResolvedValue({ status: "DRAFT" } as never);
+    render(<NoticeBulletinPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: "New title" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(campusOperationsApi.updateNoticeDraft).toHaveBeenCalledWith("tenant-1", "inst-1", "d1",
+      { title: "New title", body: "School is closed.", requiresAcknowledgment: false }));
+    expect(await screen.findByText("The draft was saved.")).toBeInTheDocument();
+  });
+
+  it("FN-45: the author discards a draft after confirming; others' drafts have no buttons", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([
+      notice({ notice_id: "d2", title: "Mine", status: "DRAFT", created_by: "me", published_at: null }),
+    ] as never);
+    vi.mocked(campusOperationsApi.discardNoticeDraft).mockResolvedValue({ status: "ARCHIVED" } as never);
+    render(<NoticeBulletinPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Discard draft" }));
+    await waitFor(() => expect(campusOperationsApi.discardNoticeDraft).toHaveBeenCalledWith("tenant-1", "inst-1", "d2"));
+    expect(await screen.findByText("The draft was discarded.")).toBeInTheDocument();
+  });
+  it("FN-48 / UX-06: shows who each notice goes to and counts acknowledgements, not views", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([
+      notice({ notice_id: "n1", title: "Staff meeting", audience_kind: "STAFF", requires_acknowledgment: true, read_receipt_count: 2 }),
+      notice({ notice_id: "n2", title: "Grade 1 trip", audience_kind: "SECTION", audience_label: "Grade 1 A" }),
+    ] as never);
+    render(<NoticeBulletinPage />);
+    const staff = (await screen.findByText("Staff meeting")).closest("li")!;
+    expect(staff).toHaveTextContent("Audience: Staff only");
+    expect(staff).toHaveTextContent("Acknowledged by 2");
+    const trip = screen.getByText("Grade 1 trip").closest("li")!;
+    expect(trip).toHaveTextContent("Audience: Section – Grade 1 A");
+    expect(trip).toHaveTextContent("No acknowledgement asked");
+    expect(screen.queryByText(/Read by/)).toBeNull();
   });
 });

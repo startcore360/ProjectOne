@@ -31,6 +31,8 @@ public class CampusOperationsService {
     private FeeAccountExtraChargePort feeAccountExtraChargePort;
     @Autowired(required=false)
     private com.edu360.api.student.TeacherSectionAccess teacherAccess;
+    @Autowired(required=false)
+    private com.edu360.api.selfservice.InAppNotifier inAppNotifier;
     @Autowired
     public CampusOperationsService(@Qualifier("jdbcTemplate") JdbcTemplate jdbc,PermissionEvaluatorService permissions,
             AuditLogService audit,List<DispatchProvider> dispatchProviders) {
@@ -57,59 +59,21 @@ public class CampusOperationsService {
     public List<Map<String,Object>> listNotices(UUID tenant,TenantPrincipal p,UUID institution) {
         allowAny(tenant,p.userAccountId(),institution,"SELF_SERVICE_VIEW","NOTICE_PUBLISH_INSTITUTION","NOTICE_PUBLISH_CLASS_DEPT","NOTICE_PUBLISH_UNIVERSITY","NOTICE_EMERGENCY","NOTICE_SUBMIT");
         boolean guardian=p.userType()!=null && "GUARDIAN".equals(p.userType().name());
-        boolean staff=p.userType()!=null && "STAFF".equals(p.userType().name());
-        String audienceSql=guardian ? """
-            AND (
-              n.audience_kind IN ('INSTITUTION','PARENTS')
-              OR (n.audience_kind IN ('CLASS','SECTION','SEMESTER','PROGRAM','DEPARTMENT') AND EXISTS(
-                SELECT 1 FROM app.student_guardian_link gl
-                JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
-                JOIN app.student_profile sp ON sp.tenant_id=gl.tenant_id AND sp.student_profile_id=gl.student_profile_id
-                JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
-                  AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
-                JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
-                LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
-                LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
-                LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
-                WHERE gl.tenant_id=n.tenant_id AND gp.user_account_id=?
-                  AND gl.status='ACTIVE' AND sp.institution_id=n.institution_id
-                  AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
-                    OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id)
-                    OR (n.audience_kind='SEMESTER' AND sem.semester_id=n.audience_id)
-                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id)
-                    OR (n.audience_kind='DEPARTMENT' AND pr.department_id=n.audience_id))
-              ))
-            )
-            """ : """
-            AND (
-              n.audience_kind='INSTITUTION'
-              OR (n.audience_kind='STAFF' AND ?='STAFF')
-              OR EXISTS(
-                SELECT 1 FROM app.student_profile sp
-                JOIN app.student_enrollment se ON se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id
-                  AND se.institution_id=sp.institution_id AND se.outcome='IN_PROGRESS'
-                JOIN app.section sec ON sec.tenant_id=se.tenant_id AND sec.institution_id=se.institution_id AND sec.section_id=se.section_id
-                LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.institution_id=sec.institution_id AND sem.semester_id=sec.semester_id
-                LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.institution_id=sem.institution_id AND py.program_year_id=sem.program_year_id
-                LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.institution_id=py.institution_id AND pr.program_id=py.program_id
-                WHERE sp.tenant_id=n.tenant_id AND sp.user_account_id=? AND sp.institution_id=n.institution_id
-                  AND ((n.audience_kind='CLASS' AND sec.class_id=n.audience_id)
-                    OR (n.audience_kind='SECTION' AND sec.section_id=n.audience_id)
-                    OR (n.audience_kind='SEMESTER' AND sem.semester_id=n.audience_id)
-                    OR (n.audience_kind='PROGRAM' AND pr.program_id=n.audience_id)
-                    OR (n.audience_kind='DEPARTMENT' AND pr.department_id=n.audience_id))
-              )
-              OR EXISTS(
-                SELECT 1 FROM app.staff_profile st
-                JOIN app.staff_assignment sa ON sa.tenant_id=st.tenant_id AND sa.staff_profile_id=st.staff_profile_id
-                WHERE st.tenant_id=n.tenant_id AND st.user_account_id=? AND sa.institution_id=n.institution_id
-                  AND sa.status='ACTIVE' AND n.audience_kind='DEPARTMENT' AND sa.department_id=n.audience_id
-              )
-            )
-            """;
+        // FN-48: the audience rule lives in NoticeAudienceFilter so the self-service notice list uses the same one.
+        NoticeAudienceFilter.Clause audience=NoticeAudienceFilter.forViewer(p.userType(),p.userAccountId());
+        String audienceSql=audience.sql();
         String sql="""
             SELECT n.id AS notice_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,
-                   n.expires_at,n.status,n.audience_kind,n.created_by,
+                   n.expires_at,n.status,n.audience_kind,n.created_by,n.rejected_reason,n.rejected_at,
+                   CASE n.audience_kind
+                     WHEN 'CLASS' THEN (SELECT c.class_name FROM app.school_class c WHERE c.tenant_id=n.tenant_id AND c.class_id=n.audience_id)
+                     WHEN 'SECTION' THEN (SELECT COALESCE(c.class_name||' ','')||s.section_name FROM app.section s
+                        LEFT JOIN app.school_class c ON c.tenant_id=s.tenant_id AND c.class_id=s.class_id
+                        WHERE s.tenant_id=n.tenant_id AND s.section_id=n.audience_id)
+                     WHEN 'DEPARTMENT' THEN (SELECT d.department_name FROM app.department d WHERE d.tenant_id=n.tenant_id AND d.department_id=n.audience_id)
+                     WHEN 'PROGRAM' THEN (SELECT pr.program_name FROM app.program pr WHERE pr.tenant_id=n.tenant_id AND pr.program_id=n.audience_id)
+                     WHEN 'SEMESTER' THEN (SELECT sm.label FROM app.semester sm WHERE sm.tenant_id=n.tenant_id AND sm.semester_id=n.audience_id)
+                   END AS audience_label,
                    (SELECT count(*) FROM app.notice_acknowledgment a
                      WHERE a.tenant_id=n.tenant_id AND a.institution_id=n.institution_id
                        AND a.notice_id=n.id) AS read_receipt_count,
@@ -118,7 +82,7 @@ public class CampusOperationsService {
               FROM app.notice_bulletin n
              WHERE n.tenant_id=? AND n.institution_id=?
                AND (n.status='PUBLISHED'
-                    OR (n.created_by=? AND n.status IN ('DRAFT','PENDING_APPROVAL'))
+                    OR (n.created_by=? AND n.status IN ('DRAFT','PENDING_APPROVAL','REJECTED'))
                     OR (?::boolean AND n.status='PENDING_APPROVAL'))
                AND (n.expires_at IS NULL OR n.expires_at>now())
                AND (?::boolean OR n.created_by=? OR (
@@ -135,9 +99,9 @@ public class CampusOperationsService {
         String publishAction=noticePublishAction();
         var decision=permissions.can(new RbacPrincipal(tenant,p.userAccountId()),publishAction,scope,RbacTarget.NONE);
         boolean manage=!guardian && decision!=null && decision.allowed() && !"NOTICE_PUBLISH_CLASS_DEPT".equals(publishAction);
-        List<Map<String,Object>> rows=guardian
-            ? jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,p.userAccountId())
-            : jdbc.queryForList(sql,p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role,staff?"STAFF":p.userType().name(),p.userAccountId(),p.userAccountId());
+        List<Object> args=new ArrayList<>(List.of(p.userAccountId(),tenant,institution,p.userAccountId(),manage,manage,p.userAccountId(),role));
+        args.addAll(audience.params());
+        List<Map<String,Object>> rows=jdbc.queryForList(sql,args.toArray());
         // UX-37: tell the screen whether this caller may approve each waiting notice, so it never offers a button the server refuses.
         for(Map<String,Object> row:rows) {
             if("PENDING_APPROVAL".equals(row.get("status")))
@@ -250,7 +214,8 @@ public class CampusOperationsService {
             throw new BusinessRuleViolationException("VALIDATION_FAILED","Institution, title and message up to 4,000 characters are required.");
         String kind=r.audienceKind()==null?"INSTITUTION":r.audienceKind();
         UUID audienceId=r.audienceId();
-        if("ROLE".equals(r.targetKind())) { kind="INSTITUTION"; audienceId=null; }
+        // FN-48 (23 Dec): the chosen audience is kept. Roles are only an extra filter on top of it. Before, a role
+        // target replaced every audience with INSTITUTION, so a "Staff only" notice reached students and parents.
         validateNoticeAudience(tenant,r.institutionId(),kind,audienceId);
         boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),r.institutionId(),kind);
         boolean approvalRequired=r.approvalRequired() || !direct;
@@ -337,6 +302,95 @@ public class CampusOperationsService {
         audit.record(new com.edu360.api.audit.AuditEntry(AuditEventType.APPROVAL,"NOTICE_PUBLISH_INSTITUTION","NOTICE_BULLETIN",notice,institution,
             Map.<String,Object>of("status","PENDING_APPROVAL"),Map.<String,Object>of("status","PUBLISHED","reason",reason.trim()),1,"P","SUCCESS"));
         return Map.of("noticeId",notice,"status","PUBLISHED");
+    }
+
+    /**
+     * QA TC-23 (owner decision 22 Dec 2026): the approver may reject a waiting notice with a reason. The rejection is
+     * final (status REJECTED); the author writes a new notice. Same permission and separation-of-duties rules as approval.
+     */
+    @Transactional
+    public Map<String,Object> rejectNotice(UUID tenant,TenantPrincipal p,UUID institution,UUID notice,String reason) {
+        allow(tenant,p.userAccountId(),noticePublishAction(),institution);
+        if(reason==null||reason.isBlank()||reason.trim().length()>1000)
+            throw new BusinessRuleViolationException("NOTICE_REJECTION_REASON_REQUIRED","Add a reason so the author knows why the notice was rejected.");
+        Map<String,Object> row=jdbc.query("""
+          SELECT created_by,status,title FROM app.notice_bulletin
+           WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
+          """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"status",rs.getString(2),"title",Objects.toString(rs.getString(3),"")):null,tenant,institution,notice);
+        if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        if(p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_SELF_REJECTION_FORBIDDEN","The person who prepared a notice cannot reject it. Withdraw it instead.");
+        requirePrincipalForNoticeApproval(tenant,institution,(UUID)row.get("createdBy"));
+        if(!"PENDING_APPROVAL".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_PENDING_APPROVAL","This notice is not awaiting approval.");
+        jdbc.update("UPDATE app.notice_bulletin SET status='REJECTED',rejected_by_user_id=?,rejected_at=now(),rejected_reason=? WHERE tenant_id=? AND institution_id=? AND id=?",
+            p.userAccountId(),reason.trim(),tenant,institution,notice);
+        audit.record(new com.edu360.api.audit.AuditEntry(AuditEventType.APPROVAL,noticePublishAction(),"NOTICE_BULLETIN",notice,institution,
+            Map.<String,Object>of("status","PENDING_APPROVAL"),Map.<String,Object>of("status","REJECTED","reason",reason.trim()),1,"P","SUCCESS"));
+        if(inAppNotifier!=null) {
+            inAppNotifier.notify(tenant,(UUID)row.get("createdBy"),institution,"APPROVAL_REJECTED",
+                "Your notice was rejected: "+row.get("title"),
+                "Reason: "+reason.trim()+". The notice will not be published. Write a new notice if it is still needed.",
+                "NOTICE_BULLETIN",notice,p.userAccountId(),"NORMAL","notice-rejected-"+notice);
+        }
+        return Map.of("noticeId",notice,"status","REJECTED");
+    }
+
+    /** QA TC-23: the author may withdraw a notice that is still waiting for approval; it returns to their drafts. */
+    @Transactional
+    public Map<String,Object> withdrawNotice(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
+        Map<String,Object> row=jdbc.query("""
+          SELECT created_by,status FROM app.notice_bulletin
+           WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
+          """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"status",rs.getString(2)):null,tenant,institution,notice);
+        if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        if(!p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_WITHDRAW_OWNER_REQUIRED","Only the person who prepared this notice can withdraw it.");
+        if(!"PENDING_APPROVAL".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_PENDING_APPROVAL","Only a notice that is waiting for approval can be withdrawn.");
+        jdbc.update("UPDATE app.notice_bulletin SET status='DRAFT',published_at=NULL WHERE tenant_id=? AND institution_id=? AND id=?",
+            tenant,institution,notice);
+        audit.record(new com.edu360.api.audit.AuditEntry(AuditEventType.EDIT,"NOTICE_SUBMIT","NOTICE_BULLETIN",notice,institution,
+            Map.<String,Object>of("status","PENDING_APPROVAL"),Map.<String,Object>of("status","DRAFT"),1,"P","SUCCESS"));
+        return Map.of("noticeId",notice,"status","DRAFT");
+    }
+
+    /**
+     * FN-45: the author corrects a DRAFT notice (title, message, read acknowledgement). Audience, urgency
+     * and expiry are fixed once saved: to change them, discard the draft and write a new one.
+     */
+    @Transactional
+    public Map<String,Object> updateNoticeDraft(UUID tenant,TenantPrincipal p,UUID notice,NoticeBulletinController.NoticeDraftUpdate r) {
+        if(r.institutionId()==null || r.title()==null || r.title().isBlank() || r.title().length()>160
+                || r.body()==null || r.body().isBlank() || r.body().length()>4000)
+            throw new BusinessRuleViolationException("VALIDATION_FAILED","Give the notice a title (up to 160 characters) and a message (up to 4,000 characters).");
+        requireOwnDraft(tenant,p,r.institutionId(),notice,"edit");
+        jdbc.update("""
+          UPDATE app.notice_bulletin SET title=?,body=?,requires_acknowledgment=?
+           WHERE tenant_id=? AND institution_id=? AND id=? AND status='DRAFT'
+          """,r.title().trim(),r.body().trim(),r.requiresAcknowledgment(),tenant,r.institutionId(),notice);
+        audit.record(new com.edu360.api.audit.AuditEntry(AuditEventType.EDIT,"NOTICE_SUBMIT","NOTICE_BULLETIN",notice,r.institutionId(),
+            null,Map.<String,Object>of("status","DRAFT","change","draft edited"),1,"P","SUCCESS"));
+        return Map.of("noticeId",notice,"status","DRAFT");
+    }
+
+    /** FN-45: the author discards a DRAFT notice. It is archived (kept for the audit trail), never deleted. */
+    @Transactional
+    public Map<String,Object> discardNoticeDraft(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
+        requireOwnDraft(tenant,p,institution,notice,"discard");
+        jdbc.update("UPDATE app.notice_bulletin SET status='ARCHIVED' WHERE tenant_id=? AND institution_id=? AND id=? AND status='DRAFT'",
+            tenant,institution,notice);
+        audit.record(new com.edu360.api.audit.AuditEntry(AuditEventType.EDIT,"NOTICE_SUBMIT","NOTICE_BULLETIN",notice,institution,
+            Map.<String,Object>of("status","DRAFT"),Map.<String,Object>of("status","ARCHIVED"),1,"P","SUCCESS"));
+        return Map.of("noticeId",notice,"status","ARCHIVED");
+    }
+
+    private void requireOwnDraft(UUID tenant,TenantPrincipal p,UUID institution,UUID notice,String verb) {
+        Map<String,Object> row=jdbc.query("""
+          SELECT created_by,status FROM app.notice_bulletin
+           WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
+          """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"status",rs.getString(2)):null,tenant,institution,notice);
+        if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
+        if(!p.userAccountId().equals(row.get("createdBy")))
+            throw new BusinessRuleViolationException("NOTICE_DRAFT_OWNER_REQUIRED","Only the person who prepared this draft can "+verb+" it.");
+        if(!"DRAFT".equals(row.get("status")))
+            throw new BusinessRuleViolationException("NOTICE_NOT_DRAFT","Only a draft can be changed. Withdraw a waiting notice first; a published or rejected notice cannot be changed.");
     }
 
     @Transactional
@@ -755,6 +809,27 @@ public class CampusOperationsService {
                  WHERE d.tenant_id=? AND d.institution_id=?
                  ORDER BY d.created_at DESC LIMIT 200
                 """,tenant,institution);
+    }
+    /**
+     * Messages the caller sent themselves, with each delivery's status (retest 22 Dec: a Class Teacher
+     * had no way to see whether a message went out). Only the caller's own rows, so MESSAGE_SEND is enough;
+     * the institution-wide history above still needs DELIVERY_FAILURES_VIEW.
+     */
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> myDispatches(UUID tenant,TenantPrincipal p,UUID institution) {
+        allow(tenant,p.userAccountId(),"MESSAGE_SEND",institution);
+        return jdbc.queryForList("""
+                SELECT d.id,d.channel,d.status,
+                       COALESCE(recipient.display_name,student.full_name,'Recipient') AS recipient,
+                       d.message_body,d.failure_reason,d.sent_at,d.delivered_at,d.created_at
+                  FROM app.message_dispatch d
+                  LEFT JOIN app.user_account recipient ON recipient.tenant_id=d.tenant_id
+                   AND recipient.user_account_id=d.recipient_user_id
+                  LEFT JOIN app.student_profile student ON student.tenant_id=d.tenant_id
+                   AND student.student_profile_id=d.recipient_student_profile_id
+                 WHERE d.tenant_id=? AND d.institution_id=? AND d.dispatched_by_user_id=?
+                 ORDER BY d.created_at DESC LIMIT 100
+                """,tenant,institution,p.userAccountId());
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryCatalog(UUID tenant,TenantPrincipal p,UUID institution,String q) {

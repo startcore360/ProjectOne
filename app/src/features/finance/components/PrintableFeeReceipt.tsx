@@ -1,4 +1,5 @@
 import { Button } from "../../../design-system/components";
+import { formatDateTime, formatDay } from "../../../utils/dateUtils";
 
 export type FeeReceiptDetails = {
   receiptLabel: string;
@@ -35,14 +36,14 @@ export default function PrintableFeeReceipt({ receipt }: Props) {
         </header>
         <dl className="grid gap-4 py-5 text-sm sm:grid-cols-2">
           <div><dt className="text-[#64748b]">Received from</dt><dd className="mt-1 font-semibold text-[#0f172a]">{receipt.studentName}</dd></div>
-          <div><dt className="text-[#64748b]">Payment date</dt><dd className="mt-1 font-semibold text-[#0f172a]">{new Date(receipt.paidAt).toLocaleString("en-IN")}</dd></div>
+          <div><dt className="text-[#64748b]">Payment date</dt><dd className="mt-1 font-semibold text-[#0f172a]">{formatDateTime(receipt.paidAt)}</dd></div>
           <div><dt className="text-[#64748b]">Payment method</dt><dd className="mt-1 font-semibold text-[#0f172a]">{receipt.paymentMethod}</dd></div>
           <div><dt className="text-[#64748b]">Amount received</dt><dd className="mt-1 text-xl font-bold text-[#0f172a]">{money(receipt.amount)}</dd></div>
         </dl>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-y border-[#e2e8f0] bg-[#f8fafc] text-xs uppercase text-[#64748b]"><tr><th className="px-3 py-3">Installment</th><th className="px-3 py-3">Due date</th><th className="px-3 py-3 text-right">Amount allocated</th></tr></thead>
-            <tbody className="divide-y divide-[#f1f5f9]">{receipt.allocations.map((item) => <tr key={item.installmentNumber}><td className="px-3 py-3">Installment {item.installmentNumber}</td><td className="px-3 py-3">{item.dueDate}</td><td className="px-3 py-3 text-right tabular-nums">{money(item.amount)}</td></tr>)}</tbody>
+            <tbody className="divide-y divide-[#f1f5f9]">{receipt.allocations.map((item) => <tr key={item.installmentNumber}><td className="px-3 py-3">Installment {item.installmentNumber}</td><td className="px-3 py-3">{formatDay(item.dueDate)}</td><td className="px-3 py-3 text-right tabular-nums">{money(item.amount)}</td></tr>)}</tbody>
             <tfoot><tr><td colSpan={2} className="px-3 py-4 text-right font-semibold text-[#334155]">Total received</td><td className="px-3 py-4 text-right font-bold tabular-nums text-[#0f172a]">{money(receipt.amount)}</td></tr></tfoot>
           </table>
         </div>

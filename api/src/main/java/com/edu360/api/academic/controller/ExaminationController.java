@@ -105,6 +105,7 @@ public class ExaminationController {
                 request.moderatedMarks(), request.decision(), request.comment());
     }
 
+
     @GetMapping("/marks/awaiting-approval")
     public List<Map<String, Object>> marksAwaitingApproval(@PathVariable UUID tenantId,
             @RequestParam UUID institutionId, Authentication auth) {

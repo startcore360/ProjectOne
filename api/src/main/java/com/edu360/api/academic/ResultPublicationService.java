@@ -38,21 +38,177 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         this.jdbc=jdbc; this.permissions=permissions; this.approvalRequests=approvalRequests; this.approvalSteps=approvalSteps;
     }
 
+    private com.edu360.api.audit.AuditLogService auditLogService;
+
+    /** Optional so the narrow unit tests can build the service without the audit store. */
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setAuditLogService(com.edu360.api.audit.AuditLogService auditLogService) { this.auditLogService=auditLogService; }
+
+    /** Papers in scope x active students of the paper's class/semester, per exam cycle and section (BLK-09). */
+    private static final String CYCLE_PAIRS = """
+            WITH pairs AS (
+              SELECT ec.exam_cycle_id, s.section_id, es.exam_schedule_id, e.student_profile_id
+                FROM app.exam_cycle ec
+                JOIN app.exam_schedule es ON es.tenant_id=ec.tenant_id AND es.exam_cycle_id=ec.exam_cycle_id
+                JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                JOIN app.section s ON s.tenant_id=co.tenant_id AND s.institution_id=co.institution_id
+                     AND (s.class_id=co.class_id OR s.semester_id=co.semester_id)
+                JOIN app.student_enrollment e ON e.tenant_id=s.tenant_id AND e.institution_id=s.institution_id
+                     AND e.section_id=s.section_id AND e.academic_session_id=ec.academic_session_id
+                     AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+                JOIN app.student_profile sp ON sp.tenant_id=e.tenant_id AND sp.institution_id=e.institution_id
+                     AND sp.student_profile_id=e.student_profile_id AND sp.status='ACTIVE'
+               WHERE ec.tenant_id=? AND ec.institution_id=?
+            )
+            """;
+
+    /**
+     * BLK-09: every exam cycle of the institution with, per class section, how many marks are
+     * approved, waiting or missing, and whether that section's result is already published.
+     */
+    @Transactional(readOnly=true)
+    public List<Map<String,Object>> examCycleReadiness(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
+        authorizeAny(tenantId,actor,institutionId,"RESULT_VIEW","RESULT_PUBLISH","RESULT_WITHDRAW");
+        return jdbc.queryForList(CYCLE_PAIRS + """
+                SELECT ec.exam_cycle_id, ec.cycle_name, ec.status AS cycle_status, ec.start_date, ec.end_date,
+                       s.section_id, COALESCE(sc.class_name, sm.label, '') AS class_name, s.section_name,
+                       count(DISTINCT pr.student_profile_id) AS students,
+                       count(DISTINCT pr.exam_schedule_id) AS papers,
+                       count(*) AS expected_marks,
+                       count(em.exam_mark_id) FILTER (WHERE em.status='APPROVED') AS approved_marks,
+                       count(em.exam_mark_id) FILTER (WHERE em.status<>'APPROVED') AS pending_marks,
+                       count(*) FILTER (WHERE em.exam_mark_id IS NULL) AS missing_marks,
+                       pub.result_publication_id AS publication_id, pub.published_at
+                  FROM pairs pr
+                  JOIN app.exam_cycle ec ON ec.tenant_id=? AND ec.exam_cycle_id=pr.exam_cycle_id
+                  JOIN app.section s ON s.tenant_id=ec.tenant_id AND s.section_id=pr.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=s.tenant_id AND sc.class_id=s.class_id
+                  LEFT JOIN app.semester sm ON sm.tenant_id=s.tenant_id AND sm.semester_id=s.semester_id
+                  LEFT JOIN app.exam_mark em ON em.tenant_id=ec.tenant_id AND em.exam_schedule_id=pr.exam_schedule_id
+                       AND em.student_profile_id=pr.student_profile_id
+                  LEFT JOIN LATERAL (
+                       SELECT rp.result_publication_id, rp.published_at FROM app.result_publication rp
+                        WHERE rp.tenant_id=ec.tenant_id AND rp.exam_cycle_id=ec.exam_cycle_id AND rp.status='PUBLISHED'
+                          AND (rp.section_id=s.section_id OR rp.section_id IS NULL)
+                        ORDER BY rp.published_at DESC LIMIT 1) pub ON true
+                 GROUP BY ec.exam_cycle_id, ec.cycle_name, ec.status, ec.start_date, ec.end_date, s.section_id,
+                          sc.class_name, sm.label, s.section_name, pub.result_publication_id, pub.published_at
+                 ORDER BY ec.start_date DESC, class_name, s.section_name
+                """,tenantId,institutionId,tenantId);
+    }
+
+    /**
+     * D5 publishResults for an exam cycle (BLK-09): the mode-correct publisher publishes one exam for
+     * one class section (or the whole exam). The DB trigger app.fn_publish_gate() is the real gate;
+     * this pre-check only turns its refusal into a message that names what is missing.
+     */
+    @Transactional
+    public Map<String,Object> publishExamCycle(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID examCycleId,UUID sectionId) {
+        if(institutionId==null||examCycleId==null) throw new BusinessRuleViolationException("VALIDATION_FAILED","Choose the institution and the exam to publish.");
+        authorize(tenantId,actor,"RESULT_PUBLISH",institutionId);
+        Integer cycles=jdbc.queryForObject("SELECT count(*) FROM app.exam_cycle WHERE tenant_id=? AND institution_id=? AND exam_cycle_id=?",
+                Integer.class,tenantId,institutionId,examCycleId);
+        if(cycles==null||cycles==0) throw new ResourceNotFoundException("Exam not found in this institution.");
+        if(sectionId!=null) {
+            Integer sections=jdbc.queryForObject("SELECT count(*) FROM app.section WHERE tenant_id=? AND institution_id=? AND section_id=?",
+                    Integer.class,tenantId,institutionId,sectionId);
+            if(sections==null||sections==0) throw new ResourceNotFoundException("Class section not found in this institution.");
+        }
+        String role=TenantContext.currentActiveRoleCode();
+        if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active publishing role.");
+        Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
+        String basis=publisherBasis(role,String.valueOf(mode.get("institution_type")),Boolean.TRUE.equals(mode.get("under_university")),Boolean.TRUE.equals(mode.get("external_university_mode")));
+
+        List<Map<String,Object>> problems=jdbc.queryForList(CYCLE_PAIRS + """
+                SELECT sp.full_name AS student_name, sub.subject_name,
+                       CASE WHEN em.exam_mark_id IS NULL THEN 'MISSING' ELSE em.status END AS mark_status
+                  FROM pairs pr
+                  JOIN app.student_profile sp ON sp.tenant_id=? AND sp.student_profile_id=pr.student_profile_id
+                  JOIN app.exam_schedule es ON es.tenant_id=sp.tenant_id AND es.exam_schedule_id=pr.exam_schedule_id
+                  JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                  JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+                  LEFT JOIN app.exam_mark em ON em.tenant_id=es.tenant_id AND em.exam_schedule_id=es.exam_schedule_id
+                       AND em.student_profile_id=pr.student_profile_id
+                 WHERE pr.exam_cycle_id=? AND (?::uuid IS NULL OR pr.section_id=?::uuid)
+                   AND (em.exam_mark_id IS NULL OR em.status<>'APPROVED')
+                 ORDER BY sp.full_name, sub.subject_name
+                """,tenantId,institutionId,tenantId,examCycleId,sectionId,sectionId);
+        if(!problems.isEmpty()) throw new BusinessRuleViolationException("RESULT_NOT_APPROVED",notReadyMessage(problems));
+
+        UUID newId=UUID.randomUUID();
+        try {
+            jdbc.update("""
+                    INSERT INTO app.result_publication
+                    (tenant_id,result_publication_id,institution_id,exam_cycle_id,section_id,published_by_user_id,
+                     published_active_role,publisher_basis,status,created_by,updated_by)
+                    VALUES (?,?,?,?,?,?,?,?, 'PUBLISHED',?,?)
+                    """,tenantId,newId,institutionId,examCycleId,sectionId,
+                    actor.userAccountId(),role,basis,actor.userAccountId(),actor.userAccountId());
+        } catch(org.springframework.dao.DuplicateKeyException ex) {
+            throw new com.edu360.api.exception.ApiException(org.springframework.http.HttpStatus.CONFLICT,"ALREADY_PUBLISHED","These results are already published. Withdraw them first to publish a new version.");
+        } catch(DataAccessException ex) {
+            throw publishGateMessage(ex);
+        }
+        if(auditLogService!=null) {
+            java.util.Map<String,Object> values=new java.util.LinkedHashMap<>();
+            values.put("exam_cycle_id",examCycleId.toString());
+            if(sectionId!=null) values.put("section_id",sectionId.toString());
+            values.put("publisher_basis",basis);
+            values.put("status","PUBLISHED");
+            auditLogService.record(new com.edu360.api.audit.AuditEntry(com.edu360.api.audit.AuditEventType.RESULT_PUBLISHED,
+                    "RESULT_PUBLISH","RESULT_PUBLICATION",newId,institutionId,null,values,1,"P","SUCCESS"));
+        }
+        return publication(tenantId,newId);
+    }
+
+    /** "Not ready to publish: ..." naming up to five student/subject pairs, then a count of the rest. */
+    static String notReadyMessage(List<Map<String,Object>> problems) {
+        long missing=problems.stream().filter(p->"MISSING".equals(p.get("mark_status"))).count();
+        long waiting=problems.size()-missing;
+        StringBuilder text=new StringBuilder("Not ready to publish. ");
+        if(missing>0) text.append(missing).append(missing==1?" mark is not entered yet":" marks are not entered yet");
+        if(missing>0&&waiting>0) text.append(" and ");
+        if(waiting>0) text.append(waiting).append(waiting==1?" mark is not approved yet":" marks are not approved yet");
+        text.append(": ");
+        List<String> names=problems.stream().limit(5).map(p->p.get("student_name")+" - "+p.get("subject_name")
+                +("MISSING".equals(p.get("mark_status"))?" (not entered)":"REJECTED".equals(p.get("mark_status"))?" (sent back)":" (waiting for approval)")).toList();
+        text.append(String.join("; ",names));
+        if(problems.size()>5) text.append("; and ").append(problems.size()-5).append(" more");
+        text.append(". Enter an absent mark for a student who missed the paper.");
+        return text.toString();
+    }
+
     @Transactional(readOnly=true)
     public List<Map<String,Object>> exams(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
         authorizeAny(tenantId,actor,institutionId,"RESULT_VIEW","RESULT_PUBLISH","RESULT_WITHDRAW");
-        return jdbc.queryForList("SELECT exam_id,exam_name,exam_type,start_date,end_date,status FROM app.exam WHERE tenant_id=? AND institution_id=? ORDER BY start_date DESC,exam_name",tenantId,institutionId);
+        // FN-41: legacy D4 exams plus every exam cycle with at least one live publication (the marks model in use).
+        return jdbc.queryForList("""
+                SELECT exam_id,exam_name,exam_type,start_date,end_date,status FROM (
+                  SELECT exam_id,exam_name,exam_type,start_date,end_date,status FROM app.exam
+                   WHERE tenant_id=? AND institution_id=?
+                  UNION ALL
+                  SELECT ec.exam_cycle_id,ec.cycle_name,ec.cycle_type,ec.start_date,ec.end_date,'PUBLISHED'
+                    FROM app.exam_cycle ec
+                   WHERE ec.tenant_id=? AND ec.institution_id=?
+                     AND EXISTS (SELECT 1 FROM app.result_publication rp WHERE rp.tenant_id=ec.tenant_id
+                                   AND rp.exam_cycle_id=ec.exam_cycle_id AND rp.status='PUBLISHED')
+                ) x ORDER BY start_date DESC NULLS LAST,exam_name
+                """,tenantId,institutionId,tenantId,institutionId);
     }
 
     @Transactional(readOnly=true)
     public List<Map<String,Object>> publications(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
         authorizeAny(tenantId,actor,institutionId,"RESULT_VIEW","RESULT_PUBLISH","RESULT_WITHDRAW");
         return jdbc.queryForList("""
-                SELECT rp.result_publication_id,rp.exam_id,e.exam_name,rp.section_id,s.section_name,
+                SELECT rp.result_publication_id,rp.exam_id,rp.exam_cycle_id,COALESCE(e.exam_name,ec.cycle_name) AS exam_name,
+                       rp.section_id,s.section_name,COALESCE(sc.class_name,sm.label) AS class_name,
                        rp.status,rp.published_at,rp.withdrawn_at,rp.publisher_basis
                   FROM app.result_publication rp
-                  JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
+                  LEFT JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
+                  LEFT JOIN app.exam_cycle ec ON ec.tenant_id=rp.tenant_id AND ec.exam_cycle_id=rp.exam_cycle_id
                   LEFT JOIN app.section s ON s.tenant_id=rp.tenant_id AND s.institution_id=rp.institution_id AND s.section_id=rp.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=s.tenant_id AND sc.class_id=s.class_id
+                  LEFT JOIN app.semester sm ON sm.tenant_id=s.tenant_id AND sm.semester_id=s.semester_id
                  WHERE rp.tenant_id=? AND rp.institution_id=?
                  ORDER BY rp.published_at DESC
                 """,tenantId,institutionId);
@@ -82,6 +238,8 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                        )
                     """,tenantId,institutionId,examId,admissionNumber,admissionNumber);
         } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+            Map<String,Object> cycleSheet=examCycleMarksheet(tenantId,institutionId,examId,admissionNumber);
+            if(cycleSheet!=null) return cycleSheet;
             throw new ResourceNotFoundException("No result was found for that admission number and exam.");
         }
         List<Map<String,Object>> lines=jdbc.queryForList("""
@@ -93,6 +251,79 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                 """,tenantId,institutionId,result.get("result_id"));
         result.put("lines",lines);
         return result;
+    }
+
+    /**
+     * FN-41: marksheet for an exam cycle (T7 marks model) that is published for the student's section,
+     * built from the student's APPROVED marks. Null when the exam is not a published cycle for them.
+     */
+    private Map<String,Object> examCycleMarksheet(UUID tenantId,UUID institutionId,UUID examCycleId,String admissionNumber) {
+        List<Map<String,Object>> heads=jdbc.queryForList("""
+                SELECT p.student_profile_id,p.full_name,p.student_code,p.admission_id,ec.cycle_name AS exam_name,
+                       rp.published_at
+                  FROM app.exam_cycle ec
+                  JOIN app.student_enrollment e ON e.tenant_id=ec.tenant_id AND e.institution_id=ec.institution_id
+                       AND e.academic_session_id=ec.academic_session_id
+                  JOIN app.student_profile p ON p.tenant_id=e.tenant_id AND p.institution_id=e.institution_id
+                       AND p.student_profile_id=e.student_profile_id
+                  JOIN app.result_publication rp ON rp.tenant_id=ec.tenant_id AND rp.exam_cycle_id=ec.exam_cycle_id
+                       AND rp.institution_id=ec.institution_id AND rp.status='PUBLISHED'
+                       AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
+                 WHERE ec.tenant_id=? AND ec.institution_id=? AND ec.exam_cycle_id=?
+                   AND (p.admission_id=? OR p.student_code=?)
+                 ORDER BY rp.published_at DESC LIMIT 1
+                """,tenantId,institutionId,examCycleId,admissionNumber,admissionNumber);
+        if(heads.isEmpty()) return null;
+        Map<String,Object> head=heads.get(0);
+        UUID studentId=(UUID)head.get("student_profile_id");
+        PublishedResultsReader reader=new PublishedResultsReader(jdbc);
+        List<Map<String,Object>> raw=reader.cycleLines(tenantId,studentId,examCycleId);
+        if(raw.isEmpty()) return null;
+        Map<String,Object> summary=reader.withLineGrades(PublishedResultsReader.summarise(Map.of(),"EXAM",raw),tenantId,institutionId);
+        Map<String,Object> sheet=new java.util.LinkedHashMap<>();
+        sheet.put("full_name",head.get("full_name"));
+        sheet.put("admission_id",head.get("admission_id"));
+        sheet.put("student_code",head.get("student_code"));
+        sheet.put("exam_name",head.get("exam_name"));
+        sheet.put("total_marks",summary.get("total_marks"));
+        sheet.put("max_total_marks",summary.get("max_total_marks"));
+        sheet.put("percentage",summary.get("percentage"));
+        sheet.put("overall_outcome",summary.get("overall_outcome"));
+        sheet.put("semester_gpa",null);
+        sheet.put("cgpa",null);
+        sheet.put("status","PUBLISHED");
+        sheet.put("grade_letter",new GradeLookup(jdbc).gradeFor(tenantId,institutionId,(java.math.BigDecimal)summary.get("percentage")));
+        List<String> scheme=jdbc.queryForList("""
+                SELECT scheme_name FROM app.grading_scheme_version
+                 WHERE tenant_id=? AND (institution_id=? OR institution_id IS NULL) AND status='ACTIVE'
+                   AND (effective_from IS NULL OR effective_from<=current_date)
+                 ORDER BY (institution_id IS NULL), effective_from DESC NULLS LAST, version_no DESC LIMIT 1
+                """,String.class,tenantId,institutionId);
+        sheet.put("scheme_name",scheme.isEmpty()?"No grading scheme":scheme.get(0));
+        GradeLookup lookup=new GradeLookup(jdbc);
+        List<Map<String,Object>> lines=new java.util.ArrayList<>();
+        @SuppressWarnings("unchecked")
+        List<Map<String,Object>> shaped=(List<Map<String,Object>>)summary.get("lines");
+        for(Map<String,Object> line:shaped) {
+            Map<String,Object> out=new java.util.LinkedHashMap<>();
+            out.put("subject_name",line.get("subject_name"));
+            out.put("marks_obtained",line.get("marks_obtained"));
+            out.put("max_marks",line.get("max_marks"));
+            out.put("grade_label",line.get("grade_label"));
+            // UX-43: the band's grade points for this subject's own percentage.
+            Object got=line.get("marks_obtained"), max=line.get("max_marks");
+            java.math.BigDecimal pct=got instanceof Number g && max instanceof Number m && m.doubleValue()>0
+                    ? new java.math.BigDecimal(g.toString()).multiply(java.math.BigDecimal.valueOf(100))
+                        .divide(new java.math.BigDecimal(m.toString()),2,java.math.RoundingMode.HALF_UP)
+                    : null;
+            out.put("grade_points",Boolean.TRUE.equals(line.get("is_absent"))?null:lookup.pointsFor(tenantId,institutionId,pct));
+            out.put("credits",null);
+            out.put("is_pass",line.get("is_pass"));
+            out.put("special_code",Boolean.TRUE.equals(line.get("is_absent"))?"AB":null);
+            lines.add(out);
+        }
+        sheet.put("lines",lines);
+        return sheet;
     }
 
     @Transactional
@@ -153,10 +384,10 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         try {
             jdbc.update("""
                     INSERT INTO app.result_publication
-                    (tenant_id,result_publication_id,institution_id,exam_id,section_id,published_by_user_id,
+                    (tenant_id,result_publication_id,institution_id,exam_id,exam_cycle_id,section_id,published_by_user_id,
                      published_active_role,publisher_basis,status,created_by,updated_by)
-                    VALUES (?,?,?,?,?,?,?,?, 'PUBLISHED',?,?)
-                    """,tenantId,newId,institutionId,old.get("exam_id"),old.get("section_id"),
+                    VALUES (?,?,?,?,?,?,?,?,?, 'PUBLISHED',?,?)
+                    """,tenantId,newId,institutionId,old.get("exam_id"),old.get("exam_cycle_id"),old.get("section_id"),
                     actor.userAccountId(),role,basis,actor.userAccountId(),actor.userAccountId());
         } catch(DataAccessException ex) {
             throw publishGateMessage(ex);
@@ -185,7 +416,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
     }
 
     private Map<String,Object> publication(UUID tenantId,UUID publicationId) {
-        try{return jdbc.queryForMap("SELECT result_publication_id,institution_id,exam_id,section_id,status,published_at,withdrawn_at FROM app.result_publication WHERE tenant_id=? AND result_publication_id=?",tenantId,publicationId);}
+        try{return jdbc.queryForMap("SELECT result_publication_id,institution_id,exam_id,exam_cycle_id,section_id,status,published_at,withdrawn_at FROM app.result_publication WHERE tenant_id=? AND result_publication_id=?",tenantId,publicationId);}
         catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Result publication not found.");}
     }
 
@@ -202,6 +433,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
 
     private BusinessRuleViolationException publishGateMessage(DataAccessException ex) {
         String message=ex.getMostSpecificCause()==null?ex.getMessage():ex.getMostSpecificCause().getMessage();
+        if(message!=null&&message.contains("has no marks yet")) return new BusinessRuleViolationException("RESULT_NOT_APPROVED","Results are not ready to publish. Some students have no marks yet for a paper in this exam.");
         if(message!=null&&message.contains("RESULT_NOT_APPROVED")) return new BusinessRuleViolationException("RESULT_NOT_APPROVED","Results are not ready to publish. Complete the required marks approval steps first.");
         if(message!=null&&message.contains("WRONG_PUBLISHER_FOR_MODE")) return new BusinessRuleViolationException("WRONG_PUBLISHER_FOR_MODE","Your role is not authorized to publish results for this institution.");
         return new BusinessRuleViolationException("RESULT_PUBLISH_BLOCKED","The result publish gate did not pass. Check marks approval and publisher authority, then contact the examination office.");

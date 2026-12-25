@@ -47,6 +47,9 @@ public class CommunicationDispatchController {
     @PostMapping("/dispatch/{dispatchId}/outcome") public Map<String,Object> outcome(@PathVariable UUID tenantId,@PathVariable UUID dispatchId,@RequestBody OutcomeRequest request,Authentication auth) {
         return service.recordDispatchOutcome(tenantId,principal(auth,tenantId),request.institutionId(),dispatchId,request.status(),request.failureReason(),request.carrierMessageId());
     }
+    @GetMapping("/dispatch/mine") public List<Map<String,Object>> mine(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
+        return service.myDispatches(tenantId,principal(auth,tenantId),institutionId);
+    }
     @GetMapping("/dispatch") public List<Map<String,Object>> history(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
         return service.dispatchHistory(tenantId,principal(auth,tenantId),institutionId);
     }

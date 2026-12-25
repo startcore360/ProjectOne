@@ -122,9 +122,10 @@ public class SalaryAssignmentService {
 
         for (ComponentAmount component : componentSnapshots) {
             java.util.Map<String,Object> rule=jdbc.query("""
-                    SELECT component_kind,calculation_basis FROM app.salary_component
+                    SELECT component_kind,calculation_basis,component_code,component_name FROM app.salary_component
                      WHERE tenant_id=? AND institution_id=? AND salary_component_id=? AND is_active=true
-                    """,rs->rs.next()?java.util.Map.of("kind",rs.getString(1),"basis",rs.getString(2)):null,
+                    """,rs->rs.next()?java.util.Map.of("kind",rs.getString(1),"basis",rs.getString(2),
+                            "code",java.util.Objects.toString(rs.getString(3),""),"name",java.util.Objects.toString(rs.getString(4),"")):null,
                     tenantId,command.institutionId(),component.componentId());
             String basis=rule==null?null:(String)rule.get("basis");
             if (basis==null || ("FIXED".equals(basis) && component.amount()==null)
@@ -134,12 +135,14 @@ public class SalaryAssignmentService {
             }
             // BLK-08: basic is the assignment's basic_amount, counted once. A fixed earning equal to the basic
             // would pay it twice, so it is refused here (the same guard the template setup applies).
+            // FN-49 (decision 23 Dec 2026): a fixed earning called "basic" (any amount) is also a second basic.
             if ("EARNING".equals(rule.get("kind")) && "FIXED".equals(basis)
                     && command.basicAmount()!=null && command.basicAmount().signum()>0
-                    && component.amount()!=null && command.basicAmount().compareTo(component.amount())==0) {
+                    && (SalaryTemplateService.isBasicLine((String) rule.get("code"), (String) rule.get("name"))
+                        || (component.amount()!=null && command.basicAmount().compareTo(component.amount())==0))) {
                 throw new BusinessRuleViolationException("SALARY_BASIC_DUPLICATED",
                         "This salary already pays a monthly basic of "+command.basicAmount()
-                        +". Remove the earning component that repeats the basic amount, or set the basic to 0.");
+                        +". \""+rule.get("name")+"\" would pay basic a second time. Leave that component out, or set the basic to 0.");
             }
         }
 

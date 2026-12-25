@@ -69,6 +69,7 @@ export type StudentResults = {
     max_total_marks?: number;
     percentage?: number;
     overall_outcome?: string;
+    grade_letter?: string | null;
   }[];
   reportCards: { report_card_id: string; session_label: string; grade_letter?: string }[];
 };

@@ -10,10 +10,10 @@ import { GuardianChildSwitcher } from "./GuardianChildSwitcher";
 const get = vi.hoisted(() => vi.fn());
 vi.mock("../../../../services/axios", () => ({ default: { get } }));
 
-function renderGuardian(element:ReactElement, allowedActions:string[] = ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"]) {
+function renderGuardian(element:ReactElement, allowedActions:string[] = ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN"], path = "/dashboard") {
   const store=configureStore({ reducer:{ tenantPermissions:tenantPermissionsReducer } });
   store.dispatch(setTenantPermissions({ tenantId:"tenant-1",userAccountId:"guardian-1",activeRoleCode:"PARENT",activeRoleName:"PARENT",scopeType:"INSTITUTION",institutionId:"i1",departmentId:null,allowedActions }));
-  return render(<Provider store={store}><MemoryRouter>{element}</MemoryRouter></Provider>);
+  return render(<Provider store={store}><MemoryRouter initialEntries={[path]}>{element}</MemoryRouter></Provider>);
 }
 
 describe("GuardianChildSwitcher", () => {
@@ -36,7 +36,7 @@ describe("GuardianChildSwitcher", () => {
     expect(onChange).toHaveBeenCalledWith("second-active-child");
     expect(screen.getByRole("heading", { name: "Aarav Rao" })).toBeInTheDocument();
     expect(screen.getByText("Attendance")).toBeInTheDocument();
-    expect(screen.getByText("Published results")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Published results" })).toBeInTheDocument();
     expect(screen.getByText("Class notices")).toBeInTheDocument();
     expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
     expect(screen.queryByText(/leave for child/i)).not.toBeInTheDocument();
@@ -74,7 +74,39 @@ describe("GuardianChildSwitcher", () => {
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="college-child" onChange={vi.fn()} />);
     expect(await screen.findByRole("heading", { name: "Mira Rao" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Program notices" })).toBeInTheDocument();
-    expect(screen.getByText(/PUBLISHED TO THIS CHILD'S PROGRAM AND SEMESTER/i)).toBeInTheDocument();
+    expect(screen.getByText(/FOR THIS CHILD'S PROGRAM AND SEMESTER/i)).toBeInTheDocument();
+  });
+
+  it("shows the parent's headline figures on the overview (retest 22 Dec)", async () => {
+    get.mockImplementation((url:string) => {
+      if (url.endsWith("/guardian/children")) return Promise.resolve({ data: [
+        { studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true },
+      ] });
+      if (url.endsWith("/attendance")) return Promise.resolve({ data: { marked_sessions: 4, present_sessions: 3, attendance_percentage: 75 } });
+      if (url.endsWith("/fees")) return Promise.resolve({ data: [
+        { item_key:"a",installment_no:1,billed_amount:12666.66,due_date:"2026-06-01",status:"UNPAID" },
+        { item_key:"b",installment_no:2,billed_amount:12666.66,due_date:"2026-09-01",status:"UNPAID" },
+      ] });
+      return Promise.resolve({ data: [] });
+    });
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
+      ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN","FEE_VIEW_OWN"]);
+    expect(await screen.findByText("75%")).toBeInTheDocument();
+    expect(screen.getByText("3 of 4 days present")).toBeInTheDocument();
+    expect(await screen.findByText("₹25,333")).toBeInTheDocument();
+    expect(screen.getByText("Next due 1 Jun 2026")).toBeInTheDocument();
+  });
+
+  it("opens only the chosen menu section (?view=attendance)", async () => {
+    get.mockImplementation((url:string) => url.endsWith("/guardian/children")
+      ? Promise.resolve({ data: [{ studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true }] })
+      : Promise.resolve({ data: [] }));
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
+      ["ATTENDANCE_VIEW_OWN","RESULT_VIEW_OWN","FEE_VIEW_OWN"], "/guardian/portal?view=attendance");
+    expect(await screen.findByRole("heading", { name: "Attendance" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Published results" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Fees due")).not.toBeInTheDocument();
+    expect(screen.queryByText("Class notices")).not.toBeInTheDocument();
   });
 
   it("links to C8 payment and receipt screens only when payment permission exists", async () => {

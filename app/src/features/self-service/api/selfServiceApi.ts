@@ -48,6 +48,8 @@ export interface LeaveRequestItem {
   daysCounted: number;
   /** Days that will not be paid because the balance ran out. Absent on older replies. */
   lossOfPayDays?: number;
+  /** UX-05: the approver's remark when the request was rejected. */
+  rejectionRemark?: string | null;
   processCode: string;
   status: string;
   createdAt: string;

@@ -257,6 +257,18 @@ export type SetupStatus = {
   weeklyOffRules: number;
   bellSchedules: number;
   timetableSlots: number;
+  // College-only counts; 0 (or missing) for schools.
+  departments?: number;
+  departmentsWithHod?: number;
+  programs?: number;
+  programYears?: number;
+  semesters?: number;
+  semesterSections?: number;
+  semesterCourses?: number;
+  semestersWithCourses?: number;
+  facultySlotsNeeded?: number;
+  facultySlotsFilled?: number;
+  mentorsSet?: number;
 };
 
 export type PeriodStructureItem = {

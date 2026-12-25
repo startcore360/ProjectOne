@@ -33,4 +33,26 @@ describe("tenant permission bootstrap", () => {
     await hydrateAuth();
     expect(tenantPermissionsService.reload).toHaveBeenCalled();
   });
+
+  it("keeps the session and flags a boot error when the server answers 500 on startup", async () => {
+    const { authService } = await import("./modules/authService");
+    const { clearTokens } = await import("./tokenStorage");
+    const { store } = await import("../store");
+    vi.clearAllMocks();
+    vi.mocked(authService.me).mockRejectedValueOnce({ response: { status: 500 } });
+    const { hydrateAuth } = await import("./authManager");
+    await hydrateAuth();
+    expect(clearTokens).not.toHaveBeenCalled();
+    expect(store.getState().auth.bootError).toBe(true);
+  });
+
+  it("clears the session on a real 401", async () => {
+    const { authService } = await import("./modules/authService");
+    const { clearTokens } = await import("./tokenStorage");
+    vi.clearAllMocks();
+    vi.mocked(authService.me).mockRejectedValueOnce({ response: { status: 401 } });
+    const { hydrateAuth } = await import("./authManager");
+    await hydrateAuth();
+    expect(clearTokens).toHaveBeenCalled();
+  });
 });

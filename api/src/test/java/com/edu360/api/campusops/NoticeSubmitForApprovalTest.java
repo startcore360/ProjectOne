@@ -90,6 +90,18 @@ class NoticeSubmitForApprovalTest {
         verify(jdbc, never()).update(eq(insertSql()), any(Object[].class));
     }
 
+    @Test
+    void staffOnlyAudienceIsKeptWhenRolesAreTheTarget() {
+        // FN-48: the page always sends targetKind ROLE; the chosen audience must not become INSTITUTION.
+        grant("NOTICE_PUBLISH_INSTITUTION");
+        service.saveNoticeDraft(tenant, admin, new NoticeBulletinController.NoticeRequest(institution, "Staff meeting",
+                "Friday at 4.", java.util.List.of(), "ROLE", null, false, false, "STAFF", null, null, false));
+        ArgumentCaptor<Object[]> args = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).update(eq(insertSql()), args.capture());
+        assertThat(args.getValue()[9]).isEqualTo("STAFF");
+        assertThat(args.getValue()[10]).isNull();
+    }
+
     private static String insertSql() {
         return """
           INSERT INTO app.notice_bulletin(id,tenant_id,institution_id,title,body,target_roles_json,is_urgent,

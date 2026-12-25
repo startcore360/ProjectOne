@@ -62,13 +62,11 @@ describe("SetupGuideCard", () => {
     expect(screen.getByText("First fee structure")).toBeInTheDocument();
   });
 
-  it("says the school is ready when every step is done, and can be dismissed", () => {
-    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+  it("is not shown at all once every setup step is done", () => {
     renderCard(steps.map((s) => ({ ...s, done: true })));
-    expect(screen.getByText("Your school is ready")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByText("Your school is ready")).not.toBeInTheDocument();
-    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+    expect(screen.queryByRole("button", { name: "Open the setup guide" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
   });
 
   it("links attendance location to the C13 rules screen", () => {
@@ -114,11 +112,43 @@ describe("SetupGuideCard", () => {
     expect(screen.getByText("Staff added")).toBeInTheDocument();
   });
 
-  it("says the college is ready when every step is done", () => {
-    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+  it("is not shown for a college either once every step is done", () => {
     renderCard(steps.map((s) => ({ ...s, done: true })), "COLLEGE");
-    expect(screen.getByText("Your college is ready")).toBeInTheDocument();
-    window.localStorage.removeItem("edu360.setupGuide.dismissed");
+    expect(screen.queryByText("Your college is ready")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open the setup guide" })).not.toBeInTheDocument();
+  });
+});
+
+describe("SetupGuideCard for a college", () => {
+  const status = {
+    academicSessionId: "s1", sessionLabel: "2026-27", sessions: 1, classes: 0, sections: 0, subjects: 0, classSubjects: 0,
+    classesWithSubjects: 0, teacherSlotsNeeded: 0, teacherSlotsFilled: 0, classTeachersSet: 0, weeklyOffRules: 0, bellSchedules: 0, timetableSlots: 0,
+  };
+
+  it("shows the college summary with the college list", async () => {
+    const { institutionService } = await import("../../institution-admin/api/institutionService");
+    const spy = vi.spyOn(institutionService, "getSetupStatus").mockResolvedValue(status);
+    render(
+      <MemoryRouter>
+        <SetupGuideCard steps={steps} institutionType="COLLEGE" tenantId="t-1" institutionId="inst-1" />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Set up your college")).toBeInTheDocument();
+    expect(screen.getByText("Departments")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Open the setup guide" })).toBeInTheDocument();
+    spy.mockRestore();
+  });
+
+  it("falls back to the full card when the status cannot be read", async () => {
+    const { institutionService } = await import("../../institution-admin/api/institutionService");
+    const spy = vi.spyOn(institutionService, "getSetupStatus").mockRejectedValue(new Error("no"));
+    render(
+      <MemoryRouter>
+        <SetupGuideCard steps={steps} institutionType="COLLEGE" tenantId="t-1" institutionId="inst-1" />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText("Get your college ready")).toBeInTheDocument();
+    spy.mockRestore();
   });
 });
 

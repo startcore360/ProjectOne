@@ -9,7 +9,7 @@ import { useSupportSession } from "../../support/useSupportSession";
 import { PersonPicker } from "../../../components/common/PersonPicker";
 import { SectionPicker } from "../../../components/common/SectionPicker";
 import { staffService, type TeacherLookupItem } from "../api/staffService";
-import { useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
+import { feedback, useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
 import { Icon } from "../../../components/ui/Icon";
 import {
   Form,
@@ -2901,6 +2901,7 @@ export function AcademicStructurePage() {
       setSubjectCodeTouched(false);
       setSubjectNameDraft("");
       await loadStructureFor(institutionId);
+      feedback.success(`Subject "${name}" was added.`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -4528,8 +4529,10 @@ export function AcademicStructurePage() {
           subjects={subjects}
           onClose={() => setEditingSubject(null)}
           onSaved={async () => {
+            const savedName = editingSubject.subjectName;
             setEditingSubject(null);
             await loadStructureFor(institutionId);
+            feedback.success(`Changes to "${savedName}" were saved.`);
           }}
         />
       )}
@@ -4542,8 +4545,12 @@ export function AcademicStructurePage() {
           action={subjectStatusTarget.action}
           onClose={() => setSubjectStatusTarget(null)}
           onDone={async () => {
+            const done = subjectStatusTarget;
             setSubjectStatusTarget(null);
             await loadStructureFor(institutionId);
+            feedback.success(done.action === "archive"
+              ? `"${done.subject.subjectName}" was archived. You can restore it later.`
+              : `"${done.subject.subjectName}" was restored.`);
           }}
         />
       )}
@@ -4655,15 +4662,17 @@ export function AcademicStructurePage() {
             >
               Cancel
             </Button>
-            <Button
-              type="button"
-              variant="danger"
-              busy={archiveBusy}
-              disabled={blocked}
-              onClick={() => void archiveStructureRecord()}
-            >
-              Archive record
-            </Button>
+            {/* TC-13: a disabled red button still looked clickable, so it is hidden while archiving cannot succeed. */}
+            {!blocked && (
+              <Button
+                type="button"
+                variant="danger"
+                busy={archiveBusy}
+                onClick={() => void archiveStructureRecord()}
+              >
+                Archive record
+              </Button>
+            )}
           </div>
         </Modal>
         );
@@ -5364,7 +5373,10 @@ export function DelegationsApprovalsPage() {
               !eligibleDelegatesError &&
               eligibleDelegates.length === 0 && (
                 <Notice tone="warning">
-                  No colleagues can be chosen yet. Someone appears here only after they have activated their sign-in and work within your scope.
+                  No one can take your approvals yet. Someone appears here only after they have
+                  activated their sign-in, work within your scope and are your Vice Principal, the
+                  management, or a staff member who can already approve a kind of request you
+                  approve.
                 </Notice>
               )}
 
@@ -5769,6 +5781,29 @@ export function AcademicGovernancePage() {
     }
   };
 
+  // Retest 22 Dec (school results): a draft scheme with grades becomes the one used for results. The active one
+  // before it is retired by the server.
+  async function activateScheme(scheme: GradingSchemeItem) {
+    if (!tenantId) return;
+    const ok = await confirm({
+      title: `Make "${scheme.schemeName}" active?`,
+      message: "Results will use these grades from now on. The scheme that is active now will be retired.",
+      confirmLabel: "Make active",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setSaving(true);
+    try {
+      await academicService.activateGradingScheme(tenantId, scheme.gradingSchemeVersionId);
+      setFeedback({ tone: "success", message: `"${scheme.schemeName}" is now the active grading scheme.` });
+      fetchCurrentTab();
+    } catch (err: unknown) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (!tenantId) return <NoTenantNotice />;
 
   return (
@@ -5884,7 +5919,7 @@ export function AcademicGovernancePage() {
             description="University-wide or standalone institution grade points and bands."
           >
             <DataTable
-              headers={["Scheme name", "Version", "Effective from", "Status"]}
+              headers={["Scheme name", "Version", "Effective from", "Grades", "Status", ""]}
               ariaLabel="Grading schemes"
               empty={schemes.length === 0}
               emptyMessage="No grading schemes configured."
@@ -5897,9 +5932,31 @@ export function AcademicGovernancePage() {
                   <td>v{s.versionNo}</td>
                   <td>{formatDay(s.effectiveFrom)}</td>
                   <td>
+                    {s.bands && s.bands.length > 0 ? (
+                      s.bands
+                        .map((b) => `${b.label} ${Number(b.lowerPercent)}%+${b.pass ? "" : " (fail)"}`)
+                        .join(", ")
+                    ) : (
+                      <span className="app-hint">No grades set</span>
+                    )}
+                  </td>
+                  <td>
                     <Badge tone={s.status === "ACTIVE" ? "success" : "neutral"}>
                       {formatStatusLabel(s.status)}
                     </Badge>
+                  </td>
+                  <td>
+                    {s.status === "DRAFT" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={saving || !s.bands || s.bands.length === 0}
+                        onClick={() => void activateScheme(s)}
+                      >
+                        Make active
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -6030,12 +6087,13 @@ export function AcademicGovernancePage() {
       <SetGradingSchemeModal
         isOpen={schemeModalOpen}
         onClose={() => setSchemeModalOpen(false)}
-        onSubmit={async (name, effectiveFrom) => {
+        onSubmit={async (name, effectiveFrom, bands) => {
           setSaving(true);
           try {
             await academicService.createGradingScheme(tenantId, {
               schemeName: name,
               effectiveFrom,
+              bands,
             });
             setFeedback({ tone: "success", message: `Grading scheme "${name}" created in draft.` });
             setSchemeModalOpen(false);

@@ -25,6 +25,18 @@ public class GradingSchemeService {
     private final GradingSchemeVersionRepository repository;
     private final PermissionEvaluatorService permissionEvaluatorService;
     private final AuditLogService auditLogService;
+    /** Optional so the hand-built unit tests keep working; always present in the running app. */
+    private GradeBandStore bandStore;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setBandStore(GradeBandStore bandStore) { this.bandStore = bandStore; }
+
+    private boolean bandsAvailable() { return bandStore != null && bandStore.available(); }
+
+    private GradingSchemeResponse view(UUID tenantId, GradingSchemeVersion scheme) {
+        return GradingSchemeResponse.from(scheme, bandsAvailable()
+                ? bandStore.bands(tenantId, scheme.getId().getGradingSchemeVersionId()) : List.of());
+    }
 
     @Transactional(readOnly = true)
     public List<GradingSchemeResponse> listGradingSchemes(UUID tenantId, TenantPrincipal principal, UUID institutionId) {
@@ -36,7 +48,7 @@ public class GradingSchemeService {
                 .filter(s -> scope.scopeType() == com.edu360.api.rbac.ScopeType.TENANT
                         || s.getInstitutionId() == null
                         || s.getInstitutionId().equals(scope.institutionId()))
-                .map(GradingSchemeResponse::from)
+                .map(s -> view(tenantId, s))
                 .toList();
     }
 
@@ -45,12 +57,15 @@ public class GradingSchemeService {
         RbacPrincipal rbac = new RbacPrincipal(tenantId, principal.userAccountId());
         permissionEvaluatorService.authorize(rbac, "GRADING_SCHEME_SET", scopeFor(rbac, request.institutionId()), RbacTarget.NONE);
 
+        if (request.bands() != null) GradeBandStore.validate(request.bands());
         UUID schemeId = UUID.randomUUID();
+        String name = request.schemeName().trim();
         GradingSchemeVersion scheme = GradingSchemeVersion.builder()
                 .id(new GradingSchemeVersionId(tenantId, schemeId))
                 .institutionId(request.institutionId())
-                .schemeName(request.schemeName())
-                .versionNo(1)
+                .schemeName(name)
+                // Re-using a name makes a new version of it (unique per tenant, institution, name, version).
+                .versionNo(bandsAvailable() ? bandStore.nextVersionNo(tenantId, request.institutionId(), name) : 1)
                 .status("DRAFT")
                 .effectiveFrom(request.effectiveFrom())
                 .createdAt(Instant.now())
@@ -61,6 +76,10 @@ public class GradingSchemeService {
                 .build();
 
         scheme = repository.save(scheme);
+        repository.flush();
+        if (bandsAvailable() && request.bands() != null) {
+            bandStore.insert(tenantId, schemeId, request.bands(), principal.userAccountId());
+        }
 
         auditLogService.record(
                 AuditEventType.PLAN_CREATED,
@@ -70,7 +89,11 @@ public class GradingSchemeService {
                 "Grading scheme " + schemeId + " created: " + request.schemeName()
         );
 
-        return GradingSchemeResponse.from(scheme);
+        if (bandsAvailable()) {
+            bandStore.notifyPrincipals(tenantId, scheme.getInstitutionId(), schemeId, name, "created as a draft",
+                    principal.userAccountId());
+        }
+        return view(tenantId, scheme);
     }
 
     @Transactional
@@ -83,6 +106,17 @@ public class GradingSchemeService {
         RbacPrincipal rbac = new RbacPrincipal(tenantId, principal.userAccountId());
         permissionEvaluatorService.authorize(rbac, "GRADING_SCHEME_SET", scopeFor(rbac, scheme.getInstitutionId()), RbacTarget.NONE);
 
+        if (!"DRAFT".equals(scheme.getStatus())) {
+            throw new BusinessRuleViolationException("SCHEME_NOT_DRAFT",
+                    "Only a draft grading scheme can be made active. Create a new version to change an active one.");
+        }
+        if (bandsAvailable() && bandStore.bands(tenantId, schemeId).isEmpty()) {
+            throw new BusinessRuleViolationException("GRADE_BANDS_REQUIRED",
+                    "This grading scheme has no grade bands yet. Create a new version with its grades, then make it active.");
+        }
+        if (bandsAvailable()) {
+            bandStore.retireOtherActive(tenantId, scheme.getInstitutionId(), schemeId, principal.userAccountId());
+        }
         scheme.setStatus("ACTIVE");
         scheme.setUpdatedAt(Instant.now());
         scheme.setUpdatedBy(principal.userAccountId());
@@ -95,8 +129,12 @@ public class GradingSchemeService {
                 tenantId.toString(),
                 "Grading scheme " + schemeId + " activated"
         );
+        if (bandsAvailable()) {
+            bandStore.notifyPrincipals(tenantId, scheme.getInstitutionId(), schemeId, scheme.getSchemeName(),
+                    "made active", principal.userAccountId());
+        }
 
-        return GradingSchemeResponse.from(scheme);
+        return view(tenantId, scheme);
     }
 
     /** A-05 scope for a target record; the institution scope only if the evaluator gives none. */

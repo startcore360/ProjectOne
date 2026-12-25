@@ -1,0 +1,1341 @@
+{
+  "info": {
+    "name": "EDU360 - Standalone college setup walkthrough",
+    "description": "Runs the college setup steps as the College Admin and checks setup-status after. Pass a fresh token with --env-var token=... (tokens last 5 minutes). Creates test data with a unique run code.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080"
+    },
+    {
+      "key": "tenantHost",
+      "value": "test-college-stand-alone.edu360.localhost:5273"
+    }
+  ],
+  "item": [
+    {
+      "name": "00 Who am I (College Admin)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/auth/me"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "pm.test('signed in as College Admin', () => pm.expect(j.roleCode).to.eql('COLLEGE_ADMIN'));",
+              "pm.collectionVariables.set('tenantId', j.tenantId);",
+              "pm.collectionVariables.set('run', Date.now().toString(36).toUpperCase().slice(-4));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 Find the college institution",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const c = (j.items || []).find(x => x.institutionType === 'COLLEGE');",
+              "pm.test('tenant has a COLLEGE institution', () => pm.expect(c).to.be.an('object'));",
+              "pm.test('standalone (not under a university)', () => pm.expect(c.underUniversity).to.eql(false));",
+              "pm.collectionVariables.set('institutionId', c.institutionId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 Setup status - before",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/setup-status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "pm.test('new college fields are present', () => ['departments','departmentsWithHod','programs','programYears','semesters','semesterSections','semesterCourses','semestersWithCourses','facultySlotsNeeded','facultySlotsFilled','mentorsSet'].forEach(f => pm.expect(j, f).to.have.property(f)));",
+              "pm.collectionVariables.set('before', JSON.stringify(j));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 Academic years - list",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/academic-sessions"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const list = Array.isArray(j) ? j : (j.items || []);",
+              "const mine = list.filter(s => !s.institutionId || s.institutionId === pm.collectionVariables.get('institutionId'));",
+              "const active = mine.find(s => s.status === 'ACTIVE');",
+              "pm.collectionVariables.set('sessionId', active ? active.academicSessionId : '');",
+              "console.log('academic years for this college: ' + mine.map(s => s.sessionLabel + ' ' + s.status).join(', '));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 Academic year - create 2026-27",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/academic-sessions",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"institutionId\": \"{{institutionId}}\",\n  \"sessionLabel\": \"2026-27\",\n  \"startDate\": \"2026-06-01\",\n  \"endDate\": \"2027-05-31\",\n  \"academicYear\": 2026\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('sessionId', pick(j, 'academicSessionId', 'id'));",
+              "pm.collectionVariables.set('newSession', '1');"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.collectionVariables.get('sessionId')) { console.log('skip: an ACTIVE year exists'); pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 Academic year - start (ACTIVE)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/academic-sessions/{{sessionId}}/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"ACTIVE\",\n  \"reason\": \"College setup walkthrough\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "pm.test('year is ACTIVE', () => pm.expect(j.status).to.eql('ACTIVE'));"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!pm.collectionVariables.get('newSession')) pm.execution.skipRequest();"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 Academic year - make current for the college",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/academic-sessions/{{sessionId}}/current"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 204', () => pm.expect([200,204]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 Department - create",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/departments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"departmentCode\": \"CSE{{run}}\",\n  \"departmentName\": \"Computer Science {{run}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('departmentId', pick(j, 'departmentId', 'id'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 Program - create B.Tech (4 years, 2 semesters/year)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/programs",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"departmentId\": \"{{departmentId}}\",\n  \"programCode\": \"BT{{run}}\",\n  \"programName\": \"B.Tech CSE {{run}}\",\n  \"durationYears\": 4,\n  \"semestersPerYear\": 2,\n  \"degreeLevel\": \"UG\",\n  \"totalCredits\": 160\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('programId', pick(j, 'programId', 'id'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 Program years - list (created automatically?)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/programs/{{programId}}/years"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const list = Array.isArray(j) ? j : (j.items || []);",
+              "console.log('program years after creating the program: ' + list.length);",
+              "const y1 = list.find(y => y.yearNumber === 1);",
+              "pm.collectionVariables.set('programYearId', y1 ? pick(y1, 'programYearId', 'id') : '');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 Program year 1 - create",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/programs/{{programId}}/years",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"yearNumber\": 1,\n  \"label\": \"Year 1\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('programYearId', pick(j, 'programYearId', 'id'));"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.collectionVariables.get('programYearId')) { console.log('skip: Year 1 already exists'); pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "11 Semesters - list",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/program-years/{{programYearId}}/semesters"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "const list = Array.isArray(j) ? j : (j.items || []);",
+              "console.log('semesters in Year 1: ' + list.length);",
+              "const s1 = list.find(s => s.semesterNumber === 1);",
+              "pm.collectionVariables.set('semesterId', s1 ? pick(s1, 'semesterId', 'id') : '');"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "12 Semester 1 - create",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/program-years/{{programYearId}}/semesters",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"semesterNumber\": 1,\n  \"label\": \"Semester 1\",\n  \"startDate\": \"2026-07-01\",\n  \"endDate\": \"2027-01-15\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('semesterId', pick(j, 'semesterId', 'id'));"
+            ]
+          }
+        },
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.collectionVariables.get('semesterId')) { console.log('skip: Semester 1 already exists'); pm.execution.skipRequest(); }"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "13 Section A - create for Semester 1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/sections",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"academicSessionId\": \"{{sessionId}}\",\n  \"semesterId\": \"{{semesterId}}\",\n  \"sectionName\": \"A\",\n  \"capacity\": 60\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('sectionId', pick(j, 'sectionId', 'id'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "14 Course - create (4 credits)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/subjects",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"subjectCode\": \"CS101{{run}}\",\n  \"subjectName\": \"Programming in C {{run}}\",\n  \"credits\": 4,\n  \"category\": \"COMPULSORY\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('subjectId', pick(j, 'subjectId', 'id'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "15 Course offering - add course to Semester 1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/course-offerings",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"academicSessionId\": \"{{sessionId}}\",\n  \"semesterId\": \"{{semesterId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('courseOfferingId', pick(j, 'courseOfferingId', 'id'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "16 Staff - add a Professor",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/staff",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"fullName\": \"Prof Walkthrough {{run}}\",\n  \"officialEmail\": \"prof.{{run}}@college-walkthrough.test\",\n  \"initialRoleCode\": \"PROFESSOR\",\n  \"institutionId\": \"{{institutionId}}\",\n  \"employmentType\": \"PERMANENT\",\n  \"joinedOn\": \"2026-06-01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('staffId', j.staff && j.staff.id);",
+              "pm.test('login created', () => pm.expect(j.login).to.be.an('object'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "17 Staff - post in the department (assignment)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/staff/{{staffId}}/assignments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"institutionId\": \"{{institutionId}}\",\n  \"departmentId\": \"{{departmentId}}\",\n  \"designation\": \"Professor\",\n  \"effectiveFrom\": \"2026-06-01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('staffAssignmentId', pick(j, 'staffAssignmentId', 'assignmentId', 'id'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "18 Department - read version",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/departments/{{departmentId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('deptVersion', String(ver(j) || (pm.response.headers.get('ETag') || '').replace(/\\W/g, '')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "19 HOD - make the Professor HOD",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{deptVersion}}\""
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/departments/{{departmentId}}/hod",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"staffAssignmentId\": \"{{staffAssignmentId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "20 Faculty - allocate the course to the Professor for Section A",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/subject-allocations",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"institutionId\": \"{{institutionId}}\",\n  \"courseOfferingId\": \"{{courseOfferingId}}\",\n  \"sectionId\": \"{{sectionId}}\",\n  \"staffAssignmentId\": \"{{staffAssignmentId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "21 Section - read version",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/sections/{{sectionId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "pm.collectionVariables.set('sectionVersion', String(ver(j) || (pm.response.headers.get('ETag') || '').replace(/\\W/g, '')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "22 Mentor - assign the Professor to Section A",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "If-Match",
+            "value": "\"{{sectionVersion}}\""
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/sections/{{sectionId}}/mentor",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"staffAssignmentId\": \"{{staffAssignmentId}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "23 Weekly off - every Sunday",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/weekly-off-rules",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"institutionId\": \"{{institutionId}}\",\n  \"dayOfWeek\": 7,\n  \"occurrence\": \"ALL\",\n  \"effectiveFrom\": \"2026-06-01\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201 or 409', () => pm.expect([200,201,409]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "24 Period timings - 6 periods + lunch for Semester 1",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/period-structures",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"academicSessionId\": \"{{sessionId}}\",\n  \"name\": \"B.Tech Sem 1 {{run}}\",\n  \"workingDays\": [\n    1,\n    2,\n    3,\n    4,\n    5,\n    6\n  ],\n  \"programId\": \"{{programId}}\",\n  \"programYearId\": \"{{programYearId}}\",\n  \"semesterId\": \"{{semesterId}}\",\n  \"slots\": [\n    {\n      \"slotOrder\": 1,\n      \"periodNo\": 1,\n      \"startTime\": \"09:00\",\n      \"endTime\": \"09:55\",\n      \"isBreak\": false\n    },\n    {\n      \"slotOrder\": 2,\n      \"periodNo\": 2,\n      \"startTime\": \"09:55\",\n      \"endTime\": \"10:50\",\n      \"isBreak\": false\n    },\n    {\n      \"slotOrder\": 3,\n      \"periodNo\": 3,\n      \"startTime\": \"11:05\",\n      \"endTime\": \"12:00\",\n      \"isBreak\": false\n    },\n    {\n      \"slotOrder\": 4,\n      \"startTime\": \"12:00\",\n      \"endTime\": \"12:45\",\n      \"isBreak\": true,\n      \"breakLabel\": \"Lunch\"\n    },\n    {\n      \"slotOrder\": 5,\n      \"periodNo\": 4,\n      \"startTime\": \"12:45\",\n      \"endTime\": \"13:40\",\n      \"isBreak\": false\n    },\n    {\n      \"slotOrder\": 6,\n      \"periodNo\": 5,\n      \"startTime\": \"13:40\",\n      \"endTime\": \"14:35\",\n      \"isBreak\": false\n    },\n    {\n      \"slotOrder\": 7,\n      \"periodNo\": 6,\n      \"startTime\": \"14:35\",\n      \"endTime\": \"15:30\",\n      \"isBreak\": false\n    }\n  ]\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200 or 201', () => pm.expect([200,201]).to.include(pm.response.code));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "25 Timetable - problems list (read only)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/timetable/problems?institutionId={{institutionId}}&academicSessionId={{sessionId}}"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "console.log('timetable problems: ' + JSON.stringify(j).slice(0, 300));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "26 Setup status - after",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{token}}"
+          },
+          {
+            "key": "Host",
+            "value": "{{tenantHost}}"
+          },
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/tenants/{{tenantId}}/institutions/{{institutionId}}/setup-status"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const j = (() => { try { return pm.response.json(); } catch (e) { return {}; } })();",
+              "const pick = (o, ...ks) => { for (const k of ks) if (o && o[k] != null) return o[k]; return undefined; };",
+              "const ver = o => pick(o, 'rowVersion', 'version');",
+              "if (pm.response.code >= 400) console.log(pm.info.requestName + ' -> ' + pm.response.code + ' ' + pm.response.text().slice(0, 400));",
+              "pm.test('status is 200', () => pm.expect([200]).to.include(pm.response.code));",
+              "console.log('setup-status after: ' + JSON.stringify(j));",
+              "pm.test('academic year is set', () => pm.expect(j.academicSessionId).to.be.a('string'));",
+              "pm.test('setup-status: departments (departments) >= 1', () => pm.expect(j.departments, 'departments').to.be.at.least(1));",
+              "pm.test('setup-status: departments with an HOD (departmentsWithHod) >= 1', () => pm.expect(j.departmentsWithHod, 'departmentsWithHod').to.be.at.least(1));",
+              "pm.test('setup-status: programs (programs) >= 1', () => pm.expect(j.programs, 'programs').to.be.at.least(1));",
+              "pm.test('setup-status: program years (programYears) >= 1', () => pm.expect(j.programYears, 'programYears').to.be.at.least(1));",
+              "pm.test('setup-status: semesters (semesters) >= 1', () => pm.expect(j.semesters, 'semesters').to.be.at.least(1));",
+              "pm.test('setup-status: semester sections (semesterSections) >= 1', () => pm.expect(j.semesterSections, 'semesterSections').to.be.at.least(1));",
+              "pm.test('setup-status: semester courses (semesterCourses) >= 1', () => pm.expect(j.semesterCourses, 'semesterCourses').to.be.at.least(1));",
+              "pm.test('setup-status: semesters with courses (semestersWithCourses) >= 1', () => pm.expect(j.semestersWithCourses, 'semestersWithCourses').to.be.at.least(1));",
+              "pm.test('setup-status: faculty slots needed (facultySlotsNeeded) >= 1', () => pm.expect(j.facultySlotsNeeded, 'facultySlotsNeeded').to.be.at.least(1));",
+              "pm.test('setup-status: faculty slots filled (facultySlotsFilled) >= 1', () => pm.expect(j.facultySlotsFilled, 'facultySlotsFilled').to.be.at.least(1));",
+              "pm.test('setup-status: mentors set (mentorsSet) >= 1', () => pm.expect(j.mentorsSet, 'mentorsSet').to.be.at.least(1));",
+              "pm.test('setup-status: weekly off rules (weeklyOffRules) >= 1', () => pm.expect(j.weeklyOffRules, 'weeklyOffRules').to.be.at.least(1));",
+              "pm.test('setup-status: period timings (bellSchedules) >= 1', () => pm.expect(j.bellSchedules, 'bellSchedules').to.be.at.least(1));",
+              "pm.test('school fields stay 0 for a college', () => { pm.expect(j.classes).to.eql(0); pm.expect(j.classTeachersSet).to.eql(0); });"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

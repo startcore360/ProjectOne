@@ -242,9 +242,11 @@ public class OfflinePaymentService {
             // constraint on (institution_id, financial_year): without it two cashiers starting at the
             // same instant could insert two sequences, and next_receipt_number would then update more
             // than one row. The lock is transaction-scoped and releases on commit/rollback.
-            jdbc.update("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))",
+            // BLK-04: run the lock as a query. jdbc.update() rejects a statement that returns a row
+            // ("A result was returned when none was expected"), which failed every first payment with HTTP 422.
+            jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(:k, 0))",
                     new MapSqlParameterSource().addValue("k",
-                            tenantId + ":" + institutionId + ":" + financialYear));
+                            tenantId + ":" + institutionId + ":" + financialYear), rs -> null);
             prefix = jdbc.query("""
                 SELECT prefix FROM app.receipt_sequence
                  WHERE tenant_id=:tenantId AND institution_id=:institutionId AND financial_year=:financialYear

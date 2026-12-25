@@ -29,6 +29,35 @@ public class StatutoryComponentService {
         this.jdbc=jdbc;this.access=access;this.audit=audit;
     }
 
+    /**
+     * NEW-08 (retest 22 Dec): retire a salary component (e.g. a "Basic Pay" line that repeats the basic). Refused
+     * while an active template still uses it, so a template never points at a hidden component. Salaries already
+     * set keep their copied amounts, and payroll does not read is_active, so nothing already approved changes.
+     * Saving a component with the same code again makes it active again.
+     */
+    @Transactional
+    public void retire(UUID tenantId,TenantPrincipal principal,UUID institutionId,UUID componentId) {
+        access.authorize(new RbacPrincipal(tenantId,principal.userAccountId()),institutionId,
+                "STAFF_RECORD_MANAGE","SALARY_STRUCTURE_EDIT",RbacTarget.NONE);
+        Boolean inUse=jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM app.salary_template_component tc
+                  JOIN app.salary_template t ON t.tenant_id=tc.tenant_id AND t.salary_template_id=tc.salary_template_id
+                 WHERE tc.tenant_id=? AND tc.institution_id=? AND tc.salary_component_id=? AND t.is_active=true)
+                """,Boolean.class,tenantId,institutionId,componentId);
+        if(Boolean.TRUE.equals(inUse)) {
+            throw new com.edu360.api.exception.BusinessRuleViolationException("SALARY_COMPONENT_IN_USE",
+                    "A salary template still uses this component. Retire that template first, then retire the component.");
+        }
+        int changed=jdbc.update("""
+                UPDATE app.salary_component SET is_active=false
+                 WHERE tenant_id=? AND institution_id=? AND salary_component_id=? AND is_active=true
+                """,tenantId,institutionId,componentId);
+        if(changed!=1) {
+            throw new com.edu360.api.exception.ResourceNotFoundException(
+                    "This salary component was not found or is already retired. Refresh the page.");
+        }
+    }
+
     @Transactional
     public SalaryComponentView save(UUID tenantId,TenantPrincipal principal,UUID institutionId,ComponentCommand command) {
         RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());

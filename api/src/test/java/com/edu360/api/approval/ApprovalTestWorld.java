@@ -118,12 +118,14 @@ final class ApprovalTestWorld {
                 .thenAnswer(inv -> requests.values().stream().filter(r -> r.getId().getTenantId().equals(inv.getArgument(0))
                         && r.getSubjectType().equals(inv.getArgument(1)) && r.getSubjectId().equals(inv.getArgument(2))
                         && r.getStatus().equals(inv.getArgument(3))).toList());
-        lenient().when(stepRepository.save(any())).thenAnswer(inv -> {
+        org.mockito.stubbing.Answer<ApprovalStep> storeStep = inv -> {
             ApprovalStep s = inv.getArgument(0);
             steps.removeIf(x -> x.getId().getApprovalStepId().equals(s.getId().getApprovalStepId()));
             steps.add(s);
             return s;
-        });
+        };
+        lenient().when(stepRepository.save(any())).thenAnswer(storeStep);
+        lenient().when(stepRepository.saveAndFlush(any())).thenAnswer(storeStep);
         lenient().when(stepRepository.findByIdTenantIdAndDecision(any(), any())).thenAnswer(inv ->
                 steps.stream().filter(s -> s.getId().getTenantId().equals(inv.getArgument(0))
                         && s.getDecision().equals(inv.getArgument(1))).toList());
@@ -222,7 +224,8 @@ final class ApprovalTestWorld {
         inbox = new ApprovalInboxService(requestRepository, stepRepository, w.auditLogService, linkRepository,
                 institutionRepository, promotionRunRepository, w.evaluator, routing, leaveRepository, scopeResolver);
         delegation = new ApprovalDelegationService(delegationRepository, batchRepository, w.evaluator,
-                w.auditLogService, w.userAccountRepository, requestRepository, inbox);
+                w.auditLogService, w.userAccountRepository, requestRepository, inbox,
+                w.actionCatalogRepository, w.roleActionRepository, w.roleDefinitionRepository);
         guardian = new GuardianLinkService(linkRepository, profileRepository, w.evaluator, w.auditLogService,
                 requestRepository, stepRepository, studentRepository, institutionRepository, inbox, w.userAccountRepository,
                 mock(com.edu360.api.identity.UserAccountService.class));

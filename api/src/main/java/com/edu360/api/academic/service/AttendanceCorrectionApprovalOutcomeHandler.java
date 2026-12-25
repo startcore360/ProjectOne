@@ -63,6 +63,7 @@ public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutco
                     """,actorUserId,tenantId,approval.getSubjectId());
             if(changed!=1) throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
                     "This attendance correction is no longer awaiting approval.");
+            cancelSessionIfWholeSessionRequest(tenantId, approval.getSubjectId(), actorUserId);
             List<Map<String,Object>> affected=jdbc.queryForList("""
                     SELECT DISTINCT acr.institution_id,acr.attendance_session_id,ae.enrollment_id
                     FROM app.attendance_correction_request acr
@@ -84,6 +85,59 @@ public class AttendanceCorrectionApprovalOutcomeHandler implements ApprovalOutco
                        SET status='REJECTED', updated_by=?
                      WHERE tenant_id=? AND attendance_correction_request_id=? AND status='REQUESTED'
                     """, actorUserId, tenantId, approval.getSubjectId());
+        }
+    }
+
+    /**
+     * FN-22: a request whose lines all ask for NOT_HELD and cover every entry of the session is a
+     * whole-session cancel. The session is marked NOT_HELD first, then every entry, so the AT-12 mirror
+     * rule (fn_attendance_entry_guard) holds. The correction lines keep each old status.
+     */
+    private void cancelSessionIfWholeSessionRequest(UUID tenantId, UUID correctionRequestId, UUID actorUserId) {
+        Map<String,Object> shape;
+        try {
+            shape=jdbc.queryForMap("""
+                SELECT acr.institution_id, acr.attendance_session_id,
+                       count(c.*) AS lines,
+                       count(c.*) FILTER (WHERE c.new_status='NOT_HELD') AS not_held_lines,
+                       (SELECT count(*) FROM app.attendance_entry e WHERE e.tenant_id=acr.tenant_id
+                           AND e.institution_id=acr.institution_id AND e.attendance_session_id=acr.attendance_session_id) AS entries
+                  FROM app.attendance_correction_request acr
+                  LEFT JOIN app.attendance_correction c ON c.tenant_id=acr.tenant_id
+                       AND c.attendance_correction_request_id=acr.attendance_correction_request_id
+                 WHERE acr.tenant_id=? AND acr.attendance_correction_request_id=?
+                 GROUP BY acr.tenant_id, acr.institution_id, acr.attendance_session_id
+                """,tenantId,correctionRequestId);
+        } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+            return;
+        }
+        if(shape==null||!(shape.get("lines") instanceof Number)||!(shape.get("not_held_lines") instanceof Number)
+                ||!(shape.get("entries") instanceof Number)) return;
+        long lines=((Number)shape.get("lines")).longValue();
+        long notHeld=((Number)shape.get("not_held_lines")).longValue();
+        long entries=((Number)shape.get("entries")).longValue();
+        if(lines==0||notHeld!=lines) return;
+        if(lines!=entries) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_STALE",
+                    "Students were added to this session after the request. Submit a new cancel request.");
+        }
+        UUID institutionId=(UUID)shape.get("institution_id");
+        UUID sessionId=(UUID)shape.get("attendance_session_id");
+        try {
+            jdbc.update("""
+                    UPDATE app.attendance_session SET held_status='NOT_HELD', updated_by=?, row_version=row_version+1
+                     WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND held_status='HELD'
+                    """,actorUserId,tenantId,institutionId,sessionId);
+            jdbc.update("""
+                    UPDATE app.attendance_entry SET status='NOT_HELD', updated_by=?, row_version=row_version+1
+                     WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND status<>'NOT_HELD'
+                    """,actorUserId,tenantId,institutionId,sessionId);
+        } catch(org.springframework.dao.DataAccessException ex) {
+            String message=String.valueOf(ex.getMostSpecificCause().getMessage());
+            throw new BusinessRuleViolationException("ATTENDANCE_SESSION_CANCEL_REFUSED",
+                    message.contains("TERM_LOCKED")
+                            ? "The term is locked, so this session cannot be cancelled now."
+                            : "This session can no longer be cancelled, for example because its class or class teacher changed. Ask the school admin.");
         }
     }
 }

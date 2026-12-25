@@ -1,7 +1,9 @@
 package com.edu360.api.academic;
 
-import java.time.LocalDate;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 public record GradingSchemeResponse(
@@ -11,9 +13,17 @@ public record GradingSchemeResponse(
         int versionNo,
         String status,
         LocalDate effectiveFrom,
-        Instant createdAt
+        Instant createdAt,
+        List<BandView> bands
 ) {
+    /** A grade band as shown to the Admin; highest band first. */
+    public record BandView(String label, BigDecimal lowerPercent, BigDecimal gradePoints, boolean pass) {}
+
     public static GradingSchemeResponse from(GradingSchemeVersion g) {
+        return from(g, List.of());
+    }
+
+    public static GradingSchemeResponse from(GradingSchemeVersion g, List<BandView> bands) {
         return new GradingSchemeResponse(
                 g.getId().getGradingSchemeVersionId(),
                 g.getInstitutionId(),
@@ -21,7 +31,8 @@ public record GradingSchemeResponse(
                 g.getVersionNo(),
                 g.getStatus(),
                 g.getEffectiveFrom(),
-                g.getCreatedAt()
+                g.getCreatedAt(),
+                bands == null ? List.of() : List.copyOf(bands)
         );
     }
 }

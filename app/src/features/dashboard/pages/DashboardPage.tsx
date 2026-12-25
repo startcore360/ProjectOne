@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+﻿import { useCallback, useState } from "react";
 import { useAppSelector } from "../../../store/hooks";
 import { roleDashboardByCode } from "../../role-previews/roleDashboardCatalog";
 import {
@@ -15,11 +15,20 @@ import { SupportSessionDashboard } from "../../support/SupportSessionDashboard";
 
 export { StudentDashboard };
 
+const CHILD_KEY = "edu360.guardian.selectedChild";
+
 export default function DashboardPage() {
   const { isSupportSession, session, endSupportSession } = useSupportSession();
   const user = useAppSelector((s) => s.auth.user);
   const name = formatGreetingName(user?.displayName) || "there";
-  const [selectedChildId, setSelectedChildId] = useState("");
+  // UX-34: the parent's chosen child stays chosen when they move between the parent pages (this tab only).
+  const [selectedChildId, setSelectedChildIdState] = useState(() => {
+    try { return sessionStorage.getItem(CHILD_KEY) ?? ""; } catch { return ""; }
+  });
+  const setSelectedChildId = useCallback((id: string) => {
+    setSelectedChildIdState(id);
+    try { sessionStorage.setItem(CHILD_KEY, id); } catch { /* storage unavailable: keep it in memory only */ }
+  }, []);
 
   if (isSupportSession) {
     return <SupportSessionDashboard session={session} onEndSession={endSupportSession} />;
@@ -35,7 +44,7 @@ export default function DashboardPage() {
 
   if (user?.userType === "GUARDIAN") {
     return <div className="app-page">
-      <PageHeader title={renderGreeting(user.displayName)} description="Choose one of your children from the active guardian links verified by the institution. Attendance and published results are shown per child; fees and receipts are available only to the verified primary guardian with the existing fee permission." />
+      <PageHeader title={renderGreeting(user.displayName)} description="See how your child is doing: attendance, results, fees and school updates, all in one place." />
       <GuardianChildSwitcher tenantId={user.tenantId ?? ""} value={selectedChildId} onChange={setSelectedChildId} />
     </div>;
   }

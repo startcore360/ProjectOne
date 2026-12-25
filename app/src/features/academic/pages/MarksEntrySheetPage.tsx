@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { formatDay } from "../../../utils/dateUtils";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import {
@@ -18,7 +19,6 @@ import {
   TextField,
 } from "../../../design-system/components";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
-import { StudentPicker } from "../../students/components/StudentPicker";
 import { useAcademicLookups } from "../hooks/useAcademicLookups";
 import "./MarksEntrySheetPage.css";
 
@@ -29,16 +29,27 @@ type Mark = {
   is_absent: boolean;
   status: string;
 };
-type AwaitingMark = {
-  exam_mark_id: string;
-  status: string;
-  marks_obtained: number | null;
-  is_absent: boolean;
-  student_name: string;
-  student_code?: string | null;
+// Retest 22 Dec (school results): a school paper goes for approval section by section (MARKS_SCHOOL):
+// the section's Class Teacher reviews it, then the Principal approves it in Approvals.
+type SectionApproval = {
+  sectionId: string;
+  sectionLabel: string;
+  students: number;
+  missingMarks: number;
+  status: "NOT_SUBMITTED" | "SUBMITTED" | "APPROVED" | "REJECTED";
+  waitingFor?: string | null;
+  reason?: string | null;
+};
+type SentBackPaper = {
+  exam_paper_submission_id: string;
+  exam_schedule_id: string;
+  exam_cycle_id: string;
+  cycle_name?: string | null;
   subject_name?: string | null;
   class_name?: string | null;
-  cycle_name?: string | null;
+  section_name?: string | null;
+  reason?: string | null;
+  decided_by?: string | null;
 };
 type SheetRow = {
   student_profile_id: string;
@@ -57,6 +68,8 @@ type ScheduleRow = {
   course_offering_id: string;
   subject_name?: string | null;
   class_name?: string | null;
+  /** RT-02d: false when the server would refuse this caller's marks for the paper (not their subject). */
+  can_enter_marks?: boolean | null;
 };
 
 export default function MarksEntrySheetPage() {
@@ -64,7 +77,11 @@ export default function MarksEntrySheetPage() {
   const toast = useFeedback();
   const { confirm, dialog } = useConfirm();
   const { institutions } = useInstitutions(tenantId);
-  const [institutionId, setInstitutionId] = useState("");
+  const [chosenInstitutionId, setInstitutionId] = useState("");
+  // BLK-06 (retest 22 Dec): the Principal's approval queue only loads once an institution is chosen, so a
+  // single-school tenant saw an empty page. With exactly one institution it is chosen automatically.
+  const institutionId =
+    chosenInstitutionId || (institutions?.length === 1 ? institutions[0].institutionId : "");
   const [cycles, setCycles] = useState<CycleRow[]>([]);
   const [cycleId, setCycleId] = useState("");
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
@@ -82,10 +99,21 @@ export default function MarksEntrySheetPage() {
   const [busy, setBusy] = useState(false);
   const [approving, setApproving] = useState(false);
   const [moderating, setModerating] = useState(false);
-  const [awaiting, setAwaiting] = useState<AwaitingMark[]>([]);
-  const [decidingId, setDecidingId] = useState("");
+  const [approval, setApproval] = useState<SectionApproval[] | null>(null);
+  const [approvalError, setApprovalError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [sentBack, setSentBack] = useState<SentBackPaper[]>([]);
+  // "Correct" on a sent-back paper: the paper to pick once that cycle's papers have loaded.
+  const pendingScheduleRef = useRef("");
   // UX-28: class grid - fill the whole class at once.
   const [sheetRows, setSheetRows] = useState<SheetRow[]>([]);
+  // BLK-05 (retest 22 Dec): the single-entry student list used to search the whole school. Once a paper is
+  // chosen it now lists only that paper's class (same guarded /marks-sheet list the class grid uses).
+  // null = no paper chosen yet (the school-wide search is shown). Retest 22 Dec evening: when the server refuses
+  // the paper's class list (for example a teacher who does not teach that subject) the page used to fall back to
+  // the whole school, so all students showed again. Now it shows the reason and offers no students.
+  const [paperStudents, setPaperStudents] = useState<{ id: string; label: string }[] | null>(null);
+  const [paperStudentsError, setPaperStudentsError] = useState("");
   const [sheetMax, setSheetMax] = useState<number | null>(null);
   const [sheetBusy, setSheetBusy] = useState(false);
   const [sheetError, setSheetError] = useState("");
@@ -129,7 +157,11 @@ export default function MarksEntrySheetPage() {
     api
       .get<ScheduleRow[]>(`/api/tenants/${tenantId}/academic/exams/cycles/${cycleId}/schedules`)
       .then((response) => {
-        if (scope === scopeRef.current) setSchedules(response.data);
+        if (scope !== scopeRef.current) return;
+        setSchedules(response.data);
+        const wanted = pendingScheduleRef.current;
+        pendingScheduleRef.current = "";
+        if (wanted && response.data.some((item) => item.exam_schedule_id === wanted)) setScheduleId(wanted);
       })
       .catch(() => {
         if (scope === scopeRef.current)
@@ -142,24 +174,81 @@ export default function MarksEntrySheetPage() {
   const selectedInstitution = institutions?.find((item) => item.institutionId === institutionId);
   const isSchool = selectedInstitution?.institutionType === "SCHOOL";
 
-  // BLK-06: load the marks a Principal still has to decide for the chosen school. A caller who may not
-  // approve gets an empty list (the server denies and we hide the panel), so this is safe to call always.
-  const loadAwaiting = useCallback(() => {
-    if (!tenantId || !institutionId) {
-      setAwaiting([]);
+
+  // Where each section of the chosen school paper stands in the approval chain.
+  const loadApproval = useCallback(() => {
+    setApprovalError("");
+    if (!tenantId || !scheduleId || !isSchool) {
+      setApproval(null);
       return;
     }
     api
-      .get<AwaitingMark[]>(`/api/tenants/${tenantId}/academic/exams/marks/awaiting-approval`, {
-        params: { institutionId },
-      })
-      .then((response) => setAwaiting(response.data))
-      .catch(() => setAwaiting([]));
-  }, [tenantId, institutionId]);
+      .get<{ sections: SectionApproval[] }>(
+        `/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/approval-status`,
+      )
+      .then((response) => setApproval(response.data.sections ?? []))
+      .catch((error) => {
+        setApproval(null);
+        setApprovalError(getApiErrorMessage(error));
+      });
+  }, [tenantId, scheduleId, isSchool]);
 
   useEffect(() => {
-    loadAwaiting();
-  }, [loadAwaiting]);
+    loadApproval();
+  }, [loadApproval]);
+
+  // Papers this teacher sent that an approver sent back, with the reason. Empty for anyone else.
+  const loadSentBack = useCallback(() => {
+    if (!tenantId) return;
+    api
+      .get<SentBackPaper[]>(`/api/tenants/${tenantId}/academic/exams/papers/sent-back-to-me`)
+      .then((response) => setSentBack(response.data ?? []))
+      .catch(() => setSentBack([]));
+  }, [tenantId]);
+
+  useEffect(() => {
+    loadSentBack();
+  }, [loadSentBack]);
+
+  function openSentBack(row: SentBackPaper) {
+    setStudentId("");
+    if (row.exam_cycle_id === cycleId) {
+      setScheduleId(row.exam_schedule_id);
+    } else {
+      pendingScheduleRef.current = row.exam_schedule_id;
+      setCycleId(row.exam_cycle_id);
+    }
+  }
+
+  async function submitForApproval() {
+    if (!tenantId || !scheduleId) return;
+    const ok = await confirm({
+      title: "Send this paper for approval?",
+      message:
+        "Each section goes to its class teacher to review, then to the Principal. You cannot change these marks while they wait. If they are sent back, you can correct them.",
+      confirmLabel: "Send for approval",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setSubmitting(true);
+    setApprovalError("");
+    try {
+      const response = await api.post<{ message: string }>(
+        `/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/submit-for-approval`,
+      );
+      toast.success(response.data.message ?? "Sent for approval.");
+      loadApproval();
+      loadSentBack();
+    } catch (error) {
+      setApprovalError(toast.formError(error, "The paper could not be sent for approval."));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const canSubmitPaper = (approval ?? []).some(
+    (row) => row.status === "NOT_SUBMITTED" || row.status === "REJECTED",
+  );
 
   const offeringLabel = new Map(offeringOptions.map((item) => [item.id, item.label]));
   const marksMissing = !absent && marks.trim() === "";
@@ -192,10 +281,10 @@ export default function MarksEntrySheetPage() {
       setMarkId(response.data.exam_mark_id);
       toast.success(
         isSchool
-          ? "Marks saved. They now wait for the Principal to approve them."
+          ? "Marks saved. When every student has marks, send the paper for approval."
           : "Marks saved. They now wait for the course teacher to approve them.",
       );
-      loadAwaiting();
+      loadApproval();
     } catch (error) {
       setFormError(toast.formError(error, "The marks could not be saved."));
     } finally {
@@ -269,6 +358,33 @@ export default function MarksEntrySheetPage() {
     setSheetSaved("");
     setSheetLoaded(false);
   }, [scheduleId]);
+
+  useEffect(() => {
+    if (!tenantId || !scheduleId) return;
+    let current = true;
+    api
+      .get(`/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/marks-sheet`)
+      .then((response) => {
+        if (!current) return;
+        setPaperStudentsError("");
+        setPaperStudents(
+          (response.data.students ?? []).map((s: Record<string, unknown>) => ({
+            id: String(s.student_profile_id),
+            label: [s.student_name, s.student_code].filter(Boolean).join(" · "),
+          })),
+        );
+      })
+      .catch((error) => {
+        if (!current) return;
+        setPaperStudents([]);
+        setPaperStudentsError(getApiErrorMessage(error));
+      });
+    return () => {
+      current = false;
+      setPaperStudents(null);
+      setPaperStudentsError("");
+    };
+  }, [tenantId, scheduleId]);
 
   // UX-28: load every student of the paper's class with their current mark.
   async function loadSheet() {
@@ -349,42 +465,12 @@ export default function MarksEntrySheetPage() {
     }
     setSheetRows(next);
     if (savedCount > 0) {
-      setSheetSaved(`${savedCount} student${savedCount === 1 ? "" : "s"} saved. They now wait for the Principal to approve them.`);
-      loadAwaiting();
+      setSheetSaved(`${savedCount} student${savedCount === 1 ? "" : "s"} saved. When every student has marks, send the paper for approval.`);
+      loadApproval();
     } else {
       setSheetError("No marks were saved. Enter a mark or tick Absent for at least one student, then try again.");
     }
     setSheetBusy(false);
-  }
-
-  // BLK-06: the Principal (or exam in-charge) approves or rejects a school's entered marks in one step.
-  async function principalDecide(id: string, choice: "APPROVED" | "REJECTED") {
-    if (!tenantId) return;
-    if (choice === "REJECTED") {
-      const ok = await confirm({
-        title: "Send these marks back for correction?",
-        message: "The subject teacher will be able to correct and re-enter them.",
-        confirmLabel: "Send back",
-      });
-      if (!ok) return;
-    }
-    setDecidingId(id);
-    try {
-      await api.post(`/api/tenants/${tenantId}/academic/exams/marks/${id}/principal-approve`, {
-        decision: choice,
-        comment: null,
-      });
-      toast.success(
-        choice === "APPROVED"
-          ? "Marks approved. Once every paper is approved the results can be published."
-          : "Marks sent back to the subject teacher for correction.",
-      );
-      loadAwaiting();
-    } catch (error) {
-      toast.error(error, { title: "Could not record the decision" });
-    } finally {
-      setDecidingId("");
-    }
   }
 
   return (
@@ -393,7 +479,7 @@ export default function MarksEntrySheetPage() {
         title="Marks entry & approval"
         description={
           isSchool
-            ? "Enter students’ marks for an exam. The Principal then approves them before results can be published."
+            ? "Enter students’ marks for an exam, then send the paper for approval. The class teacher reviews it, then the Principal approves it in Approvals."
             : "Enter students’ marks for an exam. The marks are then checked and approved by the course teacher and an external examiner before they are final."
         }
       />
@@ -449,26 +535,45 @@ export default function MarksEntrySheetPage() {
               hint={
                 cycleId && schedules.length === 0
                   ? "No papers are scheduled in this cycle."
-                  : undefined
+                  : schedules.length > 0 && schedules.every((item) => item.can_enter_marks === false)
+                    ? "You are not allocated to teach any paper in this cycle. Ask the School Admin to allocate your subjects."
+                    : undefined
               }
             >
               <option value="">Choose a paper</option>
-              {schedules.map((item) => (
-                <option key={item.exam_schedule_id} value={item.exam_schedule_id}>
-                  {[item.subject_name ?? offeringLabel.get(item.course_offering_id) ?? "Subject", item.class_name, formatDay(item.exam_date)].filter(Boolean).join(" · ")}
-                </option>
-              ))}
+              {schedules.map((item) => {
+                // RT-02d: a paper the teacher does not teach stays visible but cannot be picked.
+                const notYours = item.can_enter_marks === false;
+                return (
+                  <option key={item.exam_schedule_id} value={item.exam_schedule_id} disabled={notYours && item.exam_schedule_id !== scheduleId}>
+                    {[item.subject_name ?? offeringLabel.get(item.course_offering_id) ?? "Subject", item.class_name, formatDay(item.exam_date)].filter(Boolean).join(" · ")}
+                    {notYours ? " (not your subject)" : ""}
+                  </option>
+                );
+              })}
             </SelectField>
-            {tenantId && institutionId && (
-              <StudentPicker
-                id="marks-student"
-                tenantId={tenantId}
-                institutionId={institutionId}
-                value={studentId}
-                onChange={(id) => setStudentId(id)}
-                required
-              />
-            )}
+            <SelectField
+              id="marks-student"
+              label="Student"
+              value={studentId}
+              onChange={(event) => setStudentId(event.target.value)}
+              required
+              disabled={!paperStudents || Boolean(paperStudentsError)}
+              error={paperStudentsError || undefined}
+              options={[
+                {
+                  value: "",
+                  label: !paperStudents
+                    ? "Choose the exam paper first"
+                    : paperStudentsError
+                      ? "Students could not be listed for this paper"
+                      : paperStudents.length
+                        ? "Choose a student from this class"
+                        : "No students in this class",
+                },
+                ...(paperStudents ?? []).map((item) => ({ value: item.id, label: item.label })),
+              ]}
+            />
             <TextField
               id="marks-obtained"
               label="Marks obtained"
@@ -679,45 +784,87 @@ export default function MarksEntrySheetPage() {
           </Form>
         </Panel>
       )}
-      {awaiting.length > 0 && (
+      {isSchool && scheduleId && (
         <Panel
-          title="Marks awaiting your approval"
-          description="These marks were entered by subject teachers. Approve them, or send them back for correction. You cannot approve marks you entered yourself."
+          title="Send for approval"
+          description="When every student in a section has marks, send the paper. The section's class teacher reviews it, then the Principal approves it."
+          action={
+            approval && approval.length > 0 ? (
+              <Button
+                type="button"
+                busy={submitting}
+                disabled={submitting || !canSubmitPaper}
+                onClick={() => void submitForApproval()}
+              >
+                Send for approval
+              </Button>
+            ) : undefined
+          }
+        >
+          {approvalError && (
+            <Notice tone="danger" onDismiss={() => setApprovalError("")}>
+              {approvalError}
+            </Notice>
+          )}
+          {approval && approval.length === 0 && (
+            <Notice tone="info">No students are enrolled in this paper's class yet.</Notice>
+          )}
+          {approval && approval.length > 0 && (
+            <DataTable
+              headers={["Section", "Marks", "Approval"]}
+              ariaLabel="Approval of this paper by section"
+              emptyMessage="No sections."
+            >
+              {approval.map((row) => (
+                <tr key={row.sectionId}>
+                  <td>{row.sectionLabel}</td>
+                  <td>
+                    {row.missingMarks > 0
+                      ? `${row.missingMarks} of ${row.students} still need marks`
+                      : `All ${row.students} entered`}
+                  </td>
+                  <td>
+                    {row.status === "NOT_SUBMITTED" ? (
+                      <span className="app-hint">Not sent yet</span>
+                    ) : (
+                      <StatusBadge status={row.status} />
+                    )}
+                    {row.status === "SUBMITTED" && row.waitingFor ? (
+                      <span className="app-hint"> · waiting for {row.waitingFor}</span>
+                    ) : null}
+                    {row.status === "REJECTED" && row.reason ? (
+                      <span className="app-hint"> · sent back: {row.reason}</span>
+                    ) : null}
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          )}
+        </Panel>
+      )}
+      {sentBack.length > 0 && (
+        <Panel
+          title="Sent back to you"
+          description="An approver sent these papers back. Correct the marks, then send the paper for approval again."
         >
           <DataTable
-            headers={["Student", "Class", "Subject", "Exam", "Marks", ""]}
-            ariaLabel="Marks awaiting approval"
-            emptyMessage="No marks are waiting for your approval."
+            headers={["Paper", "Class", "Exam", "Reason", ""]}
+            ariaLabel="Papers sent back to you"
+            emptyMessage="Nothing was sent back to you."
           >
-            {awaiting.map((row) => (
-              <tr key={row.exam_mark_id}>
-                <td>
-                  {row.student_name}
-                  {row.student_code ? ` · ${row.student_code}` : ""}
-                </td>
-                <td>{row.class_name ?? "—"}</td>
+            {sentBack.map((row) => (
+              <tr key={row.exam_paper_submission_id}>
                 <td>{row.subject_name ?? "—"}</td>
+                <td>{[row.class_name, row.section_name].filter(Boolean).join("-") || "—"}</td>
                 <td>{row.cycle_name ?? "—"}</td>
-                <td>{row.is_absent ? "Absent" : (row.marks_obtained ?? "—")}</td>
                 <td>
-                  <div className="app-inline-actions">
-                    <Button
-                      type="button"
-                      busy={decidingId === row.exam_mark_id}
-                      disabled={decidingId !== ""}
-                      onClick={() => void principalDecide(row.exam_mark_id, "APPROVED")}
-                    >
-                      Approve
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={decidingId !== ""}
-                      onClick={() => void principalDecide(row.exam_mark_id, "REJECTED")}
-                    >
-                      Send back
-                    </Button>
-                  </div>
+                  {row.reason ?? "—"}
+                  {row.decided_by ? <span className="app-hint"> · {row.decided_by}</span> : null}
+                </td>
+                <td>
+                  <Button type="button" variant="secondary" onClick={() => openSentBack(row)}>
+                    Correct
+                  </Button>
                 </td>
               </tr>
             ))}
