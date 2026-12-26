@@ -3975,6 +3975,8 @@ html:has(.app-shell--tenant) .app-modal__body > form > footer {
 .app-approval-detail__heading h2 { margin: .25rem 0; font-size: 1.25rem; }
 .app-approval-detail__heading p { margin: .25rem 0; color: var(--color-text-muted); font-size: .8rem; overflow-wrap: anywhere; }
 .app-approval-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: 0; }
+.report-card__find { display: grid; justify-items: start; gap: var(--space-3); margin-top: var(--space-5); }
+.report-card__find .eds-field { width: 100%; margin: 0; }
 .report-card__facts { padding-bottom: var(--space-5); }
 .report-card__facts h3 { margin: 0 0 var(--space-3); }
 .report-card__foot { padding-top: var(--space-4); }
@@ -5043,7 +5045,7 @@ label.eds-field > span:first-child { color: var(--color-text); font-size: var(--
 
 /* Notices: list-first page, cards, and the compose window. */
 .notice-toolbar { max-width: 28rem; }
-.notice-loading { display: grid; place-items: center; padding: var(--space-8); }
+.notice-loading { display: grid; gap: var(--space-3); }
 .notice-list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
 .notice-card { display: grid; gap: var(--space-2); padding: var(--space-4) var(--space-5); border: 1px solid var(--color-border-divider); border-radius: var(--radius-lg); background: var(--color-bg-surface); box-shadow: var(--elevation-card); }
 .notice-card--linked { outline: 2px solid var(--color-focus); outline-offset: 2px; }

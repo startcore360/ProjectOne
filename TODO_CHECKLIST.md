@@ -69,6 +69,22 @@ Source: Downloads/WhatsApp Unknown 2026-12-25 at 10.50.03 PM (Exams Bug Log (7) 
 - [x] CARD-9 the screenshot guide for HTML files was wrong; replaced by TPL-5 below
 - [x] CARD-8 old HTML certificate designs still print and can be switched off; new or changed ones are refused (part of TPL-5)
 
+## TESTER PDF "bugs chart today" (26 Dec) - approved by user 26 Dec, being built
+- DECIDED 26 Dec (user): assignments show only the subjects the teacher teaches; class teacher timetable stays view only; staff see their own approved salary on My payslips.
+- [x] BC-1 timetable publish fails (server error) - built and tested 26 Dec; live check after restart
+- [x] BC-2 governance member form sends Vice Chancellor for a school - built and tested 26 Dec; live check after restart
+- [x] BC-3 School Admin cannot change a staff or student photo - built and tested 26 Dec; live check after restart
+- [x] BC-4 School Admin cannot remove a photo the person uploaded - built and tested 26 Dec; live check after restart
+- [x] BC-5 approval details stay "Pending" after approval - built and tested 26 Dec; live check after restart
+- [x] BC-6 Support does not load or send for school-level roles - built and tested 26 Dec; live check after restart
+- [x] BC-7 assignments: subject list empty for teachers (only subjects they teach) - built and tested 26 Dec; live check after restart
+- [x] BC-8 Notices loading boxes too narrow - built and tested 26 Dec; live check after restart
+- [x] BC-9 Users & roles: role column and role filter - built and tested 26 Dec; live check after restart
+- [x] BC-10 Staff list: role filter - built and tested 26 Dec; live check after restart
+- [x] BC-12 staff see their own approved salary - built and tested 26 Dec; live check after restart
+- [x] BC-13 Collect fees explains why no student is found - built and tested 26 Dec; live check after restart
+- [x] LOGO-1 School Admin (and College Admin) can add, change and remove the school logo (asked and approved 26 Dec) - built and tested 26 Dec; needs sql/167 and a restart
+
 ## ROLE DASHBOARDS (25 Dec) - BUILT and tested 25 Dec with made-up data; live check still open
 - DECIDED 25 Dec (user): every role's dashboard shows its own data, most important first, in the School Admin look. Product Owner, Platform Admin, School/College Admin keep their content; made-up trend lines removed. Student dashboard gets a slight Gen Z look. All roles must feel like one app.
 - [x] DASH-1 shared parts (features/dashboard/components/kit)
@@ -356,3 +372,24 @@ VERIFIED by tester: BLK-08, BLK-02 (bad sessions 20/22 Dec still need DB cleanup
 
 ## Cleanup
 - [ ] Delete BLK-02 bad sessions + BLK-05 bad marks in Claude Institution tenant
+
+## Class Teacher test report, 26 Dec 2026 (fixed in code and tested; live check waits: user said on 26 Dec not to start the server; needs migrations 167 and 168)
+- Already fixed in code, needs the server restart: CT-03 Assignments subjects error, CT-07 "No role", CT-10 support ticket, CT-14 My salary error. CT-01 app did not load: page file now exists.
+- [ ] CT-02 teacher sees homework of other classes
+- [ ] CT-04 guardian shown as none when viewing is refused (class teacher and Principal)
+- [ ] CT-05 homework with a past due date can be published
+- [ ] CT-06 archived classes offered when allocating a subject teacher
+- [ ] CT-08 key L does not mark approved leave
+- [ ] CT-09 college wording on a school timetable
+- [ ] CT-11 section lists show no class name; archived and other teachers' sections offered
+- [ ] CT-12 "no contact on record" ignores the guardian; unclear group message error
+- [ ] CT-13 calendar asks a teacher to create a year that exists
+- [ ] CT-15 template name and report card reference messages
+- [ ] CT-16 section notice labelled "Institution" for the parent
+- [ ] CT-17 notice alert points to a menu the parent does not have
+- [ ] CT-18 search and page texts offer actions the teacher cannot use
+- [ ] CT-19 "Waiting for your approval" alert stays after the decision
+- [ ] CT-20 grievance receipt text (check again after CT-10 is live)
+- [ ] CT-21 (found while checking) teacher can open and enter marks for sections they do not teach
+- [ ] CT-22 leave form text does not say the class teacher decides first
+- [ ] CT-23 "Publish draft" shown when the notice will go for approval

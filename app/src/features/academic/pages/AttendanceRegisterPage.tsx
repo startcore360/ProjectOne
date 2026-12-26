@@ -566,7 +566,7 @@ export default function AttendanceRegisterPage() {
             <h2>Class register</h2>
             <p>
               Mark each student: P present, A absent, L on approved leave. You can also press P, A
-              or O on a highlighted row.
+              or L on a highlighted row.
             </p>
           </div>
           <div className="att-register__tools">

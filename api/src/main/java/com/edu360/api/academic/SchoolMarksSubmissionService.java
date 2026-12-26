@@ -167,7 +167,12 @@ public class SchoolMarksSubmissionService {
         boolean school = "SCHOOL".equals(paper.get("institution_type"));
         List<Map<String, Object>> out = new ArrayList<>();
         if (school) {
+            var examController = permissions.can(new RbacPrincipal(tenantId, actor.userAccountId()), "EXAM_SCHEDULE_INTERNAL",
+                    RbacScope.institution((UUID) paper.get("institution_id")), RbacTarget.NONE);
+            java.util.Set<UUID> taught = examController != null && !examController.allowed()
+                    ? TaughtSections.of(jdbc, tenantId, actor.userAccountId(), (UUID) paper.get("course_offering_id")) : null;
             for (Map<String, Object> section : sections(tenantId, paper)) {
+                if (taught != null && !taught.contains(section.get("section_id"))) continue; // CT-21
                 Map<String, Object> row = new LinkedHashMap<>();
                 UUID sectionId = (UUID) section.get("section_id");
                 row.put("sectionId", sectionId);
@@ -214,6 +219,13 @@ public class SchoolMarksSubmissionService {
         if (sections.isEmpty()) {
             throw new BusinessRuleViolationException("MARKS_NO_STUDENTS",
                     "This class has no current students, so there are no marks to send.");
+        }
+        // CT-21: a teacher sends only the sections they teach, never another teacher's section of the same paper.
+        java.util.Set<UUID> taught = TaughtSections.of(jdbc, tenantId, actor.userAccountId(), (UUID) paper.get("course_offering_id"));
+        sections = sections.stream().filter(section -> taught.contains(section.get("section_id"))).toList();
+        if (sections.isEmpty()) {
+            throw new BusinessRuleViolationException("MARKS_SECTION_NOT_TAUGHT",
+                    "You do not teach this subject to any section with current students, so there are no marks to send.");
         }
         List<String> sent = new ArrayList<>();
         List<String> problems = new ArrayList<>();

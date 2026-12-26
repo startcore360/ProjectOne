@@ -64,16 +64,9 @@ public class CampusOperationsService {
         String audienceSql=audience.sql();
         String sql="""
             SELECT n.id AS notice_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,
-                   n.expires_at,n.status,n.audience_kind,n.created_by,n.rejected_reason,n.rejected_at,
-                   CASE n.audience_kind
-                     WHEN 'CLASS' THEN (SELECT c.class_name FROM app.school_class c WHERE c.tenant_id=n.tenant_id AND c.class_id=n.audience_id)
-                     WHEN 'SECTION' THEN (SELECT COALESCE(c.class_name||' ','')||s.section_name FROM app.section s
-                        LEFT JOIN app.school_class c ON c.tenant_id=s.tenant_id AND c.class_id=s.class_id
-                        WHERE s.tenant_id=n.tenant_id AND s.section_id=n.audience_id)
-                     WHEN 'DEPARTMENT' THEN (SELECT d.department_name FROM app.department d WHERE d.tenant_id=n.tenant_id AND d.department_id=n.audience_id)
-                     WHEN 'PROGRAM' THEN (SELECT pr.program_name FROM app.program pr WHERE pr.tenant_id=n.tenant_id AND pr.program_id=n.audience_id)
-                     WHEN 'SEMESTER' THEN (SELECT sm.label FROM app.semester sm WHERE sm.tenant_id=n.tenant_id AND sm.semester_id=n.audience_id)
-                   END AS audience_label,
+                   n.expires_at,n.status,n.audience_kind,n.approval_required,n.created_by,n.rejected_reason,n.rejected_at,
+                   """+NoticeAudienceFilter.AUDIENCE_LABEL+""" 
+                   AS audience_label,
                    (SELECT count(*) FROM app.notice_acknowledgment a
                      WHERE a.tenant_id=n.tenant_id AND a.institution_id=n.institution_id
                        AND a.notice_id=n.id) AS read_receipt_count,
@@ -118,16 +111,90 @@ public class CampusOperationsService {
             return jdbc.queryForList("SELECT institution_id AS value,institution_name AS label FROM app.institution WHERE tenant_id=? AND institution_id=?",tenant,institution);
         }
         if("STAFF".equals(kind)||"PARENTS".equals(kind)) return List.of();
+        return groupAudienceOptions(tenant,p,institution,kind);
+    }
+
+    /**
+     * The classes, sections and other groups a person may choose as an audience. Archived ones are left out, a section
+     * is shown with its class ("Grade 2 - B"), and a teacher sees only their own (CT-11, TPA-29).
+     */
+    private List<Map<String,Object>> groupAudienceOptions(UUID tenant,TenantPrincipal p,UUID institution,String kind) {
         String sql=switch(kind==null?"":kind) {
-            case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? ORDER BY class_name";
-            case "SECTION" -> "SELECT section_id AS value,section_name AS label FROM app.section WHERE tenant_id=? AND institution_id=? ORDER BY section_name";
-            case "DEPARTMENT" -> "SELECT department_id AS value,department_name AS label FROM app.department WHERE tenant_id=? AND institution_id=? ORDER BY department_name";
-            case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
+            case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY class_name";
+            case "SECTION" -> """
+                SELECT s.section_id AS value,concat_ws(' - ',c.class_name,s.section_name) AS label FROM app.section s
+                  LEFT JOIN app.school_class c ON c.tenant_id=s.tenant_id AND c.class_id=s.class_id
+                 WHERE s.tenant_id=? AND s.institution_id=? AND s.status='ACTIVE' AND (c.class_id IS NULL OR c.status='ACTIVE')
+                 ORDER BY label""";
+            case "DEPARTMENT" -> "SELECT department_id AS value,department_name AS label FROM app.department WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY department_name";
+            case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? AND status='ACTIVE' ORDER BY program_name";
             case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
             default -> null;
         };
         if(sql==null) return List.of();
-        return jdbc.queryForList(sql,tenant,institution);
+        List<Map<String,Object>> options=jdbc.queryForList(sql,tenant,institution);
+        if(teacherAccess==null || !teacherAccess.isRestricted()) return options;
+        Set<UUID> own=ownGroups(tenant,p.userAccountId(),kind);
+        return options.stream().filter(option->own.contains(option.get("value"))).toList();
+    }
+
+    /**
+     * TPA-29: the groups a teacher may write to. Sections: the ones they teach or are class teacher of. A whole class,
+     * semester or programme: only when every section with students in it is their own, so a message never reaches
+     * another teacher's section. Department: their own (NOTICE_PUBLISH_CLASS_DEPT allows it).
+     */
+    private Set<UUID> ownGroups(UUID tenant,UUID user,String kind) {
+        if("DEPARTMENT".equals(kind)) return new HashSet<>(jdbc.query("""
+            SELECT DISTINCT sa.department_id FROM app.staff_assignment sa
+              JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+             WHERE sa.tenant_id=? AND sp.user_account_id=? AND sa.status='ACTIVE' AND sa.department_id IS NOT NULL
+            """,(rs,n)->rs.getObject(1,UUID.class),tenant,user));
+        Set<UUID> sections=teacherAccess.listableSections(tenant,user);
+        if("SECTION".equals(kind) || sections.isEmpty()) return sections;
+        String sql=switch(kind) {
+            case "CLASS" -> """
+                SELECT s.class_id FROM app.section s
+                 WHERE s.tenant_id=? AND s.class_id IS NOT NULL
+                   AND EXISTS(SELECT 1 FROM app.student_enrollment e WHERE e.tenant_id=s.tenant_id AND e.section_id=s.section_id AND e.outcome='IN_PROGRESS')
+                 GROUP BY s.class_id HAVING bool_and(s.section_id = ANY (?))""";
+            case "SEMESTER" -> """
+                SELECT s.semester_id FROM app.section s
+                 WHERE s.tenant_id=? AND s.semester_id IS NOT NULL
+                   AND EXISTS(SELECT 1 FROM app.student_enrollment e WHERE e.tenant_id=s.tenant_id AND e.section_id=s.section_id AND e.outcome='IN_PROGRESS')
+                 GROUP BY s.semester_id HAVING bool_and(s.section_id = ANY (?))""";
+            case "PROGRAM" -> """
+                SELECT py.program_id FROM app.section s
+                  JOIN app.semester sem ON sem.tenant_id=s.tenant_id AND sem.semester_id=s.semester_id
+                  JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+                 WHERE s.tenant_id=?
+                   AND EXISTS(SELECT 1 FROM app.student_enrollment e WHERE e.tenant_id=s.tenant_id AND e.section_id=s.section_id AND e.outcome='IN_PROGRESS')
+                 GROUP BY py.program_id HAVING bool_and(s.section_id = ANY (?))""";
+            default -> null;
+        };
+        if(sql==null) return Set.of();
+        return new HashSet<>(jdbc.query(sql,(rs,n)->rs.getObject(1,UUID.class),tenant,sections.toArray(new UUID[0])));
+    }
+
+    /** Refuses a teacher who writes to a class, section, department, programme or semester that is not their own (TPA-29). */
+    private void requireOwnGroup(UUID tenant,TenantPrincipal p,String kind,UUID audienceId) {
+        if(teacherAccess==null || !teacherAccess.isRestricted() || audienceId==null
+                || !Set.of("CLASS","SECTION","DEPARTMENT","PROGRAM","SEMESTER").contains(Objects.toString(kind,""))) return;
+        if(!ownGroups(tenant,p.userAccountId(),kind).contains(audienceId))
+            throw new BusinessRuleViolationException("AUDIENCE_NOT_OWN_CLASS","You can write only to the classes you teach or are class teacher of. Choose one of them from the list.");
+    }
+
+    /** Refuses a teacher who writes to a student, or a student's parent, outside their own classes (TPA-29). Staff are not limited. Every guardian link counts, whatever its status: a parent who is still waiting to be activated is a parent, not staff. */
+    private void requireOwnStudentOrStaff(UUID tenant,TenantPrincipal p,UUID studentProfile,UUID recipientUser) {
+        if(teacherAccess==null || !teacherAccess.isRestricted()) return;
+        List<UUID> students=studentProfile!=null?List.of(studentProfile):jdbc.query("""
+            SELECT student_profile_id FROM app.student_profile WHERE tenant_id=? AND user_account_id=?
+            UNION SELECT gl.student_profile_id FROM app.student_guardian_link gl
+              JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+             WHERE gl.tenant_id=? AND gp.user_account_id=?
+            """,(rs,n)->rs.getObject(1,UUID.class),tenant,recipientUser,tenant,recipientUser);
+        if(!students.isEmpty() && students.stream().allMatch(id->
+                teacherAccess.studentLevel(tenant,p.userAccountId(),id)==com.edu360.api.student.TeacherSectionAccess.Level.NONE))
+            throw new BusinessRuleViolationException("RECIPIENT_NOT_OWN_CLASS","You can write only to students and parents of the classes you teach or are class teacher of.");
     }
 
     /** C8 seam: post an assessed C16 charge to the canonical student fee account; never write ledger_entry here. */
@@ -217,6 +284,7 @@ public class CampusOperationsService {
         // FN-48 (23 Dec): the chosen audience is kept. Roles are only an extra filter on top of it. Before, a role
         // target replaced every audience with INSTITUTION, so a "Staff only" notice reached students and parents.
         validateNoticeAudience(tenant,r.institutionId(),kind,audienceId);
+        requireOwnGroup(tenant,p,kind,audienceId);
         boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),r.institutionId(),kind);
         boolean approvalRequired=r.approvalRequired() || !direct;
         if(r.urgent()) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",r.institutionId());
@@ -243,14 +311,16 @@ public class CampusOperationsService {
     @Transactional
     public Map<String,Object> publishNoticeDraft(UUID tenant,TenantPrincipal p,UUID institution,UUID notice) {
         Map<String,Object> row=jdbc.query("""
-          SELECT created_by,approval_required,status,is_urgent,audience_kind FROM app.notice_bulletin
+          SELECT created_by,approval_required,status,is_urgent,audience_kind,audience_id FROM app.notice_bulletin
            WHERE tenant_id=? AND institution_id=? AND id=? FOR UPDATE
           """,rs->rs.next()?Map.of("createdBy",rs.getObject(1,UUID.class),"approvalRequired",rs.getBoolean(2),
-             "status",rs.getString(3),"urgent",rs.getBoolean(4),"kind",Objects.toString(rs.getString(5),"INSTITUTION")):null,tenant,institution,notice);
+             "status",rs.getString(3),"urgent",rs.getBoolean(4),"kind",Objects.toString(rs.getString(5),"INSTITUTION"),"audienceId",Optional.ofNullable(rs.getObject(6,UUID.class))):null,tenant,institution,notice);
         if(row==null) throw new com.edu360.api.exception.ResourceNotFoundException("Notice not found.");
         boolean direct=mayPublishNoticeDirectly(tenant,p.userAccountId(),institution,(String)row.get("kind"));
         if(!p.userAccountId().equals(row.get("createdBy"))) throw new BusinessRuleViolationException("NOTICE_DRAFT_OWNER_REQUIRED","Only the person who prepared this draft can submit it for publication.");
         if(!"DRAFT".equals(row.get("status"))) throw new BusinessRuleViolationException("NOTICE_NOT_DRAFT","Only a saved draft can be submitted.");
+        if(row.get("audienceId") instanceof Optional<?> audience && audience.isPresent())
+            requireOwnGroup(tenant,p,(String)row.get("kind"),(UUID)audience.get());
         if(Boolean.TRUE.equals(row.get("urgent"))) allow(tenant,p.userAccountId(),"NOTICE_EMERGENCY",institution);
         String status=Boolean.TRUE.equals(row.get("approvalRequired")) || !direct?"PENDING_APPROVAL":"PUBLISHED";
         jdbc.update("UPDATE app.notice_bulletin SET status=?,published_at=CASE WHEN ?='PUBLISHED' THEN now() ELSE NULL END WHERE tenant_id=? AND institution_id=? AND id=?",
@@ -457,8 +527,13 @@ public class CampusOperationsService {
             SELECT sp.student_profile_id AS "studentProfileId",sp.full_name AS "fullName",sp.student_code AS "studentCode",
                    NULLIF(concat_ws(' - ',sc.class_name,sec.section_name),'') AS "classLabel",
                    (sp.user_account_id IS NOT NULL) AS "hasSignIn",
-                   (sp.email IS NOT NULL OR sp.mobile IS NOT NULL OR sp.user_account_id IS NOT NULL) AS "reachable"
+                   (sp.email IS NOT NULL OR sp.mobile IS NOT NULL OR sp.user_account_id IS NOT NULL OR g.found IS NOT NULL) AS "reachable",
+                   (sp.email IS NULL AND sp.mobile IS NULL AND sp.user_account_id IS NULL AND g.found IS NOT NULL) AS "viaGuardian"
               FROM app.student_profile sp
+              LEFT JOIN LATERAL (SELECT true AS found FROM app.student_guardian_link gl
+                 JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+                 WHERE gl.tenant_id=sp.tenant_id AND gl.student_profile_id=sp.student_profile_id AND gl.status<>'BLOCKED'
+                   AND gl.contact_authorized AND (gp.email IS NOT NULL OR gp.mobile IS NOT NULL) LIMIT 1) g ON true
               LEFT JOIN LATERAL (SELECT se.section_id FROM app.student_enrollment se
                  WHERE se.tenant_id=sp.tenant_id AND se.student_profile_id=sp.student_profile_id AND se.outcome='IN_PROGRESS'
                  ORDER BY se.started_on DESC LIMIT 1) e ON true
@@ -470,6 +545,24 @@ public class CampusOperationsService {
              ORDER BY sp.full_name
              LIMIT 50
             """,args.toArray());
+    }
+
+    private static boolean blank(String value) { return value==null||value.isBlank(); }
+
+    record Contact(UUID userAccountId,String email,String mobile) {}
+
+    /** The guardian to write to for a student: the main one first. The account is given only once they have signed in. */
+    private Contact guardianContact(UUID tenant,UUID studentProfile) {
+        List<Contact> rows=jdbc.query("""
+            SELECT CASE WHEN gl.status='ACTIVE' AND ua.status='ACTIVE' THEN gp.user_account_id END,gp.email,gp.mobile
+              FROM app.student_guardian_link gl
+              JOIN app.guardian_profile gp ON gp.tenant_id=gl.tenant_id AND gp.guardian_profile_id=gl.guardian_profile_id
+              LEFT JOIN app.user_account ua ON ua.tenant_id=gp.tenant_id AND ua.user_account_id=gp.user_account_id
+             WHERE gl.tenant_id=? AND gl.student_profile_id=? AND gl.status<>'BLOCKED' AND gl.contact_authorized
+               AND (gp.email IS NOT NULL OR gp.mobile IS NOT NULL)
+             ORDER BY gl.is_primary DESC,gl.created_at LIMIT 1
+            """,(rs,n)->new Contact(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3)),tenant,studentProfile);
+        return rows.isEmpty()?null:rows.get(0);
     }
 
     /** The student record behind a sign-in account, or null when the account is not a student's. */
@@ -488,12 +581,16 @@ public class CampusOperationsService {
             throw new BusinessRuleViolationException("VALIDATION_FAILED","Recipient and message body are required.");
         if(r.recipientUserId()!=null && byStudent)
             throw new BusinessRuleViolationException("VALIDATION_FAILED","Choose one recipient: a person or a student, not both.");
-        UUID recipientUser; UUID recipientStudent; String recipientEmail; String recipientPhone;
+        UUID recipientUser; final UUID recipientStudent; String recipientEmail; String recipientPhone;
         if(byStudent) {
             // A student without a sign-in account is reached by the email or mobile on their student record.
             StudentRef student=activeStudent(tenant,r.institutionId(),r.recipientStudentId());
             recipientUser=student.userAccountId(); recipientStudent=student.studentProfileId();
             recipientEmail=student.email(); recipientPhone=student.mobile();
+            requireOwnStudentOrStaff(tenant,p,recipientStudent,null);
+            // CT-12: a young student has no contact of their own, so the message goes to the guardian on the record.
+            Contact guardian=recipientUser==null&&blank(recipientEmail)&&blank(recipientPhone)?guardianContact(tenant,recipientStudent):null;
+            if(guardian!=null) { recipientUser=guardian.userAccountId(); recipientEmail=guardian.email(); recipientPhone=guardian.mobile(); }
         } else {
             Map<String,Object> recipient;
             try {
@@ -502,20 +599,24 @@ public class CampusOperationsService {
             } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
                 throw new BusinessRuleViolationException("RECIPIENT_NOT_ACTIVE","This person was not found or their account is switched off. Choose another recipient.");
             }
+            requireOwnStudentOrStaff(tenant,p,null,r.recipientUserId());
             recipientUser=r.recipientUserId(); recipientStudent=studentRecordOf(tenant,r.institutionId(),recipientUser);
             recipientEmail=(String)recipient.get("email"); recipientPhone=(String)recipient.get("mobile");
         }
         List<String> chain=List.of("IN_APP","PUSH","SMS","EMAIL");
         List<String> requested=r.channels()==null||r.channels().isEmpty()?chain:r.channels();
-        final String email=recipientEmail, phone=recipientPhone;
+        final String email=recipientEmail, phone=recipientPhone; final UUID account=recipientUser;
         // In-app and push need a sign-in account; SMS and email need a mobile or email.
         List<String> selected=chain.stream().filter(requested::contains)
-            .filter(channel -> recipientUser!=null || ("SMS".equals(channel) && phone!=null && !phone.isBlank())
+            .filter(channel -> account!=null || ("SMS".equals(channel) && phone!=null && !phone.isBlank())
                 || ("EMAIL".equals(channel) && email!=null && !email.isBlank()))
             .toList();
-        if(selected.isEmpty() && byStudent && recipientUser==null)
+        if(selected.isEmpty() && byStudent && account==null && (!blank(email) || !blank(phone)))
             throw new BusinessRuleViolationException("STUDENT_NOT_REACHABLE",
-                "This student has no sign-in account and no email or mobile on record. Send a Parent group message instead, or add a contact on the student's profile.");
+                "This student or guardian has not signed in to the app yet, so an in-app message cannot reach them. Choose SMS or email.");
+        if(selected.isEmpty() && byStudent && account==null)
+            throw new BusinessRuleViolationException("STUDENT_NOT_REACHABLE",
+                "This student has no sign-in account and no email or mobile on record, and no guardian to contact. Ask the School Admin to add a guardian or a contact.");
         if(selected.isEmpty()) throw new BusinessRuleViolationException("CHANNEL_REQUIRED","Choose at least one supported channel.");
         List<String> permitted=new ArrayList<>();
         for(String channel:selected) {
@@ -566,16 +667,7 @@ public class CampusOperationsService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> messageAudienceOptions(UUID tenant,TenantPrincipal p,UUID institution,String kind) {
         allow(tenant,p.userAccountId(),"MESSAGE_SEND",institution);
-        String sql=switch(kind==null?"":kind) {
-            case "CLASS" -> "SELECT class_id AS value,class_name AS label FROM app.school_class WHERE tenant_id=? AND institution_id=? ORDER BY class_name";
-            case "SECTION" -> "SELECT section_id AS value,section_name AS label FROM app.section WHERE tenant_id=? AND institution_id=? ORDER BY section_name";
-            case "DEPARTMENT" -> "SELECT department_id AS value,department_name AS label FROM app.department WHERE tenant_id=? AND institution_id=? ORDER BY department_name";
-            case "PROGRAM" -> "SELECT program_id AS value,program_name AS label FROM app.program WHERE tenant_id=? AND institution_id=? ORDER BY program_name";
-            case "SEMESTER" -> "SELECT semester_id AS value,label FROM app.semester WHERE tenant_id=? AND institution_id=? ORDER BY label";
-            default -> null;
-        };
-        if(sql==null) return List.of();
-        return jdbc.queryForList(sql,tenant,institution);
+        return groupAudienceOptions(tenant,p,institution,kind);
     }
 
     @Transactional(readOnly=true)
@@ -592,10 +684,11 @@ public class CampusOperationsService {
     @Transactional
     public Map<String,Object> saveMessageTemplate(UUID tenant,TenantPrincipal p,CommunicationDispatchController.TemplateRequest r) {
         allow(tenant,p.userAccountId(),"MESSAGE_SEND",r.institutionId());
-        if(r.templateCode()==null||!r.templateCode().matches("[A-Z0-9_-]{2,50}")
-                || !List.of("IN_APP","PUSH","SMS","EMAIL").contains(r.channel())
+        if(r.templateCode()==null||!r.templateCode().matches("[A-Z0-9_-]{2,50}"))
+            throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_NAME_INVALID","Use 2 to 50 letters, numbers, - or _ in the template name, with no spaces. For example PARENT_MEETING.","templateCode");
+        if(!List.of("IN_APP","PUSH","SMS","EMAIL").contains(r.channel())
                 || r.body()==null||r.body().isBlank()||r.body().length()>4000)
-            throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_INVALID","Provide a template code, supported channel and message up to 4,000 characters.");
+            throw new BusinessRuleViolationException("MESSAGE_TEMPLATE_INVALID","Choose a channel and write a message of up to 4,000 characters.");
         Set<String> allowed=Set.of("child_name","class_name","program_name","semester_name");
         java.util.regex.Matcher matcher=java.util.regex.Pattern.compile("\\{\\{([^{}]+)}}").matcher(r.body());
         while(matcher.find()) if(!allowed.contains(matcher.group(1)))
@@ -629,6 +722,7 @@ public class CampusOperationsService {
                 || r.audienceId()==null)
             throw new BusinessRuleViolationException("MESSAGE_GROUP_SCOPE_INVALID","Choose a parent or staff group and a valid class, section, department, program or semester.");
         validateNoticeAudience(tenant,r.institutionId(),r.audienceKind(),r.audienceId());
+        requireOwnGroup(tenant,p,r.audienceKind(),r.audienceId());
         Map<String,Object> template=jdbc.query("""
             SELECT template_code,channel,subject,body FROM app.message_template
              WHERE tenant_id=? AND institution_id=? AND id=? AND active=true
@@ -708,7 +802,9 @@ public class CampusOperationsService {
                  ORDER BY sp.user_account_id
                 """,tenant,r.institutionId(),r.audienceId());
         }
-        if(recipients.isEmpty()) throw new BusinessRuleViolationException("MESSAGE_GROUP_EMPTY","No active recipients match this audience in the selected institution.");
+        if(recipients.isEmpty()) throw new BusinessRuleViolationException("MESSAGE_GROUP_EMPTY","PARENT".equals(r.groupType())
+            ?"No parent of this group can be reached yet. A parent is included only after they have signed in to the app once."
+            :"No active staff member is linked to this group. Choose another group.");
         List<String> chain=List.of("IN_APP","PUSH","SMS","EMAIL");
         List<String> requested=r.channels()==null||r.channels().isEmpty()?List.of((String)template.get("channel")):r.channels();
         List<String> selected=chain.stream().filter(requested::contains).toList();

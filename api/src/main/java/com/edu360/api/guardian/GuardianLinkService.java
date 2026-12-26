@@ -59,8 +59,8 @@ import com.edu360.api.tenant.TenantContext;
  * follows the institution type (SCHOOL_PRINCIPAL / PRINCIPAL_COLLEGE); the decision goes through
  * the shared approvals engine, so it needs a pending request, a non-requester, and the step's role.
  *
- * OPEN (question for the Product Owner): D2 has no "view guardian links" action code; the list
- * uses GUARDIAN_LINK, held by the College Admin and the School Admin.
+ * D2 has no "view guardian links" action code. Who may see the list is decided in {@link GuardianViewAccess}
+ * (TPA-29): GUARDIAN_LINK holders, the Principal, and the student's own class teacher.
  */
 @Service
 public class GuardianLinkService implements GuardianChildReadGuard {
@@ -111,6 +111,11 @@ public class GuardianLinkService implements GuardianChildReadGuard {
             collegeApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
         }
     }
+    private GuardianViewAccess viewAccess;
+
+    @Autowired(required = false)
+    public void setViewAccess(GuardianViewAccess viewAccess) { this.viewAccess = viewAccess; }
+
     private final UserAccountRepository userAccountRepository;
     private final UserAccountService userAccountService;
 
@@ -142,7 +147,11 @@ public class GuardianLinkService implements GuardianChildReadGuard {
     @Transactional(readOnly = true)
     public List<GuardianLinkResponse> listGuardianLinks(UUID tenantId, UUID studentProfileId, TenantPrincipal principal) {
         StudentProfile student = student(tenantId, studentProfileId);
-        authorizeAtStudent(tenantId, principal, "GUARDIAN_LINK", student);
+        if (viewAccess == null) {
+            authorizeAtStudent(tenantId, principal, "GUARDIAN_LINK", student);
+        } else {
+            viewAccess.authorize(tenantId, principal.userAccountId(), scopeAtStudent(tenantId, principal, student), studentProfileId);
+        }
         return linkRepository.findByIdTenantIdAndStudentProfileId(tenantId, studentProfileId).stream().map(link -> {
             GuardianProfile profile = profileRepository.findByIdTenantIdAndIdGuardianProfileId(
                     tenantId, link.getGuardianProfileId()).orElse(null);
@@ -483,6 +492,11 @@ public class GuardianLinkService implements GuardianChildReadGuard {
      * missing), then the action at the student's institution (A-05).
      */
     private void authorizeAtStudent(UUID tenantId, TenantPrincipal principal, String actionCode, StudentProfile student) {
+        permissionEvaluatorService.authorize(new RbacPrincipal(tenantId, principal.userAccountId()), actionCode,
+                scopeAtStudent(tenantId, principal, student), RbacTarget.NONE);
+    }
+
+    private RbacScope scopeAtStudent(UUID tenantId, TenantPrincipal principal, StudentProfile student) {
         RbacPrincipal rbac = new RbacPrincipal(tenantId, principal.userAccountId());
         UUID institutionId = student.getInstitutionId();
         boolean elsewhere = permissionEvaluatorService.activeAssignment(rbac)
@@ -491,7 +505,6 @@ public class GuardianLinkService implements GuardianChildReadGuard {
         if (elsewhere) {
             throw new ResourceNotFoundException("Student " + student.getStudentProfileId() + " not found");
         }
-        RbacScope scope = permissionEvaluatorService.targetScope(rbac, institutionId, null);
-        permissionEvaluatorService.authorize(rbac, actionCode, scope, RbacTarget.NONE);
+        return permissionEvaluatorService.targetScope(rbac, institutionId, null);
     }
 }

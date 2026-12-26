@@ -34,7 +34,7 @@ import {
 
 const WHO_DECIDES: Record<LeaveApplicant["institutionType"], string> = {
   COLLEGE: "Up to 2 days: your mentor decides. 3–7 days: the HOD. Longer: the Principal.",
-  SCHOOL: "Up to 3 days: the class teacher decides. Longer: the Principal.",
+  SCHOOL: "Up to 3 days: the class teacher decides. Longer: the class teacher first, then the Principal.",
 };
 
 function dateRange(leave: StudentLeave): string {

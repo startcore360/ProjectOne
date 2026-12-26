@@ -250,6 +250,25 @@ describe("TimetableGridView", () => {
     expect(screen.queryByRole("tab", { name: "Online access" })).not.toBeInTheDocument();
   });
 
+  it("tells a school viewer that only the School Admin changes periods", async () => {
+    renderPage(["TIMETABLE_VIEW"]);
+    const text = await screen.findByText(/Adding, moving and publishing periods is done by your School Admin\./);
+    expect(text).not.toHaveTextContent(/College Admin|Head of Department|Coordinator/);
+  });
+
+  it("does not offer an archived class when allocating a teacher", async () => {
+    vi.mocked(institutionService.listSections).mockResolvedValue([
+      { sectionId: SECTION, sectionName: "Class 8A", status: "ACTIVE" },
+      { sectionId: "sec-old", sectionName: "Old 8Z", status: "ARCHIVED" },
+    ] as never);
+    renderPage(BUILD);
+    await screen.findByText("Mathematics");
+    fireEvent.click(screen.getByRole("tab", { name: "Subject teachers" }));
+    const panel = screen.getByRole("heading", { name: "Allocate a teacher to a subject" }).closest("section") as HTMLElement;
+    expect(within(panel).getByRole("option", { name: /Class 8A/ })).toBeInTheDocument();
+    expect(within(panel).queryByRole("option", { name: /Old 8Z/ })).not.toBeInTheDocument();
+  });
+
   it("rooms live on their own tab with a short add-room form", async () => {
     renderPage(BUILD);
     await screen.findByText("Mathematics");

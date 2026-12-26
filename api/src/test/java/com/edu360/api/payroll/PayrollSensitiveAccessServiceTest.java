@@ -158,4 +158,26 @@ class PayrollSensitiveAccessServiceTest {
         assertTrue(export.csv().contains("\"INR 1,23,457\""));
         verify(audit).record(tenant,institution,staff,user,"BANK_EXPORT");
     }
+
+    @Test
+    @DisplayName("Own salary is limited to the signed-in account and approved changes, and each view is recorded")
+    void ownSalaryIsAccountScopedApprovedOnlyAndAudited() throws Exception {
+        UUID tenant=UUID.randomUUID(),user=UUID.randomUUID(),institution=UUID.randomUUID(),staff=UUID.randomUUID();
+        when(jdbc.query(org.mockito.ArgumentMatchers.argThat((String sql)->sql!=null && sql.contains("d.decision='APPROVED'")
+                && sql.contains("sp.user_account_id=?")),any(RowMapper.class),eq(tenant),eq(user))).thenAnswer(invocation->{
+                    @SuppressWarnings("unchecked") RowMapper<Object> mapper=invocation.getArgument(1);
+                    ResultSet rs=mock(ResultSet.class);
+                    when(rs.getObject("institution_id",UUID.class)).thenReturn(institution);
+                    when(rs.getObject("staff_profile_id",UUID.class)).thenReturn(staff);
+                    when(rs.getString("institution_name")).thenReturn("Demo School");
+                    when(rs.getDate("effective_from")).thenReturn(java.sql.Date.valueOf("2026-12-26"));
+                    when(rs.getBigDecimal("basic_amount")).thenReturn(new java.math.BigDecimal("80000.00"));
+                    when(rs.getBigDecimal("monthly_earnings")).thenReturn(new java.math.BigDecimal("90000.00"));
+                    return List.of(mapper.mapRow(rs,0));
+                });
+        var rows=service.ownSalary(tenant,new TenantPrincipal(tenant,user,null,null,false));
+        assertEquals(new java.math.BigDecimal("90000.00"),rows.get(0).monthlyEarnings());
+        verify(permissions).authorize(any(),eq("SELF_SERVICE_VIEW"),any(),any());
+        verify(audit).record(tenant,institution,staff,user,"SALARY_ASSIGNMENT");
+    }
 }

@@ -173,6 +173,46 @@ public class PayrollSensitiveAccessService {
         return rows;
     }
 
+    /**
+     * TPA-27: the signed-in person's own approved salary, one row per institution: the one that applies today, or the
+     * next one when none has started. Waiting and rejected changes are never returned.
+     */
+    @Transactional
+    public List<OwnSalaryView> ownSalary(UUID tenantId,TenantPrincipal principal) {
+        RbacPrincipal caller=new RbacPrincipal(tenantId,principal.userAccountId());
+        permissions.authorize(caller,"SELF_SERVICE_VIEW",permissions.ownScope(caller),RbacTarget.of(principal.userAccountId()));
+        List<OwnSalaryView> rows=jdbc.query("""
+                SELECT DISTINCT ON (a.institution_id) a.institution_id,a.staff_profile_id,i.institution_name,
+                       a.effective_from,a.basic_amount,
+                       a.basic_amount+COALESCE((SELECT sum(COALESCE(ac.amount,round(a.basic_amount*ac.percentage/100,2)))
+                          FROM app.staff_salary_assignment_component ac
+                          JOIN app.salary_component c ON c.tenant_id=ac.tenant_id AND c.institution_id=ac.institution_id
+                           AND c.salary_component_id=ac.salary_component_id AND c.component_kind='EARNING'
+                         WHERE ac.tenant_id=a.tenant_id
+                           AND ac.staff_salary_assignment_id=a.staff_salary_assignment_id),0) AS monthly_earnings
+                  FROM app.staff_salary_assignment a
+                  JOIN app.staff_salary_assignment_decision d
+                    ON d.tenant_id=a.tenant_id AND d.institution_id=a.institution_id
+                   AND d.staff_salary_assignment_id=a.staff_salary_assignment_id
+                   AND d.approval_request_id=a.approval_request_id AND d.decision='APPROVED'
+                  JOIN app.staff_profile sp ON sp.tenant_id=a.tenant_id AND sp.staff_profile_id=a.staff_profile_id
+                  JOIN app.institution i ON i.tenant_id=a.tenant_id AND i.institution_id=a.institution_id
+                 WHERE a.tenant_id=? AND sp.user_account_id=? AND (a.effective_to IS NULL OR a.effective_to>=CURRENT_DATE)
+                 ORDER BY a.institution_id,(a.effective_from<=CURRENT_DATE) DESC,
+                          abs(a.effective_from-CURRENT_DATE),a.revision_no DESC
+                """,(rs,row)->new OwnSalaryView(rs.getObject("institution_id",UUID.class),
+                    rs.getObject("staff_profile_id",UUID.class),rs.getString("institution_name"),
+                    rs.getDate("effective_from").toLocalDate(),rs.getBigDecimal("basic_amount"),
+                    rs.getBigDecimal("monthly_earnings")),
+                tenantId,principal.userAccountId());
+        for(OwnSalaryView row:rows) audit.record(tenantId,row.institutionId(),row.staffProfileId(),
+                principal.userAccountId(),"SALARY_ASSIGNMENT");
+        return rows;
+    }
+
+    public record OwnSalaryView(UUID institutionId,UUID staffProfileId,String institutionName,
+            java.time.LocalDate effectiveFrom,java.math.BigDecimal basicAmount,java.math.BigDecimal monthlyEarnings) {}
+
     @Transactional
     public BankExport bankCsv(UUID tenantId,TenantPrincipal principal,UUID institutionId,UUID runId) {
         if(bankDetails==null) throw new BusinessRuleViolationException("BANK_DETAILS_SOURCE_UNAVAILABLE",

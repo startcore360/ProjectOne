@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.rbac.PermissionDecision;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.tenant.IsolationMode;
@@ -73,6 +74,14 @@ class SchoolMarksSubmissionServiceTest {
         when(jdbc.queryForList(contains("FROM app.section s"), any(Object[].class))).thenReturn(List.of(s));
         when(jdbc.queryForList(contains("ORDER BY ps.created_at DESC"), any(Object[].class))).thenReturn(List.of());
         when(jdbc.queryForObject(contains("subject_allocation"), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        teaches(section);
+    }
+
+    /** CT-21: the sections the teacher teaches this paper's subject to. */
+    @SuppressWarnings("unchecked")
+    private void teaches(UUID... sections) {
+        when(jdbc.query(contains("subject_allocation"), any(RowMapper.class), any(Object[].class)))
+                .thenReturn(List.of((Object[]) sections));
     }
 
     @SuppressWarnings("unchecked")
@@ -140,5 +149,63 @@ class SchoolMarksSubmissionServiceTest {
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("no class teacher");
         verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    /** CT-21: one paper, two sections; only the section the teacher teaches is sent. */
+    @Test
+    void onlyTheTaughtSectionIsSent() {
+        paperIs("SCHOOL");
+        twoSections();
+        classTeacherIs(UUID.randomUUID());
+
+        Map<String, Object> result = service.submit(tenant, actor, schedule);
+
+        assertThat((List<?>) result.get("sent")).singleElement().asString().startsWith("Grade 1-A");
+        verify(jdbc).update(contains("INSERT INTO app.exam_paper_submission"), any(Object[].class));
+    }
+
+    @Test
+    void aTeacherWhoTeachesNoneOfTheSectionsCannotSend() {
+        paperIs("SCHOOL");
+        twoSections();
+        teaches();
+
+        assertThatThrownBy(() -> service.submit(tenant, actor, schedule))
+                .isInstanceOf(BusinessRuleViolationException.class)
+                .extracting("errorCode").isEqualTo("MARKS_SECTION_NOT_TAUGHT");
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void statusShowsATeacherOnlyTheSectionsTheyTeach() {
+        paperIs("SCHOOL");
+        twoSections();
+        when(perms.can(any(), eq("EXAM_SCHEDULE_INTERNAL"), any(), any()))
+                .thenReturn(PermissionDecision.deny("X", "not an exam controller"));
+
+        Map<String, Object> result = service.status(tenant, actor, schedule);
+
+        assertThat((List<?>) result.get("sections")).extracting("sectionId").containsExactly(section);
+    }
+
+    @Test
+    void statusShowsAnExamControllerEverySection() {
+        paperIs("SCHOOL");
+        twoSections();
+        teaches();
+        when(perms.can(any(), eq("EXAM_SCHEDULE_INTERNAL"), any(), any())).thenReturn(PermissionDecision.allow());
+
+        Map<String, Object> result = service.status(tenant, actor, schedule);
+
+        assertThat((List<?>) result.get("sections")).hasSize(2);
+    }
+
+    private void twoSections() {
+        sectionHasMissing(0);
+        List<Map<String, Object>> rows = new java.util.ArrayList<>();
+        for (Object[] s : new Object[][] {{section, "A"}, {UUID.randomUUID(), "B"}}) {
+            rows.add(Map.of("section_id", s[0], "section_name", s[1], "students", 3L, "missing", 0L, "approved", 0L));
+        }
+        when(jdbc.queryForList(contains("FROM app.section s"), any(Object[].class))).thenReturn(rows);
     }
 }

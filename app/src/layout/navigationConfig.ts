@@ -1,6 +1,6 @@
 import type { IconName } from "../components/ui/Icon";
 import { PLATFORM_PAGE_ACTIONS } from "../features/platform/platformAccess";
-import { TENANT_ROUTE_ACTIONS as A } from "../routes/tenantRouteActions";
+import { LOGO_ADMIN_ROLES, TENANT_ROUTE_ACTIONS as A } from "../routes/tenantRouteActions";
 
 /**
  * ONE definition of every sidebar menu in the app (platform console, school, college, university,
@@ -27,6 +27,8 @@ export type NavItem = {
   group: string;
   /** Action codes, any one of which shows the item. null/undefined = always shown. */
   anyOf?: readonly string[] | null;
+  /** Shown only to these active roles, on top of anyOf. */
+  roles?: readonly string[];
   disabled?: boolean;
 };
 
@@ -119,6 +121,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
 
   // setup
   T({ label: { university: "Institutions", default: "Institution" }, to: "/admin/institutions", icon: "building", important: false, group: GROUP.setup, anyOf: A.institutions }),
+  T({ label: { school: "School logo", college: "College logo", default: "Logo" }, to: "/admin/setup/logo", icon: "edit", important: false, group: GROUP.setup, anyOf: A.institutionLogo, roles: LOGO_ADMIN_ROLES }),
   T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.setup }),
   T({ label: "Leave policy", to: "/admin/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
   T({ label: "Student login", to: "/admin/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
@@ -160,6 +163,7 @@ export function tenantNavigation(level: NavLevel): NavItem[] {
       important: def.important,
       group: def.group,
       anyOf: def.anyOf,
+      ...(def.roles ? { roles: def.roles } : {}),
     }));
 }
 

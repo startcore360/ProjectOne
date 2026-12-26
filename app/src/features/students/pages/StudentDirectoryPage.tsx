@@ -589,6 +589,7 @@ export function StudentDetailPage() {
   const { can, canAny } = useTenantAccess();
   const canViewNotes = canAny(["NOTE_VIEW_DISCIPLINE", "NOTE_VIEW_HEALTH", "NOTE_CORRECT"]);
   const canAddNote = can("NOTE_ADD");
+  const canLinkGuardian = can("GUARDIAN_LINK");
   const canViewAttendance = can("ATTENDANCE_VIEW");
   const canViewResults = can("RESULT_VIEW");
   const canViewFees = can("LEDGER_VIEW");
@@ -602,6 +603,7 @@ export function StudentDetailPage() {
   const [dialog, setDialog] = useState<"" | "edit" | "status" | "guardian">("");
   const [saving, setSaving] = useState(false);
   const [guardians, setGuardians] = useState<GuardianLink[]>([]);
+  const [guardiansError, setGuardiansError] = useState("");
   const [openGuardianId, setOpenGuardianId] = useState("");
   const [openNoteId, setOpenNoteId] = useState("");
   const [status, setStatus] = useState("ACTIVE");
@@ -643,6 +645,7 @@ export function StudentDetailPage() {
         ...preferences.data.find((x) => x.studentGuardianLinkId === link.studentGuardianLinkId),
       })),
     );
+    setGuardiansError("");
   }, [tenantId, studentId]);
 
   useEffect(() => {
@@ -651,7 +654,11 @@ export function StudentDetailPage() {
       .get(tenantId, studentId)
       .then((p) => applyProfile(p.data))
       .catch((e) => setError(failure(e)));
-    loadGuardians().catch(() => setGuardians([]));
+    // A refusal or a failed load must never look like "no guardian": someone would add the parent twice (CT-04).
+    loadGuardians().catch((e) => {
+      setGuardians([]);
+      setGuardiansError(failure(e));
+    });
     studentApi
       .holds(tenantId, studentId)
       .then((h) => setHolds(h.data))
@@ -742,7 +749,7 @@ export function StudentDetailPage() {
           ...(canViewAttendance ? [{ id: "attendance", label: "Attendance" }] : []),
           ...(canViewResults ? [{ id: "results", label: "Results" }] : []),
           ...(canViewFees ? [{ id: "fees", label: "Fees" }] : []),
-          { id: "guardians", label: "Guardians", count: guardians.length },
+          { id: "guardians", label: "Guardians", count: guardiansError ? undefined : guardians.length },
           ...(canViewNotes || canAddNote ? [{ id: "notes", label: "Notes" }] : []),
           { id: "holds", label: "Legal holds" },
           { id: "access", label: "Sign-in & roles" },
@@ -808,15 +815,34 @@ export function StudentDetailPage() {
           title="Guardians"
           description="Up to three guardians. Select a row to see everything about them."
           action={
-            <Button onClick={() => openDialog("guardian")} disabled={guardians.length >= 3}>
-              Add guardian
-            </Button>
+            canLinkGuardian && !guardiansError ? (
+              <Button onClick={() => openDialog("guardian")} disabled={guardians.length >= 3}>
+                Add guardian
+              </Button>
+            ) : undefined
           }
         >
-          {guardians.length === 0 ? (
+          {guardiansError ? (
+            <ErrorState
+              title="Guardians could not be shown"
+              message={guardiansError}
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => void loadGuardians().catch((e) => setGuardiansError(failure(e)))}
+                >
+                  Try again
+                </Button>
+              }
+            />
+          ) : guardians.length === 0 ? (
             <EmptyState
               title="No guardian yet"
-              description="Add a parent or guardian so the school can contact the family."
+              description={
+                canLinkGuardian
+                  ? "Add a parent or guardian so the school can contact the family."
+                  : "The School or College Admin can add a parent or guardian."
+              }
             />
           ) : (
             <DataTable headers={["Guardian", "Relationship", "Mobile", "Primary", "Status"]}>
@@ -1023,7 +1049,8 @@ export function StudentDetailPage() {
               />
             )}
           </section>
-          {guardians
+          {/* Sign-in tools for guardians are only for the people who manage guardians, not for those who may only look. */}
+          {canLinkGuardian && guardians
             .filter((g) => g.status !== "BLOCKED" && g.hasLogin && g.guardianUserAccountId)
             .map((g) => (
               <section
@@ -1046,7 +1073,7 @@ export function StudentDetailPage() {
                 />
               </section>
             ))}
-          {guardians.some((g) => g.status !== "BLOCKED" && !g.hasLogin) && (
+          {canLinkGuardian && guardians.some((g) => g.status !== "BLOCKED" && !g.hasLogin) && (
             <Panel
               title="Other guardians (contacts)"
               description="Only the main guardian signs in. These people are listed as contacts and do not have a sign-in."

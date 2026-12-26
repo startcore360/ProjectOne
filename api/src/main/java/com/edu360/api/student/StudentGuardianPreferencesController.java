@@ -18,13 +18,18 @@ public class StudentGuardianPreferencesController {
     private final NamedParameterJdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
     public StudentGuardianPreferencesController(NamedParameterJdbcTemplate jdbc,PermissionEvaluatorService permissions){this.jdbc=jdbc;this.permissions=permissions;}
+    private com.edu360.api.guardian.GuardianViewAccess viewAccess;
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setViewAccess(com.edu360.api.guardian.GuardianViewAccess viewAccess){this.viewAccess=viewAccess;}
     public record Preferences(boolean contactAuthorized,boolean emergencyContact,boolean primary){}
 
     @GetMapping({"/v1/tenants/{tenantId}/students/{studentId}/guardian-preferences","/api/tenants/{tenantId}/students/{studentId}/guardian-preferences"})
     public java.util.List<Map<String,Object>> list(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth){
         if(auth==null||!(auth.getPrincipal() instanceof TenantPrincipal p)||!tenantId.equals(p.tenantId()))throw new UnauthorizedException("Authenticated tenant principal required.");
         Map<String,Object> student=jdbc.queryForMap("SELECT institution_id FROM app.student_profile WHERE tenant_id=:t AND student_profile_id=:s",Map.of("t",tenantId,"s",studentId));
-        permissions.authorize(new RbacPrincipal(tenantId,p.userAccountId()),"GUARDIAN_LINK",scope((UUID)student.get("institution_id")),RbacTarget.NONE);
+        RbacScope scope=scope((UUID)student.get("institution_id"));
+        if(viewAccess!=null) viewAccess.authorize(tenantId,p.userAccountId(),scope,studentId); // TPA-29: the Principal and own class teacher may look
+        else permissions.authorize(new RbacPrincipal(tenantId,p.userAccountId()),"GUARDIAN_LINK",scope,RbacTarget.NONE);
         return jdbc.queryForList("SELECT student_guardian_link_id AS \"studentGuardianLinkId\",contact_authorized AS \"contactAuthorized\",emergency_contact AS \"emergencyContact\",is_primary AS \"primary\" FROM app.student_guardian_link WHERE tenant_id=:t AND student_profile_id=:s AND status<>'BLOCKED' ORDER BY created_at",Map.of("t",tenantId,"s",studentId));
     }
 

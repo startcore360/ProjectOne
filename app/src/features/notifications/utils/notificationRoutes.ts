@@ -41,7 +41,13 @@ export function routeForNotification(target: NotificationTarget, reader: Notific
       return gated(A.approvalsInbox, withItem(mine ? "/approvals?view=mine" : "/approvals", "request", target.entityId));
     }
     case "NOTICE_BULLETIN":
+      // Parents and students read notices under Self-service, not on the staff Notices page.
+      if (student || guardian) return "/self-service?tab=notices";
       return gated(A.notices, withItem("/notices", "notice", target.entityId));
+    case "ASSIGNMENT":
+      if (student) return "/student/portal?view=homework";
+      if (guardian) return "/guardian/portal?view=homework";
+      return gated(A.assignments, "/academic/assignments");
     case "RESULT_PUBLICATION":
       return student ? "/student/portal" : guardian ? "/guardian/portal" : gated(RESULT_ACTIONS, "/academic/results");
     case "STUDENT_INSTALLMENT":

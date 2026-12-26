@@ -212,6 +212,7 @@ export default function StaffRecordsPage() {
   const [emergency, setEmergency] = useState({ name: "", relationship: "", mobile: "" });
   const [statusFilter, setStatusFilter] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
   const canViewOverview = can("STAFF_ATTENDANCE_CHECKIN_REVIEW") || canManage;
   const [query, setQuery] = useState("");
   const [chosenTab, setTab] = useState("");
@@ -890,8 +891,17 @@ export default function StaffRecordsPage() {
   const shown = staff.filter(
     (p) =>
       (!statusFilter || p.employmentStatus === statusFilter) &&
-      (!categoryFilter || p.staffCategory === categoryFilter),
+      (!categoryFilter || p.staffCategory === categoryFilter) &&
+      (!roleFilter ||
+        (roleFilter === "NONE" ? !p.roleNames?.length : Boolean(p.roleNames?.includes(roleFilter)))),
   );
+  // A chosen role stays in the list even when the search leaves nobody with it.
+  const roleChoices = [
+    ...new Set([
+      ...staff.flatMap((p) => p.roleNames ?? []),
+      ...(roleFilter && roleFilter !== "NONE" ? [roleFilter] : []),
+    ]),
+  ].sort();
   const staffInstitution = checklistInstitutionId || institutionId;
   const institutionName = (id?: string | null) =>
     id
@@ -1082,6 +1092,17 @@ export default function StaffRecordsPage() {
                   }))}
                 />
               )}
+              <SelectField
+                id="staff-filter-role"
+                label="Role"
+                value={roleFilter}
+                onChange={(e) => setRoleFilter(e.target.value)}
+                options={[
+                  { value: "", label: "All roles" },
+                  ...roleChoices.map((role) => ({ value: role, label: role })),
+                  { value: "NONE", label: "No role" },
+                ]}
+              />
               <SelectField
                 id="staff-filter-category"
                 label="Category"

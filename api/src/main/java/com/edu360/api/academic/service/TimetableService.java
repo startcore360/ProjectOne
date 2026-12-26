@@ -571,7 +571,9 @@ public class TimetableService {
                AND o.timetable_slot_id IS DISTINCT FROM ?::uuid
                AND o.valid_from<=COALESCE(?::date,'infinity'::date)
                AND (o.valid_to IS NULL OR ?::date IS NULL OR o.valid_to>=?::date)
-               AND """+which+"""
+            """
+            // A text block drops the space at the end of its last line, so this AND lives in its own string.
+            +"   AND "+which+"""
 
              ORDER BY same_class DESC,same_group DESC,same_teacher DESC
             """;

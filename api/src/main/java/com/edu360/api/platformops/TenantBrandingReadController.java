@@ -25,9 +25,28 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class TenantBrandingReadController {
 
     private final TenantBrandingService brandingService;
+    private final TenantLogoService logoService;
 
-    public TenantBrandingReadController(TenantBrandingService brandingService) {
+    public TenantBrandingReadController(TenantBrandingService brandingService, TenantLogoService logoService) {
         this.brandingService = brandingService;
+        this.logoService = logoService;
+    }
+
+    /** TPA-28: the School or College Admin adds or changes the logo (PNG, up to 512 KB). */
+    @org.springframework.web.bind.annotation.PostMapping(value = "/logo", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Add or change this tenant's logo (School or College Admin)")
+    public ResponseEntity<Void> saveLogo(@PathVariable UUID tenantId,
+            @org.springframework.web.bind.annotation.RequestPart("file") org.springframework.web.multipart.MultipartFile file,
+            Authentication authentication) throws java.io.IOException {
+        logoService.save(requireOwnTenant(authentication, tenantId), file.getBytes());
+        return ResponseEntity.noContent().build();
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/logo")
+    @Operation(summary = "Remove this tenant's logo (School or College Admin)")
+    public ResponseEntity<Void> removeLogo(@PathVariable UUID tenantId, Authentication authentication) {
+        logoService.remove(requireOwnTenant(authentication, tenantId));
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping
@@ -45,10 +64,11 @@ public class TenantBrandingReadController {
         return PlatformTenantBrandingController.LogoResponses.of(brandingService.logo(tenantId));
     }
 
-    private static void requireOwnTenant(Authentication authentication, UUID tenantId) {
+    private static TenantPrincipal requireOwnTenant(Authentication authentication, UUID tenantId) {
         if (authentication == null || !(authentication.getPrincipal() instanceof TenantPrincipal principal)
                 || !tenantId.equals(principal.tenantId())) {
             throw new UnauthorizedException("Branding is available only to signed-in users of this tenant.");
         }
+        return principal;
     }
 }

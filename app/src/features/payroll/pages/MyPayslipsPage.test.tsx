@@ -8,7 +8,7 @@ import tenantPermissionsReducer,{setTenantPermissions} from "../../../store/slic
 import { payrollService } from "../api/payrollService";
 import MyPayslipsPage from "./MyPayslipsPage";
 
-vi.mock("../api/payrollService",()=>({payrollService:{myPayslips:vi.fn(),downloadMyPayslip:vi.fn(),myBankAccounts:vi.fn(),requestBankAccountChange:vi.fn()}}));
+vi.mock("../api/payrollService",()=>({payrollService:{mySalary:vi.fn(),myPayslips:vi.fn(),downloadMyPayslip:vi.fn(),myBankAccounts:vi.fn(),requestBankAccountChange:vi.fn()}}));
 
 function renderPage(actions:string[]=["SELF_SERVICE_VIEW"]){
   const store=configureStore({reducer:{auth:authReducer,tenantPermissions:tenantPermissionsReducer}});
@@ -20,7 +20,7 @@ function renderPage(actions:string[]=["SELF_SERVICE_VIEW"]){
 }
 
 describe("MyPayslipsPage",()=>{
-  beforeEach(()=>{vi.clearAllMocks();vi.mocked(payrollService.myBankAccounts).mockResolvedValue([]);});
+  beforeEach(()=>{vi.clearAllMocks();vi.mocked(payrollService.myBankAccounts).mockResolvedValue([]);vi.mocked(payrollService.mySalary).mockResolvedValue([]);});
 
   it("shows a loading skeleton while the staff payslip list is pending",()=>{
     vi.mocked(payrollService.myPayslips).mockReturnValue(new Promise(()=>{}));
@@ -85,5 +85,23 @@ describe("MyPayslipsPage",()=>{
     renderPage([]);
     expect(await screen.findByText(/does not have self-service access/i)).toBeInTheDocument();
     expect(payrollService.myPayslips).not.toHaveBeenCalled();
+  });
+
+  it("BC-12: shows the staff member's own approved salary and its start date",async()=>{
+    vi.mocked(payrollService.myPayslips).mockResolvedValue([]);
+    vi.mocked(payrollService.mySalary).mockResolvedValue([{institutionId:"inst-1",institutionName:"Example School",
+      effectiveFrom:"2026-12-01",basicAmount:80000,monthlyEarnings:90000}]);
+    renderPage();
+    expect(await screen.findByRole("cell",{name:/80,000/})).toBeInTheDocument();
+    expect(screen.getByRole("cell",{name:/90,000/})).toBeInTheDocument();
+    expect(screen.getByRole("cell",{name:/Dec 2026/})).toBeInTheDocument();
+  });
+
+  it("BC-12: keeps the payslips on screen when the salary cannot be loaded",async()=>{
+    vi.mocked(payrollService.myPayslips).mockResolvedValue([]);
+    vi.mocked(payrollService.mySalary).mockRejectedValue(new Error("down"));
+    renderPage();
+    expect(await screen.findByText("Your salary could not be loaded")).toBeInTheDocument();
+    expect(await screen.findByText("No payslips available")).toBeInTheDocument();
   });
 });

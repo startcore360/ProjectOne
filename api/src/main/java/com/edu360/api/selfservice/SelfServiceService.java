@@ -183,7 +183,9 @@ public class SelfServiceService {
             List<Object> args = new java.util.ArrayList<>(List.of(userId, tenantId, role));
             args.addAll(audience.params());
             notices.addAll(jdbcTemplate.query("""
-                SELECT n.id,n.institution_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,
+                SELECT n.id,n.institution_id,n.title,n.body,n.is_urgent,n.requires_acknowledgment,n.published_at,n.audience_kind,
+                       """ + NoticeAudienceFilter.AUDIENCE_LABEL + """
+                       AS audience_label,
                        EXISTS(SELECT 1 FROM app.notice_acknowledgment a WHERE a.tenant_id=n.tenant_id AND a.notice_id=n.id AND a.user_id=?) AS acknowledged
                   FROM app.notice_bulletin n
                  WHERE n.tenant_id=? AND n.status='PUBLISHED'
@@ -193,7 +195,8 @@ public class SelfServiceService {
                     rs.getObject("id", UUID.class), rs.getBoolean("is_urgent") ? "URGENT" : "INSTITUTION",
                     "CIRCULAR", rs.getString("title"), rs.getString("body"), "NOTICE_BULLETIN",
                     rs.getTimestamp("published_at")==null?null:rs.getTimestamp("published_at").toInstant(),
-                    rs.getObject("institution_id", UUID.class),rs.getBoolean("requires_acknowledgment"),rs.getBoolean("acknowledged")),
+                    rs.getObject("institution_id", UUID.class),rs.getBoolean("requires_acknowledgment"),rs.getBoolean("acknowledged"),
+                    rs.getString("audience_kind"),rs.getString("audience_label")),
                     args.toArray()));
         }
         return notices.stream().sorted(java.util.Comparator.comparing(NoticeDto::publishedAt,

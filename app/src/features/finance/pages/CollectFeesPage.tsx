@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import api from "../../../services/axios";
 import {
   Button,
@@ -13,6 +14,7 @@ import {
   StatusBadge,
   TextField,
 } from "../../../design-system/components";
+import { TENANT_ROUTE_ACTIONS } from "../../../routes/tenantRouteActions";
 import { useAppSelector } from "../../../store/hooks";
 import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
@@ -48,6 +50,11 @@ const payable = (invoice: Invoice) =>
  */
 export default function CollectFeesPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
+  const canOpenFeeStructures = useAppSelector((state) =>
+    TENANT_ROUTE_ACTIONS.financeConfiguration.some((action) =>
+      state.tenantPermissions?.current?.allowedActions.includes(action),
+    ),
+  );
   const activeInstitutionId = useActiveInstitutionId();
   const [chosenInstitutionId, setChosenInstitutionId] = useState("");
   const institutionId = chosenInstitutionId || activeInstitutionId;
@@ -189,17 +196,14 @@ export default function CollectFeesPage() {
           {!institutionId && <p className="eds-field__hint">Choose a school to search.</p>}
         </Form>
         {loadError && <Notice tone="danger" inline>{loadError}</Notice>}
-        {searched && !loadError && (
+        {searched && !loadError && students.length > 0 && (
           <SelectField
             id="collect-student"
             label="Student"
             value={accountId}
-            disabled={students.length === 0}
             onChange={(e) => setAccountId(e.target.value)}
           >
-            <option value="">
-              {students.length === 0 ? "No students with fees found" : "Choose a student"}
-            </option>
+            <option value="">Choose a student</option>
             {students.map((student) => (
               <option key={student.accountId} value={student.accountId}>
                 {student.label}
@@ -207,6 +211,21 @@ export default function CollectFeesPage() {
               </option>
             ))}
           </SelectField>
+        )}
+        {searched && !loadError && students.length === 0 && (
+          <Notice tone="info" inline>
+            {search.trim()
+              ? "No student with this name or number has a fee invoice yet. Check the spelling first."
+              : "No student has a fee invoice yet."}{" "}
+            A student appears here only after three steps: the fees of their class are typed, a second person approves
+            them, and the invoices are created on the Fee structures page.
+            {canOpenFeeStructures && (
+              <>
+                {" "}
+                <Link className="app-link" to="/finance/structures">Open Fee structures</Link>
+              </>
+            )}
+          </Notice>
         )}
       </Panel>
 

@@ -159,4 +159,43 @@ class EventNotificationJobTest {
         verify(jdbc, never()).query(argThat((String s) -> s != null && s.contains("app.student_guardian_link")),
                 any(RowMapper.class), any(Object[].class));
     }
+
+    /** TPA-29: parents (not students) are told about new homework, once per assignment and parent. */
+    @Test
+    void newHomeworkAlertsTheGuardiansOnly() {
+        UUID assignment = UUID.randomUUID();
+        Map<String, Object> work = new HashMap<>();
+        work.put("assignment_id", assignment);
+        work.put("institution_id", institution);
+        work.put("section_id", UUID.randomUUID());
+        work.put("title", "Fractions");
+        work.put("subject_name", "Maths");
+        work.put("due_on", java.sql.Date.valueOf("2027-01-05"));
+        when(jdbc.queryForList(argThat((String s) -> s != null && s.contains("FROM app.assignment a")),
+                any(Object[].class))).thenReturn(List.of(work));
+        when(jdbc.queryForList(argThat((String s) -> s != null && s.contains("app.student_guardian_link")),
+                any(Object[].class))).thenReturn(List.of(Map.of("user_account_id", guardian, "children", "Asha")));
+
+        assertEquals(1, job.sweep(tenant, actor));
+
+        verify(notifier).notify(tenant, guardian, institution, "HOMEWORK_PUBLISHED", "New homework: Maths: Fractions",
+                "For Asha. Due on 5 Jan 2027. Open Homework to see it.", "ASSIGNMENT", assignment, actor, "NORMAL",
+                "homework-" + assignment + "-" + guardian);
+        org.mockito.Mockito.verifyNoMoreInteractions(notifier);
+    }
+
+    /** CT-19: the sweep closes "waiting for you" alerts of decided or moved-on requests; closing is not "sending". */
+    @Test
+    void decidedApprovalAlertsAreClosed() {
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        when(jdbc.update(argThat((String s) -> s != null && s.contains("No longer waiting")), eq(actor), eq(tenant)))
+                .thenReturn(2);
+
+        assertEquals(0, job.sweep(tenant, actor));
+
+        verify(jdbc).update(sql.capture(), eq(actor), eq(tenant));
+        assertThat(sql.getValue()).contains("read_at=COALESCE", "n.trigger_code='APPROVAL_WAITING'",
+                "r.status<>'PENDING'", "r.current_step_no", "n.title NOT LIKE 'No longer waiting: %'");
+        verifyNoInteractions(notifier);
+    }
 }

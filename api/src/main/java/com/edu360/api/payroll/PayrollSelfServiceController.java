@@ -45,6 +45,13 @@ public class PayrollSelfServiceController {
         return ResponseEntity.ok(sensitiveAccess.ownPayslips(tenantId, principal));
     }
 
+    /** TPA-27: the signed-in person's own approved salary. */
+    @GetMapping("/salary")
+    public ResponseEntity<List<PayrollSensitiveAccessService.OwnSalaryView>> mySalary(
+            @PathVariable UUID tenantId, Authentication authentication) {
+        return ResponseEntity.ok(sensitiveAccess.ownSalary(tenantId, principal(tenantId, authentication)));
+    }
+
     @GetMapping("/{payslipId}/file")
     public ResponseEntity<byte[]> downloadMyPayslip(@PathVariable UUID tenantId,
             @PathVariable UUID payslipId, Authentication authentication) throws IOException {

@@ -54,4 +54,30 @@ class AssignmentServiceC14Test {
 
         verify(jdbc,never()).queryForList(anyString(),any(Object[].class));
     }
+
+    /** TPA-27: a teacher sets work only for a subject given to them; the list and the save use the same rule. */
+    @Test
+    void aTeacherSetsWorkOnlyForSubjectsTheyTeach() {
+        JdbcTemplate jdbc=mock(JdbcTemplate.class);
+        AssignmentService service=new AssignmentService(jdbc,mock(FileService.class),
+                mock(PermissionEvaluatorService.class),new ObjectMapper());
+        var teachers=mock(com.edu360.api.student.TeacherSectionAccess.class);
+        service.setTeacherSectionAccess(teachers);
+        UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),section=UUID.randomUUID(),offering=UUID.randomUUID();
+        TenantPrincipal teacher=new TenantPrincipal(tenant,UUID.randomUUID(),null,"Teacher",false);
+        java.util.List<Map<String,Object>> own=java.util.List.of(Map.of("sectionId",section,"courseOfferingId",offering));
+        when(jdbc.queryForList(anyString(),any(Object[].class))).thenReturn(own);
+
+        org.assertj.core.api.Assertions.assertThat(service.choices(tenant,teacher,institution))
+                .containsEntry("ownOnly",false).containsEntry("items",java.util.List.of());
+        when(teachers.isRestricted()).thenReturn(true);
+        org.assertj.core.api.Assertions.assertThat(service.choices(tenant,teacher,institution))
+                .containsEntry("ownOnly",true).containsEntry("items",own);
+
+        when(jdbc.queryForObject(anyString(),org.mockito.ArgumentMatchers.eq(Boolean.class),any(Object[].class))).thenReturn(false);
+        assertThatThrownBy(()->service.create(tenant,teacher,new CreateAssignmentRequest(institution,section,offering,"Work",null,
+                java.math.BigDecimal.TEN,java.time.Instant.now(),false,null,null)))
+                .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("a subject you teach");
+        verify(jdbc,never()).update(anyString(),any(Object[].class));
+    }
 }

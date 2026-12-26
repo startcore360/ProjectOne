@@ -16,6 +16,7 @@ import {
   ErrorState,
 } from "../../../design-system/components";
 import { useSupportSession } from "../../support/useSupportSession";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { supportService } from "../api/supportService";
 import { formatDateTime } from "../lib/formatDate";
 
@@ -59,7 +60,12 @@ export default function TenantSupportPage() {
   const [ticketId, setTicketId] = useState("");
   const [durationHours, setDurationHours] = useState("24");
   const [institutionId, setInstitutionId] = useState("");
-  const { institutions } = useInstitutions(tenantId);
+  // Giving the support team access is a separate permission; most roles may only raise a ticket (BC-6).
+  const { can, permissions } = useTenantAccess();
+  const canGrant = can("SUPPORT_ACCESS_GRANT");
+  // The server lists grants only for a role that covers the whole organisation.
+  const canListGrants = canGrant && permissions?.scopeType === "TENANT";
+  const { institutions } = useInstitutions(tenantId, { enabled: canGrant });
 
   // FE-SUPPORT-001/002: a new tenant starts with nothing selected and no old tickets or grants.
   const tenantRef = useRef(tenantId);
@@ -81,18 +87,18 @@ export default function TenantSupportPage() {
     try {
       const [ticketResponse, grantResponse] = await Promise.all([
         supportService.listTickets<Ticket>(tenantId),
-        supportService.listGrants<Grant>(tenantId),
+        canListGrants ? supportService.listGrants<Grant>(tenantId) : null,
       ]);
       if (tenantRef.current !== requestedTenant) return;
       setTickets(ticketResponse.data);
-      setGrants(grantResponse.data);
+      setGrants(grantResponse?.data ?? []);
       setTicketId((current) => current || ticketResponse.data[0]?.supportTicketId || "");
     } catch (err) {
       toast.error("Could not load support data", getApiErrorMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [tenantId, isSupportSession]);
+  }, [tenantId, isSupportSession, canListGrants]);
 
   useEffect(() => {
     void load();
@@ -192,7 +198,11 @@ export default function TenantSupportPage() {
     <div className="app-page">
       <PageHeader
         title="Support"
-        description="Raise a support ticket when you need help. You can also give the support team temporary, view-only access to your institution’s data, and withdraw it at any time."
+        description={
+          canGrant
+            ? "Raise a support ticket when you need help. You can also give the support team temporary, view-only access to your institution’s data, and withdraw it at any time."
+            : "Raise a support ticket when you need help."
+        }
       />
       {!tenantId ? (
         <ErrorState
@@ -271,7 +281,7 @@ export default function TenantSupportPage() {
             )}
           </Panel>
 
-          <Panel
+          {canGrant && <Panel
             title="Grant temporary support access"
             description="Grants are ticket-bound, read-only, and expire automatically after at most 24 hours. You can withdraw them at any time."
           >
@@ -316,9 +326,9 @@ export default function TenantSupportPage() {
                 Grant read-only access
               </Button>
             </Form>
-          </Panel>
+          </Panel>}
 
-          <Panel
+          {canListGrants && <Panel
             title="Support access history"
             description="Review active, expired and withdrawn grants."
           >
@@ -368,7 +378,7 @@ export default function TenantSupportPage() {
                 })}
               </DataTable>
             )}
-          </Panel>
+          </Panel>}
         </>
       )}
     </div>

@@ -38,6 +38,9 @@ vi.mock("../../institution-admin/api/institutionService", () => ({
   },
 }));
 
+// Report card ids are UUIDs; the page refuses anything else.
+const CARD_ID = "9a1b2c3d-0000-4000-8000-000000000009";
+
 const cycle = (over: Record<string, unknown>) => ({
   exam_cycle_id: "cy-1", cycle_name: "Unit Test 2", cycle_status: "SCHEDULED", section_id: "sec-1",
   class_name: "Grade 1", section_name: "A", students: 2, papers: 2, expected_marks: 4,
@@ -188,19 +191,19 @@ describe("Class report cards (yearly card)", () => {
   });
 
   it("FN-10: the Principal withdraws a published card with a reason; others see no button", async () => {
-    const card = { report_card_id: "rc-9", institution_id: "inst-1", student_profile_id: "st-1", full_name: "Aarav", student_code: "QA-ADM-001",
+    const card = { report_card_id: CARD_ID, institution_id: "inst-1", student_profile_id: "st-1", full_name: "Aarav", student_code: "QA-ADM-001",
       academic_session_label: "2026-27", semester_label: null, sgpa: null, cgpa: null, total_credits: 0, grade_letter: null,
       verification_hash: "h", status: "PUBLISHED", published_at: "2026-12-22", lines: [] };
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url.endsWith("/report-cards")) return { data: [{ ...card }] };
-      if (url.endsWith("/report-cards/rc-9")) return { data: card };
+      if (url.endsWith(`/report-cards/${CARD_ID}`)) return { data: card };
       return { data: [] };
     });
-    vi.mocked(api.post).mockResolvedValue({ data: { report_card_id: "rc-9", status: "DRAFT" } });
+    vi.mocked(api.post).mockResolvedValue({ data: { report_card_id: CARD_ID, status: "DRAFT" } });
     access.actions = ["RESULT_PUBLISH", "RESULT_VIEW"];
     const { unmount } = render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Pick school" }));
-    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: "rc-9" } });
+    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: CARD_ID } });
     await screen.findByRole("button", { name: "Download PDF" });
     expect(screen.queryByRole("button", { name: "Withdraw report card" })).not.toBeInTheDocument();
     unmount();
@@ -208,31 +211,62 @@ describe("Class report cards (yearly card)", () => {
     access.actions = ["RESULT_PUBLISH", "RESULT_VIEW", "RESULT_WITHDRAW"];
     render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Pick school" }));
-    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: "rc-9" } });
+    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: CARD_ID } });
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw report card" }));
     fireEvent.change(await screen.findByLabelText(/Reason for withdrawing/), { target: { value: "Grade was missing" } });
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Withdraw report card" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/tenants/t-1/academic/report-cards/rc-9/withdraw", { reason: "Grade was missing" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`/api/tenants/t-1/academic/report-cards/${CARD_ID}/withdraw`, { reason: "Grade was missing" }));
     expect(await screen.findByText(/withdrawn and is a draft again/)).toBeInTheDocument();
   });
 
   it.each([["SCHOOL", false], ["COLLEGE", true]])("EX-18: a %s card shows its class and marks, credits only for colleges", async (type, credits) => {
-    const card = { report_card_id: "rc-9", full_name: "Aarav", student_code: "QA-ADM-001", admission_id: "ADM-7", institution_name: "QA School",
+    const card = { report_card_id: CARD_ID, full_name: "Aarav", student_code: "QA-ADM-001", admission_id: "ADM-7", institution_name: "QA School",
       institution_type: type, class_section: "Grade 1 – A", academic_session_label: "2026-27", semester_label: null, sgpa: null, cgpa: null,
       total_credits: 0, grade_letter: null, verification_hash: "h", status: "PUBLISHED", total_marks: 43, max_total_marks: 50, percentage: 86,
       overall_outcome: "PASS", lines: [{ exam_name: "Mid-term", subject_name: "English", marks_obtained: 43, max_marks: 50, pass_marks: 20, is_absent: false, is_pass: true, grade_label: null }] };
     vi.mocked(api.get).mockImplementation(async (url: string) => {
       if (url.endsWith("/report-cards")) return { data: [card] };
-      if (url.endsWith("/report-cards/rc-9")) return { data: card };
+      if (url.endsWith(`/report-cards/${CARD_ID}`)) return { data: card };
       return { data: [] };
     });
     render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
     fireEvent.click(screen.getByRole("button", { name: "Pick school" }));
-    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: "rc-9" } });
+    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: CARD_ID } });
     expect(await screen.findByText("ADM-7")).toBeInTheDocument();
     expect(screen.getByText("Grade 1 – A", { selector: "dd" })).toBeInTheDocument();
     expect(screen.getByText(/43 \/ 50 \(86%\)/)).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Marks by subject" })).getByText("English")).toBeInTheDocument();
     expect(screen.queryAllByText(/^(SGPA|CGPA|Total credits)$/)).toHaveLength(credits ? 3 : 0);
+  });
+});
+
+describe("Find a report card", () => {
+  beforeEach(() => {
+    vi.mocked(api.get).mockReset().mockResolvedValue({ data: [] });
+    access.actions = ["RESULT_PUBLISH", "RESULT_VIEW"];
+  });
+
+  it("refuses something that is not a reference without calling the server", () => {
+    render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("Or enter a report card reference"), { target: { value: "../class" } });
+    fireEvent.click(screen.getByRole("button", { name: "Load report card" }));
+    expect(screen.getByText(/This is not a report card reference/)).toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalled();
+  });
+
+  it("asks the server for a full reference", async () => {
+    const id = "123e4567-e89b-12d3-a456-426614174000";
+    vi.mocked(api.get).mockRejectedValue(new Error("not found"));
+    render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("Or enter a report card reference"), { target: { value: ` ${id} ` } });
+    fireEvent.click(screen.getByRole("button", { name: "Load report card" }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(`/api/tenants/t-1/academic/report-cards/${id}`));
+  });
+
+  it("describes the page to a viewer without offering to publish", () => {
+    access.actions = ["RESULT_VIEW"];
+    render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
+    expect(screen.getByText("See the results of a class, or open one student's report card to print it.")).toBeInTheDocument();
+    expect(screen.queryByText(/Make and publish/)).not.toBeInTheDocument();
   });
 });

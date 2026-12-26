@@ -149,7 +149,7 @@ class TenantBrandingServiceTest {
 
     @Test
     void schoolUsersReadOnlyTheirOwnTenantsBranding() {
-        TenantBrandingReadController controller = new TenantBrandingReadController(service);
+        TenantBrandingReadController controller = new TenantBrandingReadController(service, mock(TenantLogoService.class));
         Authentication otherTenant = mock(Authentication.class);
         when(otherTenant.getPrincipal()).thenReturn(new TenantPrincipal(UUID.randomUUID(), UUID.randomUUID(),
                 UserType.STAFF, "Someone", false));

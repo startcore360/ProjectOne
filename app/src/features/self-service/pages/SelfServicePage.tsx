@@ -37,6 +37,13 @@ type SelfServiceTab = "notices" | "leaves" | "notifications";
 const asTab = (value: string | null): SelfServiceTab | null =>
   value === "notices" || value === "leaves" || value === "notifications" ? value : null;
 
+/** CT-16: names the class or group a notice was written for, so it does not read as a notice to the whole school. */
+function noticeAudience(notice: NoticeItem): string {
+  if (notice.audienceLabel) return notice.audienceLabel;
+  if (notice.audienceKind === "INSTITUTION") return "Everyone";
+  return humanizeCode(notice.audienceKind || notice.noticeLevel) || "Campus";
+}
+
 export default function SelfServicePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const userType = useAppSelector((state) => state.auth.user?.userType);
@@ -186,7 +193,8 @@ export default function SelfServicePage() {
                   <h3 className="app-card__title">{n.title}</h3>
                   <div className="app-card__badges">
                     <Badge tone="info">{humanizeCode(n.noticeKind) || "General"}</Badge>
-                    <Badge tone="neutral">{humanizeCode(n.noticeLevel) || "Campus"}</Badge>
+                    {n.noticeLevel === "URGENT" && <Badge tone="danger">Urgent</Badge>}
+                    {(n.noticeLevel !== "URGENT" || n.audienceKind) && <Badge tone="neutral">{noticeAudience(n)}</Badge>}
                   </div>
                 </div>
                 <p className="app-card__body">{n.body}</p>

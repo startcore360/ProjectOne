@@ -213,6 +213,20 @@ describe("NoticeBulletinPage", () => {
     await waitFor(() => expect(campusOperationsApi.discardNoticeDraft).toHaveBeenCalledWith("tenant-1", "inst-1", "d2"));
     expect(await screen.findByText("The draft was discarded.")).toBeInTheDocument();
   });
+  it.each([
+    ["a submit-only writer", ["NOTICE_SUBMIT"], {}, "Send for approval"],
+    ["a draft marked for approval", ["NOTICE_PUBLISH_INSTITUTION"], { approval_required: true }, "Send for approval"],
+    ["a teacher's whole-school draft", ["NOTICE_PUBLISH_CLASS_DEPT"], { audience_kind: "INSTITUTION" }, "Send for approval"],
+    ["a teacher's section draft", ["NOTICE_PUBLISH_CLASS_DEPT"], { audience_kind: "SECTION" }, "Publish draft"],
+    ["an institution publisher", ["NOTICE_PUBLISH_INSTITUTION"], { audience_kind: "INSTITUTION" }, "Publish draft"],
+  ])("CT-23: the draft button for %s", async (_who, actions, extra, label) => {
+    mockState.tenantPermissions.current.allowedActions = actions;
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ status: "DRAFT", created_by: "me", published_at: null, ...extra })] as never);
+    renderPage();
+    expect(await screen.findByRole("button", { name: label })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: label === "Publish draft" ? "Send for approval" : "Publish draft" })).not.toBeInTheDocument();
+  });
+
   it("FN-48 / UX-06: shows who each notice goes to and counts acknowledgements, not views", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([
       notice({ notice_id: "n1", title: "Staff meeting", audience_kind: "STAFF", requires_acknowledgment: true, read_receipt_count: 2 }),

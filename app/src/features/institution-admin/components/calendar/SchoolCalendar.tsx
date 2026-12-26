@@ -87,6 +87,8 @@ export default function SchoolCalendar() {
   // Everyone may look; the server says who may change things.
   const [access, setAccess] = useState({ events: false, week: false });
   const canEdit = access.events;
+  /** False when the academic years could not be read; then the page must not say that there are none (CT-13). */
+  const [yearsKnown, setYearsKnown] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -106,12 +108,14 @@ export default function SchoolCalendar() {
       const range = monthRange(view.year, view.month);
       const [feed, years] = await Promise.all([
         institutionService.getCalendarFeed(tenantId, institutionId, range.from, range.to),
-        institutionService.listAcademicSessions(tenantId).catch(() => []),
+        // Asked for this school: a teacher may read its years, but not the list of the whole tenant.
+        institutionService.listAcademicSessions(tenantId, institutionId).catch(() => null),
       ]);
       setItems(feed.items);
       setRules(feed.weeklyOff);
       setAccess({ events: feed.canEditEvents, week: feed.canEditWeek });
-      setSessions(years.filter((s) => !s.institutionId || s.institutionId === institutionId));
+      setYearsKnown(years !== null);
+      setSessions((years ?? []).filter((s) => !s.institutionId || s.institutionId === institutionId));
     } catch (cause: unknown) {
       setError(getApiErrorMessage(cause) || "Could not load the calendar.");
     } finally {
@@ -134,7 +138,7 @@ export default function SchoolCalendar() {
   };
 
   const dayItems = itemsOnDay(items, selected);
-  const needsYear = !loading && sessions.length === 0;
+  const needsYear = !loading && yearsKnown && sessions.length === 0;
 
   const startAdd = (dayIso: string, eventType: EventDraft["eventType"] = "LOCAL_EVENT") =>
     setEventDraft({ eventType, title: "", startDate: dayIso, endDate: "" });
@@ -253,10 +257,10 @@ export default function SchoolCalendar() {
         <ErrorState title="The calendar could not be loaded" message={error} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />
       ) : (
         <>
-          {needsYear && (
+          {needsYear && canEdit && (
             <Panel title="Create your academic year first" description="Holidays and events belong to an academic year, for example 2026-27.">
               <div className="cal-note">
-                <Button type="button" size="sm" onClick={() => openTab("years")} disabled={!canEdit}>
+                <Button type="button" size="sm" onClick={() => openTab("years")}>
                   Create the academic year
                 </Button>
               </div>

@@ -7,6 +7,8 @@ export type Notice = {
   audience_kind: string; audience_label?: string | null; created_by: string; read_receipt_count: number; acknowledged: boolean;
   /** Only on notices waiting for approval: false when this person may not approve it (for example Management on a teacher's notice). */
   can_approve?: boolean;
+  /** The author asked for a second person's approval before it is published. */
+  approval_required?: boolean;
   /** Only on a rejected notice (TC-23): the approver's reason and when it was rejected. */
   rejected_reason?: string | null;
   rejected_at?: string | null;
@@ -15,6 +17,8 @@ export type Notice = {
 export type StudentChoice = {
   studentProfileId: string; fullName: string; studentCode: string; classLabel: string | null;
   hasSignIn: boolean; reachable: boolean;
+  /** The student has no contact of their own, so a message goes to the guardian. */
+  viaGuardian?: boolean;
 };
 export type CatalogBook = {
   id: string; isbn: string | null; title: string; author: string | null;

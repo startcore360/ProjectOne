@@ -52,7 +52,8 @@ export function CreateTopUserModal({
   const { fieldErrors, formError, setFieldErrors, setFieldError, clearFieldError, clearAll, handleApiError } = useFormErrors();
 
   const reset = () => {
-    setRoleCode("VICE_CHANCELLOR");
+    // The form stays mounted, so a school must go back to a role it can have (BC-2).
+    setRoleCode(isSchoolTenant ? "MANAGEMENT" : "VICE_CHANCELLOR");
     setDisplayName("");
     setEmail("");
     setMobile("");
@@ -105,7 +106,10 @@ export function CreateTopUserModal({
         id="top-role-select"
         label="Governance role"
         value={roleCode}
-        onChange={(e) => setRoleCode(e.target.value as TopUserRoleCode)}
+        onChange={(e) => {
+          setRoleCode(e.target.value as TopUserRoleCode);
+          clearAll();
+        }}
         options={[
           ...(isSchoolTenant ? [] : [{ value: "VICE_CHANCELLOR", label: "Vice Chancellor (academic and executive head)" }]),
           { value: "GOVERNING_BODY_APPROVER", label: "Governing Body Approver" },

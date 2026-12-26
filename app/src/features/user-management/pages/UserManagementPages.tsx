@@ -71,6 +71,8 @@ function defaultScopeFrom(permissions: TenantPermissions | null): ActingScope {
   };
 }
 
+const NO_ROLE = "__none__";
+
 export function UserListPage() {
   const { can, canAny, permissions: access } = useTenantAccess();
   // Only the tenant admin may create top users; the server enforces it, this just hides the menu item.
@@ -84,6 +86,7 @@ export function UserListPage() {
   const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [roleFilter, setRoleFilter] = useState("");
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const activePermissions = useAppSelector((state) => state.tenantPermissions.current);
   const [scope, setScope] = useState<ActingScope>(() => defaultScopeFrom(activePermissions));
@@ -151,9 +154,11 @@ export function UserListPage() {
     return users.filter((u) =>
       (u.displayName + " " + u.email).toLowerCase().includes(needle)
       && (!typeFilter || u.userType === typeFilter)
-      && (!statusFilter || u.status === statusFilter),
+      && (!statusFilter || u.status === statusFilter)
+      && (!roleFilter || (roleFilter === NO_ROLE ? !u.roleNames?.length : Boolean(u.roleNames?.includes(roleFilter)))),
     );
-  }, [users, query, typeFilter, statusFilter]);
+  }, [users, query, typeFilter, statusFilter, roleFilter]);
+  const roles = useMemo(() => Array.from(new Set(users.flatMap((u) => u.roleNames ?? []))).sort(), [users]);
   const types = useMemo(() => Array.from(new Set(users.map((u) => u.userType))).sort(), [users]);
   const statuses = useMemo(() => Array.from(new Set(users.map((u) => u.status))).sort(), [users]);
 
@@ -238,6 +243,11 @@ export function UserListPage() {
             <option value="">All types</option>
             {types.map((type) => <option key={type} value={type}>{humanizeCode(type)}</option>)}
           </SelectField>
+          <SelectField id="user-role-filter" label="Role" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)}>
+            <option value="">All roles</option>
+            {roles.map((role) => <option key={role} value={role}>{role}</option>)}
+            <option value={NO_ROLE}>No role</option>
+          </SelectField>
           <SelectField id="user-status-filter" label="Status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">All</option>
             {statuses.map((status) => <option key={status} value={status}>{humanizeCode(status)}</option>)}
@@ -265,7 +275,7 @@ export function UserListPage() {
           }
         />
       )}
-      {state === "loading" && <Panel title="Users"><SkeletonTable rows={5} columns={5} /></Panel>}
+      {state === "loading" && <Panel title="Users"><SkeletonTable rows={5} columns={6} /></Panel>}
 
       {state === "loaded" && (
         <Panel
@@ -278,12 +288,13 @@ export function UserListPage() {
               description="No user accounts were found for this scope or search."
             />
           ) : (
-            <DataTable headers={["Name", "Email", "Mobile", "Type", "Status"]}>
+            <DataTable headers={["Name", "Role", "Email", "Mobile", "Type", "Status"]}>
               {filtered.map((u) => (
                 <tr key={u.userAccountId}>
                   <td>
                     <Link className="um-table-link" to={detailPath(u.userAccountId)}>{u.displayName}</Link>
                   </td>
+                  <td>{u.roleNames?.length ? u.roleNames.join(", ") : "No role"}</td>
                   <td>{u.email}</td>
                   <td>{u.mobile}</td>
                   <td>{humanizeCode(u.userType)}</td>

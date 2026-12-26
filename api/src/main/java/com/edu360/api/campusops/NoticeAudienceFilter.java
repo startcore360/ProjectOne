@@ -89,6 +89,19 @@ public final class NoticeAudienceFilter {
             )
             """;
 
+    /** Name of the class, section or other group notice {@code n} was written for; null for the whole institution. */
+    public static final String AUDIENCE_LABEL = """
+                   CASE n.audience_kind
+                     WHEN 'CLASS' THEN (SELECT c.class_name FROM app.school_class c WHERE c.tenant_id=n.tenant_id AND c.class_id=n.audience_id)
+                     WHEN 'SECTION' THEN (SELECT COALESCE(c.class_name||' ','')||s.section_name FROM app.section s
+                        LEFT JOIN app.school_class c ON c.tenant_id=s.tenant_id AND c.class_id=s.class_id
+                        WHERE s.tenant_id=n.tenant_id AND s.section_id=n.audience_id)
+                     WHEN 'DEPARTMENT' THEN (SELECT d.department_name FROM app.department d WHERE d.tenant_id=n.tenant_id AND d.department_id=n.audience_id)
+                     WHEN 'PROGRAM' THEN (SELECT pr.program_name FROM app.program pr WHERE pr.tenant_id=n.tenant_id AND pr.program_id=n.audience_id)
+                     WHEN 'SEMESTER' THEN (SELECT sm.label FROM app.semester sm WHERE sm.tenant_id=n.tenant_id AND sm.semester_id=n.audience_id)
+                   END
+            """;
+
     private NoticeAudienceFilter() {
     }
 

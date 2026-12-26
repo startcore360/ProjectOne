@@ -334,7 +334,9 @@ export default function IdCardManagementPage() {
     <div className="app-page">
       {dialog}
       {confirmDialog}
-      <PageHeader title="ID cards" description="Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges." />
+      <PageHeader title="ID cards" description={canIssue || canManageTemplate
+        ? "Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges."
+        : "See the identity cards of students and staff, and ask for a replacement card."} />
       {!canView && <Notice tone="warning">You do not have permission to view identity-card records for this institution. Ask your Admin to grant the appropriate card access.</Notice>}
       {Boolean(institutionsError) && (
         <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."

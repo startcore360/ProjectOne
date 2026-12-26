@@ -59,6 +59,23 @@ describe("MessageComposerPage",()=>{
     expect(campusOperationsApi.dispatch).toHaveBeenLastCalledWith("tenant-1",expect.objectContaining({recipientStudentId:"student-1"}));
     expect(screen.queryByText(/Dispatch queued:/)).not.toBeInTheDocument();
   });
+  it("says a message goes to the guardian when the student has no contact of their own", async () => {
+    vi.mocked(campusOperationsApi.studentChoices).mockResolvedValueOnce([
+      { studentProfileId: "student-2", fullName: "Ira Das", studentCode: "S-2", classLabel: null, hasSignIn: false, reachable: true, viaGuardian: true },
+    ] as never);
+    render(<MessageComposerPage/>);
+    expect(await screen.findByRole("option", { name: "Ira Das · Student · S-2 · goes to the guardian" })).toBeEnabled();
+  });
+  it("turns a space in a template name into _ and flags other characters", async () => {
+    render(<MessageComposerPage/>);
+    fireEvent.change(screen.getByLabelText("Message type"),{target:{value:"GROUP"}});
+    const name = await screen.findByLabelText("Template name");
+    fireEvent.change(name, { target: { value: "parent update" } });
+    expect(name).toHaveValue("PARENT_UPDATE");
+    expect(screen.queryByText("Use only letters, numbers, - and _.")).not.toBeInTheDocument();
+    fireEvent.change(name, { target: { value: "fees!" } });
+    expect(screen.getByText("Use only letters, numbers, - and _.")).toBeInTheDocument();
+  });
   it("lists the sender's own messages under My sent messages (retest 22 Dec)",async()=>{
     render(<MessageComposerPage/>);
     expect(await screen.findByText("My sent messages")).toBeInTheDocument();

@@ -33,6 +33,10 @@ export type Payslip = {
   month: string; institutionId: string;
 };
 
+export type OwnSalary = {
+  institutionId: string; institutionName: string; effectiveFrom: string; basicAmount: number; monthlyEarnings: number;
+};
+
 export type AdminBankAccount = {
   staffProfileId: string; staffCode: string; staffName: string; accountHolderName: string | null;
   bankName: string | null; maskedAccountNumber: string | null; ifscCode: string | null;
@@ -126,6 +130,10 @@ export const payrollService = {
   },
   async myPayslips(tenantId: string) {
     const response = await api.get<Payslip[]>(`/api/tenants/${tenantId}/self-service/payslips`);
+    return response.data;
+  },
+  async mySalary(tenantId: string) {
+    const response = await api.get<OwnSalary[]>(`/api/tenants/${tenantId}/self-service/payslips/salary`);
     return response.data;
   },
   async downloadMyPayslip(tenantId: string, payslipId: string) {

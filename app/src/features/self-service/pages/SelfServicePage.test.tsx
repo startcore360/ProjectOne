@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
@@ -127,6 +127,27 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
       expect(screen.getByText(/Posted by: Registrar/i)).toBeInTheDocument();
     });
+  });
+
+  it("CT-16: badges say who each notice was written for", async () => {
+    const base = { noticeKind: "GENERAL", body: "Text.", authoredActiveRole: "REGISTRAR", publishedAt: "2026-11-07T00:00:00Z" };
+    vi.mocked(selfServiceApi.getNotices).mockResolvedValue([
+      { ...base, noticeId: "a", title: "For a section", noticeLevel: "INSTITUTION", audienceKind: "SECTION", audienceLabel: "Grade 2 B" },
+      { ...base, noticeId: "b", title: "For all", noticeLevel: "INSTITUTION", audienceKind: "INSTITUTION" },
+      { ...base, noticeId: "c", title: "Rain warning", noticeLevel: "URGENT", audienceKind: "INSTITUTION" },
+      { ...base, noticeId: "d", title: "Old urgent", noticeLevel: "URGENT" },
+    ]);
+    renderWithStore(<SelfServicePage />);
+    const card = async (title: string) =>
+      (await screen.findByRole("heading", { name: title })).parentElement as HTMLElement;
+    expect(within(await card("For a section")).getByText("Grade 2 B")).toBeInTheDocument();
+    expect(within(await card("For all")).getByText("Everyone")).toBeInTheDocument();
+    const rain = within(await card("Rain warning"));
+    expect(rain.getByText("Urgent")).toBeInTheDocument();
+    expect(rain.getByText("Everyone")).toBeInTheDocument();
+    const old = within(await card("Old urgent"));
+    expect(old.getByText("Urgent")).toBeInTheDocument();
+    expect(old.queryByText("Campus")).not.toBeInTheDocument();
   });
 
   it("opens the notifications tab from the bell link, and a click on one marks it read", async () => {

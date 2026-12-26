@@ -88,7 +88,7 @@ public class PersonPhotoService {
         SafeUpload.Picture picture = safeUpload.picture(content, MAX_BYTES, MAX_SIDE);
         UUID fileId = UUID.randomUUID();
         String key = storage.store(principal.tenantId(), fileId, new ByteArrayInputStream(picture.bytes()));
-        files.save(FileObject.builder().id(new FileObjectId(principal.tenantId(), fileId)).institutionId(row.institutionId())
+        files.saveAndFlush(FileObject.builder().id(new FileObjectId(principal.tenantId(), fileId)).institutionId(row.institutionId())
                 .purpose(PURPOSE).storageKey(key).originalFilename(picture.contentType().equals("image/png") ? "photo.png" : "photo.jpg")
                 .contentType(picture.contentType()).sizeBytes(picture.bytes().length).sha256(sha256(picture.bytes()))
                 .scanStatus("CLEAN").status("ACTIVE").uploadedBy(principal.userAccountId())
@@ -99,7 +99,16 @@ public class PersonPhotoService {
 
     @Transactional
     public void remove(TenantPrincipal principal, Person person, UUID profileId) {
-        use(principal, person, profileId, allowed(principal, person, profileId, true), null);
+        Row row = allowed(principal, person, profileId, true);
+        use(principal, person, profileId, row, null);
+        // The profile falls back to the photo the person uploaded themselves, so that one is ended as well (BC-4).
+        if (row.accountId() == null) return;
+        files.findByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurpose(principal.tenantId(), row.accountId(), PURPOSE).stream()
+                .filter(own -> "ACTIVE".equals(own.getStatus())).forEach(own -> {
+                    own.setStatus("DELETED");
+                    own.setUpdatedBy(principal.userAccountId());
+                    files.save(own);
+                });
     }
 
     private void use(TenantPrincipal principal, Person person, UUID profileId, Row before, UUID fileId) {

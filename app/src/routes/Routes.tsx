@@ -131,6 +131,7 @@ const RolesPermissionsPage = lazy(() => import("../features/institution-admin/pa
 
 // Lazy-loaded institution setup pages
 const AcademicGovernancePage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.AcademicGovernancePage })));
+const InstitutionLogoPage = lazy(() => import("../features/institution-admin/pages/InstitutionLogoPage"));
 const SetupGuideRoute = lazy(() => import("../features/institution-admin/pages/SetupGuideRoute"));
 const AcademicStructurePage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.AcademicStructurePage })));
 const InstitutionHierarchyPage = lazy(() => import("../features/institution-admin/pages/InstitutionSetupPages").then((m) => ({ default: m.InstitutionHierarchyPage })));
@@ -269,6 +270,7 @@ export default function AppRoutes() {
               <Route path="/admin/setup/student-login" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.studentLogin}><StudentLoginSwitchPage /></ActionGate>} />
               <Route path="/admin/setup/calendar-events" element={<Navigate to="/calendar?tab=events" replace />} />
               <Route path="/admin/setup/weekly-off" element={<Navigate to="/calendar?tab=weekly-off" replace />} />
+              <Route path="/admin/setup/logo" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.institutionLogo} allowSupportSession={false}><InstitutionLogoPage /></ActionGate>} />
               <Route path="/admin/setup/guide" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><SetupGuideRoute /></ActionGate>} />
               <Route path="/admin/setup/structure" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.academicStructure}><AcademicStructurePage /></ActionGate>} />
               <Route path="/admin/setup/term-lock" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.termLock}><TermLockPage /></ActionGate>} />

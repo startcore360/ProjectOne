@@ -287,6 +287,10 @@ run edu360_v4_test 164_v41_student_leave.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/164t_tests_student_leave.sql" > /dev/null
 run edu360_v4_test 165_v41_document_designs.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/165t_tests_document_designs.sql" > /dev/null
+run edu360_v4_test 168_v41_homework_alert.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/168t_tests_homework_alert.sql" > /dev/null
+run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
 $PSQL -At -d edu360_v4_test -c "SELECT 'SUMMARY | '||outcome||' | '||count(*) FROM public.test_result GROUP BY outcome" >> "$OUT"
 # B. full V3.3 reference data and count checks (AC-S5), plus idempotent second load
@@ -553,6 +557,20 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'REFCHECK | tenant-level standard roles ho
 run edu360_v4_ref 51_v41_mfa_recovery.sql > /dev/null  # MFA-01: needs 05 grants and the 20 never-allowed function
 $PSQL -q -d edu360_v4_ref -f "$D/51t_tests_mfa_recovery.sql" > /dev/null
 run edu360_v4_ref 52_v41_tenant_branding_logo.sql > /dev/null  # E1-S4 tenant logo storage
+# 167 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 167_v41_tenant_logo_by_admin.sql > /dev/null
+run edu360_v4_ref 167r_v41_tenant_logo_by_admin_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 167 rollback | '||CASE WHEN to_regprocedure('platform.fn_set_own_tenant_logo(uuid,uuid,text,text)') IS NULL THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 167_v41_tenant_logo_by_admin.sql > /dev/null
+run edu360_v4_ref 167_v41_tenant_logo_by_admin.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
+# 168 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 168_v41_homework_alert.sql > /dev/null
+run edu360_v4_ref 168r_v41_homework_alert_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 168 rollback | '||CASE WHEN NOT EXISTS (SELECT 1 FROM ref.notification_template WHERE trigger_code = 'HOMEWORK_PUBLISHED') THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 168_v41_homework_alert.sql > /dev/null
+run edu360_v4_ref 168_v41_homework_alert.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/168t_tests_homework_alert.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling

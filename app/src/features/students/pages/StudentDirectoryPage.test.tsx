@@ -35,7 +35,7 @@ const store = configureStore({
     auth: (state = { user: { tenantId: "tenant-1" } }) => state,
     tenantPermissions: (
       state = {
-        current: { allowedActions: ["USER_BULK_UPLOAD", "STUDENT_RECORD_EDIT", "STUDENT_STATUS_CHANGE"] },
+        current: { allowedActions: ["USER_BULK_UPLOAD", "STUDENT_RECORD_EDIT", "STUDENT_STATUS_CHANGE", "GUARDIAN_LINK"] },
         loading: false,
         error: null,
       },
@@ -335,5 +335,77 @@ describe("StudentDetailPage attendance and results", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Attendance" }));
     expect(await screen.findByText("8 of 10")).toBeTruthy();
     expect(studentApi.attendance).toHaveBeenCalledWith("tenant-1", "student-1");
+  });
+});
+
+describe("StudentDetailPage guardians access (CT-04)", () => {
+  const storeWith = (allowedActions: string[]) =>
+    configureStore({
+      reducer: {
+        auth: (state = { user: { tenantId: "tenant-1" } }) => state,
+        tenantPermissions: (state = { current: { allowedActions }, loading: false, error: null }) => state,
+      },
+    });
+  const guardian = (id: string, hasLogin: boolean) => ({
+    studentGuardianLinkId: id, guardianName: `Guardian ${id}`, relationship: "MOTHER", mobile: "+919876543210",
+    status: "ACTIVE", hasLogin, guardianUserAccountId: hasLogin ? "u-9" : null,
+  });
+  async function openTab(allowedActions: string[], tab: RegExp | string) {
+    const user = userEvent.setup();
+    render(
+      <Provider store={storeWith(allowedActions)}>
+        <MemoryRouter initialEntries={["/admin/students/student-1"]}>
+          <Routes>
+            <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+    await screen.findByRole("heading", { name: "Asha Rao" });
+    await user.click(screen.getByRole("tab", { name: tab }));
+    return user;
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(studentApi.get).mockResolvedValue({
+      data: { full_name: "Asha Rao", student_code: "S-001", status: "ACTIVE" },
+    } as never);
+    vi.mocked(studentApi.guardians).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.guardianPreferencesList).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.holds).mockResolvedValue({ data: [] } as never);
+    vi.mocked(studentApi.signInEligibility).mockResolvedValue({
+      data: { hasAccount: false, eligible: true, reason: null },
+    } as never);
+  });
+
+  it("shows an error, not 'No guardian yet', when the guardians are refused", async () => {
+    vi.mocked(studentApi.guardians).mockRejectedValue({ response: { status: 403, data: { error: "Not allowed." } } });
+    await openTab(["GUARDIAN_LINK"], /Guardians/);
+    expect(await screen.findByText("Guardians could not be shown")).toBeInTheDocument();
+    expect(screen.queryByText("No guardian yet")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add guardian" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("offers no Add guardian button without GUARDIAN_LINK", async () => {
+    await openTab([], /Guardians/);
+    expect(await screen.findByText("No guardian yet")).toBeInTheDocument();
+    expect(screen.getByText("The School or College Admin can add a parent or guardian.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add guardian" })).not.toBeInTheDocument();
+  });
+
+  it.each([[["GUARDIAN_LINK"], true], [[], false]])("shows guardian sign-in tools for %j: %s", async (actions, shown) => {
+    vi.mocked(studentApi.guardians).mockResolvedValue({ data: [guardian("g1", true), guardian("g2", false)] } as never);
+    await openTab(actions, "Sign-in & roles");
+    await waitFor(() => expect(studentApi.guardians).toHaveBeenCalled());
+    await screen.findByRole("button", { name: "Create sign-in account" });
+    if (shown) {
+      expect(await screen.findByText("Other guardians (contacts)")).toBeInTheDocument();
+      expect(screen.getAllByText(/Guardian g1/).length).toBeGreaterThan(0);
+    } else {
+      expect(screen.queryByText("Other guardians (contacts)")).not.toBeInTheDocument();
+      expect(screen.queryByText(/Guardian g1/)).not.toBeInTheDocument();
+    }
   });
 });

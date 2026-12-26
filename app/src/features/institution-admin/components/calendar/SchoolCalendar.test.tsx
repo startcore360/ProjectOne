@@ -119,6 +119,30 @@ describe("SchoolCalendar", () => {
     expect(screen.getByRole("button", { name: "Add event" })).toBeDisabled();
   });
 
+  it("asks for this school's academic years only", async () => {
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([]));
+    renderPage();
+    await waitFor(() => expect(institutionService.listAcademicSessions).toHaveBeenCalledWith("t-1", "inst-1"));
+  });
+
+  it("does not say there is no academic year when the years could not be read", async () => {
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([]));
+    vi.mocked(institutionService.listAcademicSessions).mockRejectedValue(new Error("403"));
+    renderPage();
+    expect(await screen.findByRole("button", { name: "Add holidays" })).toBeInTheDocument();
+    expect(screen.queryByText("Create your academic year first")).not.toBeInTheDocument();
+  });
+
+  it("never asks a viewer to create the academic year", async () => {
+    vi.mocked(institutionService.getCalendarFeed).mockResolvedValue(feedOf([
+      { kind: "HOLIDAY", title: "Founders Day", startDate: iso(10), endDate: iso(10), sourceId: "a", editable: false, eventType: "LOCAL_HOLIDAY", detail: null },
+    ], false));
+    vi.mocked(institutionService.listAcademicSessions).mockResolvedValue([]);
+    renderPage();
+    await screen.findAllByText("Founders Day");
+    expect(screen.queryByText("Create your academic year first")).not.toBeInTheDocument();
+  });
+
   it("shows a try again button when the calendar cannot load", async () => {
     vi.mocked(institutionService.getCalendarFeed).mockRejectedValue(new Error("down"));
     renderPage();

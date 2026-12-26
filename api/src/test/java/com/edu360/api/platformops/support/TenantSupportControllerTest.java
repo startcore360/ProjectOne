@@ -56,6 +56,7 @@ class TenantSupportControllerTest {
         PlatformSupportService service =
                 new PlatformSupportService(ticketRepository, grantRepository, mock(com.edu360.api.platformops.role.PlatformAuditWriter.class), mock(AuditLogService.class));
         controller = new TenantSupportController(service, evaluator);
+        when(evaluator.ownScope(any())).thenReturn(RbacScope.tenant());
         when(grantRepository.save(any(SupportAccessGrant.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -253,5 +254,18 @@ class TenantSupportControllerTest {
                         new com.edu360.api.platformops.support.dto.OpenSupportSessionRequest(ticketId), platformAuth);
         assertThat(session.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(session.getBody()).isEqualTo(sessionResponse);
+    }
+
+    /** BC-6: a class teacher holds the permission at their school, so it must be checked there. */
+    @Test
+    void aSchoolLevelRoleListsAndRaisesItsOwnTickets() {
+        RbacScope school = RbacScope.institution(UUID.randomUUID());
+        when(evaluator.ownScope(any())).thenReturn(school);
+        when(ticketRepository.save(any(SupportTicket.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        controller.myTickets(TENANT_ID, tenantAuth(TENANT_ID));
+        controller.raiseTicket(TENANT_ID, new CreateSupportTicketRequest("Subject", "Description", null, null), tenantAuth(TENANT_ID));
+
+        verify(evaluator, org.mockito.Mockito.times(2)).authorize(any(), eq("SUPPORT_TICKET_RAISE"), eq(school), eq(RbacTarget.NONE));
     }
 }

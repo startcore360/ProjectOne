@@ -27,6 +27,8 @@ export type UserSummary = {
   email: string;
   mobile: string;
   status: UserAccountStatus;
+  /** Active role names; sent with the list only. */
+  roleNames?: string[] | null;
 };
 
 // The "which scope am I, the caller, asking in" shape every one of these endpoints needs -

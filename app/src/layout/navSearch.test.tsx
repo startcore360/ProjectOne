@@ -67,6 +67,17 @@ describe("searchNav", () => {
     expect(tabs.filter((to) => !listed.has(to))).toEqual([]);
   });
 
+  it("CT-18: names the action needed for entries only some readers of a page may do", () => {
+    const needs = (label: string) => TENANT_FEATURES.find((feature) => feature.label === label)?.anyOf;
+    expect(needs("Publish report cards")).toEqual(["RESULT_PUBLISH"]);
+    expect(needs("Add a guardian to a student")).toEqual(["GUARDIAN_LINK"]);
+    expect(needs("Add a student")).toEqual(["USER_CREATE"]);
+    expect(needs("Build the timetable")).toEqual(["TIMETABLE_BUILD"]);
+    expect(needs("Issue an ID card")).toEqual(["ID_CARD_ISSUE"]);
+    expect(needs("Add a holiday or event")).toEqual(["CALENDAR_LOCAL_SET"]);
+    expect(needs("Academic years")).toEqual(["CALENDAR_MASTER_SET"]);
+  });
+
   it("returns nothing for an empty or unmatched search", () => {
     expect(searchNav("   ", PAGES, TENANT_FEATURES)).toEqual([]);
     expect(searchNav("zzzz", PAGES, TENANT_FEATURES)).toEqual([]);

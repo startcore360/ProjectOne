@@ -17,7 +17,8 @@ const CHOICES: Array<[AttendanceStatus, string, string]> = [
 const HOTKEYS: Record<string, Exclude<AttendanceStatus, "" | "NOT_HELD">> = {
   P: "PRESENT",
   A: "ABSENT",
-  O: "ON_APPROVED_LEAVE",
+  L: "ON_APPROVED_LEAVE",
+  O: "ON_APPROVED_LEAVE", // the older key, kept for people who are used to it
 };
 
 type Props = {
@@ -32,7 +33,7 @@ type Props = {
 
 /**
  * One student in the register. Memoised so marking one student does not redraw the whole class.
- * Keys: P, A, O mark the focused row; Up and Down arrows move to the previous or next student.
+ * Keys: P, A, L mark the focused row; Up and Down arrows move to the previous or next student.
  */
 function Row({ student, mark, notHeld, isTabStop, onMark, onFocusRow }: Props) {
   const id = student.enrollment_id;

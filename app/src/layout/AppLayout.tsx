@@ -401,7 +401,8 @@ export default function AppLayout() {
           ? "university"
           : "workspace";
   const canSee = (item: NavItem) =>
-    !item.anyOf || (!tenantPermissionsLoading && canTenantAny(item.anyOf));
+    (!item.anyOf || (!tenantPermissionsLoading && canTenantAny(item.anyOf))) &&
+    (!item.roles || item.roles.includes(tenantPermissions?.activeRoleCode ?? ""));
 
   const baseNavigation: NavItem[] = isSupportSession
     ? supportSessionNavigation
@@ -761,7 +762,7 @@ export default function AppLayout() {
           </div>
         )}
         <div className="app-topbar__context"><span title={tenantName ?? undefined}>{(showSchoolIdentity && tenantName) || "EDU 360"}</span><span aria-hidden="true">/</span><strong>{contextLabel}</strong>{currentPageLabel && <><span aria-hidden="true">/</span><strong>{currentPageLabel}</strong></>}</div>
-        <NavSearch pages={navigation} features={isPlatformConsole || isSupportSession ? [] : TENANT_FEATURES} />
+        <NavSearch pages={navigation} features={isPlatformConsole || isSupportSession ? [] : TENANT_FEATURES.filter((feature) => !feature.anyOf || canTenantAny([...feature.anyOf]))} />
         <div className="app-topbar__tools">
           {isPlatformConsole ? <PlatformNotificationBell /> : <NotificationBell />}
           <div className="app-topbar__role"><RoleSwitcher /></div>

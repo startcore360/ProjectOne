@@ -183,6 +183,21 @@ describe("AttendanceRegisterPage", () => {
     expect(screen.getByText("0 not marked")).toBeInTheDocument();
   });
 
+  it.each(["l", "o"])("marks approved leave with the %s key on a student's row", async (key) => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: [{ enrollment_id: "enrol-1", student_profile_id: "student-1", student_code: "S001", full_name: "A Student" }],
+    } as never);
+    render(<MemoryRouter><AttendanceRegisterPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText("Institution"), { target: { value: "institution-1" } });
+    await screen.findByRole("option", { name: /Section 1/ });
+    fireEvent.change(screen.getByLabelText("Class / section"), { target: { value: "section-1" } });
+    await screen.findByText("A Student");
+    const row = screen.getByText("A Student").closest('[role="row"]') as HTMLElement;
+    fireEvent.keyDown(row, { key });
+    expect(screen.getByLabelText("A Student ON_APPROVED_LEAVE")).toBeChecked();
+    expect(screen.getByText(/You can also press P, A\s+or L/)).toBeInTheDocument();
+  });
+
   it("DOC-3: a Principal sees the marked register and can export it, but cannot mark", async () => {
     access.current = { activeRoleCode: "SCHOOL_PRINCIPAL", allowedActions: ["ATTENDANCE_VIEW"] };
     vi.mocked(api.get).mockImplementation(((url: string) =>

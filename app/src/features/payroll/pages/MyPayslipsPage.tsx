@@ -7,6 +7,7 @@ import { NoStaffProfileNotice } from "../../../components/feedback/NoStaffProfil
 import { isNoStaffProfileError, isSchoolRoleCode } from "../../../components/feedback/noStaffProfile";
 import { payrollService, type Payslip } from "../api/payrollService";
 import MyBankAccountSection from "./MyBankAccountSection";
+import MySalarySection from "./MySalarySection";
 
 export default function MyPayslipsPage() {
   const tenantId=useAppSelector((state)=>state.auth.user?.tenantId);
@@ -53,7 +54,8 @@ export default function MyPayslipsPage() {
   return <div className="app-page">
     <PageHeader title="My payslips" description="Only you can open payslips issued for your staff account."/>
     {error&&<ErrorState title="Payslip could not be opened" message={error} action={<Button variant="secondary" onClick={()=>void load()}>Try again</Button>}/>}
-    <Notice tone="info" inline>Every payslip view is recorded in the institution's salary-access audit. Institution Admins cannot change your personal payslip access.</Notice>
+    <Notice tone="info" inline>Every salary and payslip view is recorded in the institution's salary-access audit. Institution Admins cannot change your personal payslip access.</Notice>
+    <MySalarySection tenantId={tenantId}/>
     <MyBankAccountSection tenantId={tenantId}/>
     <Panel title="Your payslips" description="Payslips appear after the institution locks the relevant payroll month.">
       {rows.length===0?<EmptyState title="No payslips available" description="Your institution has not issued a locked-month payslip yet. Contact your institution Admin if you expected one."/>:

@@ -22,6 +22,17 @@ describe("routeForNotification", () => {
     expect(routeForNotification({ entityType: "RESULT_PUBLICATION" }, { userType: "GUARDIAN", canAny: none })).toBe("/guardian/portal");
   });
 
+  it("sends parents and students to their own notice and homework pages", () => {
+    const at = (entityType: string, userType: string) =>
+      routeForNotification({ entityType, entityId: "x1" }, { userType, canAny: none });
+    for (const userType of ["STUDENT", "GUARDIAN"])
+      expect(at("NOTICE_BULLETIN", userType)).toBe("/self-service?tab=notices");
+    expect(at("ASSIGNMENT", "STUDENT")).toBe("/student/portal?view=homework");
+    expect(at("ASSIGNMENT", "GUARDIAN")).toBe("/guardian/portal?view=homework");
+    expect(routeForNotification({ entityType: "ASSIGNMENT" }, { userType: "STAFF", canAny: all })).toBe("/academic/assignments");
+    expect(at("ASSIGNMENT", "STAFF")).toBe(ALL_NOTIFICATIONS_PATH);
+  });
+
   it("goes to the person's own notifications when they may not open the page or it has none", () => {
     expect(routeForNotification({ entityType: "APPROVAL_REQUEST", entityId: "r1" }, { canAny: none })).toBe(ALL_NOTIFICATIONS_PATH);
     expect(routeForNotification({ entityType: "SOMETHING_NEW" }, { canAny: all })).toBe(ALL_NOTIFICATIONS_PATH);

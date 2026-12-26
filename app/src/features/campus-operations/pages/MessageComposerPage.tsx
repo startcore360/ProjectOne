@@ -201,7 +201,9 @@ export default function MessageComposerPage() {
               options={audienceKindOptions} />
             <SelectField id="msg-audience-record" label="Choose audience" value={audienceId}
               onChange={(event) => setAudienceId(event.target.value)}
-              options={audienceOptions.map((item) => ({ value: item.value, label: item.label }))} />
+              options={audienceOptions.length
+                ? audienceOptions.map((item) => ({ value: item.value, label: item.label }))
+                : [{ value: "", label: "Nothing here you can write to" }]} />
             <SelectField id="msg-template" label="Message template" value={templateId}
               onChange={(event) => {
                 setTemplateId(event.target.value);
@@ -212,15 +214,19 @@ export default function MessageComposerPage() {
           </div>
           {templates.length === 0 && <Notice tone="info">No message templates are saved for this institution. Create one below before sending a group message.</Notice>}
           <Panel title="Create or update a template" description="Supported variables: {{child_name}}, {{class_name}}, {{program_name}}, {{semester_name}}.">
+            <div className="app-panel__body">
             <div className="app-form-grid">
-              <TextField id="msg-template-code" label="Template name" value={templateCode} onChange={(event) => setTemplateCode(event.target.value.toUpperCase())} maxLength={50} />
+              <TextField id="msg-template-code" label="Template name" value={templateCode} onChange={(event) => setTemplateCode(event.target.value.toUpperCase().replace(/ /g, "_"))} maxLength={50}
+                hint={/[^A-Z0-9_-]/.test(templateCode) ? undefined : "Letters, numbers, - and _ only. A space becomes _."}
+                error={/[^A-Z0-9_-]/.test(templateCode) ? "Use only letters, numbers, - and _." : undefined} />
               <SelectField id="msg-template-channel" label="Template channel" value={templateChannel}
                 onChange={(event) => setTemplateChannel(event.target.value as Channel)}
                 options={availableChannels.map((item) => ({ value: item, label: item.replace("_", " ") }))} />
               <TextField id="msg-template-subject" label="Subject (optional)" value={templateSubject} onChange={(event) => setTemplateSubject(event.target.value)} />
             </div>
             <TextAreaField id="msg-template-body" label="Template message" value={templateBody} onChange={(event) => setTemplateBody(event.target.value)} maxLength={4000} rows={4} />
-            <Button type="button" variant="secondary" disabled={!canSend || busy || !templateCode.trim() || !templateBody.trim()} busy={busy} onClick={() => void saveTemplate()}>Save template</Button>
+            <Button type="button" variant="secondary" disabled={!canSend || busy || !templateCode.trim() || /[^A-Z0-9_-]/.test(templateCode) || !templateBody.trim()} busy={busy} onClick={() => void saveTemplate()}>Save template</Button>
+            </div>
           </Panel>
         </div>}
         <div className="msg-channels">

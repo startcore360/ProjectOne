@@ -113,4 +113,14 @@ describe("CollectFeesPage", () => {
     expect(screen.getByRole("button", { name: "Record payment" })).toBeDisabled();
     expect(mocks.post).not.toHaveBeenCalled();
   });
+
+  it("BC-13: says why no student is found and what to do", async () => {
+    mocks.get.mockResolvedValue({ data: [] });
+    const user = userEvent.setup();
+    render(<MemoryRouter><CollectFeesPage /></MemoryRouter>);
+    expect(screen.queryByText(/has a fee invoice yet/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    expect(await screen.findByText(/No student has a fee invoice yet/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open Fee structures" })).toHaveAttribute("href", "/finance/structures");
+  });
 });

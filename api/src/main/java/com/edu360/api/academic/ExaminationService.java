@@ -583,7 +583,7 @@ public class ExaminationService {
                  WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
                 """, tenantId, request.examScheduleId());
         UUID institutionId = (UUID) offering.get("institution_id");
-        assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
+        boolean ownSectionsOnly = assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
         // EX-14 (decided 25 Dec 2026): marks open on the exam day, never before it.
         LocalDate examDate = date(offering.get("exam_date"));
         if (examDate != null && examDate.isAfter(today(tenantId))) {
@@ -603,6 +603,19 @@ public class ExaminationService {
         if (enrolled == null || enrolled == 0) {
             throw new BusinessRuleViolationException("MARKS_STUDENT_NOT_IN_CLASS",
                     "This student is not in the class for this paper, so marks cannot be entered.");
+        }
+        if (ownSectionsOnly) {
+            Integer taught = jdbc.queryForObject("""
+                    SELECT count(*) FROM app.student_enrollment e
+                     WHERE e.tenant_id = ? AND e.student_profile_id = ? AND e.academic_session_id = ?
+                       AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
+                       AND
+                    """ + TaughtSections.TEACHES_ENROLMENT, Integer.class, tenantId, request.studentProfileId(),
+                    offering.get("academic_session_id"), offering.get("course_offering_id"), actor.userAccountId());
+            if (taught == null || taught == 0) {
+                throw new BusinessRuleViolationException("MARKS_SECTION_NOT_TAUGHT",
+                        "You can only enter marks for students in the sections you teach this subject to.");
+            }
         }
         // School marks chain (migration 156): once a section's paper is sent for approval or approved, its marks
         // are frozen; a sent-back paper (REJECTED) opens them again for correction.
@@ -662,7 +675,8 @@ public class ExaminationService {
      * institution, and - unless they are an exam controller (EXAM_SCHEDULE_INTERNAL) - be allocated to the
      * paper's subject. A teacher who is not allocated is denied, so they never see another class's roster either.
      */
-    private void assertCanEnterMarksForOffering(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID courseOfferingId) {
+    /** Returns true when the caller is a teacher, limited to the sections they teach (CT-21); false for an exam controller. */
+    private boolean assertCanEnterMarksForOffering(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID courseOfferingId) {
         authorize(tenantId, actor, "MARKS_ENTER", institutionId);
         RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
         boolean examController = permissions.can(principal, "EXAM_SCHEDULE_INTERNAL",
@@ -679,6 +693,7 @@ public class ExaminationService {
                         "You can only enter marks for a subject you are allocated to teach.");
             }
         }
+        return !examController;
     }
 
     /**
@@ -694,7 +709,7 @@ public class ExaminationService {
                  WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
                 """, tenantId, examScheduleId);
         UUID institutionId = (UUID) offering.get("institution_id");
-        assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
+        boolean ownSectionsOnly = assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
         BigDecimal max = jdbc.queryForObject("SELECT max_marks FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?",
                 BigDecimal.class, tenantId, examScheduleId);
         List<Map<String, Object>> students = jdbc.queryForList("""
@@ -709,9 +724,13 @@ public class ExaminationService {
                  WHERE e.tenant_id = ? AND e.institution_id = ? AND e.academic_session_id = ?
                    AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
                    AND ( (?::uuid IS NOT NULL AND s.class_id = ?::uuid) OR (?::uuid IS NOT NULL AND s.semester_id = ?::uuid) )
+                   AND (NOT ?::boolean OR
+                """ + TaughtSections.TEACHES_ENROLMENT + """
+                   )
                  ORDER BY sp.full_name
                 """, examScheduleId, tenantId, institutionId, offering.get("academic_session_id"),
-                offering.get("class_id"), offering.get("class_id"), offering.get("semester_id"), offering.get("semester_id"));
+                offering.get("class_id"), offering.get("class_id"), offering.get("semester_id"), offering.get("semester_id"),
+                ownSectionsOnly, offering.get("course_offering_id"), actor.userAccountId());
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("maxMarks", max);
         LocalDate examDate = date(offering.get("exam_date"));

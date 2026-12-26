@@ -12,16 +12,18 @@ export type NavFeature = {
   page: string;
   /** Extra words people may type. */
   keywords?: string;
+  /** For an action that only some readers of the page may do: shown when the person holds one of these (CT-18). */
+  anyOf?: readonly string[];
 };
 
 export const TENANT_FEATURES: readonly NavFeature[] = [
-  { label: "Add a student", to: "/admin/students?add=1", page: "/admin/students", keywords: "new admit register enrol" },
-  { label: "Add students from a file", to: "/admin/students?import=1", page: "/admin/students", keywords: "import upload excel csv bulk" },
-  { label: "Reset a student's password or unlock their account", to: "/admin/students", page: "/admin/students", keywords: "login sign in locked forgot" },
-  { label: "Add a guardian to a student", to: "/admin/students", page: "/admin/students", keywords: "parent mother father" },
+  { label: "Add a student", to: "/admin/students?add=1", page: "/admin/students", keywords: "new admit register enrol", anyOf: ["USER_CREATE"] },
+  { label: "Add students from a file", to: "/admin/students?import=1", page: "/admin/students", keywords: "import upload excel csv bulk", anyOf: ["USER_BULK_UPLOAD"] },
+  { label: "Reset a student's password or unlock their account", to: "/admin/students", page: "/admin/students", keywords: "login sign in locked forgot", anyOf: ["USER_PASSWORD_RESET_UNLOCK"] },
+  { label: "Add a guardian to a student", to: "/admin/students", page: "/admin/students", keywords: "parent mother father", anyOf: ["GUARDIAN_LINK"] },
   { label: "Add a staff member", to: "/admin/staff?add=1", page: "/admin/staff", keywords: "new teacher employee hire join" },
   { label: "Give someone a role", to: "/admin/staff", page: "/admin/staff", keywords: "assign permission access" },
-  { label: "Reset a staff password or unlock their account", to: "/admin/staff", page: "/admin/staff", keywords: "login sign in locked forgot" },
+  { label: "Reset a staff password or unlock their account", to: "/admin/staff", page: "/admin/staff", keywords: "login sign in locked forgot", anyOf: ["USER_PASSWORD_RESET_UNLOCK"] },
   { label: "Change a staff member's status", to: "/admin/staff", page: "/admin/staff", keywords: "leave left inactive resign" },
   { label: "Create a role", to: "/admin/roles", page: "/admin/roles", keywords: "custom permission template" },
   { label: "Change what a role can do", to: "/admin/roles", page: "/admin/roles", keywords: "permissions edit reset default" },
@@ -42,7 +44,7 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Grading schemes", to: "/admin/setup/academic-governance?tab=grading", page: "/admin/setup/academic-governance", keywords: "grades grade scale marks percentage" },
   { label: "Curriculum and programme rules", to: "/admin/setup/academic-governance?tab=rules", page: "/admin/setup/academic-governance", keywords: "credits programme rules requirements" },
   { label: "Year-end promotions", to: "/admin/setup/academic-governance?tab=promotion", page: "/admin/setup/academic-governance", keywords: "promote next class year end" },
-  { label: "Academic years", to: "/calendar?tab=years", page: "/calendar", keywords: "session academic year term dates" },
+  { label: "Academic years", to: "/calendar?tab=years", page: "/calendar", keywords: "session academic year term dates", anyOf: ["CALENDAR_MASTER_SET"] },
   { label: "Delegations", to: "/approvals?tab=delegations", page: "/approvals", keywords: "delegate approver away leave hand over" },
   { label: "Grievances", to: "/governance?tab=grievances", page: "/governance", keywords: "complaint case" },
   { label: "Raise a grievance", to: "/governance?tab=raise", page: "/governance", keywords: "complaint report problem" },
@@ -58,10 +60,10 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "See your reports", to: "/executive-dashboard", page: "/executive-dashboard", keywords: "analytics numbers summary" },
   { label: "Request data export or deletion", to: "/tenant/data-protection", page: "/tenant/data-protection", keywords: "privacy retention" },
   { label: "Mark attendance", to: "/academic/attendance", page: "/academic/attendance", keywords: "register present absent class" },
-  { label: "Build the timetable", to: "/academic/timetable", page: "/academic/timetable", keywords: "periods schedule" },
+  { label: "Build the timetable", to: "/academic/timetable", page: "/academic/timetable", keywords: "periods schedule", anyOf: ["TIMETABLE_BUILD"] },
   { label: "See who checked in today", to: "/attendance/check-ins/review", page: "/attendance/check-ins/review", keywords: "staff attendance late" },
   { label: "Enter marks", to: "/academic/marks", page: "/academic/marks", keywords: "grades exam score" },
-  { label: "Publish results", to: "/academic/report-cards", page: "/academic/report-cards", keywords: "report card marksheet" },
+  { label: "Publish report cards", to: "/academic/report-cards", page: "/academic/report-cards", keywords: "results report card marksheet", anyOf: ["RESULT_PUBLISH"] },
   { label: "Promote students to the next year", to: "/academic/year-end", page: "/academic/year-end", keywords: "year end class move" },
   { label: "Create an admission cycle", to: "/admissions/cycles", page: "/admissions/cycles", keywords: "open applications" },
   { label: "Generate a merit list", to: "/admissions/merit", page: "/admissions/merit", keywords: "seats rank" },
@@ -71,11 +73,12 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Run payroll", to: "/admin/payroll", page: "/admin/payroll", keywords: "salary pay month" },
   { label: "Set a salary", to: "/admin/payroll", page: "/admin/payroll", keywords: "pay component template" },
   { label: "Issue a certificate", to: "/documents/certificates", page: "/documents/certificates", keywords: "bonafide transfer" },
-  { label: "Issue an ID card", to: "/documents/id-cards", page: "/documents/id-cards", keywords: "card print replace" },
+  { label: "Issue an ID card", to: "/documents/id-cards", page: "/documents/id-cards", keywords: "card print replace", anyOf: ["ID_CARD_ISSUE"] },
   { label: "Send a notice", to: "/notices", page: "/notices", keywords: "circular announce" },
   { label: "Send a message to parents", to: "/communications", page: "/communications", keywords: "sms whatsapp email" },
   { label: "Approve a request", to: "/approvals", page: "/approvals", keywords: "pending decision" },
-  { label: "Add a holiday or event", to: "/calendar?tab=events", page: "/calendar", keywords: "calendar academic year" },
+  { label: "Add a holiday or event", to: "/calendar?tab=events", page: "/calendar", keywords: "calendar academic year", anyOf: ["CALENDAR_LOCAL_SET"] },
+  { label: "Add or change the logo", to: "/admin/setup/logo", page: "/admin/setup/logo", keywords: "school college picture emblem branding" },
   { label: "Set the check-in location", to: "/admin/setup/check-in-location", page: "/admin/setup/check-in-location", keywords: "gps staff" },
   { label: "Lock a term", to: "/admin/setup/term-lock", page: "/admin/setup/term-lock", keywords: "close marks" },
   { label: "Raise a support request", to: "/support", page: "/support", keywords: "help ticket problem" },

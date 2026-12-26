@@ -748,3 +748,22 @@ describe("UserDetailPage", () => {
     });
   });
 });
+
+describe("BC-9: roles in the users list", () => {
+  it("shows each person's roles and filters by role", async () => {
+    vi.mocked(institutionService.listInstitutions).mockResolvedValue({ items: [] } as never);
+    vi.mocked(userManagementService.listUsers).mockResolvedValue({ data: { users: [
+      { ...sampleUser, roleNames: ["Class Teacher", "Librarian"] },
+      { ...sampleUser, userAccountId: "ua-2", displayName: "No Role Person", roleNames: [] },
+    ] } } as never);
+    renderList();
+    fireEvent.click(screen.getByRole("button", { name: /^Search$/i }));
+    expect(await screen.findByRole("cell", { name: "Class Teacher, Librarian" })).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "No role" })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "Librarian" } });
+    expect(screen.queryByText("No Role Person")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "__none__" } });
+    expect(screen.getByText("No Role Person")).toBeInTheDocument();
+    expect(screen.queryByText("Avery Admin")).not.toBeInTheDocument();
+  });
+});

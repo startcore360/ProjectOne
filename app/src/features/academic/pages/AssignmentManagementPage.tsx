@@ -30,6 +30,14 @@ type Assignment = {
   section_id: string;
 };
 
+/** What the server lets the caller set work for. ownOnly: a teacher, limited to what they teach (TPA-27). */
+type Choices = {
+  institutionId: string;
+  ownOnly: boolean;
+  failed?: boolean;
+  items: { sectionId: string; courseOfferingId: string; sectionName: string; subjectName: string }[];
+};
+
 export default function AssignmentManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const toast = useFeedback();
@@ -51,17 +59,45 @@ export default function AssignmentManagementPage() {
   const [actingId, setActingId] = useState("");
   const loadRef = useRef(0);
   const {
-    loading: lookupsLoading,
-    sectionOptions,
+    loading: listsLoading,
+    sectionOptions: allSections,
     offeringOptions,
     sectionNameById,
   } = useAcademicLookups(tenantId, institutionId, ["sections", "offerings"]);
 
+  const [loadedChoices, setChoices] = useState<Choices | null>(null);
+  const choices = loadedChoices?.institutionId === institutionId ? loadedChoices : null;
+  useEffect(() => {
+    if (!tenantId || !institutionId) return undefined;
+    let active = true;
+    api
+      .get<Choices>(`/api/tenants/${tenantId}/academic/assignments/choices`, { params: { institutionId } })
+      .then(({ data }) => {
+        if (active) setChoices({ ...data, institutionId });
+      })
+      .catch(() => {
+        if (active) setChoices({ institutionId, ownOnly: false, failed: true, items: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId]);
+  const lookupsLoading = listsLoading || (Boolean(institutionId) && !choices);
+  const taught = choices?.ownOnly ? choices.items : null;
+  const sectionOptions = taught
+    ? [...new Map(taught.map((item) => [item.sectionId, item.sectionName]))].map(([id, label]) => ({ id, label, classId: null }))
+    : allSections;
+
   // Only subjects of the chosen section's class can be set (QA-070); the database refuses any other pair.
   const sectionClassId = sectionOptions.find((item) => item.id === sectionId)?.classId;
-  const visibleOfferings = sectionId
-    ? offeringOptions.filter((item) => item.classId === sectionClassId)
-    : offeringOptions;
+  const visibleOfferings = taught
+    ? taught
+        .filter((item) => item.sectionId === sectionId)
+        .map((item) => ({ id: item.courseOfferingId, label: item.subjectName }))
+    : sectionId
+      ? offeringOptions.filter((item) => item.classId === sectionClassId)
+      : offeringOptions;
+  const noSubjectTaught = taught?.length === 0;
 
   const load = useCallback(async () => {
     if (!tenantId) return;
@@ -102,7 +138,9 @@ export default function AssignmentManagementPage() {
           ? "Maximum marks must be more than 0."
           : penaltyInvalid
             ? "The late penalty must be between 0 and 100."
-            : "";
+            : dueInPast
+              ? "Choose a later due date."
+              : "";
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -179,6 +217,15 @@ export default function AssignmentManagementPage() {
               {formError}
             </Notice>
           )}
+          {noSubjectTaught && (
+            <Notice tone="info">
+              You do not teach a subject yet, so there is nothing to set work for. Ask your Admin to give you a subject
+              for your class.
+            </Notice>
+          )}
+          {choices?.failed && (
+            <Notice tone="danger">Your subjects could not be loaded. Refresh the page and try again.</Notice>
+          )}
           <div className="app-form-grid">
             <InstitutionPicker
               id="assignment-institution"
@@ -201,7 +248,7 @@ export default function AssignmentManagementPage() {
                 setCourseOfferingId("");
               }}
               hint={
-                institutionId && !lookupsLoading && sectionOptions.length === 0
+                institutionId && !lookupsLoading && !taught && sectionOptions.length === 0
                   ? "No sections yet. Create one under Academic structure."
                   : undefined
               }
@@ -221,7 +268,7 @@ export default function AssignmentManagementPage() {
               disabled={!institutionId || lookupsLoading}
               onChange={(e) => setCourseOfferingId(e.target.value)}
               hint={
-                institutionId && !lookupsLoading && visibleOfferings.length === 0
+                institutionId && !lookupsLoading && !taught && visibleOfferings.length === 0
                   ? "No subjects are taught yet. Add one under Academic structure."
                   : undefined
               }
@@ -258,7 +305,7 @@ export default function AssignmentManagementPage() {
               type="datetime-local"
               required
               value={dueAt}
-              hint={dueInPast ? "This time has already passed." : undefined}
+              error={dueInPast ? "This time has already passed. Choose a later date and time." : undefined}
               onChange={(e) => setDueAt(e.target.value)}
             />
             <CheckboxField
@@ -320,7 +367,9 @@ export default function AssignmentManagementPage() {
             {rows.map((row) => (
               <tr key={row.assignment_id}>
                 <td>{row.title}</td>
-                <td>{sectionNameById.get(row.section_id) ?? "Section"}</td>
+                <td>{sectionNameById.get(row.section_id) ??
+                  taught?.find((item) => item.sectionId === row.section_id)?.sectionName ??
+                  "Section"}</td>
                 <td>{row.max_marks}</td>
                 <td>{formatDateTime(row.due_at)}</td>
                 <td>

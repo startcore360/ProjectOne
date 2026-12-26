@@ -66,6 +66,9 @@ export interface NoticeItem {
   institutionId?: string | null;
   requiresAcknowledgment?: boolean;
   acknowledged?: boolean;
+  /** Who the notice was written for, and the group's name such as "Grade 2 B". */
+  audienceKind?: string | null;
+  audienceLabel?: string | null;
 }
 
 export const selfServiceApi = {

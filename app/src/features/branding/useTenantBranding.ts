@@ -42,6 +42,14 @@ export function clearBrandingCache(tenantId?: string) {
   }
 }
 
+const reloadListeners = new Set<() => void>();
+
+/** After the logo changed: every place that shows it reads it again, without a page refresh. */
+export function reloadBranding(tenantId: string) {
+  clearBrandingCache(tenantId);
+  reloadListeners.forEach((listener) => listener());
+}
+
 async function fetchBranding(tenantId: string): Promise<CachedBranding | null> {
   try {
     const { data } = await api.get<Branding>(`/tenants/${tenantId}/branding`);
@@ -95,6 +103,15 @@ export function useTenantBranding(tenantId: string | null | undefined): TenantBr
   const [tenantName, setTenantName] = useState<string | null>(() => (tenantId ? nameOf(brandingCache.get(tenantId)) : null));
   const [tenantType, setTenantType] = useState<string | null>(() => (tenantId ? typeOf(brandingCache.get(tenantId)) : null));
   const [loading, setLoading] = useState<boolean>(() => !!tenantId && !brandingCache.has(tenantId));
+
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    const again = () => setTurn((old) => old + 1);
+    reloadListeners.add(again);
+    return () => {
+      reloadListeners.delete(again);
+    };
+  }, []);
 
   useEffect(() => {
     if (!tenantId) {
@@ -156,7 +173,7 @@ export function useTenantBranding(tenantId: string | null | undefined): TenantBr
       applied.forEach((name) => root.style.removeProperty(name));
       setLogoUrl(null);
     };
-  }, [tenantId]);
+  }, [tenantId, turn]);
 
   return { logoUrl, tenantName, tenantType, loading };
 }

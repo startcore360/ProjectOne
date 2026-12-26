@@ -41,7 +41,7 @@ export function PersonPhoto({ tenantId, person, profileId, name, canEdit, onKnow
     finally { setWork(""); }
   }
   async function remove() {
-    if (!(await confirm({ title: "Remove this photo?", message: `New ID cards of ${name} will have no photo. Cards already issued stay as they are.`, confirmLabel: "Remove photo", confirmTone: "danger" }))) return;
+    if (!(await confirm({ title: "Remove this photo?", message: `${name} will have no photo in their profile, their own account or on new ID cards. Cards already issued stay as they are.`, confirmLabel: "Remove photo", confirmTone: "danger" }))) return;
     setWork("Removing…"); setError("");
     try { await personPhotoApi.remove(tenantId, person, profileId); feedback.success("Photo removed."); setTurn((old) => old + 1); }
     catch (cause) { setError(feedback.formError(cause, "The photo was not removed. Try again.")); }

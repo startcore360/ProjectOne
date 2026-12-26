@@ -106,4 +106,25 @@ class SelfServiceNoticeAudienceTest {
         verify(jdbc).query(sql.capture(), any(RowMapper.class), eq(user), eq(tenant), anyString(), eq(user));
         assertThat(sql.getValue()).contains("n.audience_kind IN ('INSTITUTION','PARENTS')");
     }
+
+    /** CT-16: each notice says who it was written for. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void noticesCarryTheAudienceKindAndLabel() throws Exception {
+        java.sql.ResultSet row = mock(java.sql.ResultSet.class);
+        when(row.getString("audience_kind")).thenReturn("SECTION");
+        when(row.getString("audience_label")).thenReturn("Grade 2 B");
+        when(jdbc.query(anyString(), any(RowMapper.class), any(Object[].class))).thenAnswer(call ->
+                List.of(((RowMapper<Object>) call.getArgument(1)).mapRow(row, 0)));
+
+        var result = service.getNotices(tenant, user, UserType.STAFF);
+
+        assertThat(result).singleElement().satisfies(notice -> {
+            assertThat(notice.audienceKind()).isEqualTo("SECTION");
+            assertThat(notice.audienceLabel()).isEqualTo("Grade 2 B");
+        });
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).query(sql.capture(), any(RowMapper.class), any(Object[].class));
+        assertThat(sql.getValue()).contains("n.audience_kind", NoticeAudienceFilter.AUDIENCE_LABEL, "AS audience_label");
+    }
 }

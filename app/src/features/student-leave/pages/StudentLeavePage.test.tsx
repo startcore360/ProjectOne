@@ -70,6 +70,7 @@ describe("StudentLeavePage", () => {
     render(<StudentLeavePage />);
     const dialog = await openDialog();
     expect(within(dialog).getByText(/the class teacher decides/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/Longer: the class teacher first, then the Principal\./)).toBeInTheDocument();
     expect(within(dialog).queryByText(/mentor/)).not.toBeInTheDocument();
   });
 

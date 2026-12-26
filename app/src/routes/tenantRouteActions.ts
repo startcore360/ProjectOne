@@ -4,6 +4,8 @@ export const TENANT_ROUTE_ACTIONS = {
     // EX-28: the named class teacher gets MARKS_REVIEW_CLASS_TEACHER from the server; the Principal approves marks and timetables here.
     "MARKS_REVIEW_CLASS_TEACHER", "MARKS_APPROVE_PRINCIPAL", "EXAM_SCHEDULE_APPROVE"],
   community: ["COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT", "COMMUNITY_POST_APPROVE", "COMMUNITY_COMMENT_HIDE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP"],
+  // TPA-28. The menu and the page also need one of LOGO_ADMIN_ROLES; the server checks both.
+  institutionLogo: ["ID_CARD_TEMPLATE_MANAGE"],
   institutions: ["INSTITUTION_CREATE_DRAFT", "INSTITUTION_ACTIVATE", "PRINCIPAL_LEAVE_APPROVER_SET"],
   users: ["USER_VIEW", "USER_CREATE", "USER_EDIT", "USER_DEACTIVATE"],
   roles: ["ROLE_ASSIGN", "ROLE_CUSTOM_MANAGE"],
@@ -57,3 +59,6 @@ export const TENANT_ROUTE_ACTIONS = {
   feeCollection: ["PAYMENT_OFFLINE_RECORD"],
   feePayments: ["FEE_PAY_ONLINE"],
 } as const;
+
+/** The two roles that may set the logo of their school or college (TPA-28). */
+export const LOGO_ADMIN_ROLES: readonly string[] = ["SCHOOL_ADMIN", "COLLEGE_ADMIN"];

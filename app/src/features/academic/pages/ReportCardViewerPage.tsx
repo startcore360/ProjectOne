@@ -26,6 +26,10 @@ import {
 } from "../../institution-admin/api/institutionService";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
+
+/** A report card reference is the id printed on screens and links. */
+const REFERENCE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 type Card = {
   report_card_id: string;
   full_name: string;
@@ -247,7 +251,9 @@ function ClassReportCards({ tenantId, institutionId, onChanged }: { tenantId: st
   return (
     <Panel
       title="Class report cards"
-      description="Make the yearly report card for every student of a class from their approved marks, review it, then publish the class."
+      description={canPublish
+        ? "Make the yearly report card for every student of a class from their approved marks, review it, then publish the class."
+        : "Choose a class to see its students' yearly results."}
     >
       <div className="app-panel__body">
         <SelectField
@@ -380,6 +386,10 @@ export default function ReportCardViewerPage() {
       setError("Enter the report card reference before loading.");
       return;
     }
+    if (!REFERENCE.test(wanted)) {
+      setError("This is not a report card reference. Copy the full reference, or choose the student from the list.");
+      return;
+    }
     setLoading(true);
     setError("");
     setFeedback("");
@@ -481,7 +491,9 @@ export default function ReportCardViewerPage() {
     <div className="app-page">
       <PageHeader
         title="Results"
-        description="Make and publish yearly report cards for a class, or open one student's report card to print it."
+        description={canPublishResults
+          ? "Make and publish yearly report cards for a class, or open one student's report card to print it."
+          : "See the results of a class, or open one student's report card to print it."}
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {feedback && <Notice tone="success">{feedback}</Notice>}
@@ -528,7 +540,7 @@ export default function ReportCardViewerPage() {
             ))}
           </SelectField>
           <form
-            className="app-form"
+            className="report-card__find"
             onSubmit={(event) => {
               event.preventDefault();
               if (reportCardId.trim() && !loading) void load();

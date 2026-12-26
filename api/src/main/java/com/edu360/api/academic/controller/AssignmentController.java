@@ -37,6 +37,12 @@ public class AssignmentController {
         return service.list(tenantId, principal(auth, tenantId), institutionId, sectionId);
     }
 
+    /** TPA-27: the sections and subjects the caller may set work for. */
+    @GetMapping("/choices")
+    public Map<String, Object> choices(@PathVariable UUID tenantId, @RequestParam UUID institutionId, Authentication auth) {
+        return service.choices(tenantId, principal(auth, tenantId), institutionId);
+    }
+
     @PostMapping("/{assignmentId}/publication")
     public Map<String, Object> publish(@PathVariable UUID tenantId, @PathVariable UUID assignmentId, Authentication auth) {
         return service.changeStatus(tenantId, principal(auth, tenantId), assignmentId, "DRAFT", "PUBLISHED");

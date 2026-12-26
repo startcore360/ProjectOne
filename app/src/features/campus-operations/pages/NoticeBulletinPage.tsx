@@ -227,6 +227,9 @@ export default function NoticeBulletinPage() {
     .filter((notice) => !query.trim() || `${notice.title} ${notice.body}`.toLowerCase().includes(query.trim().toLowerCase()));
   const waitingForMe = canPublish ? items.filter((notice) => notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && notice.can_approve !== false) : [];
   const statusTone = (status: string) => status === "PUBLISHED" ? "success" : status === "PENDING_APPROVAL" ? "warning" : status === "REJECTED" ? "danger" : "neutral";
+  // CT-23: the button says what will really happen to this draft.
+  const draftNeedsApproval = (notice: NoticeType) =>
+    submitOnly || Boolean(notice.approval_required) || (classOnlyPublisher && !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(notice.audience_kind));
   // FN-48: who the notice goes to, on every card and for the approver.
   const audienceText = (notice: NoticeType) => {
     const kind = noticeAudienceOptions.find((option) => option.value === notice.audience_kind)?.label
@@ -333,7 +336,7 @@ export default function NoticeBulletinPage() {
                     <footer className="notice-card__footer">
                       {notice.status === "PUBLISHED" && <span className="notice-card__meta">{notice.requires_acknowledgment ? `Acknowledged by ${notice.read_receipt_count}` : "No acknowledgement asked"}</span>}
                       <span className="notice-card__actions">
-                        {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>{submitOnly ? "Send for approval" : "Publish draft"}</Button>}
+                        {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" onClick={() => void publishSavedDraft(notice)} busy={busy}>{draftNeedsApproval(notice) ? "Send for approval" : "Publish draft"}</Button>}
                         {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" variant="secondary" onClick={() => openEdit(notice)} disabled={busy}>Edit</Button>}
                         {notice.status === "DRAFT" && notice.created_by === currentUserId && canWrite && <Button size="sm" variant="tertiary" onClick={() => void discard(notice)} disabled={busy}>Discard</Button>}
                         {notice.status === "PENDING_APPROVAL" && notice.created_by !== currentUserId && canPublish && notice.can_approve !== false && <Button size="sm" onClick={() => { setApproveReason(""); setApproving(notice); }} busy={busy}>Approve and publish</Button>}
@@ -371,7 +374,7 @@ export default function NoticeBulletinPage() {
             {["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) &&
               <SelectField id="notice-audience-record" label="Choose audience" value={audienceId}
                 onChange={(event) => setAudienceId(event.target.value)}
-                options={audienceOptions.map((option) => ({ value: option.value, label: option.label }))} />}
+                options={[{ value: "", label: audienceOptions.length ? "Choose one" : "Nothing here you can write to" }, ...audienceOptions.map((option) => ({ value: option.value, label: option.label }))]} />}
             <TextField id="notice-expires-at" label="Expiry (optional)" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
           </div>
           {targetKind === "ROLE" && <RoleChecklist idPrefix="notice-target" legend="Optional role filter" hideWhenUnavailable tenantId={tenant} value={targetRoleCodes} onChange={setTargetRoleCodes} />}

@@ -85,4 +85,20 @@ class TimetableClashMessageTest {
         when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of(other(false, false, false)));
         assertThatCode(this::check).doesNotThrowAnyException();
     }
+
+    /** BC-1: publishing one period builds this SQL; "AND" once ran into the next word and every publish failed. */
+    @Test
+    void theClashQueryKeepsItsWordsApartForEveryKindOfCheck() {
+        when(jdbc.queryForList(anyString(), any(Object[].class))).thenReturn(List.of());
+        for (boolean publishedOnly : new boolean[] {true, false}) {
+            for (UUID run : new UUID[] {null, UUID.randomUUID()}) {
+                service.ensureNoClash(tenant, institution, session, UUID.randomUUID(), run, publishedOnly, ukgA, null, allocation,
+                        room, 1, 1, LocalTime.of(8, 0), LocalTime.of(9, 0), LocalDate.of(2027, 1, 1), null);
+            }
+        }
+        org.mockito.ArgumentCaptor<String> sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.Mockito.verify(jdbc, org.mockito.Mockito.times(4)).queryForList(sql.capture(), any(Object[].class));
+        org.assertj.core.api.Assertions.assertThat(sql.getAllValues()).allSatisfy(text ->
+                org.assertj.core.api.Assertions.assertThat(text).containsPattern("AND \\(?o\\.status=").doesNotContainPattern("ANDo|AND\\(o"));
+    }
 }

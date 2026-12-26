@@ -38,9 +38,59 @@ public class AssignmentService {
         this.objectMapper = objectMapper;
     }
 
+    private com.edu360.api.student.TeacherSectionAccess teachers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTeacherSectionAccess(com.edu360.api.student.TeacherSectionAccess teachers) { this.teachers = teachers; }
+
+    /**
+     * TPA-27: what the caller may set work for. A teacher gets ownOnly=true and only the sections and subjects they
+     * teach now. Other roles get ownOnly=false and no items: they choose from the full school lists.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> choices(UUID tenantId, TenantPrincipal actor, UUID institutionId) {
+        authorize(tenantId, actor, "ASSIGNMENT_CREATE", institutionId);
+        if (teachers == null || !teachers.isRestricted()) return Map.of("ownOnly", false, "items", List.of());
+        return Map.of("ownOnly", true, "items", jdbc.queryForList("""
+                SELECT DISTINCT al.section_id AS "sectionId", al.course_offering_id AS "courseOfferingId",
+                       concat_ws(' - ', COALESCE(sc.class_name, sem.label), sec.section_name) AS "sectionName",
+                       sub.subject_name AS "subjectName"
+                  FROM app.subject_allocation al
+                  JOIN app.staff_assignment sa ON sa.tenant_id=al.tenant_id AND sa.staff_assignment_id=al.staff_assignment_id
+                  JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                  JOIN app.section sec ON sec.tenant_id=al.tenant_id AND sec.section_id=al.section_id AND sec.status='ACTIVE'
+                  JOIN app.academic_session ses ON ses.tenant_id=sec.tenant_id AND ses.academic_session_id=sec.academic_session_id
+                  JOIN app.course_offering co ON co.tenant_id=al.tenant_id AND co.course_offering_id=al.course_offering_id
+                  JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+                 WHERE al.tenant_id=? AND al.institution_id=? AND sp.user_account_id=?
+                   AND al.status='ACTIVE' AND sa.status='ACTIVE' AND ses.status<>'CLOSED'
+                 ORDER BY "sectionName", "subjectName"
+                """, tenantId, institutionId, actor.userAccountId()));
+    }
+
+    private void requireTaughtSubject(UUID tenantId, TenantPrincipal actor, UUID sectionId, UUID courseOfferingId) {
+        if (teachers == null || !teachers.isRestricted()) return;
+        Boolean teaches = jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM app.subject_allocation al
+                  JOIN app.staff_assignment sa ON sa.tenant_id=al.tenant_id AND sa.staff_assignment_id=al.staff_assignment_id
+                  JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                 WHERE al.tenant_id=? AND al.section_id=? AND al.course_offering_id=? AND sp.user_account_id=?
+                   AND al.status='ACTIVE' AND sa.status='ACTIVE')
+                """, Boolean.class, tenantId, sectionId, courseOfferingId, actor.userAccountId());
+        if (!Boolean.TRUE.equals(teaches)) {
+            throw new BusinessRuleViolationException("ASSIGNMENT_SUBJECT_NOT_TAUGHT",
+                    "You can set work only for a subject you teach in this section. Ask your Admin to give you this subject.",
+                    "courseOfferingId");
+        }
+    }
+
     @Transactional
     public Map<String, Object> create(UUID tenantId, TenantPrincipal actor, CreateAssignmentRequest request) {
         authorize(tenantId, actor, "ASSIGNMENT_CREATE", request.institutionId());
+        requireTaughtSubject(tenantId, actor, request.sectionId(), request.courseOfferingId());
+        requireFutureDue(request.dueAt());
         UUID id = UUID.randomUUID();
         String rubric = request.rubricJson() == null || request.rubricJson().isBlank()
                 ? "[{\"criterion\":\"Overall\",\"weight\":100}]" : request.rubricJson();
@@ -59,12 +109,26 @@ public class AssignmentService {
         return get(tenantId, actor, id);
     }
 
+    /** CT-05: students cannot hand in work whose time is already over, so it is refused when saved and when published. */
+    private static void requireFutureDue(Instant dueAt) {
+        if (dueAt != null && dueAt.isBefore(Instant.now().minusSeconds(60))) {
+            throw new BusinessRuleViolationException("ASSIGNMENT_DUE_PASSED",
+                    "The due date has already passed. Create the assignment with a later due date.", "dueAt");
+        }
+    }
+
+    /** True for a teacher who neither wrote this work nor teaches (or is class teacher of) its section (CT-02). */
+    private boolean outsideOwnClasses(UUID tenantId, TenantPrincipal actor, Object teacherUserId, Object sectionId) {
+        return teachers != null && teachers.isRestricted() && !actor.userAccountId().equals(teacherUserId)
+                && !teachers.listableSections(tenantId, actor.userAccountId()).contains(sectionId);
+    }
+
     /** DRAFT to PUBLISHED, or PUBLISHED to CLOSED. Only the teacher who wrote it (QA-084). */
     @Transactional
     public Map<String, Object> changeStatus(UUID tenantId, TenantPrincipal actor, UUID assignmentId, String from, String to) {
         Map<String, Object> row;
         try {
-            row = jdbc.queryForMap("SELECT institution_id, teacher_user_id, status FROM app.assignment WHERE tenant_id = ? AND assignment_id = ?",
+            row = jdbc.queryForMap("SELECT institution_id, teacher_user_id, status, due_at FROM app.assignment WHERE tenant_id = ? AND assignment_id = ?",
                     tenantId, assignmentId);
         } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
             throw new ResourceNotFoundException("Assignment not found.");
@@ -79,6 +143,7 @@ public class AssignmentService {
             throw new BusinessRuleViolationException("ASSIGNMENT_STATUS_INVALID",
                     "DRAFT".equals(from) ? "Only a draft assignment can be published." : "Only a published assignment can be closed.");
         }
+        if ("PUBLISHED".equals(to) && row.get("due_at") instanceof java.sql.Timestamp due) requireFutureDue(due.toInstant());
         jdbc.update("UPDATE app.assignment SET status = ?, updated_by = ?, updated_at = now() WHERE tenant_id = ? AND assignment_id = ?",
                 to, actor.userAccountId(), tenantId, assignmentId);
         return get(tenantId, actor, assignmentId);
@@ -91,7 +156,7 @@ public class AssignmentService {
         // (or their linked child's) current section; before, this listed every assignment in the tenant, drafts too.
         boolean ownOnly = actor.userType() == com.edu360.api.identity.UserType.STUDENT
                 || actor.userType() == com.edu360.api.identity.UserType.GUARDIAN;
-        return jdbc.queryForList("""
+        List<Map<String, Object>> rows = jdbc.queryForList("""
                 SELECT assignment_id, institution_id, section_id, course_offering_id, teacher_user_id,
                        title, description, max_marks, due_at, allow_late_submission,
                        late_penalty_percent_per_day, rubric_json, status, created_at
@@ -111,6 +176,11 @@ public class AssignmentService {
                  ORDER BY due_at DESC
                 """, tenantId, institutionId, institutionId, sectionId, sectionId, ownOnly,
                 actor.userAccountId(), actor.userAccountId());
+        if (teachers == null || !teachers.isRestricted()) return rows;
+        // CT-02: a teacher sees their own work and the work of the sections they teach or are class teacher of.
+        java.util.Set<UUID> own = teachers.listableSections(tenantId, actor.userAccountId());
+        return rows.stream().filter(row -> actor.userAccountId().equals(row.get("teacher_user_id"))
+                || own.contains(row.get("section_id"))).toList();
     }
 
     @Transactional(readOnly = true)
@@ -138,6 +208,9 @@ public class AssignmentService {
                 }} : null, tenantId, assignmentId);
         if (row == null) throw new ResourceNotFoundException("Assignment not found.");
         authorizeAny(tenantId, actor, (UUID) row.get("institutionId"), "ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW", "TENANT_OVERSIGHT_VIEW");
+        if (outsideOwnClasses(tenantId, actor, row.get("teacherUserId"), row.get("sectionId"))) {
+            throw new ResourceNotFoundException("Assignment not found.");
+        }
         // FN-52: a student or parent may open only published work of their own (or linked child's) section.
         if ((actor.userType() == com.edu360.api.identity.UserType.STUDENT
                 || actor.userType() == com.edu360.api.identity.UserType.GUARDIAN)

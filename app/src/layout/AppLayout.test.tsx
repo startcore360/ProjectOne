@@ -359,3 +359,18 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     }
   });
 });
+
+describe("AppLayout search (CT-18)", () => {
+  beforeEach(() => {
+    mockSupportSession.isSupportSession = false;
+    mockSupportSession.session = null;
+  });
+
+  it.each([[true], [false]])("offers Publish report cards only with RESULT_PUBLISH (has it: %s)", (has) => {
+    mockCanTenantAny.mockImplementation((actions: string[]) => has || !actions.includes("RESULT_PUBLISH") || actions.length > 1);
+    renderLayout(UNIVERSITY_ADMIN);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "publish results" } });
+    // The report-card action shows only to a role that can publish.
+    expect(screen.queryAllByRole("option", { name: /Publish report cards/ })).toHaveLength(has ? 1 : 0);
+  });
+});

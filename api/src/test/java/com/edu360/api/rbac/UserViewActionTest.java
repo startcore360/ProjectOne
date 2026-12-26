@@ -238,4 +238,25 @@ class UserViewActionTest {
         verify(userAccountRepository).findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE);
         verify(userAccountRepository, never()).findAll();
     }
+
+    /** BC-9: the list carries each person's active roles, limited to the asked institution. */
+    @Test
+    void userView_listCarriesRoleNames() {
+        UserViewController controller = new UserViewController(org.mockito.Mockito.mock(PermissionEvaluatorService.class), userAccountRepository);
+        org.springframework.jdbc.core.JdbcTemplate jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        controller.setJdbcTemplate(jdbc);
+        UUID withRole = UUID.randomUUID(), without = UUID.randomUUID();
+        when(authentication.getPrincipal()).thenReturn(new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Admin", false));
+        when(userAccountRepository.findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(UserAccount.builder().id(new UserAccountId(TENANT_ID, withRole)).userType(UserType.STAFF).build(),
+                        UserAccount.builder().id(new UserAccountId(TENANT_ID, without)).userType(UserType.STAFF).build()));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("rd.role_name"), org.mockito.ArgumentMatchers.eq(TENANT_ID),
+                org.mockito.ArgumentMatchers.eq(INSTITUTION_ID), org.mockito.ArgumentMatchers.eq(INSTITUTION_ID)))
+                .thenReturn(List.of(java.util.Map.of("user_account_id", withRole, "role_name", "Class Teacher")));
+
+        var users = controller.listUsers(TENANT_ID, ScopeType.INSTITUTION, INSTITUTION_ID, null, authentication).getBody().users();
+
+        assertThat(users.get(0).roleNames()).containsExactly("Class Teacher");
+        assertThat(users.get(1).roleNames()).isEmpty();
+    }
 }

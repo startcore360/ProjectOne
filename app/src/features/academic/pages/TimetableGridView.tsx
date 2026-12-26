@@ -1293,8 +1293,7 @@ export default function TimetableGridView() {
       {!canBuild && (
         <Notice tone="info">
           You see only the published periods that apply to you. Adding, moving and publishing
-          periods is for the College Admin, School Admin, Head of Department and Department
-          Coordinator.
+          periods is done by your {institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE" ? "College Admin, Head of Department or Department Coordinator" : "School Admin"}.
         </Notice>
       )}
 
@@ -2051,7 +2050,7 @@ export default function TimetableGridView() {
                           onChange={(e) => setAllocSection(e.target.value)}
                         >
                           <option value="">Choose a class</option>
-                          {sections.map((item) => (
+                          {activeSections.map((item) => (
                             <option key={item.sectionId} value={item.sectionId}>
                               {sectionDisplayLabel(item, schoolClasses)}
                             </option>

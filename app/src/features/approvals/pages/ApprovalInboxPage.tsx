@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
 import {
@@ -229,7 +229,7 @@ export default function ApprovalInboxPage() {
   }, [tenantId, activeInstitutionId, canApproveNotices, currentUserId]);
 
   const loadInbox = useCallback(
-    async (preferredId?: string) => {
+    async (preferredId?: string, quiet = false) => {
       if (!tenantId) {
         setItems([]);
         setLoading(false);
@@ -238,7 +238,7 @@ export default function ApprovalInboxPage() {
         );
         return;
       }
-      setLoading(true);
+      if (!quiet) setLoading(true);
       setError("");
       try {
         const nextItems =
@@ -246,6 +246,8 @@ export default function ApprovalInboxPage() {
             ? await approvalDelegationService.listMyRequests(tenantId)
             : await approvalDelegationService.listInbox(tenantId);
         setItems(nextItems);
+        // BC-5: the open request is read again with the list, so both always show the same status.
+        setDetailVersion((value) => value + 1);
         setSelectedId((current) => {
           const target = preferredId || current || linkedId;
           // Never open another request in place of the one that was asked for.
@@ -255,6 +257,7 @@ export default function ApprovalInboxPage() {
             : (nextItems[0]?.approvalRequestId ?? "");
         });
       } catch {
+        if (quiet) return;
         setError(
           "The approval inbox could not be loaded. Check your connection and retry; contact your institution administrator if the problem continues.",
         );
@@ -276,24 +279,45 @@ export default function ApprovalInboxPage() {
     void loadInbox();
   }, [loadInbox, linkKey]);
 
+  // BC-5: coming back to this browser tab shows what was decided meanwhile. Not while a remark is typed or a
+  // decision is being sent.
+  const mayRefresh = !remark.trim() && !busy;
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible" && mayRefresh) void loadInbox(undefined, true);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [loadInbox, mayRefresh]);
+
+  useEffect(() => {
+    setRemark("");
+  }, [selectedId]);
+
+  const shownId = useRef("");
   useEffect(() => {
     let active = true;
     if (!tenantId || !selectedId) {
+      shownId.current = "";
       setRequest(null);
       return () => {
         active = false;
       };
     }
-    setDetailLoading(true);
+    // Reading the same request again keeps it on screen instead of flashing the loading view.
+    if (shownId.current !== selectedId) setDetailLoading(true);
     setDecisionError("");
-    setRemark("");
     approvalDelegationService
       .getApprovalRequest(tenantId, selectedId)
       .then((result) => {
-        if (active) setRequest(result);
+        if (!active) return;
+        shownId.current = selectedId;
+        setRequest(result);
       })
       .catch(() => {
-        if (active) setRequest(null);
+        if (!active) return;
+        shownId.current = "";
+        setRequest(null);
       })
       .finally(() => {
         if (active) setDetailLoading(false);
@@ -349,7 +373,6 @@ export default function ApprovalInboxPage() {
           : "Request rejected. The requester can read your remark.",
       );
       setRemark("");
-      setDetailVersion((value) => value + 1);
       await loadInbox();
     } catch (cause) {
       // Show the server's own reason when it gave one, so the approver knows what to fix.
@@ -377,7 +400,6 @@ export default function ApprovalInboxPage() {
     try {
       await approvalDelegationService.cancelRequest(tenantId, request.approvalRequestId);
       toast.success("Request cancelled.");
-      setDetailVersion((value) => value + 1);
       await loadInbox();
     } catch {
       setDecisionError(

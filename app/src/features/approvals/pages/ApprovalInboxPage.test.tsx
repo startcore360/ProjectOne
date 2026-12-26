@@ -269,4 +269,26 @@ describe("ApprovalInboxPage", () => {
     expect(screen.getByText("Reason: Wrong date")).toBeInTheDocument();
     expect(screen.queryByText("Draft only")).not.toBeInTheDocument();
   });
+
+  it("BC-5: Refresh, and coming back to the tab, show the new status of the open request", async () => {
+    const detail = (status: string) => ({
+      approvalRequestId: "r1", processCode: "SALARY_CHANGE_SCHOOL", status, currentStepNo: 1,
+      subject: { type: "SALARY_CHANGE_REQUEST", id: "s1", display: "Salary change · Asha Rao" },
+      steps: [{ stepNo: 1, approverRoleCode: "SCHOOL_PRINCIPAL", decision: status }],
+    }) as never;
+    renderPage(undefined, "/approvals?view=mine&request=r1");
+    await waitFor(() => expect(approvalDelegationService.getApprovalRequest).toHaveBeenCalled());
+    await screen.findByRole("button", { name: /refresh/i });
+
+    vi.mocked(approvalDelegationService.listMyRequests).mockResolvedValue([item({ requestStatus: "APPROVED" })]);
+    vi.mocked(approvalDelegationService.getApprovalRequest).mockResolvedValue(detail("APPROVED"));
+    const before = vi.mocked(approvalDelegationService.getApprovalRequest).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: /refresh/i }));
+    await waitFor(() => expect(vi.mocked(approvalDelegationService.getApprovalRequest).mock.calls.length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.getAllByText(/^Approved$/).length).toBeGreaterThan(1));
+
+    const again = vi.mocked(approvalDelegationService.getApprovalRequest).mock.calls.length;
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(vi.mocked(approvalDelegationService.getApprovalRequest).mock.calls.length).toBeGreaterThan(again));
+  });
 });

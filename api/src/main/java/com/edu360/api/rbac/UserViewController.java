@@ -92,7 +92,30 @@ public class UserViewController {
                     .toList();
         }
 
-        return ResponseEntity.ok(new UserListResponse(users));
+        return ResponseEntity.ok(new UserListResponse(withRoles(tenantId, institutionId, users)));
+    }
+
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(org.springframework.jdbc.core.JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    /** Everyone's active roles in one query. An institution's list shows roles held there or in the whole tenant, never another institution's. */
+    private List<UserSummaryResponse> withRoles(UUID tenantId, UUID institutionId, List<UserSummaryResponse> users) {
+        if (jdbc == null || users.isEmpty()) return users;
+        java.util.Map<UUID, List<String>> roles = new java.util.HashMap<>();
+        for (java.util.Map<String, Object> row : jdbc.queryForList("""
+                SELECT DISTINCT ura.user_account_id, rd.role_name
+                  FROM app.user_role_assignment ura
+                  JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                 WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND (ura.effective_to IS NULL OR ura.effective_to>now())
+                   AND (?::uuid IS NULL OR ura.institution_id IS NULL OR ura.institution_id=?::uuid)
+                 ORDER BY rd.role_name
+                """, tenantId, institutionId, institutionId)) {
+            roles.computeIfAbsent((UUID) row.get("user_account_id"), key -> new java.util.ArrayList<>()).add((String) row.get("role_name"));
+        }
+        return users.stream().map(u -> new UserSummaryResponse(u.userAccountId(), u.userType(), u.displayName(), u.email(),
+                u.mobile(), u.status(), roles.getOrDefault(u.userAccountId(), List.of()))).toList();
     }
 
     @GetMapping("/{userId}")

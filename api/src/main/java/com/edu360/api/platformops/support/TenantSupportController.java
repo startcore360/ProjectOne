@@ -53,7 +53,7 @@ public class TenantSupportController {
         permissionEvaluatorService.authorize(
                 new RbacPrincipal(principal.tenantId(), principal.userAccountId()),
                 "SUPPORT_TICKET_RAISE",
-                RbacScope.tenant(),
+                ownScope(principal),
                 RbacTarget.NONE);
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 supportService.raiseTicket(tenantId, req, principal.userAccountId(), principal.displayName()));
@@ -69,7 +69,7 @@ public class TenantSupportController {
         permissionEvaluatorService.authorize(
                 new RbacPrincipal(principal.tenantId(), principal.userAccountId()),
                 "SUPPORT_TICKET_RAISE",
-                RbacScope.tenant(),
+                ownScope(principal),
                 RbacTarget.NONE);
         return ResponseEntity.ok(supportService.listTicketsRaisedBy(tenantId, principal.userAccountId()));
     }
@@ -119,6 +119,11 @@ public class TenantSupportController {
                 RbacScope.tenant(),
                 RbacTarget.NONE);
         return ResponseEntity.ok(supportService.withdrawAccess(tenantId, grantId, principal.userAccountId()));
+    }
+
+    /** A ticket is personal, so the permission is checked where the caller's own role applies: a school role holds it at its school. */
+    private RbacScope ownScope(TenantPrincipal principal) {
+        return permissionEvaluatorService.ownScope(new RbacPrincipal(principal.tenantId(), principal.userAccountId()));
     }
 
     private TenantPrincipal requireTenantUser(UUID tenantId, Authentication auth) {

@@ -463,6 +463,30 @@ Four decisions by the user, 2026-12-25, after the "Exams bug log" and "Issues in
 - **Class teacher marks review:** being assigned as class teacher of a section is enough to review that section's marks. The `CLASS_TEACHER` role is not needed as well. This covers only the class teacher step of `MARKS_SCHOOL` and only the assigned section; nobody reviews marks they sent. When the class teacher is replaced, reviews that are still waiting move to the new one.
 - **Notices on Approvals:** the Approvals page lists notices waiting for the user and recently decided ones, with a link. Approving stays on the Notices page.
 
+### TPA-29 — Class teacher: guardians, who a teacher may write to, own marks, homework alerts (2026-12-26)
+Decisions by the user, 2026-12-26, after the "Class Teacher end-to-end test" report.
+- **Guardian details:** the Principal and the student's own class teacher may see a student's guardians. Adding and changing them still needs `GUARDIAN_LINK` (School or College Admin). D2 has no "view guardians" action, so the two roles are checked in `GuardianViewAccess`. **Extends the documents, flagged.**
+- **Who a teacher may write to:** notices and messages from a teacher role go only to sections they teach or are class teacher of. A whole class, semester or programme is allowed only when every section with students in it is their own. A college teacher may also write to their own department (`NOTICE_PUBLISH_CLASS_DEPT`); this is a reading of the rule, flagged. A parent whose account is not activated yet counts as a parent, not as staff. A teacher's class notice is still published without approval (QA-064).
+- **Marks (defect fix):** a teacher opens, enters and sends marks only for the sections or subject groups they teach that subject to. The exam controller is not limited.
+- **Absent in an exam:** counts as 0 in the total and the percentage, and the subject is shown as absent. This confirms how it already worked.
+- **Homework alerts:** parents with an active link get an in-app alert when homework for their child's section is published. Migration `sql/168`. Students are not alerted.
+- **Homework due date:** work whose due time has passed cannot be saved or published.
+
+### TPA-28 — The School or College Admin sets the logo (2026-12-26)
+Decision by the user, 2026-12-26.
+- The School Admin and the College Admin add, change and remove the logo of their own school or college. Until now only the platform team could (`TENANT_SETTINGS`, D2 row 205). The platform team still can. **Extends the documents, flagged.**
+- No new action code: the active role must be one of these two and hold `ID_CARD_TEMPLATE_MANAGE`. The Principal does not set the logo.
+- In a group of institutions the logo is shared, so the Admin of one institution cannot change it.
+- PNG only, up to 512 KB, with a virus check. The screen turns a JPG into a PNG. Colours stay with the platform team.
+- `sql/167` adds one function for this write; `edu_app` gets no write access to `platform.tenant`.
+
+### TPA-27 — Assignments by taught subject, and own approved salary (2026-12-26)
+Decisions by the user, 2026-12-26, after the tester report "bugs chart today".
+- **Assignments:** a teacher role creates assignments only for the sections and subjects given to them (subject allocation). The server refuses others. This is the document rule "Assigned subjects" for `ASSIGNMENT_CREATE`. Subjects are still created by the Admin.
+- **Class teacher and the timetable:** stays view only (`TIMETABLE_VIEW`), as in the documents.
+- **Own salary (extends, flagged):** staff see their own current approved salary on My payslips, with `SELF_SERVICE_VIEW`. The document text names only "own payslips". Waiting and rejected changes are not shown. Every view is recorded.
+- **Photos:** when an office role removes a photo, the photo that person uploaded themselves is removed too.
+
 ### TPA-26 — The Platform Owner can turn two-step login on or off for the whole application (2026-12-26)
 Decision by the user, 2026-12-26.
 - **Decision:** one switch on the platform Security screen (`SECURITY_POLICY_SET`, Product Owner only) controls two-step login for the platform and every tenant, production included. There is no per-user or per-role setting.

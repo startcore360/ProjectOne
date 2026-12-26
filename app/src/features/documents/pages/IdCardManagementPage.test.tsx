@@ -92,6 +92,14 @@ describe("IdCardManagementPage card designs", () => {
     await waitFor(() => expect(documentsApi.updateIdCardTemplate).toHaveBeenCalledWith("t1", "tpl1", 3, expect.objectContaining({ active: false, fieldsConfigJson: '{"showQr":false}' })));
   });
 
+  it("describes only viewing and replacement to someone who cannot issue or design", async () => {
+    access.actions = [];
+    vi.mocked(documentsApi.idCards).mockResolvedValue([]);
+    render(<IdCardManagementPage />);
+    expect(await screen.findByText("See the identity cards of students and staff, and ask for a replacement card.")).toBeInTheDocument();
+    expect(screen.queryByText(/Set up card designs/)).not.toBeInTheDocument();
+  });
+
   describe("issuing", () => {
     const student: IdCardTemplate = { ...template, templateId: "stu", name: "Student card", holderType: "STUDENT" };
     beforeEach(() => {

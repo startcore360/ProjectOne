@@ -222,7 +222,8 @@ public class FeeReadService {
               JOIN app.student_profile sp
                 ON sp.tenant_id=v.tenant_id AND sp.student_profile_id=v.student_profile_id
              WHERE v.tenant_id=:tenantId AND v.institution_id=:institutionId
-               AND (:term='' OR sp.full_name ILIKE '%' || :term || '%' OR sp.student_code ILIKE '%' || :term || '%')
+               AND (:term='' OR sp.full_name ILIKE '%' || :term || '%' OR sp.student_code ILIKE '%' || :term || '%'
+                    OR sp.admission_id ILIKE '%' || :term || '%')
              ORDER BY v.due_date, sp.full_name, v.installment_no
              LIMIT 500
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)

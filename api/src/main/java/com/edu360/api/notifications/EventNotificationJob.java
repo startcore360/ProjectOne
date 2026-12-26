@@ -97,6 +97,8 @@ public class EventNotificationJob {
     int sweep(UUID t, UUID actor) {
         int sent = 0;
         sent += guarded("approvals", () -> approvals(t));
+        guarded("approvals-closed", () -> closeDecidedApprovals(t, actor));
+        sent += guarded("homework", () -> homework(t, actor));
         sent += guarded("notices", () -> notices(t, actor));
         sent += guarded("results", () -> results(t, actor));
         sent += guarded("fees", () -> fees(t, actor));
@@ -172,6 +174,53 @@ public class EventNotificationJob {
         return n;
     }
 
+    /** CT-19: a "waiting for you" alert is closed and reworded once the request is decided or has moved to the next step. */
+    private int closeDecidedApprovals(UUID t, UUID actor) {
+        return jdbc.update("""
+                UPDATE app.notification n
+                   SET read_at=COALESCE(n.read_at, now()), updated_by=?,
+                       title=left('No longer waiting: ' || regexp_replace(n.title, '^[^:]*: ', ''), 200),
+                       body='This request has been decided or has moved to the next person. You do not need to do anything.'
+                  FROM app.approval_request r
+                 WHERE n.tenant_id=? AND n.trigger_code='APPROVAL_WAITING' AND n.entity_type='APPROVAL_REQUEST'
+                   AND n.title NOT LIKE 'No longer waiting: %'
+                   AND r.tenant_id=n.tenant_id AND r.approval_request_id=n.entity_id
+                   AND (r.status<>'PENDING' OR (n.dedupe_key LIKE 'approval-waiting-%' AND n.dedupe_key
+                        NOT LIKE 'approval-waiting-' || r.approval_request_id || '-' || r.current_step_no || '-%'))
+                """, actor, t);
+    }
+
+    // ---- homework ------------------------------------------------------------------------------------------
+
+    /** TPA-29: parents are told about new homework of their child's section. Status changes are the only updates to a row. */
+    private int homework(UUID t, UUID actor) {
+        int n = 0;
+        for (var r : jdbc.queryForList("""
+                SELECT a.assignment_id, a.institution_id, a.section_id, a.title, sub.subject_name,
+                       (a.due_at AT TIME ZONE tl.time_zone)::date AS due_on
+                  FROM app.assignment a
+                  JOIN app.tenant_local tl ON tl.tenant_id=a.tenant_id
+                  LEFT JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
+                  LEFT JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+                 WHERE a.tenant_id=? AND a.status='PUBLISHED' AND a.updated_at > now() - interval '3 days' AND a.due_at > now()
+                 ORDER BY a.updated_at LIMIT 200
+                """, t)) {
+            UUID id = (UUID) r.get("assignment_id");
+            UUID inst = (UUID) r.get("institution_id");
+            String subject = r.get("subject_name") == null ? "" : r.get("subject_name") + ": ";
+            String due = ((java.sql.Date) r.get("due_on")).toLocalDate().format(DAY);
+            for (var parent : childrenByGuardian(t, inst, (UUID) r.get("section_id")).entrySet()) {
+                String title = "New homework: " + subject + r.get("title");
+                notifier.notify(t, parent.getKey(), inst, "HOMEWORK_PUBLISHED",
+                        title.length() > 200 ? title.substring(0, 200) : title,
+                        "For " + parent.getValue() + ". Due on " + due + ". Open Homework to see it.",
+                        "ASSIGNMENT", id, actor, "NORMAL", "homework-" + id + "-" + parent.getKey());
+                n++;
+            }
+        }
+        return n;
+    }
+
     // ---- notices -------------------------------------------------------------------------------------------
 
     private int notices(UUID t, UUID actor) {
@@ -225,7 +274,7 @@ public class EventNotificationJob {
             boolean urgent = Boolean.TRUE.equals(r.get("is_urgent"));
             for (UUID user : cap(to)) {
                 notifier.notify(t, user, inst, "NOTICE_PUBLISHED", title,
-                        "A new notice has been published. Open Notices to read it.", "NOTICE_BULLETIN", id,
+                        "A new notice has been published. Open this alert to read it.", "NOTICE_BULLETIN", id,
                         actor, urgent ? "EMERGENCY" : "NORMAL", "notice-" + id + "-" + user);
                 n++;
             }

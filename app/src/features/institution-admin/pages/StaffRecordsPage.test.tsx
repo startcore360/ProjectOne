@@ -555,4 +555,21 @@ describe("StaffRecordsPage", () => {
     expect(screen.queryByRole("button", { name: "Add governance member" })).not.toBeInTheDocument();
     listTopUsers.mockRestore();
   });
+
+  it("BC-10: filters the staff list by role", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [
+        { ...staffMember, roleNames: ["Class Teacher"] },
+        { ...staffMember, id: "staff-2", staffCode: "ST-005", fullName: "Morgan Lee", roleNames: [] },
+      ],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 2 },
+    });
+    renderWithActions();
+    await screen.findByText("Taylor Reed");
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "Class Teacher" } });
+    expect(screen.queryByText("Morgan Lee")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Role"), { target: { value: "NONE" } });
+    expect(screen.getByText("Morgan Lee")).toBeInTheDocument();
+    expect(screen.queryByText("Taylor Reed")).not.toBeInTheDocument();
+  });
 });
