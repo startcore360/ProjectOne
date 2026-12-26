@@ -7,7 +7,6 @@ import {
   RoleWorkspace,
 } from "../components";
 import { GuardianChildSwitcher } from "../../user-management/components/common/GuardianChildSwitcher";
-import { PageHeader } from "../../../design-system/components";
 import ApplicantPortalPage from "../../admissions/pages/ApplicantPortalPage";
 import { renderGreeting, formatGreetingName } from "../../../utils/greeting";
 import { useSupportSession } from "../../support/useSupportSession";
@@ -43,10 +42,7 @@ export default function DashboardPage() {
   }
 
   if (user?.userType === "GUARDIAN") {
-    return <div className="app-page">
-      <PageHeader title={renderGreeting(user.displayName)} description="See how your child is doing: attendance, results, fees and school updates, all in one place." />
-      <GuardianChildSwitcher tenantId={user.tenantId ?? ""} value={selectedChildId} onChange={setSelectedChildId} />
-    </div>;
+    return <GuardianChildSwitcher tenantId={user.tenantId ?? ""} value={selectedChildId} onChange={setSelectedChildId} title={renderGreeting(user.displayName)} />;
   }
 
   if (user?.roleCode && roleDashboardByCode(user.roleCode)) {

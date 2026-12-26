@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import api from "../../services/axios";
-import { Badge, Button, ErrorState, MetricCard, Notice, PageHeader, Panel, SkeletonMetricCard, useConfirm } from "../../design-system/components";
+import { Badge, Button, ErrorState, Notice, Panel, SkeletonMetricCard, useConfirm } from "../../design-system/components";
+import { DashboardShell, KpiRow } from "../dashboard/components/kit";
 import "./SupportSessionDashboard.css";
 import type { SupportSessionState } from "./useSupportSession";
 
@@ -122,40 +123,29 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
   ];
 
   return (
-    <div className="app-page">
+    <DashboardShell
+      title="Support investigation overview"
+      subtitle={`View-only support session for ticket ${ticketNumber}`}
+      actions={
+        <Button variant="secondary" onClick={() => void endWithConfirm()}>
+          End support session
+        </Button>
+      }
+    >
       {dialog}
-      <PageHeader
-        title="Support investigation overview"
-        description={`You are in a view-only support session for ticket ${ticketNumber}. Use it to investigate the issue. Nothing can be changed.`}
-        actions={
-          <Button variant="secondary" onClick={() => void endWithConfirm()}>
-            End support session
-          </Button>
-        }
-      />
-
       <Notice tone="info" inline>
         <strong>Read-only mode is on.</strong> You are troubleshooting this tenant with the customer's permission. Nothing can be changed, and every read is recorded in the audit logs.
       </Notice>
 
-      <div className="kpi-grid support-kpis">
-        <MetricCard label="Ticket reference" value={ticketNumber} note="Customer authorization reference" />
-        <MetricCard
-          label="Time remaining"
-          value={timeRemaining || "Active"}
-          note={expiresAt ? `Expires at ${new Date(expiresAt).toLocaleTimeString()}` : "Session active"}
-        />
-        <MetricCard label="Access scope" value="Tenant read-only" note="Changes are blocked" />
-        {tenantName || !loading ? (
-          <MetricCard
-            label="Tenant"
-            value={tenantName || (tenantId ? `${tenantId.slice(0, 8)}…` : "Connected")}
-            note={tenantName && tenantId ? `ID: ${tenantId.slice(0, 8)}…` : "Active institution workspace"}
-          />
-        ) : (
-          <SkeletonMetricCard />
-        )}
-      </div>
+      <KpiRow cards={[
+        { key: "ticket", label: "Ticket reference", value: ticketNumber, context: "Customer authorization reference", icon: "shield" },
+        { key: "time", label: "Time remaining", value: timeRemaining || "Active", icon: "clock",
+          context: expiresAt ? `Expires at ${new Date(expiresAt).toLocaleTimeString()}` : "Session active" },
+        { key: "scope", label: "Access scope", value: "Read-only", context: "Changes are blocked", icon: "check-circle" },
+        { key: "tenant", label: "Tenant", icon: "home", status: tenantName || !loading ? "ready" : "loading",
+          value: tenantName || (tenantId ? `${tenantId.slice(0, 8)}…` : "Connected"),
+          context: tenantName && tenantId ? `ID: ${tenantId.slice(0, 8)}…` : "Active institution workspace" },
+      ]} />
 
       <div className="support-grid">
         <Panel title="Institution structure status" description="Current counts for this institution, shown to help with the investigation. This is view only.">
@@ -230,6 +220,6 @@ export function SupportSessionDashboard({ session, onEndSession }: SupportSessio
           End session and return to console
         </Button>
       </div>
-    </div>
+    </DashboardShell>
   );
 }

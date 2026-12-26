@@ -61,7 +61,7 @@ public class AuthController {
     @Operation(summary = "Sign in - which tenant or the platform is resolved from the request's hostname")
     public ResponseEntity<AuthTokenResponse> login(@Valid @RequestBody LoginRequest request,
                                                      HttpServletRequest httpRequest) {
-        rateLimits.checkLogin(request.getEmail(), httpRequest.getServerName(), httpRequest.getRemoteAddr());
+        rateLimits.checkLogin(request.getEmail(), httpRequest.getServerName(), com.edu360.api.security.ApiRateLimitFilter.clientIp(httpRequest));
         if (request.getRecoveryCode() != null && !request.getRecoveryCode().isBlank()) {
             // MFA-01: never returns tokens - it answers MFA_ENROLMENT_REQUIRED or an error.
             return ResponseEntity.ok(authService.loginWithRecoveryCode(httpRequest, request.getEmail(),
@@ -169,7 +169,7 @@ public class AuthController {
         }
         AuthUserResponse response = switch (authentication.getPrincipal()) {
             case TenantPrincipal tenant -> authService.currentTenantUser(tenant);
-            case PlatformPrincipal platform -> AuthUserResponse.fromPlatform(platform);
+            case PlatformPrincipal platform -> authService.currentPlatformUser(platform);
             case null, default -> null;
         };
         if (response == null) {

@@ -21,7 +21,13 @@ import org.springframework.stereotype.Component;
 
 import com.edu360.api.exception.ApiException;
 
-/** Tenant-aware rate limiting backed by SQL 97's atomic shared sliding-window function. */
+/**
+ * Tenant-aware rate limiting backed by the shared counter function of SQL 97 (corrected in SQL 166).
+ *
+ * WHY these numbers: every sign-in counts, also a correct one, and a two-step sign-in counts twice. A whole
+ * school often shares one public address, so the per-address limits are high and only stop floods. Wrong
+ * passwords are stopped earlier by Keycloak, which pauses an account after 5 failures.
+ */
 @Component
 public class RateLimitService {
     private static final String RATE_LIMIT_MESSAGE =
@@ -45,8 +51,8 @@ public class RateLimitService {
 
     public void checkLogin(String accountIdentifier, String host, String remoteAddress) {
         String tenantHost = safe(host);
-        boolean accountAllowed = consume("LOGIN_ACCOUNT", null, tenantHost + "|" + safe(accountIdentifier), 900, 5);
-        boolean addressAllowed = consume("LOGIN_ADDRESS", null, tenantHost + "|" + safe(remoteAddress), 900, 30);
+        boolean accountAllowed = consume("LOGIN_ACCOUNT", null, tenantHost + "|" + safe(accountIdentifier), 900, 20);
+        boolean addressAllowed = consume("LOGIN_ADDRESS", null, tenantHost + "|" + safe(remoteAddress), 900, 300);
         if (!accountAllowed) {
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
                     "Sign-in is temporarily paused because this account has had too many attempts. Wait 15 minutes and try again. "
@@ -61,22 +67,22 @@ public class RateLimitService {
 
     public void checkPasswordReset(UUID tenantId, UUID accountId, String remoteAddress) {
         checkPair("PASSWORD_RESET_ACCOUNT", accountId.toString(), 3600, 5,
-                "PASSWORD_RESET_ADDRESS", safe(remoteAddress), 3600, 20, tenantId);
+                "PASSWORD_RESET_ADDRESS", safe(remoteAddress), 3600, 200, tenantId);
     }
 
     public void checkFileUpload(UUID tenantId, UUID accountId, String remoteAddress) {
         checkPair("FILE_UPLOAD_ACCOUNT", accountId.toString(), 60, 30,
-                "FILE_UPLOAD_ADDRESS", safe(remoteAddress), 60, 60, tenantId);
+                "FILE_UPLOAD_ADDRESS", safe(remoteAddress), 60, 300, tenantId);
     }
 
     public void checkBulkImport(UUID tenantId, UUID accountId, String remoteAddress) {
-        checkPair("BULK_IMPORT_ACCOUNT", accountId.toString(), 3600, 5,
-                "BULK_IMPORT_ADDRESS", safe(remoteAddress), 3600, 15, tenantId);
+        checkPair("BULK_IMPORT_ACCOUNT", accountId.toString(), 3600, 30,
+                "BULK_IMPORT_ADDRESS", safe(remoteAddress), 3600, 100, tenantId);
     }
 
     public void checkMessageDispatch(UUID tenantId, UUID accountId, String remoteAddress) {
         checkPair("MESSAGE_DISPATCH_ACCOUNT", accountId.toString(), 60, 10,
-                "MESSAGE_DISPATCH_ADDRESS", safe(remoteAddress), 60, 30, tenantId);
+                "MESSAGE_DISPATCH_ADDRESS", safe(remoteAddress), 60, 100, tenantId);
     }
 
     public void checkPublicCertificate(String host, String remoteAddress) {

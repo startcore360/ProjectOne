@@ -20,14 +20,16 @@ type SectionDraft = { name: string; capacity: string };
 
 /**
  * WHAT: one screen to fix a class: its name, and each of its sections (rename, change size, archive, add one).
- * HOW: "Save changes" saves the name and every changed section. "Add a section" and "Archive" act at once;
- * Archive first asks "Are you sure?" inside this screen. Each save sends its own version (If-Match).
+ * HOW: "Save changes" saves the name and every changed section. "Add a section" and "Archive" both ask first
+ * inside this screen, then act. Each save sends its own version (If-Match).
  * WHY: a mistake in a class or its sections should be fixable from the class's own Edit button.
  */
 export function ClassEditModal({ tenantId, institutionId, schoolClass, sections, academicSessionId, onClose, onChanged }: Props) {
   const [className, setClassName] = useState(schoolClass.className);
   const [drafts, setDrafts] = useState<Record<string, SectionDraft>>({});
   const [confirmArchive, setConfirmArchive] = useState<SectionItem | null>(null);
+  /** The section name waiting for "Yes, add". Null until the person presses "Add a section". */
+  const [pendingAdd, setPendingAdd] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "save" | "add" | "archive">("");
   const [error, setError] = useState("");
   /** The changes waiting for "Yes, save". Null until the person presses Save. */
@@ -93,29 +95,39 @@ export function ClassEditModal({ tenantId, institutionId, schoolClass, sections,
       await onChanged();
       onClose();
     } catch (cause) {
+      // Keep what was typed, so nothing has to be entered again; the refresh brings the latest versions.
       setError(getApiErrorMessage(cause));
       await onChanged();
-      setDrafts({});
     } finally {
       setBusy("");
     }
   };
 
-  const addSection = async () => {
+  const newSectionCapacity = sections[sections.length - 1]?.capacity ?? 40;
+
+  /** First press: work out the next name and ask. */
+  const askToAdd = () => {
     if (!academicSessionId) return setError("Create the academic year first, then add sections.");
     const usesNumbers = sections.length > 0 && sections.every((s) => /^\d+$/.test(s.sectionName));
     const taken = new Set(sections.map((s) => s.sectionName.toUpperCase()));
     const next = autoSectionNames(MAX_BULK_SECTIONS, usesNumbers ? "numbers" : "letters").find((n) => !taken.has(n));
     if (!next) return setError(`A class can have at most ${MAX_BULK_SECTIONS} sections here.`);
+    setError("");
+    setPendingAdd(next);
+  };
+
+  const addSection = async (name: string) => {
+    if (!academicSessionId) return;
     setBusy("add");
     setError("");
     try {
       await institutionService.createSection(tenantId, institutionId, {
         academicSessionId,
         classId: schoolClass.classId,
-        sectionName: next,
-        capacity: sections[sections.length - 1]?.capacity ?? 40,
+        sectionName: name,
+        capacity: newSectionCapacity,
       });
+      setPendingAdd(null);
       await onChanged();
     } catch (cause) {
       setError(getApiErrorMessage(cause));
@@ -220,13 +232,26 @@ export function ClassEditModal({ tenantId, institutionId, schoolClass, sections,
               </div>
             );
           })}
-          {schoolClass.status === "ACTIVE" && (
-            <div className="app-inline-actions">
-              <Button type="button" variant="secondary" busy={busy === "add"} onClick={() => void addSection()}>
-                Add a section
-              </Button>
-            </div>
-          )}
+          {schoolClass.status === "ACTIVE" &&
+            (pendingAdd ? (
+              <Notice tone="warning">
+                Add section {pendingAdd} to {schoolClass.className}? It will allow {newSectionCapacity} students.{" "}
+                <span className="app-inline-actions">
+                  <Button type="button" size="sm" variant="secondary" onClick={() => setPendingAdd(null)}>
+                    No, go back
+                  </Button>
+                  <Button type="button" size="sm" busy={busy === "add"} onClick={() => void addSection(pendingAdd)}>
+                    Yes, add
+                  </Button>
+                </span>
+              </Notice>
+            ) : (
+              <div className="app-inline-actions">
+                <Button type="button" variant="secondary" onClick={askToAdd}>
+                  Add a section
+                </Button>
+              </div>
+            ))}
         </fieldset>
 
         {pendingChanges ? (

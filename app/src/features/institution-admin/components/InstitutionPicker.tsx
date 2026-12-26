@@ -11,6 +11,8 @@ export interface InstitutionPickerProps {
   label?: string;
   error?: string;
   disabled?: boolean;
+  /** The list is still on its way: say so instead of "No institutions yet" (EX-07). */
+  loading?: boolean;
   /** A filter is not required. Default true (a form field). */
   required?: boolean;
   /** Text of the empty choice when there are several institutions. */
@@ -37,6 +39,7 @@ export function InstitutionPicker({
   label = "Institution",
   error,
   disabled,
+  loading = false,
   required = true,
   emptyLabel = "Choose an institution",
   kinds,
@@ -68,7 +71,7 @@ export function InstitutionPicker({
       disabled={disabled || options.length === 0}
       onChange={(event) => onChange(event.target.value)}
     >
-      <option value="">{options.length === 0 ? "No institutions yet" : emptyLabel}</option>
+      <option value="">{options.length > 0 ? emptyLabel : loading ? "Loading…" : "No institutions yet"}</option>
       {options.map((item) => (
         <option key={item.institutionId} value={item.institutionId}>
           {item.institutionName} ({KIND_LABEL[item.institutionType] ?? item.institutionType})

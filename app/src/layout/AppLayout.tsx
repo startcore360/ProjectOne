@@ -36,6 +36,7 @@ import {
   personalNavigation,
   platformNavigation,
   studentNavigation,
+  STUDENT_LEAVE_PATH,
   guardianNavigation,
   supportSessionNavigation,
   tenantNavigation,
@@ -77,6 +78,21 @@ function useSearchGlow() {
     document.addEventListener("focusin", onIn);
     return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("focusout", onOut); document.removeEventListener("focusin", onIn); };
   }, []);
+}
+
+const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Campus", "Reports & help"];
+const FOLDED_GROUPS_KEY = "edu360-nav-closed-groups-v2";
+const FOLDED_GROUPS_SHORT_KEY = "edu360-nav-closed-groups-short";
+/** A menu with this many links or fewer is short enough to show in full. */
+const SHORT_MENU_MAX = 20;
+
+function readFoldedGroups(key: string, defaults: string[]): Set<string> {
+  try {
+    const stored = localStorage.getItem(key);
+    return new Set<string>(stored === null ? defaults : (JSON.parse(stored) as string[]));
+  } catch {
+    return new Set<string>(defaults);
+  }
 }
 
 /** Pages that sit under another menu item's address but belong to a different menu item. */
@@ -152,23 +168,12 @@ export default function AppLayout() {
   // Only the tenant's rarely used groups start folded. The platform console menu is short, so none of it is hidden (the
   // Security policy item used to sit inside a folded group and looked missing). The key is versioned so a saved choice
   // made under the old defaults does not keep hiding items.
-  const DEFAULT_CLOSED_GROUPS = ["Setup", "Governance", "Campus", "Reports & help"];
-  const [closedGroups, setClosedGroups] = useState<Set<string>>(() => {
-    try {
-      const stored = localStorage.getItem("edu360-nav-closed-groups-v2");
-      return new Set<string>(stored === null ? DEFAULT_CLOSED_GROUPS : (JSON.parse(stored) as string[]));
-    } catch {
-      return new Set<string>(DEFAULT_CLOSED_GROUPS);
-    }
-  });
-  const toggleGroup = (group: string) => {
-    setClosedGroups((prev) => {
-      const next = new Set(prev);
-      if (next.has(group)) next.delete(group); else next.add(group);
-      try { localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify([...next])); } catch { /* noop */ }
-      return next;
-    });
-  };
+  // A short menu (Librarian, Transport, teachers) starts fully open: there, "Campus" holds the person's main page and
+  // folding it made Library and Transport look missing. Its choices are saved separately from the long menu's.
+  const [foldedGroups, setFoldedGroups] = useState(() => ({
+    long: readFoldedGroups(FOLDED_GROUPS_KEY, DEFAULT_CLOSED_GROUPS),
+    short: readFoldedGroups(FOLDED_GROUPS_SHORT_KEY, []),
+  }));
 
   // User card ⋮ menu
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -405,7 +410,7 @@ export default function AppLayout() {
       : user?.userType === "GUARDIAN"
         ? guardianNavigation.filter(canSee)
         : isStudent
-        ? studentNavigation
+        ? studentNavigation.filter((item) => item.to !== STUDENT_LEAVE_PATH || canSee(item))
         : tenantNavigation(navLevel).filter(canSee);
 
   const baseFeatureNavigation = baseNavigation;
@@ -532,6 +537,14 @@ export default function AppLayout() {
     });
     return () => cancelAnimationFrame(frame);
   }, [location.key, navigation.length, updateNavOverflow]);
+  const menuLength = navigation.length <= SHORT_MENU_MAX ? "short" : "long";
+  const closedGroups = foldedGroups[menuLength];
+  const toggleGroup = (group: string) => {
+    const next = new Set(closedGroups);
+    if (next.has(group)) next.delete(group); else next.add(group);
+    try { localStorage.setItem(menuLength === "short" ? FOLDED_GROUPS_SHORT_KEY : FOLDED_GROUPS_KEY, JSON.stringify([...next])); } catch { /* noop */ }
+    setFoldedGroups((prev) => ({ ...prev, [menuLength]: next }));
+  };
   const pinnedItems = pinned.map((to) => navigation.find((item) => item.to === to)).filter((item): item is NavItem => Boolean(item));
   const importantNav = navigation.filter((item) => item.important).slice(0, 4);
   const moreNav = navigation.filter((item) => !importantNav.includes(item));

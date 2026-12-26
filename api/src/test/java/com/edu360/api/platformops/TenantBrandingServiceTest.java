@@ -49,14 +49,25 @@ class TenantBrandingServiceTest {
     @Mock private PlatformAuditWriter audit;
 
     private TenantBrandingService service;
+    private com.edu360.api.files.FileScanner.ScanResult scan = com.edu360.api.files.FileScanner.ScanResult.CLEAN;
     private final UUID tenantId = UUID.randomUUID();
     private final UUID planId = UUID.randomUUID();
     private Tenant tenant;
     private final PlatformPrincipal owner = new PlatformPrincipal(UUID.randomUUID(), PlatformRole.PRODUCT_OWNER, "po@x.test", false);
 
+    @Test
+    void logoIsNotSavedUnlessTheScannerSaysClean() {
+        for (var result : java.util.List.of(com.edu360.api.files.FileScanner.ScanResult.INFECTED, com.edu360.api.files.FileScanner.ScanResult.PENDING)) {
+            scan = result;
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.update(tenantId, PNG, null, null, false, owner))
+                    .hasMessageContaining("not used");
+        }
+        org.mockito.Mockito.verify(storage, org.mockito.Mockito.never()).store(any(), any(), any());
+    }
+
     @BeforeEach
     void setUp() {
-        service = new TenantBrandingService(tenants, plans, storage, audit);
+        service = new TenantBrandingService(tenants, plans, storage, audit, new com.edu360.api.files.SafeUpload(content -> scan));
         tenant = Tenant.builder().tenantId(tenantId).planId(planId).tenantName("Green Valley School").build();
         org.mockito.Mockito.lenient().when(tenants.findById(tenantId)).thenReturn(Optional.of(tenant));
     }

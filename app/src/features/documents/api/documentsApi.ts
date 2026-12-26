@@ -3,12 +3,16 @@ import api from "../../../services/axios";
 export type IdCardTemplate = {
   templateId: string; institutionId: string; name: string; layout: "PORTRAIT" | "LANDSCAPE";
   backgroundImageRef: string | null; fieldsConfigJson: string; status: string; rowVersion: number;
+  /** Whom the design is made for. Missing on an older server: treated as students. */
+  holderType?: "STUDENT" | "STAFF";
 };
 export type IdCard = {
   issuanceId: string; institutionId: string; userId: string; cardNumber: string;
   issueDate: string; expiryDate: string | null; status: string; qrToken: string;
   fullName: string; profileCode: string; institutionName: string; layout: "PORTRAIT" | "LANDSCAPE";
 };
+export type PersonWithoutPhoto = { profileId: string; fullName: string; profileCode: string };
+export type IdCardBatchCheck = { total: number; noPhoto: PersonWithoutPhoto[] };
 export type IdCardReplacement = {
   replacementId: string; originalIssuanceId: string; reason: string;
   status: string; replacementIssuanceId: string | null;
@@ -16,6 +20,8 @@ export type IdCardReplacement = {
 export type CertificateTemplate = {
   certificateTemplateId: string; institutionId: string; type: string;
   name: string; templateHtml: string; status: string; rowVersion: number;
+  /** The placed design; null for an older HTML certificate. */
+  designJson?: string | null;
 };
 export type RequestableStudent = { studentId: string; studentName: string; institutionId: string; institutionName: string };
 export type CertificateRequest = {
@@ -55,8 +61,11 @@ export const documentsApi = {
     api.post<IdCard>(`${root(tenantId)}/id-cards/issuances`, body).then(r => r.data),
   idCardBatchAudiences: (tenantId: string, institutionId: string, scopeType: "CLASS" | "SECTION" | "PROGRAM" | "SEMESTER") =>
     api.get<Array<{ value: string; label: string }>>(`${root(tenantId)}/id-cards/scope-options`, { params: { institutionId, scopeType } }).then(r => r.data),
-  issueIdCardBatch: (tenantId: string, body: { institutionId: string; scopeType: "CLASS" | "SECTION" | "PROGRAM" | "SEMESTER"; scopeId: string; templateId: string; expiryDate: string | null }) =>
+  issueIdCardBatch: (tenantId: string, body: { institutionId: string; scopeType: "CLASS" | "SECTION" | "PROGRAM" | "SEMESTER"; scopeId: string; templateId: string; expiryDate: string | null; acceptedWithoutPhoto?: string[] }) =>
     api.post<IdCard[]>(`${root(tenantId)}/id-cards/issuances/batch`, body).then(r => r.data),
+  /** Who in this group would get a card without a photo. Nothing is made. */
+  checkIdCardBatch: (tenantId: string, params: { institutionId: string; scopeType: string; scopeId: string; templateId: string }) =>
+    api.get<IdCardBatchCheck>(`${root(tenantId)}/id-cards/issuances/batch/check`, { params }).then(r => r.data),
   requestReplacement: (tenantId: string, issuanceId: string, body: object) =>
     api.post<IdCardReplacement>(`${root(tenantId)}/id-cards/issuances/${issuanceId}/replacements`, body).then(r => r.data),
   replacementRequests: (tenantId: string, institutionId: string) =>
@@ -79,6 +88,10 @@ export const documentsApi = {
     api.get<CertificateTemplate[]>(`${root(tenantId)}/certificates/templates`, { params: { institutionId } }).then(r => r.data),
   createCertificateTemplate: (tenantId: string, institutionId: string, body: object) =>
     api.post<CertificateTemplate>(`${root(tenantId)}/certificates/templates`, body, { params: { institutionId } }).then(r => r.data),
+  updateCertificateTemplate: (tenantId: string, templateId: string, expectedVersion: number, body: object) =>
+    api.put<CertificateTemplate>(`${root(tenantId)}/certificates/templates/${templateId}`, body, { params: { expectedVersion } }).then(r => r.data),
+  certificatePdf: (tenantId: string, issuanceId: string) =>
+    api.get<Blob>(`${root(tenantId)}/certificates/issuances/${issuanceId}/print.pdf`, { responseType: "blob" }).then(r => r.data),
   certificateRequests: (tenantId: string, institutionId: string) =>
     api.get<CertificateRequest[]>(`${root(tenantId)}/certificates/requests`, { params: { institutionId } }).then(r => r.data),
   requestCertificate: (tenantId: string, body: object) =>

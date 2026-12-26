@@ -4,7 +4,7 @@ import { userManagementService } from "../../../user-management/api/userManageme
 import { GovernanceUsersPanel } from "./GovernanceUsersPanel";
 
 vi.mock("../../../user-management/api/userManagementService", () => ({
-  userManagementService: { listTopUsers: vi.fn(), resetPassword: vi.fn(), updateUser: vi.fn() },
+  userManagementService: { listTopUsers: vi.fn(), resetPassword: vi.fn(), updateUser: vi.fn(), deactivateUser: vi.fn() },
 }));
 
 const renderPanel = () => render(<GovernanceUsersPanel tenantId="t-1" canAdd onAdd={() => {}} reloadKey={0} />);
@@ -66,6 +66,23 @@ describe("GovernanceUsersPanel", () => {
 
       await waitFor(() => expect(userManagementService.resetPassword).toHaveBeenCalledWith("t-1", "u2", null));
       expect(await screen.findByDisplayValue("Temp#Pass-9182")).toBeInTheDocument();
+    });
+
+    it("TPA-24: the owner deactivates a member after confirming; others see no such option", async () => {
+      vi.mocked(userManagementService.deactivateUser).mockResolvedValue({ data: {} } as never);
+      const { unmount } = render(<GovernanceUsersPanel tenantId="t-1" canAdd onAdd={() => {}} reloadKey={0} canEditDetails canDeactivate />);
+      await openRowMenu("Dev Shah");
+      fireEvent.click(screen.getByRole("menuitem", { name: "Deactivate" }));
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(/cannot be undone/)).toBeInTheDocument();
+      expect(userManagementService.deactivateUser).not.toHaveBeenCalled();
+      fireEvent.click(within(dialog).getByRole("button", { name: "Deactivate" }));
+      await waitFor(() => expect(userManagementService.deactivateUser).toHaveBeenCalledWith("t-1", "u2", null));
+      await waitFor(() => expect(userManagementService.listTopUsers).toHaveBeenCalledTimes(2));
+      unmount();
+      renderWithActions();
+      await openRowMenu("Dev Shah");
+      expect(screen.queryByRole("menuitem", { name: "Deactivate" })).not.toBeInTheDocument();
     });
 
     it("shows the permission error when the reset is refused (403)", async () => {

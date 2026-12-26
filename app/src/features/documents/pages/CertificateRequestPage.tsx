@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
+import DesignStudio, { type StudioResult } from "../designer/DesignStudio";
+import SavedDesigns from "../designer/SavedDesigns";
 import PrintableCertificate from "../components/PrintableCertificate";
 import {
   Form,
@@ -15,10 +17,6 @@ import { StudentPicker } from "../../students/components/StudentPicker";
 import { documentsApi, type CertificateIssuance, type CertificatePrepared, type CertificateRequest, type CertificateTemplate, type CertificateVerification, type RequestableStudent } from "../api/documentsApi";
 import "./documents.css";
 import { formatDateTime, formatDay } from "../../../utils/dateUtils";
-
-// Starting text for a new certificate. This is a printed document that gets stored and printed as
-// written, so it keeps fixed colours on purpose (paper does not follow the dark theme). Not a screen style.
-const defaultTemplate = `<main style="font-family:Georgia,serif;max-width:760px;margin:48px auto;padding:48px;border:8px double #1e3a8a;text-align:center;color:#172554"><h1>OFFICIAL CERTIFICATE</h1><h2>{{institutionName}}</h2><p>This certifies</p><h1>{{studentName}}</h1><p>{{academicGroupLabel}}: {{academicGroup}}</p><p>{{certificateType}} · {{certificateNumber}}</p><p>Issued: {{issueDate}}</p><p>{{verificationUrl}}</p></main>`;
 
 // Plain sentence for a failed request: the server's own sentence when it wrote one for people, else ours.
 const forStudent = (name?: string | null, classLabel?: string | null) => name ? `${name}${classLabel ? ` (${classLabel})` : ""}` : "";
@@ -75,16 +73,11 @@ export default function CertificateRequestPage() {
   const [templates, setTemplates] = useState<CertificateTemplate[]>([]);
   const [requests, setRequests] = useState<CertificateRequest[]>([]);
   const [issuances, setIssuances] = useState<CertificateIssuance[]>([]);
-  const [templateName, setTemplateName] = useState("Official certificate");
-  const [templateType, setTemplateType] = useState("BONAFIDE"), [templateHtml, setTemplateHtml] = useState(defaultTemplate);
   // One job per tab, so the page is no longer one very long stack of forms.
   const [tab, setTab] = useState("queue");
-  // Preview: the template with sample values filled in. Shown in a sandboxed frame (no scripts run).
-  const previewHtml = useMemo(() => {
-    const sample: Record<string, string> = { studentName: "Asha Rao", academicGroupLabel: "Class", academicGroup: "Grade 10 - A", programName: "Secondary", certificateNumber: "CERT-2026-0001", certificateType: templateType.replace(/_/g, " ").toLowerCase(), institutionName: "Your institution", issueDate: new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }), verificationUrl: "https://example.edu/verify/ABC123" };
-    return templateHtml.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => sample[key] ?? "");
-  }, [templateHtml, templateType]);
   const [prepared, setPrepared] = useState<CertificatePrepared | null>(null);
+  // The design screen: closed, a new design, or a saved one being changed.
+  const [studio, setStudio] = useState<{ template: CertificateTemplate | null } | null>(null);
   const [printHtml, setPrintHtml] = useState(""), [printTitle, setPrintTitle] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [verification, setVerification] = useState<CertificateVerification | null>(null);
@@ -102,21 +95,41 @@ export default function CertificateRequestPage() {
     } catch (e) { setError(messageOf(e, "We could not load the certificate records. Check your institution access and connection, then try again.")); }
     finally { setBusy(false); setListLoading(false); }
   }, [tenantId, institutionId, canRequest, canApprove, canPrepare, canTemplate, canOverride, canRevoke]);
-  useEffect(() => { setTemplates([]); setRequests([]); setIssuances([]); }, [institutionId]);
+  useEffect(() => { setTemplates([]); setRequests([]); setIssuances([]); setStudio(null); }, [institutionId]);
   // Records appear as soon as an institution is known; the button only refreshes them.
   useEffect(() => { if (canViewInternal) void load(); }, [load, canViewInternal]);
 
   function begin(keepNotice = false) { setBusy(true); setError(""); setFieldErrors({}); if (!keepNotice) setNotice(""); }
   function fail(e: unknown, fallback: string) { setFieldErrors(feedback.fieldErrors(e)); setError(messageOf(e, fallback)); }
 
-  async function createTemplate(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault(); if (!tenantId) return;
-    if (!templateName.trim()) { setFieldErrors({ name: "Enter a name for this template." }); return; }
+  async function saveDesign(result: StudioResult) {
+    if (!tenantId) return;
+    const template = studio?.template;
+    const body = { type: result.certificateType, name: result.name, designJson: result.designJson };
+    if (template) await documentsApi.updateCertificateTemplate(tenantId, template.certificateTemplateId, template.rowVersion, body);
+    else setTemplateId((await documentsApi.createCertificateTemplate(tenantId, institutionId, body)).certificateTemplateId);
+    setStudio(null); setError("");
+    setNotice(template ? "Design saved. New certificates will use it. Certificates already issued keep their old look." : "Design saved. Choose it when you request a certificate.");
+    await load();
+  }
+  async function changeDesign(work: () => Promise<unknown>, done: string) {
     begin();
+    try { await work(); setNotice(done); await load(); }
+    catch (err) { fail(err, "The design was not changed. Reload the page and try again."); } finally { setBusy(false); }
+  }
+  const templateBody = (t: CertificateTemplate) => ({ type: t.type, name: t.name, templateHtml: t.templateHtml || null, designJson: t.designJson ?? null });
+  async function downloadPdf(i: CertificateIssuance) {
+    if (!tenantId) return; begin();
     try {
-      const t = await documentsApi.createCertificateTemplate(tenantId, institutionId, { type: templateType, name: templateName, templateHtml });
-      setTemplateId(t.certificateTemplateId); setNotice("Certificate template created. Select it when you request a bonafide or transfer certificate."); await load();
-    } catch (err) { fail(err, "The certificate template could not be saved. Check the name and the template text, then try again."); } finally { setBusy(false); }
+      const address = URL.createObjectURL(await documentsApi.certificatePdf(tenantId, i.issuanceId));
+      const link = document.createElement("a");
+      link.href = address; link.download = `${i.certificateNumber}.pdf`; link.click();
+      window.setTimeout(() => URL.revokeObjectURL(address), 60_000);
+    } catch (err) {
+      // An older HTML certificate has no PDF. The error arrives as a file, so say what to do in our own words.
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setError(status === 422 ? "This certificate uses the older design, which has no PDF. Use Print instead." : messageOf(err, "The PDF could not be prepared. Try again."));
+    } finally { setBusy(false); }
   }
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!tenantId) return; begin();
@@ -126,7 +139,7 @@ export default function CertificateRequestPage() {
         ? "Request saved. Unpaid fees, library or transport dues, or a missing department clearance, block issuing. Clear the listed items or ask the authorised " + clearanceAuthority + " to record an override with a reason."
         : "Certificate request submitted. Follow its status in the request list.");
       setReason(""); await load();
-    } catch (err) { fail(err, "The certificate request could not be submitted. Check the student, template and reason, then try again."); } finally { setBusy(false); }
+    } catch (err) { fail(err, "The certificate request could not be submitted. Check the student, design and reason, then try again."); } finally { setBusy(false); }
   }
   async function requestYearEndTransfer(e: FormEvent<HTMLFormElement>) {
     e.preventDefault(); if (!tenantId) return; begin();
@@ -225,7 +238,7 @@ export default function CertificateRequestPage() {
 
   if (!tenantId) return <div className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></div>;
   const templateOf = (id: string) => templates.find((t) => t.certificateTemplateId === id);
-  const requestBlocker = !institutionId ? "Choose an institution first." : !studentId ? "Choose a student." : !templateId ? "Choose a template." : !reason.trim() ? "Write the reason." : "";
+  const requestBlocker = !institutionId ? "Choose an institution first." : !studentId ? "Choose a student." : !templateId ? "Choose a certificate design." : !reason.trim() ? "Write the reason." : "";
   return <div className="app-page">
     {dialog}
     {confirmDialog}
@@ -249,37 +262,22 @@ export default function CertificateRequestPage() {
     <Tabs ariaLabel="Certificate sections" activeId={tab} onChange={setTab} items={[
       { id: "queue", label: "Requests and issued" },
       ...(canRequest ? [{ id: "request", label: "New request" }] : []),
-      ...(canTemplate ? [{ id: "templates", label: "Templates" }] : []),
+      ...(canTemplate ? [{ id: "templates", label: "Designs" }] : []),
       ...(canDepartmentClearance ? [{ id: "clearance", label: "Clearance" }] : []),
       { id: "verify", label: "Verify a certificate" },
     ]} />
-    {tab === "templates" && canTemplate && <div className="docs-two-col">
-      <Panel title="Certificate templates">
-        <Form className="app-form" onSubmit={createTemplate} noValidate>
-          <div className="app-form-grid">
-            <TextField id="cert-template-name" label="Template name" required value={templateName} error={fieldErrors.name} onChange={(e) => { setTemplateName(e.target.value); clearField("name"); }} />
-            <SelectField id="cert-template-type" label="Type" value={templateType} error={fieldErrors.type} onChange={(e) => setTemplateType(e.target.value)}>
-              <option value="BONAFIDE">Bonafide</option><option value="TRANSFER_CERTIFICATE">Transfer certificate</option><option value="CONDUCT">Conduct</option><option value="DEGREE">Degree</option>
-            </SelectField>
-          </div>
-          <div className="docs-mono">
-            <TextAreaField id="cert-template-html" label="Template text (HTML)" rows={10} value={templateHtml} error={fieldErrors.templateHtml}
-              hint={"Tokens you can use: {{studentName}}, {{academicGroupLabel}}, {{academicGroup}}, {{programName}}, {{certificateNumber}}, {{certificateType}}, {{institutionName}}, {{issueDate}}, {{verificationUrl}}."}
-              onChange={(e) => { setTemplateHtml(e.target.value); clearField("templateHtml"); }} />
-          </div>
-          <div className="docs-form-actions"><Button type="submit" busy={busy}>Create template</Button></div>
-        </Form>
-        <div className="app-panel__body">
-          <h3 className="docs-item__title">Saved templates</h3>
-          {templates.length === 0
-            ? <p className="app-note">{listLoading ? "Loading templates…" : "No templates yet. Create one above."}</p>
-            : <ul className="app-stack">{templates.map((t) => <li key={t.certificateTemplateId}>{t.name} · {humanizeStatus(t.type)}</li>)}</ul>}
-        </div>
-      </Panel>
-      <Panel title="Live preview" description="How the certificate will look, with sample student details. Real details are filled in when it is issued.">
-        <div className="app-panel__body"><iframe title="Certificate template preview" sandbox="" srcDoc={previewHtml} className="docs-frame" /></div>
-      </Panel>
-    </div>}
+    {tab === "templates" && canTemplate && (studio
+      ? <DesignStudio key={studio.template?.certificateTemplateId ?? "new"} tenantId={tenantId} institutionId={institutionId} kind="CERTIFICATE" canTryReal={(canPrepare || canRequest) && canSearchStudents} onClose={() => setStudio(null)} onSave={saveDesign}
+          start={studio.template ? { name: studio.template.name, designJson: studio.template.designJson ?? "", certificateType: studio.template.type } : null} />
+      : <SavedDesigns tenantId={tenantId} institutionId={institutionId} kind="CERTIFICATE" loading={listLoading} busy={busy}
+          designs={templates.map((t) => ({ id: t.certificateTemplateId, name: t.name, about: humanizeStatus(t.type), active: t.status === "ACTIVE", version: t.rowVersion, designJson: t.designJson ?? "", certificateType: t.type }))}
+          onNew={() => { begin(); setBusy(false); setStudio({ template: null }); }}
+          onEdit={({ id }) => { begin(); setBusy(false); setStudio({ template: templateOf(id) ?? null }); }}
+          onCopy={({ id }) => { const t = templateOf(id)!;
+            void changeDesign(() => documentsApi.createCertificateTemplate(tenantId, institutionId, { ...templateBody(t), name: `${t.name.slice(0, 92)} (copy)` }), "Copy made. Press Change on it to make it your own."); }}
+          onSwitch={({ id, active }) => { const t = templateOf(id)!;
+            void changeDesign(() => documentsApi.updateCertificateTemplate(tenantId, id, t.rowVersion, { ...templateBody(t), active: !active }),
+              active ? "Design switched off. It can no longer be chosen for new requests." : "Design switched on."); }} />)}
     {tab === "clearance" && canDepartmentClearance && <Panel title={isCollege ? "Department equipment clearance" : "Items to return"} description={isCollege ? "Each active college department must record zero outstanding equipment before automated No-Dues can clear." : "Each active department must record zero items still to be returned by the student (for example lab kit or sports gear) before the No-Dues check can clear."}>
       <Form className="app-form-grid" onSubmit={recordDepartmentClearance} noValidate>
         <SelectField id="clearance-department" label="Department" required value={departmentId} error={fieldErrors.departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
@@ -312,8 +310,8 @@ export default function CertificateRequestPage() {
           : <SelectField id="request-student" label="Student" required value={studentId} error={fieldErrors.studentId} onChange={(e) => { setStudentId(e.target.value); const chosen = myStudents.find((item) => item.studentId === e.target.value); if (chosen) setInstitutionId(chosen.institutionId); }}>
             <option value="">Choose a student</option>{myStudents.map((item) => <option key={item.studentId} value={item.studentId}>{item.studentName} · {item.institutionName}</option>)}
           </SelectField>}
-        <SelectField id="request-template" label="Template" required value={templateId} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
-          <option value="">Select a template</option>{templates.map((t) => <option key={t.certificateTemplateId} value={t.certificateTemplateId}>{t.name} · {humanizeStatus(t.type)}</option>)}
+        <SelectField id="request-template" label="Certificate design" required value={templateId} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
+          <option value="">Select a design</option>{templates.filter((t) => t.status === "ACTIVE").map((t) => <option key={t.certificateTemplateId} value={t.certificateTemplateId}>{t.name} · {humanizeStatus(t.type)}</option>)}
         </SelectField>
         <div className="docs-span-all"><TextAreaField id="request-reason" label="Reason" required maxLength={1000} value={reason} error={fieldErrors.reason} onChange={(e) => { setReason(e.target.value); clearField("reason"); }} /></div>
         <div className="docs-form-actions">
@@ -369,6 +367,7 @@ export default function CertificateRequestPage() {
           </div>
           <div className="docs-item__actions">
             {(canPrepare || canRequest) && <Button size="sm" variant="secondary" onClick={() => void print(i)} busy={busy}>Print</Button>}
+            {(canPrepare || canRequest) && <Button size="sm" variant="secondary" onClick={() => void downloadPdf(i)} busy={busy}>Download PDF</Button>}
             {canRevoke && !i.revokedAt && <Button size="sm" variant="danger" onClick={() => void revoke(i)} busy={busy}>Revoke</Button>}
           </div>
         </li>)}</ul>}

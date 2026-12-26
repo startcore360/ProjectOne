@@ -21,6 +21,7 @@ vi.mock("../../platformAccess", async (importOriginal) => {
 vi.mock("../../api/platformTenantService", () => ({
   platformTenantService: { getTenants: vi.fn(), getProvisioning: vi.fn() },
 }));
+vi.mock("../../api/platformNotificationsApi", () => ({ platformNotificationsApi: { list: vi.fn(async () => []) } }));
 vi.mock("../../api/platformUserService", () => ({
   platformUserService: { getPlatformUsers: vi.fn() },
 }));
@@ -132,7 +133,9 @@ describe("ProductOwnerDashboard", () => {
 
     renderDashboard();
 
-    expect((await screen.findAllByText("Not available for your role")).length).toBeGreaterThanOrEqual(5);
+    expect((await screen.findAllByText("Not available for your role")).length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText("Pages you can open")).toBeInTheDocument();
+    expect(document.querySelectorAll(".po-kpis .kpi")).toHaveLength(4);
     expect(tenants.getTenants).not.toHaveBeenCalled();
     expect(ops.getReport).not.toHaveBeenCalled();
     expect(ops.listRecentAuditLogs).not.toHaveBeenCalled();

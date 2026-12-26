@@ -123,6 +123,7 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
     localStorage.setItem("edu360-sidebar-collapsed", "false");
     localStorage.removeItem("edu360-nav-closed-groups-v2");
+    localStorage.removeItem("edu360-nav-closed-groups-short");
     mockSupportSession.isSupportSession = false;
     mockSupportSession.session = null;
     mockCanTenantAny.mockReturnValue(false);
@@ -169,7 +170,6 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     expect(within(nav).queryByRole("link", { name: /Users & roles/i })).not.toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Timetable/i })).not.toBeInTheDocument();
     // The calendar is for everyone, so Setup stays but holds only the Calendar.
-    fireEvent.click(within(nav).getByRole("button", { name: "Setup" }));
     expect(within(nav).getByRole("link", { name: /Calendar/i })).toBeInTheDocument();
     expect(within(nav).queryByRole("link", { name: /Term lock/i })).not.toBeInTheDocument();
     // Overview needs no permission, so a role with almost nothing still has a way home.
@@ -217,6 +217,18 @@ describe("AppLayout navigation (one grouped menu for every role)", () => {
     fireEvent.click(within(nav).getByRole("button", { name: "People" }));
     expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups-v2") ?? "[]")).toContain("People");
     expect(within(nav).queryByRole("link", { name: /Roles & permissions/i })).not.toBeInTheDocument();
+  });
+
+  it("shows a short menu in full, even when a long menu was folded on this computer", () => {
+    mockCanTenantAny.mockImplementation((actions: readonly string[]) => actions.includes("BOOK_ISSUE_RETURN"));
+    localStorage.setItem("edu360-nav-closed-groups-v2", JSON.stringify(["Setup", "Campus"]));
+    renderLayout(UNIVERSITY_ADMIN);
+    const nav = sidebar();
+    expect(within(nav).getByRole("link", { name: /Library/i })).toBeInTheDocument();
+
+    fireEvent.click(within(nav).getByRole("button", { name: "Campus" }));
+    expect(within(nav).queryByRole("link", { name: /Library/i })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("edu360-nav-closed-groups-v2") ?? "[]")).toEqual(["Setup", "Campus"]);
   });
 
   it("never folds away the group that holds the page the person is on", () => {

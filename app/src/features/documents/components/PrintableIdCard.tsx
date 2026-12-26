@@ -13,7 +13,7 @@ export default function PrintableIdCard({ svg, title = "Printable identity card"
         sandbox=""
         className="h-[440px] w-full rounded-lg border border-[var(--color-border-divider)] bg-[var(--color-print-paper)]"
       />
-      <p className="mt-2 text-xs text-[var(--color-text-muted)]">The card preview is rendered in a sandboxed frame. Use the print control on the page to print the verified SVG.</p>
+      <p className="mt-2 text-xs text-[var(--color-text-muted)]">To print it at the real size, use Download PDF.</p>
     </section>
   );
 }

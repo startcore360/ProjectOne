@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, DataTable, EmptyState, ErrorState, Panel, SkeletonText } from "../../../design-system/components";
+import { useFeedback } from "../../../hooks";
+import api from "../../../services/axios";
 import { sharedGet } from "../api/sharedGet";
 import { formatDateTime } from "../../../utils/dateUtils";
 
@@ -53,14 +55,36 @@ function lineResult(line: ResultLine): { label: string; tone: "success" | "dange
  * pass or fail) with the total, percentage and grade — not one bare "Total marks" figure. Only approved
  * and published marks ever reach this endpoint; the server enforces own-record / linked-child access.
  */
-export function PublishedResultsFeed({ endpoint, title = "Published results", description, emptyMessage }: {
+export function PublishedResultsFeed({ endpoint, title = "Published results", description, emptyMessage, canDownload = false }: {
   endpoint: string; title?: string; description: string; emptyMessage: string;
+  /** EX-27: shows "Download PDF" on each result. The server gives only the student's own, or the linked child's, published results. */
+  canDownload?: boolean;
 }) {
   const [rows, setRows] = useState<PublishedResult[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState(false);
   const requestVersion = useRef(0);
+  const [downloading, setDownloading] = useState("");
+  const notify = useFeedback();
+
+  const download = async (row: PublishedResult) => {
+    if (!row.item_key) return;
+    setDownloading(row.item_key);
+    try {
+      const { data } = await api.get<Blob>(`${endpoint}/${row.item_key}/pdf`, { responseType: "blob" });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${(row.exam_name ?? "Result").replace(/[^\w -]+/g, "").trim() || "Result"}.pdf`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      notify.error("Could not download the PDF. Refresh the page and try again.");
+    } finally {
+      setDownloading("");
+    }
+  };
 
   const load = useCallback(async () => {
     const version = ++requestVersion.current;
@@ -146,6 +170,14 @@ export function PublishedResultsFeed({ endpoint, title = "Published results", de
                   {pct != null ? ` (${marks(pct)}%)` : ""}
                   {row.grade_letter ? <> · Grade <strong>{row.grade_letter}</strong></> : null}
                 </p>
+                {canDownload && row.item_key && (
+                  <div className="app-inline-actions">
+                    <Button size="sm" variant="secondary" busy={downloading === row.item_key} disabled={Boolean(downloading)}
+                      aria-label={`Download PDF of ${row.exam_name ?? "result"}`} onClick={() => void download(row)}>
+                      Download PDF
+                    </Button>
+                  </div>
+                )}
               </section>
             );
           })}

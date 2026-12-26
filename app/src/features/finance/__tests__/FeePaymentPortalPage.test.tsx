@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import FeePaymentPortalPage from "../pages/FeePaymentPortalPage";
 
 const mocks = vi.hoisted(() => ({
@@ -18,7 +18,7 @@ describe("FeePaymentPortalPage", () => {
     mocks.useAppSelector.mockReturnValue("tenant-123");
     mocks.get.mockImplementation((url: string) => {
       if (url.includes("/me/student-fee-accounts")) {
-        return Promise.resolve({ data: [{ accountId: "account-123", studentName: "Test Student", institutionName: "Test College" }] });
+        return Promise.resolve({ data: [{ accountId: "account-123", studentProfileId: "child-1", studentName: "Test Student", institutionName: "Test College" }] });
       }
       return Promise.resolve({ data: [
         { invoiceId: "installment-1", installmentNumber: 1, dueDate: "2026-12-01", outstandingAmount: 1200, status: "ISSUED" },
@@ -77,6 +77,58 @@ describe("FeePaymentPortalPage", () => {
     await user.click(screen.getByRole("button", { name: /Continue to payment/ }));
     await waitFor(() => expect(mocks.post).toHaveBeenCalledTimes(2));
     expect(mocks.post.mock.calls[1][1].requestKey).toBe(firstRequestKey);
+  });
+
+  describe("UX-05: opened from Pay fees", () => {
+    const twoChildren = () => mocks.get.mockImplementation((url: string) => Promise.resolve({ data:
+      url.includes("/me/student-fee-accounts")
+        ? [
+            { accountId: "account-1", studentProfileId: "child-1", studentName: "Asha", institutionName: "School" },
+            { accountId: "account-2", studentProfileId: "child-2", studentName: "Ravi", institutionName: "School" },
+          ]
+        : [1, 2].map((n) => ({ invoiceId: `${url.includes("account-2") ? "ravi" : "asha"}-${n}`, installmentNumber: n,
+            dueDate: "2027-01-10", outstandingAmount: 500 * n, status: "UNPAID" })) }));
+    afterEach(() => window.history.replaceState(null, "", "/"));
+
+    it("selects that child and instalment, loads without Refresh and shows a readable date", async () => {
+      twoChildren();
+      window.history.replaceState(null, "", "/guardian/payments?student=child-2&instalment=ravi-2");
+      render(<FeePaymentPortalPage />);
+      expect(await screen.findByText("Installment #2")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Student/)).toHaveValue("account-2");
+      const [first, second] = screen.getAllByRole("checkbox");
+      expect(first).not.toBeChecked();
+      expect(second).toBeChecked();
+      expect(screen.getAllByText(/Due 10 Jan 2027/)).toHaveLength(2);
+      expect(mocks.post).not.toHaveBeenCalled();
+    });
+
+    it("drops the linked instalment when the parent changes to another child", async () => {
+      const user = userEvent.setup();
+      twoChildren();
+      window.history.replaceState(null, "", "/guardian/payments?student=child-2&instalment=ravi-2");
+      render(<FeePaymentPortalPage />);
+      await screen.findByText("Installment #2");
+      await user.selectOptions(screen.getByLabelText(/^Student/), "account-1");
+      await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2));
+      screen.getAllByRole("checkbox").forEach((box) => expect(box).not.toBeChecked());
+    });
+
+    it("selects nobody for a child that is not in the list, or when there is a choice to make", async () => {
+      twoChildren();
+      window.history.replaceState(null, "", "/guardian/payments?student=someone-else&instalment=x");
+      render(<FeePaymentPortalPage />);
+      expect(await screen.findByLabelText(/^Student/)).toHaveValue("");
+      expect(mocks.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("selects the only child automatically and never ticks a paid instalment", async () => {
+      window.history.replaceState(null, "", "/guardian/payments?student=child-1&instalment=installment-2");
+      render(<FeePaymentPortalPage />);
+      expect(await screen.findByText("Installment #2")).toBeInTheDocument();
+      expect(screen.getByLabelText(/^Student/)).toHaveValue("account-123");
+      screen.getAllByRole("checkbox").forEach((box) => expect(box).not.toBeChecked());
+    });
   });
 
   it("does not allow a paid invoice to be selected", async () => {

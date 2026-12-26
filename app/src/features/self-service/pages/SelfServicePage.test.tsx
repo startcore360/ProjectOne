@@ -1,8 +1,10 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
+import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
+import tenantPermissionsReducer from "../../../store/slices/tenantPermissionsSlice";
 import { selfServiceApi } from "../api/selfServiceApi";
 import { notificationsApi } from "../../notifications/api/notificationsApi";
 import SelfServicePage from "./SelfServicePage";
@@ -28,9 +30,9 @@ vi.mock("../api/selfServiceApi", () => ({
   },
 }));
 
-function renderWithStore(ui: React.ReactElement) {
+function renderWithStore(ui: React.ReactElement, path = "/self-service") {
   const store = configureStore({
-    reducer: { auth: authReducer },
+    reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
   });
   store.dispatch(
     setUser({
@@ -45,7 +47,7 @@ function renderWithStore(ui: React.ReactElement) {
       mustChangePassword: false,
     })
   );
-  return render(<Provider store={store}>{ui}</Provider>);
+  return render(<Provider store={store}><MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter></Provider>);
 }
 
 describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
@@ -125,6 +127,13 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Campus is closed tomorrow.")).toBeInTheDocument();
       expect(screen.getByText(/Posted by: Registrar/i)).toBeInTheDocument();
     });
+  });
+
+  it("opens the notifications tab from the bell link, and a click on one marks it read", async () => {
+    renderWithStore(<SelfServicePage />, "/self-service?tab=notifications");
+    expect(screen.getByRole("tab", { name: /^Notifications/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(await screen.findByRole("link", { name: "Leave approved" }));
+    await waitFor(() => expect(notificationsApi.markRead).toHaveBeenCalledWith("tenant-1", "notif-1"));
   });
 
   it("switches to leaves tab and displays balances and requests", async () => {

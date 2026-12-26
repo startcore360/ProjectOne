@@ -58,6 +58,7 @@ public class ProfileService {
     private static final String STATUS_DELETED = "DELETED";
     private static final String SCAN_CLEAN = "CLEAN";
     private static final long MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+    private static final int MAX_PHOTO_SIDE = 1200;
     private static final List<String> ALLOWED_PHOTO_CONTENT_TYPES = List.of("image/jpeg", "image/png");
 
     private final UserAccountRepository userAccountRepository;
@@ -65,6 +66,7 @@ public class ProfileService {
     private final FileObjectRepository fileObjectRepository;
     private final LocalFileStorage fileStorage;
     private final AuditLogService auditLogService;
+    private final com.edu360.api.files.SafeUpload safeUpload;
 
     /** A-08: PROFILE_EDIT_OWN is checked at the user's own active scope. Set by Spring. */
     private com.edu360.api.rbac.PermissionEvaluatorService permissionEvaluatorService;
@@ -83,7 +85,7 @@ public class ProfileService {
      *  profile screen all agree on exactly which stored file counts as "the current photo". */
     public String resolvePhotoUrl(UUID tenantId, UUID userAccountId) {
         boolean hasPhoto = fileObjectRepository
-                .findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+                .findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                         tenantId, userAccountId, PHOTO_PURPOSE, STATUS_ACTIVE, SCAN_CLEAN)
                 .isPresent();
         return hasPhoto ? "/me/profile/photo" : null;
@@ -92,8 +94,8 @@ public class ProfileService {
     /**
      * Validates type/size, stores the bytes, ends any previous photo(s) this user had (status ->
      * DELETED, never a hard delete - same "ended, never removed" convention as
-     * UserRoleAssignment), then inserts the new ACTIVE file_object row. scanStatus is set CLEAN
-     * directly - see the class javadoc on why there is no real scan to wait for yet.
+     * UserRoleAssignment), then inserts the new ACTIVE file_object row. scanStatus is
+     * CLEAN because SafeUpload has already scanned the file and refuses anything else.
      */
     public ProfileResponse uploadTenantPhoto(TenantPrincipal principal, MultipartFile file) {
         if (file == null || file.isEmpty()) {
@@ -108,13 +110,15 @@ public class ProfileService {
 
         UUID tenantId = principal.tenantId();
         UUID userAccountId = principal.userAccountId();
-        byte[] content = readBytes(file);
+        // Scanned first, then drawn again: a photo is shown at once, so only a clear "clean" is good enough.
+        com.edu360.api.files.SafeUpload.Picture picture = safeUpload.picture(readBytes(file), MAX_PHOTO_BYTES, MAX_PHOTO_SIDE);
+        byte[] content = picture.bytes();
         String sha256 = sha256Hex(content);
         UUID newFileId = UUID.randomUUID();
         String storageKey = fileStorage.store(tenantId, newFileId, new ByteArrayInputStream(content));
 
         List<FileObject> previous = fileObjectRepository
-                .findByIdTenantIdAndUploadedByAndPurpose(tenantId, userAccountId, PHOTO_PURPOSE);
+                .findByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurpose(tenantId, userAccountId, PHOTO_PURPOSE);
         for (FileObject old : previous) {
             if (STATUS_ACTIVE.equals(old.getStatus())) {
                 old.setStatus(STATUS_DELETED);
@@ -128,7 +132,7 @@ public class ProfileService {
                 .purpose(PHOTO_PURPOSE)
                 .storageKey(storageKey)
                 .originalFilename(file.getOriginalFilename() != null ? file.getOriginalFilename() : "photo")
-                .contentType(file.getContentType())
+                .contentType(picture.contentType())
                 .sizeBytes(content.length)
                 .sha256(sha256)
                 .scanStatus(SCAN_CLEAN)
@@ -149,7 +153,7 @@ public class ProfileService {
      *  throws ResourceNotFoundException if they have none. */
     public StoredPhoto getTenantPhoto(TenantPrincipal principal) {
         FileObject fileObject = fileObjectRepository
-                .findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+                .findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                         principal.tenantId(), principal.userAccountId(), PHOTO_PURPOSE, STATUS_ACTIVE, SCAN_CLEAN)
                 .orElseThrow(() -> new ResourceNotFoundException("No profile photo set"));
         return new StoredPhoto(fileStorage.read(fileObject.getStorageKey()), fileObject.getContentType());

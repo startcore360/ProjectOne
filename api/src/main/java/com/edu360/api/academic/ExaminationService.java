@@ -9,6 +9,7 @@ import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -33,6 +34,8 @@ public class ExaminationService {
     @Transactional
     public Map<String, Object> createCycle(UUID tenantId, TenantPrincipal actor, ExamCycleRequest request) {
         authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", request.institutionId());
+        checkCycle(tenantId, request.institutionId(), request.academicSessionId(), null,
+                request.name(), request.startDate(), request.endDate());
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO app.exam_cycle
@@ -40,18 +43,186 @@ public class ExaminationService {
                  cycle_name, cycle_type, start_date, end_date, status, created_by, updated_by)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?)
                 """, tenantId, id, request.institutionId(), request.academicSessionId(), request.semesterId(),
-                request.name(), request.cycleType(), request.startDate(), request.endDate(),
+                request.name().trim(), request.cycleType(), request.startDate(), request.endDate(),
                 actor.userAccountId(), actor.userAccountId());
         return jdbc.queryForMap("SELECT * FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?", tenantId, id);
     }
 
+    private com.edu360.api.time.TenantClock tenantClock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTenantClock(com.edu360.api.time.TenantClock clock) { this.tenantClock = clock; }
+
+    private LocalDate today(UUID tenantId) {
+        return tenantClock != null ? tenantClock.today(tenantId)
+                : LocalDate.now(com.edu360.api.time.TenantClock.DEFAULT_ZONE);
+    }
+
+    /**
+     * EX-01 / EX-02: an exam cycle must sit inside its academic year, and a school cannot have two cycles with the
+     * same name in one year. {@code cycleId} is the cycle being edited, or null for a new one.
+     */
+    private void checkCycle(UUID tenantId, UUID institutionId, UUID sessionId, UUID cycleId, String name,
+            LocalDate start, LocalDate end) {
+        if (name == null || name.isBlank()) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_NAME_REQUIRED", "Enter a name for this exam cycle.", "name");
+        }
+        if (name.trim().length() > 120) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_NAME_TOO_LONG", "Use 120 characters or fewer for the name.", "name");
+        }
+        if (start == null) throw new BusinessRuleViolationException("EXAM_CYCLE_DATES_REQUIRED", "Choose the start date.", "startDate");
+        if (end == null) throw new BusinessRuleViolationException("EXAM_CYCLE_DATES_REQUIRED", "Choose the end date.", "endDate");
+        if (end.isBefore(start)) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_DATES_INVALID",
+                    "The end date must be the same day as, or after, the start date.", "endDate");
+        }
+        // Taking the academic year's row lock makes two quick clicks wait for each other, so the second one sees
+        // the first cycle in the duplicate check below.
+        List<Map<String, Object>> sessions = jdbc.queryForList("""
+                SELECT session_label, start_date, end_date FROM app.academic_session
+                 WHERE tenant_id = ? AND academic_session_id = ? AND (institution_id IS NULL OR institution_id = ?)
+                   FOR UPDATE
+                """, tenantId, sessionId, institutionId);
+        if (sessions.isEmpty()) {
+            throw new BusinessRuleViolationException("EXAM_SESSION_NOT_FOUND",
+                    "Choose an academic year that belongs to this institution.", "academicSessionId");
+        }
+        LocalDate from = date(sessions.get(0).get("start_date"));
+        LocalDate to = date(sessions.get(0).get("end_date"));
+        if ((from != null && start.isBefore(from)) || (to != null && end.isAfter(to))) {
+            boolean startWrong = (from != null && start.isBefore(from)) || (to != null && start.isAfter(to));
+            throw new BusinessRuleViolationException("EXAM_CYCLE_OUTSIDE_SESSION",
+                    "The dates must be inside the academic year " + sessions.get(0).get("session_label") + ", which runs from "
+                            + words(from) + " to " + words(to) + ".", startWrong ? "startDate" : "endDate");
+        }
+        Integer same = jdbc.queryForObject("""
+                SELECT count(*) FROM app.exam_cycle
+                 WHERE tenant_id = ? AND institution_id = ? AND academic_session_id = ? AND status <> 'CANCELLED'
+                   AND lower(btrim(cycle_name)) = lower(btrim(?)) AND (?::uuid IS NULL OR exam_cycle_id <> ?::uuid)
+                """, Integer.class, tenantId, institutionId, sessionId, name, cycleId, cycleId);
+        if (same != null && same > 0) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_DUPLICATE",
+                    "An exam cycle with this name already exists in this academic year. Open that one, or use a different name.", "name");
+        }
+    }
+
+    /** One exam cycle, locked for the change that follows. Only a draft may be edited or deleted (EX-03). */
+    private Map<String, Object> draftCycle(UUID tenantId, TenantPrincipal actor, UUID cycleId, Integer expectedVersion) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT institution_id, academic_session_id, status, row_version, start_date, end_date
+                  FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ? FOR UPDATE
+                """, tenantId, cycleId);
+        if (rows.isEmpty()) throw new ResourceNotFoundException("Exam cycle not found.");
+        Map<String, Object> cycle = rows.get(0);
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", (UUID) cycle.get("institution_id"));
+        requireEditable(String.valueOf(cycle.get("status")), false);
+        requireVersion(cycle, expectedVersion);
+        return cycle;
+    }
+
+    private static void requireVersion(Map<String, Object> row, Integer expectedVersion) {
+        if (expectedVersion != null && ((Number) row.get("row_version")).intValue() != expectedVersion) {
+            throw new BusinessRuleViolationException("VERSION_CONFLICT",
+                    "Someone else changed this while you had it open. Reload the page and try again.");
+        }
+    }
+
+    /** EX-05: says why the timetable is locked, instead of "not found". */
+    private static void requireEditable(String status, boolean addingPaper) {
+        if ("DRAFT".equals(status) || (addingPaper && "SCHEDULED".equals(status))) return;
+        throw new BusinessRuleViolationException("EXAM_CYCLE_LOCKED", switch (status) {
+            case "PENDING_APPROVAL" -> "This timetable is waiting for approval, so it is locked. "
+                    + "To change it, cancel the request in Approvals or ask the approver to send it back.";
+            case "SCHEDULED" -> "This timetable is already approved, so it cannot be changed or deleted.";
+            default -> "This exam cycle is closed, so its timetable cannot be changed.";
+        });
+    }
+
     @Transactional
-    public Map<String, Object> schedule(UUID tenantId, TenantPrincipal actor, ExamScheduleRequest request) {
-        UUID institutionId = jdbc.query("""
-                SELECT institution_id FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ? AND status IN ('DRAFT','SCHEDULED')
-                """, rs -> rs.next() ? rs.getObject(1, UUID.class) : null, tenantId, request.examCycleId());
-        if (institutionId == null) throw new ResourceNotFoundException("Exam cycle not found or no longer editable.");
-        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+    public Map<String, Object> updateCycle(UUID tenantId, TenantPrincipal actor, UUID cycleId, ExamCycleUpdateRequest request) {
+        Map<String, Object> cycle = draftCycle(tenantId, actor, cycleId, request.rowVersion());
+        checkCycle(tenantId, (UUID) cycle.get("institution_id"), (UUID) cycle.get("academic_session_id"), cycleId,
+                request.name(), request.startDate(), request.endDate());
+        if (request.cycleType() == null || !List.of("INTERNAL", "MID_TERM", "FINAL_SEMESTER").contains(request.cycleType())) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_TYPE_INVALID", "Choose the type of exam.", "cycleType");
+        }
+        Integer outside = jdbc.queryForObject("""
+                SELECT count(*) FROM app.exam_schedule
+                 WHERE tenant_id = ? AND exam_cycle_id = ? AND (exam_date < ? OR exam_date > ?)
+                """, Integer.class, tenantId, cycleId, request.startDate(), request.endDate());
+        if (outside != null && outside > 0) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_PAPERS_OUTSIDE",
+                    outside + (outside == 1 ? " paper is" : " papers are")
+                            + " outside these dates. Change or remove those papers first.", "startDate");
+        }
+        jdbc.update("""
+                UPDATE app.exam_cycle SET cycle_name = ?, cycle_type = ?, start_date = ?, end_date = ?,
+                       updated_at = now(), updated_by = ?, row_version = row_version + 1
+                 WHERE tenant_id = ? AND exam_cycle_id = ?
+                """, request.name().trim(), request.cycleType(), request.startDate(), request.endDate(),
+                actor.userAccountId(), tenantId, cycleId);
+        return jdbc.queryForMap("SELECT * FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?", tenantId, cycleId);
+    }
+
+    /** Deletes a draft cycle with its papers and invigilators. Refused once anything real hangs on it. */
+    @Transactional
+    public void deleteCycle(UUID tenantId, TenantPrincipal actor, UUID cycleId, Integer expectedVersion) {
+        draftCycle(tenantId, actor, cycleId, expectedVersion);
+        Integer used = jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM app.exam_mark m JOIN app.exam_schedule es ON es.tenant_id = m.tenant_id
+                           AND es.exam_schedule_id = m.exam_schedule_id
+                         WHERE es.tenant_id = ? AND es.exam_cycle_id = ?)
+                     + (SELECT count(*) FROM app.exam_paper_submission ps JOIN app.exam_schedule es ON es.tenant_id = ps.tenant_id
+                           AND es.exam_schedule_id = ps.exam_schedule_id
+                         WHERE es.tenant_id = ? AND es.exam_cycle_id = ?)
+                     + (SELECT count(*) FROM app.hall_ticket h WHERE h.tenant_id = ? AND h.exam_cycle_id = ?)
+                     + (SELECT count(*) FROM app.result_publication rp WHERE rp.tenant_id = ? AND rp.exam_cycle_id = ?)
+                """, Integer.class, tenantId, cycleId, tenantId, cycleId, tenantId, cycleId, tenantId, cycleId);
+        if (used != null && used > 0) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_IN_USE",
+                    "This exam cycle already has marks, hall tickets or results, so it cannot be deleted.");
+        }
+        jdbc.update("""
+                DELETE FROM app.exam_invigilator WHERE tenant_id = ? AND exam_schedule_id IN
+                       (SELECT exam_schedule_id FROM app.exam_schedule WHERE tenant_id = ? AND exam_cycle_id = ?)
+                """, tenantId, tenantId, cycleId);
+        jdbc.update("DELETE FROM app.exam_schedule WHERE tenant_id = ? AND exam_cycle_id = ?", tenantId, cycleId);
+        jdbc.update("DELETE FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ?", tenantId, cycleId);
+    }
+
+    /** EX-06: the same rules the database enforces, said on the field that is wrong. */
+    private static void checkPaper(LocalDate examDate, java.time.LocalTime start, java.time.LocalTime end,
+            BigDecimal max, BigDecimal pass) {
+        if (examDate == null) throw new BusinessRuleViolationException("EXAM_DATE_REQUIRED", "Choose the exam date.", "examDate");
+        if (start == null) throw new BusinessRuleViolationException("EXAM_TIME_REQUIRED", "Choose the start time.", "startTime");
+        if (end == null) throw new BusinessRuleViolationException("EXAM_TIME_REQUIRED", "Choose the end time.", "endTime");
+        if (!end.isAfter(start)) {
+            throw new BusinessRuleViolationException("EXAM_TIME_INVALID", "The end time must be after the start time.", "endTime");
+        }
+        if (max == null || max.signum() <= 0) {
+            throw new BusinessRuleViolationException("EXAM_MAX_MARKS_INVALID", "Maximum marks must be more than 0.", "maxMarks");
+        }
+        if (pass == null || pass.signum() < 0) {
+            throw new BusinessRuleViolationException("EXAM_PASS_MARKS_INVALID", "Pass marks must be 0 or more.", "passMarks");
+        }
+        if (pass.compareTo(max) > 0) {
+            throw new BusinessRuleViolationException("EXAM_PASS_MARKS_INVALID",
+                    "Pass marks cannot be more than the maximum marks.", "passMarks");
+        }
+        requireTwoDecimals(max, "maxMarks");
+        requireTwoDecimals(pass, "passMarks");
+    }
+
+    /** EX-16: marks are kept to two decimals. Refuse more, rather than rounding without telling anyone. */
+    private static void requireTwoDecimals(BigDecimal value, String field) {
+        if (value != null && value.stripTrailingZeros().scale() > 2) {
+            throw new BusinessRuleViolationException("MARKS_TOO_MANY_DECIMALS",
+                    "Use at most two decimal places, for example 37.55.", field);
+        }
+    }
+
+    private void checkClassClash(UUID tenantId, UUID offeringId, UUID scheduleId, LocalDate examDate,
+            java.time.LocalTime start, java.time.LocalTime end) {
         // CI-019: two papers for the same class must not clash in time on the same day. (Two time ranges
         // overlap when each starts before the other ends.) College/semester papers carry no class_id, so
         // this guard applies only to school classes and never blocks a semester exam by mistake.
@@ -63,12 +234,112 @@ public class ExaminationService {
                  WHERE es.tenant_id = ? AND es.exam_date = ?
                    AND co.class_id IS NOT NULL AND co.class_id = target.class_id
                    AND es.start_time < ? AND es.end_time > ?
-                """, Integer.class, request.courseOfferingId(), tenantId, request.examDate(),
-                request.endTime(), request.startTime());
+                   AND (?::uuid IS NULL OR es.exam_schedule_id <> ?::uuid)
+                """, Integer.class, offeringId, tenantId, examDate, end, start, scheduleId, scheduleId);
         if (clash != null && clash > 0) {
             throw new BusinessRuleViolationException("EXAM_SCHEDULE_OVERLAP",
                     "This class already has an exam at an overlapping time on that day. Choose a different time or day.");
         }
+    }
+
+    /** A paper of a draft timetable, checked and ready to change. */
+    private Map<String, Object> draftPaper(UUID tenantId, TenantPrincipal actor, UUID scheduleId, Integer expectedVersion) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT exam_cycle_id, course_offering_id, row_version FROM app.exam_schedule
+                 WHERE tenant_id = ? AND exam_schedule_id = ?
+                """, tenantId, scheduleId);
+        if (rows.isEmpty()) throw new ResourceNotFoundException("Exam paper not found.");
+        draftCycle(tenantId, actor, (UUID) rows.get(0).get("exam_cycle_id"), null);
+        requireVersion(rows.get(0), expectedVersion);
+        Integer used = jdbc.queryForObject("""
+                SELECT (SELECT count(*) FROM app.exam_mark WHERE tenant_id = ? AND exam_schedule_id = ?)
+                     + (SELECT count(*) FROM app.exam_paper_submission WHERE tenant_id = ? AND exam_schedule_id = ?)
+                """, Integer.class, tenantId, scheduleId, tenantId, scheduleId);
+        if (used != null && used > 0) {
+            throw new BusinessRuleViolationException("EXAM_PAPER_HAS_MARKS",
+                    "Marks have already been entered for this paper, so it cannot be changed or removed.");
+        }
+        return rows.get(0);
+    }
+
+    @Transactional
+    public Map<String, Object> updateSchedule(UUID tenantId, TenantPrincipal actor, UUID scheduleId, ExamScheduleUpdateRequest request) {
+        Map<String, Object> paper = draftPaper(tenantId, actor, scheduleId, request.rowVersion());
+        checkPaper(request.examDate(), request.startTime(), request.endTime(), request.maxMarks(), request.passMarks());
+        checkClassClash(tenantId, (UUID) paper.get("course_offering_id"), scheduleId,
+                request.examDate(), request.startTime(), request.endTime());
+        // The database checks invigilator clashes only when an invigilator is added, so a moved paper is checked here.
+        Integer busy = jdbc.queryForObject("""
+                SELECT count(*) FROM app.exam_invigilator mine
+                  JOIN app.exam_invigilator other ON other.tenant_id = mine.tenant_id AND other.staff_user_id = mine.staff_user_id
+                   AND other.exam_schedule_id <> mine.exam_schedule_id
+                  JOIN app.exam_schedule os ON os.tenant_id = other.tenant_id AND os.exam_schedule_id = other.exam_schedule_id
+                 WHERE mine.tenant_id = ? AND mine.exam_schedule_id = ? AND os.exam_date = ?
+                   AND os.start_time < ? AND os.end_time > ?
+                """, Integer.class, tenantId, scheduleId, request.examDate(), request.endTime(), request.startTime());
+        if (busy != null && busy > 0) {
+            throw new BusinessRuleViolationException("INVIGILATOR_DOUBLE_BOOKED",
+                    "An invigilator of this paper is already busy with another paper at that time. Remove that invigilator first, or choose a different time.");
+        }
+        jdbc.update("""
+                UPDATE app.exam_schedule SET exam_date = ?, start_time = ?, end_time = ?, max_marks = ?, pass_marks = ?,
+                       room_id = ?, updated_at = now(), updated_by = ?, row_version = row_version + 1
+                 WHERE tenant_id = ? AND exam_schedule_id = ?
+                """, request.examDate(), request.startTime(), request.endTime(), request.maxMarks(), request.passMarks(),
+                request.roomId(), actor.userAccountId(), tenantId, scheduleId);
+        return jdbc.queryForMap("SELECT * FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?", tenantId, scheduleId);
+    }
+
+    @Transactional
+    public void deleteSchedule(UUID tenantId, TenantPrincipal actor, UUID scheduleId, Integer expectedVersion) {
+        draftPaper(tenantId, actor, scheduleId, expectedVersion);
+        jdbc.update("DELETE FROM app.exam_invigilator WHERE tenant_id = ? AND exam_schedule_id = ?", tenantId, scheduleId);
+        jdbc.update("DELETE FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?", tenantId, scheduleId);
+    }
+
+    /** EX-04: takes an invigilator off a paper. Allowed after approval too, because a teacher may fall ill. */
+    @Transactional
+    public void removeInvigilator(UUID tenantId, TenantPrincipal actor, UUID scheduleId, UUID staffUserId) {
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionForSchedule(tenantId, scheduleId));
+        jdbc.update("DELETE FROM app.exam_invigilator WHERE tenant_id = ? AND exam_schedule_id = ? AND staff_user_id = ?",
+                tenantId, scheduleId, staffUserId);
+    }
+
+    static LocalDate date(Object value) {
+        if (value instanceof LocalDate d) return d;
+        return value instanceof java.sql.Date d ? d.toLocalDate() : null;
+    }
+
+    static String words(LocalDate date) {
+        return date == null ? "an open date"
+                : date.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH));
+    }
+
+    @Transactional
+    public Map<String, Object> schedule(UUID tenantId, TenantPrincipal actor, ExamScheduleRequest request) {
+        List<Map<String, Object>> cycles = jdbc.queryForList(
+                "SELECT institution_id, status FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ? FOR UPDATE",
+                tenantId, request.examCycleId());
+        if (cycles.isEmpty()) throw new ResourceNotFoundException("Exam cycle not found.");
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", (UUID) cycles.get(0).get("institution_id"));
+        String status = String.valueOf(cycles.get(0).get("status"));
+        // TPA-25: a paper added after approval would skip the approver. Without an approval step nothing is skipped.
+        boolean approvalRequired = standaloneSchool(tenantId) || standaloneCollege(tenantId);
+        if ("SCHEDULED".equals(status) && approvalRequired) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_LOCKED",
+                    "This timetable is already approved, so no paper can be added. "
+                            + "Create a new exam cycle for the paper and send it for approval.");
+        }
+        requireEditable(status, true);
+        checkPaper(request.examDate(), request.startTime(), request.endTime(), request.maxMarks(), request.passMarks());
+        Integer added = jdbc.queryForObject("""
+                SELECT count(*) FROM app.exam_schedule WHERE tenant_id = ? AND exam_cycle_id = ? AND course_offering_id = ?
+                """, Integer.class, tenantId, request.examCycleId(), request.courseOfferingId());
+        if (added != null && added > 0) {
+            throw new BusinessRuleViolationException("EXAM_PAPER_DUPLICATE",
+                    "This subject already has a paper in this exam cycle.", "courseOfferingId");
+        }
+        checkClassClash(tenantId, request.courseOfferingId(), null, request.examDate(), request.startTime(), request.endTime());
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO app.exam_schedule
@@ -89,9 +360,27 @@ public class ExaminationService {
         this.standaloneApprovals = approvals;
     }
 
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing construction is unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    private boolean standaloneSchool(UUID tenantId) {
+        return standaloneApprovals != null && standaloneApprovals.isStandaloneSchool(tenantId);
+    }
+
+    private boolean standaloneCollege(UUID tenantId) {
+        return collegeApprovals != null && collegeApprovals.isStandaloneCollege(tenantId);
+    }
+
     /**
-     * A standalone school sends a draft exam timetable for approval: the Vice Principal, or the Principal when
-     * there is no Vice Principal (Management when the Principal asks). The cycle is locked while it waits and
+     * A standalone school or standalone college sends a draft exam timetable for approval. School: the Vice
+     * Principal, or the Principal when there is no Vice Principal (Management when the Principal asks). Standalone
+     * college: the Vice Principal (College), else the Principal (College), else Management, else the Governing Body
+     * Approver. Every other tenant type keeps refusing (EXAM_APPROVAL_NOT_REQUIRED). The cycle is locked while it waits and
      * becomes SCHEDULED only when approved; a rejection returns it to DRAFT with the reason sent to the requester.
      */
     @Transactional
@@ -103,7 +392,8 @@ public class ExaminationService {
         if (cycle == null) throw new ResourceNotFoundException("Exam cycle not found.");
         UUID institutionId = (UUID) cycle.get("institutionId");
         authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
-        if (standaloneApprovals == null || !standaloneApprovals.isStandaloneSchool(tenantId)) {
+        boolean school = standaloneSchool(tenantId);
+        if (!school && !standaloneCollege(tenantId)) {
             throw new BusinessRuleViolationException("EXAM_APPROVAL_NOT_REQUIRED",
                     "This institution does not send exam timetables for approval.");
         }
@@ -123,8 +413,10 @@ public class ExaminationService {
             throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED",
                     "Select your active role before sending the timetable for approval.");
         }
-        java.util.List<String> roles = standaloneApprovals.stepRoles(tenantId, institutionId,
-                com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, role);
+        java.util.List<String> roles = school
+                ? standaloneApprovals.stepRoles(tenantId, institutionId,
+                        com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, role)
+                : collegeApprovals.examTimetableStepRoles(tenantId, institutionId, role);
         UUID approvalId = UUID.randomUUID();
         java.time.OffsetDateTime now = com.edu360.api.time.SqlTime.nowUtc();
         jdbc.update("""
@@ -139,7 +431,11 @@ public class ExaminationService {
                 UPDATE app.exam_cycle SET status='PENDING_APPROVAL', approval_request_id=?, updated_by=?
                  WHERE tenant_id=? AND exam_cycle_id=? AND status='DRAFT'
                 """, approvalId, actor.userAccountId(), tenantId, cycleId);
-        standaloneApprovals.insertSteps(tenantId, approvalId, roles, actor.userAccountId(), now);
+        if (school) {
+            standaloneApprovals.insertSteps(tenantId, approvalId, roles, actor.userAccountId(), now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalId, roles, actor.userAccountId(), now);
+        }
         return Map.of("examCycleId", cycleId, "status", "PENDING_APPROVAL", "approvalRequestId", approvalId,
                 "message", "The exam timetable was sent for approval to "
                         + com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(roles)
@@ -194,13 +490,31 @@ public class ExaminationService {
     @Transactional(readOnly = true)
     public List<Map<String,Object>> cycles(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
         authorizeAny(tenantId,actor,institutionId,"EXAM_SCHEDULE_INTERNAL","HALL_TICKET_GENERATE","HALL_TICKET_OVERRIDE","EXAM_VIEW","MARKS_ENTER");
+        // EX-12: a sent-back timetable is a draft again. The reason is shown only to the people who prepare it.
+        boolean preparer = permissions.can(new RbacPrincipal(tenantId, actor.userAccountId()), "EXAM_SCHEDULE_INTERNAL",
+                RbacScope.institution(institutionId), RbacTarget.NONE).allowed();
         List<Map<String,Object>> rows = jdbc.queryForList("""
-                SELECT exam_cycle_id,cycle_name,cycle_type,start_date,end_date,status,academic_session_id,semester_id
-                  FROM app.exam_cycle
-                 WHERE tenant_id=? AND institution_id=?
-                 ORDER BY start_date DESC,cycle_name
-                """,tenantId,institutionId);
-        boolean approvalRequired = standaloneApprovals != null && standaloneApprovals.isStandaloneSchool(tenantId);
+                SELECT c.exam_cycle_id,c.cycle_name,c.cycle_type,c.start_date,c.end_date,c.status,c.academic_session_id,
+                       c.semester_id,c.row_version,
+                       (SELECT count(*) FROM app.exam_schedule es WHERE es.tenant_id=c.tenant_id AND es.exam_cycle_id=c.exam_cycle_id) AS paper_count,
+                       (SELECT max(es.exam_date) FROM app.exam_schedule es WHERE es.tenant_id=c.tenant_id AND es.exam_cycle_id=c.exam_cycle_id) AS last_exam_date,
+                       CASE WHEN back.status='REJECTED' THEN back.remark END AS sent_back_reason,
+                       CASE WHEN back.status='REJECTED' THEN back.decided_by END AS sent_back_by,
+                       CASE WHEN back.status='REJECTED' THEN back.decided_at END AS sent_back_at
+                  FROM app.exam_cycle c
+                  LEFT JOIN LATERAL (
+                       SELECT ar.status, st.remark, st.decided_at, ua.display_name AS decided_by
+                         FROM app.approval_request ar
+                         LEFT JOIN app.approval_step st ON st.tenant_id=ar.tenant_id
+                          AND st.approval_request_id=ar.approval_request_id AND st.decision='REJECTED'
+                         LEFT JOIN app.user_account ua ON ua.tenant_id=st.tenant_id AND ua.user_account_id=st.acted_by_user_id
+                        WHERE ?::boolean AND c.status='DRAFT' AND ar.tenant_id=c.tenant_id AND ar.process_code='EXAM_TIMETABLE'
+                          AND ar.subject_type='EXAM_CYCLE' AND ar.subject_id=c.exam_cycle_id
+                        ORDER BY ar.created_at DESC LIMIT 1) back ON true
+                 WHERE c.tenant_id=? AND c.institution_id=?
+                 ORDER BY c.start_date DESC,c.cycle_name
+                """,preparer,tenantId,institutionId);
+        boolean approvalRequired = standaloneSchool(tenantId) || standaloneCollege(tenantId);
         if (approvalRequired) {
             rows = rows.stream().map(r -> { Map<String,Object> m = new java.util.HashMap<>(r); m.put("approval_required", true); return m; })
                     .collect(java.util.stream.Collectors.toList());
@@ -221,7 +535,7 @@ public class ExaminationService {
         RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
         boolean marksEnter = permissions.can(principal, "MARKS_ENTER", RbacScope.institution(institutionId), RbacTarget.NONE).allowed();
         boolean examController = permissions.can(principal, "EXAM_SCHEDULE_INTERNAL", RbacScope.institution(institutionId), RbacTarget.NONE).allowed();
-        return jdbc.queryForList("""
+        List<Map<String, Object>> papers = jdbc.queryForList("""
                 SELECT es.*, ec.cycle_name, ec.cycle_type, sub.subject_name AS subject_name, sc.class_name AS class_name,
                        (?::boolean AND (?::boolean OR EXISTS (
                             SELECT 1 FROM app.subject_allocation sa
@@ -237,18 +551,45 @@ public class ExaminationService {
                  WHERE es.tenant_id = ? AND es.exam_cycle_id = ?
                  ORDER BY es.exam_date, es.start_time
                 """, marksEnter, examController, actor.userAccountId(), tenantId, cycleId);
+        // EX-04: who invigilates each paper. EX-14: whether marks are open yet, by the school's own calendar day.
+        Map<Object, List<Map<String, Object>>> invigilators = jdbc.queryForList("""
+                SELECT ei.exam_schedule_id, ei.staff_user_id, COALESCE(sp.full_name, ua.display_name) AS full_name,
+                       ua.status AS account_status
+                  FROM app.exam_invigilator ei
+                  JOIN app.exam_schedule es ON es.tenant_id = ei.tenant_id AND es.exam_schedule_id = ei.exam_schedule_id
+                  JOIN app.user_account ua ON ua.tenant_id = ei.tenant_id AND ua.user_account_id = ei.staff_user_id
+                  LEFT JOIN app.staff_profile sp ON sp.tenant_id = ei.tenant_id AND sp.user_account_id = ei.staff_user_id
+                 WHERE ei.tenant_id = ? AND es.exam_cycle_id = ?
+                 ORDER BY full_name
+                """, tenantId, cycleId).stream()
+                .collect(java.util.stream.Collectors.groupingBy(r -> r.get("exam_schedule_id")));
+        LocalDate today = today(tenantId);
+        return papers.stream().map(paper -> {
+            Map<String, Object> row = new java.util.LinkedHashMap<>(paper);
+            row.put("invigilators", invigilators.getOrDefault(paper.get("exam_schedule_id"), List.of()));
+            LocalDate examDate = date(paper.get("exam_date"));
+            row.put("marks_open", examDate == null || !examDate.isAfter(today));
+            return row;
+        }).collect(java.util.stream.Collectors.toList());
     }
 
     @Transactional
     public Map<String, Object> enterMarks(UUID tenantId, TenantPrincipal actor, MarksEntryRequest request) {
         Map<String, Object> offering = jdbc.queryForMap("""
-                SELECT co.institution_id, co.course_offering_id, co.class_id, co.semester_id, co.academic_session_id
+                SELECT co.institution_id, co.course_offering_id, co.class_id, co.semester_id, co.academic_session_id,
+                       es.exam_date
                   FROM app.exam_schedule es
                   JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
                  WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
                 """, tenantId, request.examScheduleId());
         UUID institutionId = (UUID) offering.get("institution_id");
         assertCanEnterMarksForOffering(tenantId, actor, institutionId, (UUID) offering.get("course_offering_id"));
+        // EX-14 (decided 25 Dec 2026): marks open on the exam day, never before it.
+        LocalDate examDate = date(offering.get("exam_date"));
+        if (examDate != null && examDate.isAfter(today(tenantId))) {
+            throw new BusinessRuleViolationException("MARKS_BEFORE_EXAM_DATE",
+                    "This exam is on " + words(examDate) + ". Marks can be entered from that day.");
+        }
         // BLK-05: the student must belong to this paper's class (school) or semester (college).
         Integer enrolled = jdbc.queryForObject("""
                 SELECT count(*) FROM app.student_enrollment e
@@ -283,6 +624,7 @@ public class ExaminationService {
         if (!request.isAbsent() && request.marksObtained() == null) {
             throw new BusinessRuleViolationException("MARKS_REQUIRED", "Marks are required unless the student is absent.");
         }
+        requireTwoDecimals(request.marksObtained(), "marksObtained");
         BigDecimal max = jdbc.queryForObject("SELECT max_marks FROM app.exam_schedule WHERE tenant_id = ? AND exam_schedule_id = ?",
                 BigDecimal.class, tenantId, request.examScheduleId());
         if (request.marksObtained() != null && (request.marksObtained().signum() < 0 || request.marksObtained().compareTo(max) > 0)) {
@@ -345,7 +687,8 @@ public class ExaminationService {
      */
     public Map<String, Object> marksSheet(UUID tenantId, TenantPrincipal actor, UUID examScheduleId) {
         Map<String, Object> offering = jdbc.queryForMap("""
-                SELECT co.institution_id, co.course_offering_id, co.class_id, co.semester_id, co.academic_session_id
+                SELECT co.institution_id, co.course_offering_id, co.class_id, co.semester_id, co.academic_session_id,
+                       es.exam_date
                   FROM app.exam_schedule es
                   JOIN app.course_offering co ON co.tenant_id = es.tenant_id AND co.course_offering_id = es.course_offering_id
                  WHERE es.tenant_id = ? AND es.exam_schedule_id = ?
@@ -371,6 +714,9 @@ public class ExaminationService {
                 offering.get("class_id"), offering.get("class_id"), offering.get("semester_id"), offering.get("semester_id"));
         Map<String, Object> body = new java.util.LinkedHashMap<>();
         body.put("maxMarks", max);
+        LocalDate examDate = date(offering.get("exam_date"));
+        body.put("examDate", examDate);
+        body.put("marksOpen", examDate == null || !examDate.isAfter(today(tenantId)));
         body.put("students", students);
         return body;
     }
@@ -651,6 +997,11 @@ public class ExaminationService {
 
     public record ExamCycleRequest(UUID institutionId, UUID academicSessionId, UUID semesterId,
             String name, String cycleType, java.time.LocalDate startDate, java.time.LocalDate endDate) {}
+    /** {@code rowVersion} is the version the user was looking at; a different one is refused. */
+    public record ExamCycleUpdateRequest(String name, String cycleType, java.time.LocalDate startDate,
+            java.time.LocalDate endDate, Integer rowVersion) {}
+    public record ExamScheduleUpdateRequest(java.time.LocalDate examDate, java.time.LocalTime startTime,
+            java.time.LocalTime endTime, BigDecimal maxMarks, BigDecimal passMarks, UUID roomId, Integer rowVersion) {}
     public record ExamScheduleRequest(UUID examCycleId, UUID courseOfferingId, java.time.LocalDate examDate,
             java.time.LocalTime startTime, java.time.LocalTime endTime, BigDecimal maxMarks,
             BigDecimal passMarks, UUID roomId) {}

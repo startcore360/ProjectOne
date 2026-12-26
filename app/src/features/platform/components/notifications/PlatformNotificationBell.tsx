@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import { Icon } from "../../../../components/ui/Icon";
 import { Button, EmptyState, ErrorState, SkeletonText } from "../../../../design-system/components";
 import { platformNotificationsApi, type PlatformBellNotification } from "../../api/platformNotificationsApi";
 import { timeAgo } from "../../../notifications/utils/timeAgo";
+import { usePlatformAccess } from "../../platformAccess";
+import { routeForPlatformNotification } from "./platformNotificationRoutes";
 
 const MAX_VISIBLE = 10;
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -16,6 +19,7 @@ export function PlatformNotificationBell() {
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const panelId = useId();
+  const { canAny } = usePlatformAccess();
   const unreadCount = items.filter((item) => item.readAt == null).length;
 
   const refresh = useCallback(async () => {
@@ -153,9 +157,14 @@ export function PlatformNotificationBell() {
                 {visible.map((item) => {
                   const unread = item.readAt == null;
                   const priority = item.priorityClass !== "NORMAL";
-                  return <li key={item.notificationId} className={"notif-bell__item" + (unread ? " is-unread" : "")}>
+                  const path = routeForPlatformNotification(item, canAny);
+                  return <li key={item.notificationId} className={"notif-bell__item notif-row" + (unread ? " is-unread" : "")}>
                     <div className="notif-bell__text">
-                      <strong>{item.title}</strong>
+                      {path
+                        ? <Link to={path} className="notif-row__open" onClick={() => { setOpen(false); if (unread) void markRead(item.notificationId); }}><strong>{item.title}</strong></Link>
+                        : unread
+                          ? <button type="button" className="notif-row__open" onClick={() => void markRead(item.notificationId)}><strong>{item.title}</strong></button>
+                          : <strong>{item.title}</strong>}
                       {item.body && <span>{item.body}</span>}
                       <small>{priority && <span className="notif-bell__tag">{item.priorityClass.toLowerCase()}</span>}{timeAgo(item.createdAt)}</small>
                     </div>

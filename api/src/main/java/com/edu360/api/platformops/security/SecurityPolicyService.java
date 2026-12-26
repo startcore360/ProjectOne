@@ -21,6 +21,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * lockout for 15 minutes after 5 wrong passwords, forced change every 90 days, two-step login
  * for the listed roles. The 30-minute idle timeout and 90-day backup retention are the values
  * this app already used before the policy could be saved.
+ *
+ * Two-step login (TPA-26): mfaRequiredForPrivileged is the Platform Owner's one switch for the
+ * whole application. Off = nobody, in any tenant or on the platform, is asked for a code. It
+ * stays ON when no policy is saved, the value is missing, or the row cannot be read.
  */
 @Service
 public class SecurityPolicyService {
@@ -89,15 +93,23 @@ public class SecurityPolicyService {
                     .findBySettingKeyAndStatus(SETTING_KEY_SECURITY_POLICY, "ACTIVE");
             if (row.isPresent()) {
                 SecurityPolicy saved = objectMapper.readValue(row.get().getValue(), SecurityPolicy.class);
+                // Read apart from the record: a missing boolean would become false and switch two-step off.
+                boolean twoStep = objectMapper.readTree(row.get().getValue())
+                        .path("mfaRequiredForPrivileged").asBoolean(true);
                 return new SecurityPolicy(Math.max(MIN_PASSWORD_LENGTH, saved.minPasswordLength()), true, true,
                         Math.max(MIN_FAILED_LOGINS, saved.maxFailedLogins()), Math.max(MIN_LOCKOUT_MINUTES, saved.lockoutMinutes()),
-                        saved.idleSessionTimeoutMinutes(), true, saved.defaultBackupRetentionDays(),
+                        saved.idleSessionTimeoutMinutes(), twoStep, saved.defaultBackupRetentionDays(),
                         Math.min(MAX_ROTATION_DAYS, saved.rotationDays()));
             }
         } catch (Exception ex) {
             log.warn("Could not read the saved security policy, using the D1 defaults: {}", ex.getMessage());
         }
         return D1_DEFAULT;
+    }
+
+    /** The application-wide two-step login switch, as saved on the platform Security screen. */
+    public boolean twoStepLoginEnabled() {
+        return current().mfaRequiredForPrivileged();
     }
 
     public String toJson(SecurityPolicy policy) {

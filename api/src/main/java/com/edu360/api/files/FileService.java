@@ -114,6 +114,9 @@ public class FileService {
                     "Your current role cannot upload Community media. Contact your Admin if you need access.");
             uploadAction = direct ? "COMMUNITY_POST_DIRECT" : submit ? "COMMUNITY_POST_SUBMIT"
                     : eventApprover ? "EVENT_APPROVE" : "EVENT_PROPOSE";
+        } else if (purpose == FilePurpose.BRANDING
+                && permissions.can(caller, "CERTIFICATE_TEMPLATE_MANAGE", scope, RbacTarget.NONE).allowed()) {
+            uploadAction = "CERTIFICATE_TEMPLATE_MANAGE";
         } else {
             permissions.authorize(caller, purpose.actionCode(), scope, RbacTarget.NONE);
         }
@@ -134,11 +137,18 @@ public class FileService {
             throw new BusinessRuleViolationException("FILE_TYPE_NOT_ALLOWED",
                     "Medical certificates and admission documents must be PDF, JPG or PNG files.");
         }
+        if (purpose == FilePurpose.BRANDING && !java.util.Set.of("image/jpeg", "image/png").contains(contentType)) {
+            throw new BusinessRuleViolationException("FILE_TYPE_NOT_ALLOWED", "A design picture must be a JPG or PNG file.");
+        }
         if (purpose == FilePurpose.STAFF_ATTENDANCE_SELFIE && !SELFIE_CONTENT_TYPES.contains(contentType)) {
             throw new BusinessRuleViolationException("FILE_TYPE_NOT_ALLOWED", "A check-in selfie must be a JPG or PNG image.");
         }
 
         FileScanner.ScanResult scan = scanner.scan(content);
+        if (purpose == FilePurpose.BRANDING && scan == FileScanner.ScanResult.CLEAN) {
+            // Printed on every card: drawn again, so nothing but the picture is kept.
+            content = SafeUpload.redraw(content, 4000).bytes();
+        }
         UUID fileId = UUID.randomUUID();
         String checksum = sha256(content);
         FileObject candidate = FileObject.builder().id(new FileObjectId(principal.tenantId(), fileId))
@@ -299,7 +309,7 @@ public class FileService {
 
     private static String remoteAddress() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            return attributes.getRequest().getRemoteAddr();
+            return com.edu360.api.security.ApiRateLimitFilter.clientIp(attributes.getRequest());
         }
         return "UNKNOWN";
     }

@@ -47,6 +47,7 @@ public class ApprovalNotifier {
         if (p.startsWith("PAYROLL_RUN")) return "monthly payroll";
         if (p.startsWith("PAYROLL_UNLOCK")) return "payroll unlock";
         if (p.equals("STAFF_BANK_CHANGE")) return "bank account change";
+        if (p.startsWith("STUDENT_LEAVE")) return "student leave request";
         // QA TC-22: workflow codes such as TEACHER_LEAVE_SCHOOL must read as plain words, not "teacher leave school".
         if (p.contains("LEAVE") && !p.contains("DELEGATION")) return "leave request";
         if (p.startsWith("MARKS_")) return "exam marks";
@@ -94,6 +95,27 @@ public class ApprovalNotifier {
                     "APPROVAL_REQUEST", requestId, requesterUserId, "HIGH",
                     "approval-waiting-" + requestId + "-" + stepNo + "-" + user);
         }
+    }
+
+    /**
+     * Tells the approver of one step: the named person when the step names one (student leave mentor, HOD or
+     * class teacher), otherwise every holder of the step's role. Used by student leave in every tenant type.
+     */
+    public void notifyStep(UUID tenantId, ApprovalRequest request, ApprovalStep step) {
+        if (request == null || step == null) return;
+        UUID requestId = request.getId().getApprovalRequestId();
+        if (step.getApproverUserId() == null) {
+            notifyApprovers(tenantId, request.getInstitutionId(), step.getApproverRoleCode(), requestId,
+                    request.getProcessCode(), step.getStepNo(), request.getRequestedByUserId());
+            return;
+        }
+        if (notifier == null || step.getApproverUserId().equals(request.getRequestedByUserId())) return;
+        String label = label(request.getProcessCode());
+        notifier.notify(tenantId, step.getApproverUserId(), request.getInstitutionId(), "APPROVAL_WAITING",
+                "Waiting for your approval: " + label,
+                withArticle(label) + " needs your decision. Open Approvals to review it.",
+                "APPROVAL_REQUEST", requestId, request.getRequestedByUserId(), "HIGH",
+                "approval-waiting-" + requestId + "-" + step.getStepNo() + "-" + step.getApproverUserId());
     }
 
     /** Tells the requester the final outcome; a rejection carries the reason. */

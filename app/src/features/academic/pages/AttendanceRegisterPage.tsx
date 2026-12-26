@@ -18,7 +18,9 @@ import {
   DateField,
   CheckboxField,
   Button,
+  DataTable,
   PageHeader,
+  Panel,
   Notice,
   SkeletonCard,
 } from "../../../design-system/components";
@@ -27,6 +29,7 @@ import {
   type SchoolClassItem,
   type SectionItem,
 } from "../../institution-admin/api/institutionService";
+import { downloadCsv, printAsPdf, type ExportColumn } from "../../../components/common/exportList";
 import { sectionDisplayLabel } from "../../institution-admin/lib/sectionLabel";
 
 type SessionKind = "DAILY" | "PERIOD" | "SCHOOL_FIRST_HALF" | "SCHOOL_SECOND_HALF";
@@ -41,12 +44,30 @@ type TimetableSlot = {
   room_number?: string;
 };
 
+const OWNER_POSTS = ["MANAGEMENT", "UNIVERSITY_ADMIN", "SCHOOL_ADMIN", "COLLEGE_ADMIN"];
+const STATUS_TEXT: Record<string, string> = {
+  PRESENT: "Present",
+  ABSENT: "Absent",
+  ON_APPROVED_LEAVE: "On approved leave",
+  NOT_HELD: "Session not held",
+};
+
 export default function AttendanceRegisterPage() {
   const tenantId = useAppSelector((s) => s.auth?.user?.tenantId);
   // TC-28: only roles with this right (teachers) can raise a correction; others are told who can.
   const canRequestCorrection = useAppSelector(
     (s) => s.tenantPermissions?.current?.allowedActions?.includes("ATTENDANCE_CORRECTION_REQUEST") ?? false,
   );
+  // DOC-3: a Principal looks at attendance and exports it; teachers mark it. Owner posts keep the form because
+  // they may step in with a written reason. Until the rights are known the form stays; the server decides anyway.
+  const canMark = useAppSelector((s) => {
+    const current = s.tenantPermissions?.current;
+    if (!current) return true;
+    return (
+      (current.allowedActions ?? []).includes("ATTENDANCE_MARK") ||
+      OWNER_POSTS.includes(current.activeRoleCode ?? "")
+    );
+  });
   const [stepInOpen, setStepInOpen] = useState(false);
   const activeInstitutionId = useActiveInstitutionId();
 
@@ -299,13 +320,28 @@ export default function AttendanceRegisterPage() {
     }
   }
 
+  const marked = Object.values(marks).filter(Boolean);
+  const chosenSection = sections.find((item) => item.sectionId === sectionId);
+  const exportTitle = `Attendance ${chosenSection ? sectionDisplayLabel(chosenSection, classes) : ""} ${date}`
+    .replace(/[^\w .-]+/g, " ")
+    .replace(/ +/g, " ")
+    .trim();
+  const exportColumns: ExportColumn<Student>[] = [
+    [(student) => student.student_code, "Roll / ID"],
+    [(student) => student.full_name, "Student"],
+    [(student) => STATUS_TEXT[marks[student.enrollment_id] ?? ""] ?? "Not marked", "Attendance"],
+  ];
   const periodIncomplete = sessionKind === "PERIOD" && (!slotId || !subjectAllocationId);
 
   return (
     <div className="app-page">
       <PageHeader
         title="Attendance"
-        description="Record attendance for the class and session you are teaching. Choose the class, then mark each student as Present (P), Absent (A) or On approved leave (L). The counts update as you mark."
+        description={
+          canMark
+            ? "Record attendance for the class and session you are teaching. Choose the class, then mark each student as Present (P), Absent (A) or On approved leave (L). The counts update as you mark."
+            : "See the attendance teachers have marked for a class, and export it."
+        }
       />
 
       {feedback && <Notice tone={isError ? "danger" : "success"}>{feedback}</Notice>}
@@ -453,7 +489,7 @@ export default function AttendanceRegisterPage() {
         </div>
       </section>
 
-      {alreadySubmitted && (
+      {canMark && alreadySubmitted && (
         <Notice tone="info">
           Attendance for this class and date is already submitted, so it can no longer be edited here.{" "}
           {canRequestCorrection ? (
@@ -466,7 +502,65 @@ export default function AttendanceRegisterPage() {
         </Notice>
       )}
 
-      <Form className="app-panel att-register" onSubmit={submit} aria-label="Class register">
+      {!canMark && (
+        <Panel
+          title="Class register"
+          description={
+            marked.length > 0
+              ? `${counts.present} present, ${counts.absent} absent, ${counts.leave} on leave.`
+              : "Attendance is marked by the teacher."
+          }
+          action={
+            <div className="app-inline-actions">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={marked.length === 0}
+                onClick={() => {
+                  if (!printAsPdf(exportTitle, exportColumns, students)) {
+                    setFeedback("Allow pop-ups for this site to save the PDF.");
+                    setIsError(true);
+                  }
+                }}
+              >
+                Save as PDF
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={marked.length === 0}
+                onClick={() => downloadCsv(exportTitle, exportColumns, students)}
+              >
+                Download for Excel
+              </Button>
+            </div>
+          }
+        >
+          {sectionId && !busy && students.length > 0 && marked.length === 0 && (
+            <Notice tone="info">
+              Attendance is not marked yet for this class, date and session.
+            </Notice>
+          )}
+          <DataTable
+            headers={["Roll / ID", "Student", "Attendance"]}
+            ariaLabel="Class register"
+            loading={busy && students.length === 0}
+            empty={students.length === 0}
+            emptyMessage={
+              sectionId ? "No students in this class." : "Choose a class and section above."
+            }
+          >
+            {students.map((student) => (
+              <tr key={student.enrollment_id}>
+                <td>{student.student_code}</td>
+                <td>{student.full_name}</td>
+                <td>{STATUS_TEXT[marks[student.enrollment_id] ?? ""] ?? "Not marked"}</td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
+      {canMark && <Form className="app-panel att-register" onSubmit={submit} aria-label="Class register">
         <header className="att-register__head">
           <div>
             <h2>Class register</h2>
@@ -565,9 +659,9 @@ export default function AttendanceRegisterPage() {
             Save attendance
           </Button>
         </footer>
-      </Form>
+      </Form>}
 
-      {tenantId && (
+      {canMark && tenantId && (
         <StepInDialog
           isOpen={stepInOpen}
           tenantId={tenantId}

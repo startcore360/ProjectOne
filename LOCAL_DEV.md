@@ -20,6 +20,22 @@ tenants), the Spring Boot backend, and the Vite frontend.
 - **Production** uses neither. A wildcard DNS record (`*.edu360.com`) plus a wildcard TLS
   certificate cover every tenant with no per-tenant step. See `docker/PRODUCTION_TENANT_ROUTING.txt`.
 
+## First-time setup on a new machine
+
+1. Get the current working branch: `git checkout manoj_feature`, then `git pull`. `master` is far
+   behind, so many features are missing there.
+2. Install the frontend packages: `cd app; npm ci; cd ..`. `dev-up.ps1` does not do this for you.
+   Repeat it whenever `app/package-lock.json` changes.
+3. Run `.\dev-up.ps1` from the repo root. Wait for "V4.1 migrations applied". If you see red text
+   before that line, the database is only half set up and many screens will fail. Fix that first.
+4. Open `http://platform.edu360.localhost:5273` and sign in with an account from "Accessing the
+   three tenants" below.
+
+A new machine starts with an empty database. Schools, users and uploaded files from another
+developer's machine are not in git, so create your own from the platform console.
+
+After every `git pull`, run `.\dev-restart.ps1` so that new database updates are applied.
+
 ## Commands
 
 | Command | What it does |

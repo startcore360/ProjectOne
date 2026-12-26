@@ -22,91 +22,16 @@ import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.PermissionDecision;
 import com.edu360.api.rbac.RbacScope;
-import com.edu360.api.files.FileObjectRepository;
-import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.audit.AuditLogService;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.edu360.api.document.service.IdCardService;
 import com.edu360.api.exception.BusinessRuleViolationException;
 
 import org.junit.jupiter.api.Test;
 
-import com.edu360.api.document.service.IdCardRenderer;
+import com.edu360.api.document.design.DocumentDataReader;
+import com.edu360.api.document.design.DocumentPrinter;
 
-class IdCardRendererTest {
-    private final IdCardRenderer renderer = new IdCardRenderer();
-
-    @Test
-    void svgUsesTemplateVisibilityAndValidatedThemeColours() {
-        IdCardRenderer.CardData card = new IdCardRenderer.CardData(
-                "EDU-12345678", "Asha Rao", "STU-01", "Example College",
-                "2026-11-26", "2027-11-26", "PORTRAIT",
-                """
-                {"showInstitution":false,"showProfileCode":false,"showCardNumber":true,
-                 "showIssueDate":false,"showExpiry":false,"showQr":false,
-                 "headerColor":"#123456","backgroundColor":"#abcdef","textColor":"#112233"}
-                """);
-
-        String svg = renderer.toSvg(card, "signed-token");
-
-        assertThat(svg).contains("fill=\"#123456\"")
-                .contains("fill=\"#abcdef\"")
-                .contains("fill=\"#112233\"")
-                .contains("Asha Rao")
-                .contains("EDU-12345678")
-                .contains("PHOTO")
-                .doesNotContain("Example College")
-                .doesNotContain("STU-01")
-                .doesNotContain("Scan to verify identity")
-                .doesNotContain("Issued:")
-                .doesNotContain("Expires:");
-    }
-
-    @Test
-    void svgContainsVisibleQrModulesWhenEnabled() {
-        IdCardRenderer.CardData card = new IdCardRenderer.CardData(
-                "EDU-87654321", "Ravi Kumar", "STU-02", "Example College",
-                "2026-11-26", null, "LANDSCAPE", "{\"showQr\":true}");
-
-        String svg = renderer.toSvg(card, "signed-token");
-
-        assertThat(svg).contains("<path d=\"M")
-                .contains("Scan to verify identity");
-    }
-
-    @Test
-    void svgEmbedsAvailablePhotoInsteadOfPlaceholder() {
-        IdCardRenderer.CardData card = new IdCardRenderer.CardData(
-                "EDU-33333333", "Mira Das", "STU-03", "Example College",
-                "2026-12-01", null, "PORTRAIT", "{\"showPhoto\":true}",
-                "data:image/png;base64,aGVsbG8=");
-
-        String svg=renderer.toSvg(card,"signed-token");
-
-        assertThat(svg).contains("<image href=\"data:image/png;base64,aGVsbG8=\"")
-                .doesNotContain(">PHOTO</text>");
-    }
-
-    @Test
-    void pdfRendererCreatesBatchWithPhotoPlaceholdersWhenProfilesHaveNoPhoto() {
-        IdCardRenderer.CardData student = new IdCardRenderer.CardData(
-                "EDU-11111111", "Asha Rao", "STU-01", "Example School",
-                "2026-12-01", null, "PORTRAIT", "{\"showPhoto\":true}", null);
-        IdCardRenderer.CardData secondStudent = new IdCardRenderer.CardData(
-                "EDU-22222222", "Ravi Kumar", "STU-02", "Example School",
-                "2026-12-01", null, "LANDSCAPE", "{\"showPhoto\":true}", null);
-
-        byte[] pdf = renderer.toPdf(List.of(student, secondStudent),
-                List.of("signed-student-token-1", "signed-student-token-2"));
-
-        assertThat(new String(pdf, java.nio.charset.StandardCharsets.US_ASCII)).startsWith("%PDF");
-        try (var document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
-            assertThat(document.getNumberOfPages()).isEqualTo(2);
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(document)).contains("PHOTO");
-        } catch (java.io.IOException ex) {
-            throw new AssertionError("The generated identity-card PDF should be readable.",ex);
-        }
-    }
+class IdCardIssueAndVerifyTest {
 
     @Test
     void batchIssuanceScopesSchoolClassAndInstitutionBeforeCreatingCards() {
@@ -117,10 +42,10 @@ class IdCardRendererTest {
         when(permissions.can(any(),eq("ID_CARD_ISSUE"),any(),any())).thenReturn(PermissionDecision.allow());
         doReturn(List.of()).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
-                renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),"a".repeat(40));
+                new DocumentPrinter(),mock(DocumentDataReader.class),"a".repeat(40));
         TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Admin",false);
 
-        assertThatThrownBy(()->service.issueBatch(principal,institution,"CLASS",classId,UUID.randomUUID(),null))
+        assertThatThrownBy(()->service.issueBatch(principal,institution,"CLASS",classId,UUID.randomUUID(),null,null))
                 .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("No eligible students");
         verify(jdbc).query(contains("sp.tenant_id=? AND sp.institution_id=?"),any(RowMapper.class),
                 eq(tenant),eq(institution),eq(classId));
@@ -136,10 +61,10 @@ class IdCardRendererTest {
         when(permissions.can(any(),eq("ID_CARD_ISSUE"),any(),any())).thenReturn(PermissionDecision.allow());
         doReturn(List.of()).when(jdbc).query(anyString(),any(RowMapper.class),any(Object[].class));
         IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
-                renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),"a".repeat(40));
+                new DocumentPrinter(),mock(DocumentDataReader.class),"a".repeat(40));
         TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Admin",false);
 
-        assertThatThrownBy(()->service.issueBatch(principal,institution,"SEMESTER",semesterId,UUID.randomUUID(),null))
+        assertThatThrownBy(()->service.issueBatch(principal,institution,"SEMESTER",semesterId,UUID.randomUUID(),null,null))
                 .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("No eligible students");
         verify(jdbc).query(contains("sem.semester_id=?"),any(RowMapper.class),eq(tenant),eq(institution),eq(semesterId));
     }
@@ -162,21 +87,18 @@ class IdCardRendererTest {
                 "EDU-12345678",LocalDate.parse("2026-12-01"),LocalDate.parse("2027-12-01"));
         doReturn(expected).when(jdbc).query(contains("fn_public_id_card_verify"),any(ResultSetExtractor.class),eq(hash));
         IdCardService service=new IdCardService(jdbc,permissions,mock(AuditLogService.class),
-                renderer,new ObjectMapper(),mock(FileObjectRepository.class),mock(LocalFileStorage.class),secret);
+                new DocumentPrinter(),mock(DocumentDataReader.class),secret);
 
         assertThat(service.verifyPublic(token)).isEqualTo(expected);
         verify(jdbc).query(contains("fn_public_id_card_verify"),any(ResultSetExtractor.class),eq(hash));
         assertThat(service.verifyPublic(token.substring(0,token.length()-1)+"x")).isNull();
-    }
 
-    @Test
-    void pdfRendererCreatesAValidPdfForAConfiguredCard() {
-        IdCardRenderer.CardData card = new IdCardRenderer.CardData(
-                "EDU-12345678", "Asha Rao", "STU-01", "Example College",
-                "2026-11-26", null, "LANDSCAPE", "{\"showQr\":false}");
-
-        byte[] pdf = renderer.toPdf(List.of(card), List.of("signed-token"));
-
-        assertThat(new String(pdf, java.nio.charset.StandardCharsets.US_ASCII)).startsWith("%PDF");
+        // Cards issued from 26 Dec 2026 carry only the 43-letter signature, found by its stored hash.
+        String shortToken=token.substring(token.indexOf('.')+1);
+        String shortHash=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(shortToken.getBytes(StandardCharsets.UTF_8)));
+        doReturn(expected).when(jdbc).query(contains("fn_public_id_card_verify"),any(ResultSetExtractor.class),eq(shortHash));
+        assertThat(shortToken).hasSize(43);
+        assertThat(service.verifyPublic(shortToken)).isEqualTo(expected);
+        assertThat(service.verifyPublic(shortToken+"x")).isNull();
     }
 }

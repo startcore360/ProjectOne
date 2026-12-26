@@ -198,7 +198,16 @@ import {
   type TenantActivationReadiness,
 } from "../../api/platformTenantService";
 import { usePlatformAccess } from "../../platformAccess";
-import { CreateTenantModal, planForType, type CreateTenantDraft } from "./CreateTenantModal";
+import {
+  BACKUP_RETENTION_MESSAGE,
+  CreateTenantModal,
+  planForType,
+  RETENTION_MONTHS_MESSAGE,
+  validateBackupRetentionDays,
+  validateRetentionMonths,
+  validateSubdomain,
+  type CreateTenantDraft,
+} from "./CreateTenantModal";
 import { TenantCredentialsNotice, type CreatedTenantCredentials } from "./TenantCredentialsNotice";
 import { ActivateTenantModal } from "./ActivateTenantModal";
 import { SuspendTenantModal, ArchiveTenantModal } from "./TenantLifecycleModals";
@@ -501,16 +510,18 @@ export function TenantsView() {
       setCreateError("Institution name: enter between 2 and 200 characters.");
       return;
     }
-    if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(subdomainValue)) {
-      setCreateError("Assigned subdomain: use 2 to 63 lowercase letters, numbers or hyphens. It cannot start or end with a hyphen.");
+    // The form shows these three under their fields, all together; this is the last check before sending.
+    const formatProblem = validateSubdomain(subdomainValue);
+    if (formatProblem) {
+      setCreateError(`Assigned subdomain: ${formatProblem}`);
       return;
     }
-    if (draft.retentionMonths === "" || draft.retentionMonths < 1 || draft.retentionMonths > 240) {
-      setCreateError("Enter data retention between 1 and 240 months.");
+    if (draft.retentionMonths === "" || validateRetentionMonths(String(draft.retentionMonths))) {
+      setCreateError(RETENTION_MONTHS_MESSAGE);
       return;
     }
-    if (draft.backupRetentionDays === "" || draft.backupRetentionDays < 7 || draft.backupRetentionDays > 3650) {
-      setCreateError("Enter backup retention between 7 and 3650 days.");
+    if (draft.backupRetentionDays === "" || validateBackupRetentionDays(String(draft.backupRetentionDays))) {
+      setCreateError(BACKUP_RETENTION_MESSAGE);
       return;
     }
     const selectedPlanId = draft.planId || plans[0]?.planId;

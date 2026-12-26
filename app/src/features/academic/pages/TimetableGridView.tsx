@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { FormEvent, DragEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
@@ -696,7 +696,13 @@ export default function TimetableGridView() {
 
   // ---- layout state
   type TimetableTab = "week" | "teachers" | "rooms" | "online";
+  // The Exams page links straight to the Rooms tab (?tab=rooms). Without the right to build, it stays on the week.
+  const { search: addressSearch } = useLocation();
   const [tab, setTab] = useState<TimetableTab>("week");
+  const openRooms = canBuild && new URLSearchParams(addressSearch).get("tab") === "rooms";
+  useEffect(() => {
+    if (openRooms) setTab("rooms");
+  }, [openRooms]);
   const [periodOpen, setPeriodOpen] = useState(false);
   // On a phone the seven-column grid would scroll sideways, so the week is shown one day at a time.
   const [narrow, setNarrow] = useState(

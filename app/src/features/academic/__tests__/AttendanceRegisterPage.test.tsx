@@ -3,9 +3,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../../../services/axios";
 
+const access = vi.hoisted(() => ({ current: null as null | { activeRoleCode: string; allowedActions: string[] } }));
 vi.mock("../../../store/hooks", () => ({
   useAppSelector: (selector: (state: unknown) => unknown) =>
-    selector({ auth: { user: { tenantId: "tenant-1" } } }),
+    selector({ auth: { user: { tenantId: "tenant-1" } }, tenantPermissions: { current: access.current } }),
 }));
 vi.mock("../../../services/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
@@ -180,5 +181,30 @@ describe("AttendanceRegisterPage", () => {
     fireEvent.click(screen.getByLabelText("A Student PRESENT"));
     expect(screen.getByText("1 present")).toBeInTheDocument();
     expect(screen.getByText("0 not marked")).toBeInTheDocument();
+  });
+
+  it("DOC-3: a Principal sees the marked register and can export it, but cannot mark", async () => {
+    access.current = { activeRoleCode: "SCHOOL_PRINCIPAL", allowedActions: ["ATTENDANCE_VIEW"] };
+    vi.mocked(api.get).mockImplementation(((url: string) =>
+      Promise.resolve({
+        data: url.endsWith("/register")
+          ? [{ session_kind: "DAILY", enrollment_id: "enrol-1", attendance_status: "ABSENT", submitted_at: "2026-12-20T04:00:00Z" }]
+          : [{ enrollment_id: "enrol-1", student_profile_id: "student-1", student_code: "S001", full_name: "A Student" }],
+      })) as never);
+    render(<MemoryRouter><AttendanceRegisterPage /></MemoryRouter>);
+    await screen.findByRole("option", { name: /Section 1/ });
+    fireEvent.change(document.getElementById("att-section-id")!, { target: { value: "section-1" } });
+    expect(await screen.findByRole("cell", { name: "Absent" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download for Excel" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Save attendance" })).not.toBeInTheDocument();
+    access.current = null;
+  });
+
+  it("DOC-3: an owner post still has the marking form, because it may step in", () => {
+    access.current = { activeRoleCode: "SCHOOL_ADMIN", allowedActions: ["ATTENDANCE_VIEW"] };
+    vi.mocked(api.get).mockResolvedValue({ data: [] } as never);
+    render(<MemoryRouter><AttendanceRegisterPage /></MemoryRouter>);
+    expect(screen.getByRole("button", { name: "Save attendance" })).toBeInTheDocument();
+    access.current = null;
   });
 });

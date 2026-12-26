@@ -107,7 +107,7 @@ export function buildCollegeSetupSteps(status: SetupStatus): CollegeSetupStep[] 
       description: "The faculty member who guides each group of students.",
       done: mentorsSet > 0,
       detail: mentorsSet > 0 ? plural(mentorsSet, "mentor") : "No mentors yet",
-      to: "/admin/setup/mentor",
+      to: `${structure}?tab=semesters`,
       doLabel: "Assign mentors",
     },
     {
@@ -125,8 +125,7 @@ export function buildCollegeSetupSteps(status: SetupStatus): CollegeSetupStep[] 
       description: "Start time, period length and breaks.",
       done: status.bellSchedules > 0,
       detail: status.bellSchedules > 0 ? plural(status.bellSchedules, "schedule") : "No timings yet",
-      // No separate college timings tab exists yet; the semesters tab is the nearest real page.
-      to: `${structure}?tab=semesters`,
+      to: `${structure}?tab=periods`,
       doLabel: "Set period timings",
     },
     {

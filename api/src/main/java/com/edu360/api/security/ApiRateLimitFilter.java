@@ -190,7 +190,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
      * private proxy is the caller. A public client cannot fake its address this way, because its own
      * connection is never from a trusted peer.
      */
-    static String clientIp(HttpServletRequest request) {
+    public static String clientIp(HttpServletRequest request) {
         String peer = request.getRemoteAddr();
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded == null || forwarded.isBlank() || !isTrustedProxy(peer)) return peer == null ? "unknown" : peer;

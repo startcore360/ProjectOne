@@ -80,6 +80,24 @@ describe("StudentDirectoryPage", () => {
     } as never);
   });
 
+  it("BUG-04: shows the class sent with the student to a role that may not read the class list", async () => {
+    vi.mocked(studentApi.list).mockResolvedValue({
+      data: {
+        items: [{ studentProfileId: "student-1", studentCode: "S-001", fullName: "Asha Rao", status: "ACTIVE",
+          institutionId: "inst-1", sectionId: "sec-1", classLabel: "Grade 1 - A" }],
+        hasMore: false,
+      },
+    } as never);
+    render(
+      <Provider store={store}>
+        <MemoryRouter>
+          <StudentDirectoryPage />
+        </MemoryRouter>
+      </Provider>,
+    );
+    expect(await screen.findByText("Grade 1 - A")).toBeInTheDocument();
+  });
+
   it("creates a sign-in account for a student who has none and shows the one-time password", async () => {
     const user = userEvent.setup();
     render(

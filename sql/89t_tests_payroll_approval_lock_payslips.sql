@@ -73,9 +73,12 @@ BEGIN
     VALUES(t,staff,payee,'C6-LOCK-STAFF','C6 lock fixture',creator,creator);
   INSERT INTO app.payroll_run(tenant_id,payroll_run_id,institution_id,payroll_month,status,created_by,locked_at)
     VALUES(t,locked_run,i,DATE '2026-02-01','LOCKED',creator,now());
+  -- The runs start past DRAFT, so only this set-up insert bypasses the line guard; the checks below run with it on.
+  ALTER TABLE app.payroll_line DISABLE TRIGGER trg_payroll_line_lock_guard;
   INSERT INTO app.payroll_line(tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
     working_days,basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
     VALUES(t,locked_line,locked_run,i,staff,20,1000,0,0,0,1000,1000,'C6 locked fixture');
+  ALTER TABLE app.payroll_line ENABLE TRIGGER trg_payroll_line_lock_guard;
   INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,
     subject_id,requested_by_user_id,requester_active_role,status,created_by,updated_by)
     VALUES(t,unlock_approval,i,'PAYROLL_UNLOCK_SCHOOL','PAYROLL_UNLOCK_REQUEST',unlock_id,
@@ -91,9 +94,11 @@ BEGIN
   INSERT INTO app.payroll_run(tenant_id,payroll_run_id,institution_id,payroll_month,status,created_by,
     approval_request_id)
     VALUES(t,submitted_run,i,DATE '2026-03-01','SUBMITTED',creator,payroll_approval);
+  ALTER TABLE app.payroll_line DISABLE TRIGGER trg_payroll_line_lock_guard;
   INSERT INTO app.payroll_line(tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
     working_days,basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note)
     VALUES(t,submitted_line,submitted_run,i,staff,20,1000,0,0,0,1000,1000,'C6 submitted fixture');
+  ALTER TABLE app.payroll_line ENABLE TRIGGER trg_payroll_line_lock_guard;
   INSERT INTO app.payroll_run_decision(tenant_id,payroll_run_decision_id,institution_id,
     payroll_run_id,approval_request_id,decision,decision_note,decided_by)
     VALUES(t,'44444444-4444-4444-8444-444444444455',i,submitted_run,payroll_approval,

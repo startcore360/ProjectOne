@@ -4,10 +4,13 @@ import { Icon, type IconName } from "../../../components/ui/Icon";
 import { Button, DataTable, EmptyState, ErrorState, Kpi, PageHeader, Panel, SkeletonCard } from "../../../design-system/components";
 import { institutionService, type MasterCalendarEventItem } from "../../institution-admin/api/institutionService";
 import { campusOperationsApi } from "../../campus-operations/api/campusOperationsApi";
+import { useAppSelector } from "../../../store/hooks";
+import { selectUnreadCount } from "../../notifications/hooks/useNotifications";
 import { renderGreeting } from "../../../utils/greeting";
 import type { DashboardMetricResult, DashboardSummary } from "../api/dashboardService";
 import { ButtonLink } from "./ButtonLink";
 import { SetupGuideCard } from "./SetupGuideCard";
+import "./kit/dashboardKit.css";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
 type Props = {
@@ -29,7 +32,8 @@ type Props = {
 
 type Counts = { present?: number; absent?: number; onLeave?: number; marked?: number; notYetIn?: number };
 type MoneyDue = { amount?: number; invoices?: number };
-type Upcoming = { events: MasterCalendarEventItem[]; notices: { id: string; title: string; date: string | null }[] };
+/** eventCount is null when the calendar could not be read. */
+type Upcoming = { events: MasterCalendarEventItem[]; eventCount: number | null; notices: { id: string; title: string; date: string | null }[] };
 type CardData = { label: string; value: string; context: string; icon: IconName; to: string; progress?: [number, number, string] };
 type Job = { key: string; label: string; status: string; to: string; action: string; ariaLabel: string; retry?: boolean };
 type Message = { kicker: string; title: string; text: string; to: string; action: string };
@@ -40,26 +44,27 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 /** Dates and notices are extra context: if either cannot be read, the rest of the page still works. */
 function useUpcoming(tenantId: string, institutionId: string, refreshKey: number) {
-  const [data, setData] = useState<Upcoming>({ events: [], notices: [] });
+  const [data, setData] = useState<Upcoming>({ events: [], eventCount: null, notices: [] });
   useEffect(() => {
     let active = true;
     const today = getLocalDateString();
     const events = (async () => (await institutionService.listMasterCalendarEvents(tenantId))
       .filter((event) => event.endDate >= today && (!event.institutionId || event.institutionId === institutionId))
-      .sort((a, b) => a.startDate.localeCompare(b.startDate))
-      .slice(0, 3))().catch(() => []);
+      .sort((a, b) => a.startDate.localeCompare(b.startDate)))().catch(() => null);
     const notices = (async () => institutionId ? (await campusOperationsApi.notices(tenantId, institutionId))
       .filter((notice) => notice.status === "PUBLISHED")
       .sort((a, b) => String(b.published_at).localeCompare(String(a.published_at)))
       .slice(0, 3)
       .map((notice) => ({ id: notice.notice_id, title: notice.title, date: notice.published_at })) : [])().catch(() => []);
-    void Promise.all([events, notices]).then(([eventRows, noticeRows]) => { if (active) setData({ events: eventRows, notices: noticeRows }); });
+    void Promise.all([events, notices]).then(([eventRows, noticeRows]) => { if (active) setData({ events: eventRows?.slice(0, 3) ?? [], eventCount: eventRows?.length ?? null, notices: noticeRows }); });
     return () => { active = false; };
   }, [tenantId, institutionId, refreshKey]);
   return data;
 }
 
 export function AdminOverview({ name, college, tenantId, institutionId, summary, overrides, loading, loadError, loadDenied, refreshKey, onRefresh, onRetryMetric, extension }: Props) {
+  const unread = useAppSelector(selectUnreadCount);
+  const unreadKnown = useAppSelector((state) => state.notifications?.hasReadState ?? false);
   const upcoming = useUpcoming(tenantId, institutionId, refreshKey);
   const metrics: Record<string, DashboardMetricResult> = { ...summary?.metrics, ...overrides };
   const read = <T,>(key: string) => metrics[key]?.status === "SUCCESS" ? metrics[key].value as T : undefined;
@@ -86,6 +91,11 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
   if (feesReady && allowed("feesCollectedThisMonth")) cards.push({ label: "Fees collected this month", value: rupees(read("feesCollectedThisMonth")), context: "View invoices", icon: "chart", to: "/finance/invoices" });
   if (feesReady && allowed("overdueFees")) cards.push({ label: "Overdue fees", value: rupees(overdue?.amount), context: plural(Number(overdue?.invoices ?? 0), "invoice"), icon: "clock", to: "/finance/invoices" });
   cards.push({ label: "Students", value: students == null ? "—" : String(students), context: "View students", icon: "users", to: "/admin/students" });
+  // Every dashboard shows exactly four cards (user decision 25 Dec), so real figures that are not already in the to-do list fill any gap.
+  const steps = setup.length;
+  if (cards.length < 4 && steps > 0) cards.push({ label: "Setup steps done", value: `${setup.filter((step) => step.done).length} of ${steps}`, context: "Finish these to go live", icon: "check-circle", to: "/admin/setup/guide" });
+  if (cards.length < 4) cards.push({ label: "Unread notifications", value: unreadKnown ? String(unread) : "—", context: "Messages for you", icon: "bell", to: "/self-service" });
+  if (cards.length < 4) cards.push({ label: "Upcoming dates", value: upcoming.eventCount == null ? "—" : String(upcoming.eventCount), context: "Next on the calendar", icon: "calendar", to: "/calendar" });
 
   // Only real jobs are listed; a figure that failed to load stays visible with a retry.
   const jobs: Job[] = [];
@@ -128,7 +138,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
   const todayLabel = new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   return (
-    <div className="app-dashboard app-page">
+    <div className="app-dashboard app-page dash">
       <PageHeader
         title={renderGreeting(name)}
         description={`${college ? "College" : "School"} Admin · ${todayLabel}`}
@@ -138,7 +148,6 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
           </Button>
         }
       />
-      {extension}
 
       {loading && !summary && <div className="kpi-grid" aria-label="Loading dashboard metrics">{Array.from({ length: 4 }, (_, index) => <SkeletonCard key={index} />)}</div>}
       {loadError && !summary && (
@@ -161,8 +170,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
         </section>
       )}
 
-      {/* A brand new institution has nothing to measure, so no zero cards. */}
-      {summary && !isNew && (
+      {summary && (
         <div className="kpi-grid">
           {cards.slice(0, 4).map((card) => (
             <article key={card.label} className="app-dashboard__metric">
@@ -215,6 +223,9 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
           ))}
         </div>
       </Panel>
+
+      {/* A setting, not daily work, so it comes after the figures and the jobs. */}
+      {extension}
     </div>
   );
 }

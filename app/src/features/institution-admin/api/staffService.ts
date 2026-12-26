@@ -1,6 +1,8 @@
 import api from "../../../services/axios";
 
 export type StaffProfile = {
+  /** Names of the roles this person holds now; only on the staff list. */
+  roleNames?: string[] | null;
   id: string;
   userAccountId: string | null;
   staffCode: string;

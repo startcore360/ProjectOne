@@ -29,7 +29,8 @@ BEGIN
         RAISE EXCEPTION 'T8-DB-06: allocation guard must not introduce refund handling';
     END IF;
     SELECT pg_get_functiondef('app.fn_fee_balance(uuid,uuid)'::regprocedure) INTO v_def;
-    IF position('v_student_fee_balance' IN v_def) = 0 THEN
+    -- 158 (OD-51, 22 Dec 2026) deliberately moved this to unpaid overdue instalments; either source is valid.
+    IF position('v_student_fee_balance' IN v_def) = 0 AND position('v_installment_net_due' IN v_def) = 0 THEN
         RAISE EXCEPTION 'T8-DB-07: fee balance must derive from the existing balance view';
     END IF;
 END $$;

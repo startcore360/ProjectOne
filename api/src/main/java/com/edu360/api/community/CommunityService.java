@@ -271,6 +271,34 @@ public class CommunityService {
 
     private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
 
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    /** Standalone school ladder, else standalone college ladder, else null (the existing path for every other tenant). */
+    private java.util.List<String> ladderStepRoles(UUID tenantId, UUID institutionId,
+            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind kind, String requesterRole) {
+        java.util.List<String> roles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        if (roles == null && collegeApprovals != null) {
+            roles = collegeApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        }
+        return roles;
+    }
+
+    private void insertLadderSteps(UUID tenantId, UUID approvalRequestId, java.util.List<String> roles, UUID actor,
+            java.time.OffsetDateTime now) {
+        if (standaloneApprovals != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        }
+    }
+
     /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals){this.standaloneApprovals=approvals;}
@@ -278,15 +306,14 @@ public class CommunityService {
     private UUID createApproval(RbacPrincipal p, UUID institution, String process, String subjectType, UUID subject) {
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new UnauthorizedException("The item was not submitted because no active role is selected. Next: select an active role and retry. Contact your Admin if no role is available.");
-        List<String> standaloneRoles=standaloneApprovals==null?null
-                :standaloneApprovals.stepRoles(p.tenantId(),institution,
+        List<String> standaloneRoles=ladderStepRoles(p.tenantId(),institution,
                         com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.PRINCIPAL,role);
         if(standaloneRoles!=null) {
             // Standalone school (TPA-16): Principal, or Management when the Principal posts.
             UUID standaloneRequest=UUID.randomUUID();
             jdbc.update("insert into app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,requested_by_user_id,requester_active_role,status,current_step_no,created_by,updated_by) values(?,?,?,?,?,?,?,?, 'PENDING',1,?,?)",
                     p.tenantId(),standaloneRequest,institution,process,subjectType,subject,p.userAccountId(),role,p.userAccountId(),p.userAccountId());
-            standaloneApprovals.insertSteps(p.tenantId(),standaloneRequest,standaloneRoles,p.userAccountId(),
+            insertLadderSteps(p.tenantId(),standaloneRequest,standaloneRoles,p.userAccountId(),
                     java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
             return standaloneRequest;
         }

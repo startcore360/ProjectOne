@@ -118,7 +118,7 @@
    so the pencil can never sit on top of a name. */
 .subject-coverage__cell-button {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(max-content, 1fr) auto; /* the box grows with a long name */
   align-items: end;
   column-gap: var(--space-3);
   width: 100%;

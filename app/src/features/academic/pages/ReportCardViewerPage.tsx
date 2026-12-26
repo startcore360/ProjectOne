@@ -38,6 +38,27 @@ type Card = {
   grade_letter: string;
   status: string;
   verification_hash: string;
+  admission_id?: string | null;
+  institution_name?: string | null;
+  institution_type?: string | null;
+  class_section?: string | null;
+  total_marks?: number | null;
+  max_total_marks?: number | null;
+  percentage?: number | null;
+  overall_outcome?: string | null;
+  lines?: CardLine[] | null;
+};
+
+/** One subject of one exam on the card (PublishedResultsReader lines). */
+type CardLine = {
+  exam_name?: string | null;
+  subject_name?: string | null;
+  marks_obtained?: number | null;
+  max_marks?: number | null;
+  pass_marks?: number | null;
+  is_absent?: boolean | null;
+  is_pass?: boolean | null;
+  grade_label?: string | null;
 };
 
 type CardRow = {
@@ -318,7 +339,7 @@ function ClassReportCards({ tenantId, institutionId, onChanged }: { tenantId: st
 
 export default function ReportCardViewerPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const { institutions } = useInstitutions(tenantId);
+  const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
   const access = useTenantAccess();
   const canPublishResults = access.can("RESULT_PUBLISH");
   // FN-10: the School Principal (RESULT_WITHDRAW) may withdraw a published card to remake it.
@@ -334,6 +355,7 @@ export default function ReportCardViewerPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
   const [listVersion, setListVersion] = useState(0);
   const refreshList = useCallback(() => setListVersion((v) => v + 1), []);
   const { confirm, dialog } = useConfirm();
@@ -341,10 +363,12 @@ export default function ReportCardViewerPage() {
   useEffect(() => {
     if (!tenantId || !institutionId) return;
     let active = true;
+    setListLoading(true);
     api
       .get<CardRow[]>(`/api/tenants/${tenantId}/academic/report-cards`, { params: { institutionId } })
       .then((response) => active && setRows(response.data))
-      .catch(() => active && setRows([]));
+      .catch(() => active && setRows([]))
+      .finally(() => active && setListLoading(false));
     return () => {
       active = false;
     };
@@ -449,6 +473,10 @@ export default function ReportCardViewerPage() {
     }
   }
 
+  const cardLines = card?.lines ?? [];
+  const cardHasGrades = cardLines.some((line) => Boolean(line.grade_label));
+  const isCollegeCard = card?.institution_type === "COLLEGE";
+
   return (
     <div className="app-page">
       <PageHeader
@@ -471,6 +499,7 @@ export default function ReportCardViewerPage() {
           <InstitutionPicker
             id="report-card-institution"
             institutions={institutions}
+            loading={institutionsLoading}
             value={institutionId}
             onChange={(value) => {
               setInstitutionId(value);
@@ -486,7 +515,11 @@ export default function ReportCardViewerPage() {
               if (event.target.value) void load(event.target.value);
             }}
           >
-            <option value="">{rows.length ? "Choose a student" : "No report cards yet"}</option>
+            <option value="">{rows.length
+                ? "Choose a student"
+                : listLoading || institutionsLoading
+                  ? "Loading report cards…"
+                  : "No report cards yet"}</option>
             {rows.map((row) => (
               <option key={row.report_card_id} value={row.report_card_id}>
                 {row.full_name} ({row.student_code}) · {row.academic_session_label}
@@ -525,34 +558,103 @@ export default function ReportCardViewerPage() {
       )}
       {card && (
         <Panel
-          title="Official academic record"
-          description="College report cards show SGPA and CGPA; school grade bands appear on the marksheet screen."
+          title={card.institution_name || "Report card"}
+          description={`Report card · ${card.academic_session_label}${card.semester_label ? ` · ${card.semester_label}` : ""}`}
         >
+          <div className="report-card__facts">
           <h3>{card.full_name}</h3>
-          <p>Student code: {card.student_code}</p>
-          <dl>
-            <dt>Academic session</dt>
-            <dd>{card.academic_session_label}</dd>
-            {card.semester_label && (
+          <dl className="app-approval-facts">
+            <div>
+              <dt>Admission number</dt>
+              <dd>{card.admission_id || card.student_code}</dd>
+            </div>
+            {card.class_section && (
+              <div>
+                <dt>{isCollegeCard ? "Section" : "Class"}</dt>
+                <dd>{card.class_section}</dd>
+              </div>
+            )}
+            {isCollegeCard && (
               <>
-                <dt>Semester</dt>
-                <dd>{card.semester_label}</dd>
+                <div>
+                  <dt>SGPA</dt>
+                  <dd>{card.sgpa ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>CGPA</dt>
+                  <dd>{card.cgpa ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Total credits</dt>
+                  <dd>{card.total_credits}</dd>
+                </div>
               </>
             )}
-            <dt>SGPA</dt>
-            <dd>{card.sgpa ?? "—"}</dd>
-            <dt>CGPA</dt>
-            <dd>{card.cgpa ?? "—"}</dd>
-            <dt>Total credits</dt>
-            <dd>{card.total_credits}</dd>
-            <dt>Grade</dt>
-            <dd>{card.grade_letter ?? "—"}</dd>
-            <dt>Status</dt>
-            <dd>
-              <StatusBadge status={card.status} />
-            </dd>
+            {card.max_total_marks != null && Number(card.max_total_marks) > 0 && (
+              <div>
+                <dt>Total</dt>
+                <dd>
+                  {card.total_marks ?? 0} / {card.max_total_marks}
+                  {card.percentage != null ? ` (${card.percentage}%)` : ""}
+                </dd>
+              </div>
+            )}
+            {card.overall_outcome && (
+              <div>
+                <dt>Result</dt>
+                <dd>{card.overall_outcome === "PASS" ? "Passed" : "Not passed"}</dd>
+              </div>
+            )}
+            {card.grade_letter && (
+              <div>
+                <dt>Grade</dt>
+                <dd>{card.grade_letter}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Status</dt>
+              <dd>
+                <StatusBadge status={card.status} />
+              </dd>
+            </div>
           </dl>
-          <p>Verification reference: {card.verification_hash}</p>
+          </div>
+          <DataTable
+            headers={[
+              "Exam",
+              "Subject",
+              "Marks",
+              "Out of",
+              "Pass marks",
+              ...(cardHasGrades ? ["Grade"] : []),
+              "Result",
+            ]}
+            ariaLabel="Marks by subject"
+            pagination={false}
+            empty={cardLines.length === 0}
+            emptyMessage="No approved marks are on this report card yet."
+          >
+            {cardLines.map((line, index) => (
+              <tr key={`${line.exam_name ?? ""}-${line.subject_name ?? ""}-${index}`}>
+                <td>{line.exam_name ?? "—"}</td>
+                <td>{line.subject_name ?? "—"}</td>
+                <td>{line.is_absent ? "Absent" : (line.marks_obtained ?? "—")}</td>
+                <td>{line.max_marks ?? "—"}</td>
+                <td>{line.pass_marks ?? "—"}</td>
+                {cardHasGrades && <td>{line.grade_label ?? "—"}</td>}
+                <td>
+                  {line.is_absent
+                    ? "Absent"
+                    : line.is_pass == null
+                      ? "—"
+                      : line.is_pass
+                        ? "Pass"
+                        : "Not passed"}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+          <p className="report-card__foot">Verification reference: {card.verification_hash}</p>
           <div className="app-inline-actions">
             <Button
               type="button"

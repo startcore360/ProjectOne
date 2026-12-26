@@ -4,6 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
 import { Button, EmptyState, ErrorState, SkeletonText } from "../../../design-system/components";
 import { useAppSelector } from "../../../store/hooks";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useNotifications } from "../hooks/useNotifications";
 import { timeAgo } from "../utils/timeAgo";
 import { LIVE_EVENT_NAME, type LiveEnvelope } from "../../live/liveSocket";
@@ -11,11 +12,11 @@ import {
   desktopAlertState,
   disableDesktopAlerts,
   enableDesktopAlerts,
-  routeForNotification,
   showDesktopAlert,
   type DesktopAlertState,
   type LiveNotificationPayload,
 } from "../utils/desktopAlerts";
+import { ALL_NOTIFICATIONS_PATH, routeForNotification, type NotificationTarget } from "../utils/notificationRoutes";
 
 const MAX_VISIBLE = 10;
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -33,9 +34,11 @@ export const NotificationBell = memo(function NotificationBell() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId ?? null);
   const { items, loading, error, hasReadState, unreadCount, pendingApprovalCount, markRead, markAllRead, refresh } = useNotifications(tenantId);
   const userType = useAppSelector((s) => s.auth.user?.userType ?? null);
+  const { canAny, permissions } = useTenantAccess();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [alertState, setAlertState] = useState<DesktopAlertState>(() => desktopAlertState());
+  const [showBlockedHelp, setShowBlockedHelp] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
   const panelId = useId();
@@ -45,17 +48,43 @@ export const NotificationBell = memo(function NotificationBell() {
     buttonRef.current?.focus();
   }, []);
 
+  // Until the permissions have loaded, send the person to the page itself; its own gate decides.
+  const pathFor = (target: NotificationTarget) =>
+    routeForNotification(target, { userType, canAny: permissions ? canAny : undefined });
+
+  // Read by the alert when it is clicked, which can be long after it was shown.
+  const openFromAlert = useRef<(payload: LiveNotificationPayload) => void>(() => undefined);
+  useEffect(() => {
+    openFromAlert.current = (payload) => {
+      setOpen(false);
+      if (payload.notificationId) void markRead(payload.notificationId);
+      navigate(pathFor(payload));
+    };
+  });
+
   // A new notification arrives over the live socket: show a desktop alert when the tab is in the background.
   useEffect(() => {
     if (!tenantId) return undefined;
     const onLive = (raw: Event) => {
       const event = (raw as CustomEvent<LiveEnvelope>).detail;
       if (event?.type !== "NOTIFICATION_CREATED") return;
-      showDesktopAlert(event.payload as LiveNotificationPayload | undefined, userType, navigate);
+      const payload = event.payload as LiveNotificationPayload | undefined;
+      showDesktopAlert(payload, () => { if (payload) openFromAlert.current(payload); });
     };
     window.addEventListener(LIVE_EVENT_NAME, onLive);
     return () => window.removeEventListener(LIVE_EVENT_NAME, onLive);
-  }, [tenantId, userType, navigate]);
+  }, [tenantId]);
+
+  // The person can also allow or block alerts in the browser settings, or switch them in another tab.
+  useEffect(() => {
+    const sync = () => setAlertState(desktopAlertState());
+    window.addEventListener("focus", sync);
+    window.addEventListener("storage", sync);
+    return () => {
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
 
   const turnOnAlerts = useCallback(async () => setAlertState(await enableDesktopAlerts()), []);
   const turnOffAlerts = useCallback(() => setAlertState(disableDesktopAlerts()), []);
@@ -95,7 +124,9 @@ export const NotificationBell = memo(function NotificationBell() {
   const hasUnread = hasReadState && unreadCount > 0;
   const labelParts = [hasUnread ? `${unreadCount} unread` : null, pendingApprovalCount > 0 ? `${pendingApprovalCount} pending approvals` : null].filter(Boolean);
   const label = labelParts.length ? `Notifications, ${labelParts.join(", ")}` : "Notifications";
-  const badgeCount = unreadCount + pendingApprovalCount;
+  // D9: the badge is the unread count. Each approval also sends a message, so adding approvals would count them twice.
+  const badgeCount = hasUnread ? unreadCount : 0;
+  const alertsOff = alertState === "ask" || alertState === "off";
   const visible = items.slice(0, MAX_VISIBLE);
 
   return (
@@ -104,8 +135,9 @@ export const NotificationBell = memo(function NotificationBell() {
         ref={buttonRef}
         type="button"
         variant="tertiary"
-        className="app-icon-button notif-bell__button"
+        className={"app-icon-button notif-bell__button" + (alertsOff && !open ? " is-calling" : "")}
         aria-label={label}
+        title={alertsOff ? "Desktop alerts are off. Open to turn them on." : undefined}
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
@@ -122,35 +154,39 @@ export const NotificationBell = memo(function NotificationBell() {
               <div><h2>Notifications</h2>{pendingApprovalCount > 0 && <p className="notif-bell__state" role="status">{pendingApprovalCount} approval{pendingApprovalCount === 1 ? "" : "s"} awaiting your decision</p>}</div>
               <div className="notif-bell__head-actions">
                 {hasUnread && <Button type="button" variant="tertiary" size="sm" className="notif-bell__link" onClick={() => void markAllRead()}>Mark all read</Button>}
+                {alertState !== "unsupported" && (
+                  <Button
+                    type="button"
+                    variant="tertiary"
+                    size="sm"
+                    className={"app-icon-button notif-bell__button notif-bell__alert-switch" + (alertsOff ? " is-calling" : "")}
+                    aria-label={alertState === "on" ? "Turn off desktop alerts" : alertsOff ? "Turn on desktop alerts" : "Desktop alerts are blocked. Show how to allow them"}
+                    aria-expanded={alertState === "blocked" ? showBlockedHelp : undefined}
+                    title={alertState === "on" ? "Desktop alerts are on" : alertsOff ? "Desktop alerts are off" : "Desktop alerts are blocked"}
+                    onClick={() => {
+                      if (alertState === "on") turnOffAlerts();
+                      else if (alertsOff) void turnOnAlerts();
+                      else setShowBlockedHelp((shown) => !shown);
+                    }}
+                  >
+                    <Icon name={alertState === "on" ? "bell" : "bell-off"} size={18} strokeWidth={1.75} />
+                  </Button>
+                )}
                 <Button type="button" variant="tertiary" size="sm" className="app-icon-button notif-bell__close" onClick={close} aria-label="Close notifications">
                   <Icon name="x" size={16} />
                 </Button>
               </div>
             </header>
             <div className="notif-bell__body">
-              {alertState !== "unsupported" && (
+              {alertsOff && (
                 <div className="notif-bell__alerts">
-                  {alertState === "ask" && (
-                    <>
-                      <span>Get a pop-up on your desktop when something new needs you.</span>
-                      <Button type="button" variant="secondary" size="sm" onClick={() => void turnOnAlerts()}>Turn on desktop alerts</Button>
-                    </>
-                  )}
-                  {alertState === "on" && (
-                    <>
-                      <span>Desktop alerts are on.</span>
-                      <Button type="button" variant="tertiary" size="sm" onClick={turnOffAlerts}>Turn off</Button>
-                    </>
-                  )}
-                  {alertState === "off" && (
-                    <>
-                      <span>Desktop alerts are off.</span>
-                      <Button type="button" variant="tertiary" size="sm" onClick={() => void turnOnAlerts()}>Turn on</Button>
-                    </>
-                  )}
-                  {alertState === "blocked" && (
-                    <span>Desktop alerts are blocked in your browser. Allow notifications for this site in the browser settings, then reload.</span>
-                  )}
+                  <span>Get a pop-up on your desktop when something new needs you.</span>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => void turnOnAlerts()}>Turn on</Button>
+                </div>
+              )}
+              {alertState === "blocked" && showBlockedHelp && (
+                <div className="notif-bell__alerts" role="status">
+                  <span>Desktop alerts are blocked in your browser. Allow notifications for this site in the browser settings, then reload.</span>
                 </div>
               )}
               {pendingApprovalCount > 0 && (
@@ -195,11 +231,9 @@ export const NotificationBell = memo(function NotificationBell() {
                     const unread = hasReadState && (n.readAt === null || n.readAt === undefined);
                     const priority = n.priorityClass !== "NORMAL";
                     return (
-                      <li key={n.notificationId} className={"notif-bell__item" + (unread ? " is-unread" : "")}>
+                      <li key={n.notificationId} className={"notif-bell__item" + (unread ? " is-unread" : "") + " notif-row"}>
                         <div className="notif-bell__text">
-                          {n.entityType
-                            ? <Link to={routeForNotification(n.entityType, userType)} onClick={() => { setOpen(false); if (unread) void markRead(n.notificationId); }}><strong>{n.title}</strong></Link>
-                            : <strong>{n.title}</strong>}
+                          <Link to={pathFor(n)} className="notif-row__open" onClick={() => { setOpen(false); if (unread) void markRead(n.notificationId); }}><strong>{n.title}</strong></Link>
                           {n.body && <span>{n.body}</span>}
                           <small>
                             {priority && <span className="notif-bell__tag">{n.priorityClass.toLowerCase()}</span>}
@@ -218,7 +252,7 @@ export const NotificationBell = memo(function NotificationBell() {
               )}
             </div>
             <footer className="notif-bell__foot">
-              <Link to="/self-service" onClick={() => setOpen(false)}>View all in Self-service</Link>
+              <Link to={ALL_NOTIFICATIONS_PATH} onClick={() => setOpen(false)}>View all in Self-service</Link>
             </footer>
           </section>
         </div>,

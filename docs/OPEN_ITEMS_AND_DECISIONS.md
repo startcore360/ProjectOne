@@ -64,8 +64,10 @@ Recommendations that were never formally decided:
    not built in Sprint 2.
 5. **File storage:** local disk is a temporary stand-in. D5 object storage and expiring links
    are not built.
-6. **Virus scanning:** no provider chosen. The default scanner returns `PENDING`. ClamAV needs a
-   running `clamd` service and `files.scanner.clamav.enabled=true`.
+6. **Virus scanning:** the code uses ClamAV, and since 26 Dec 2026 it is **on by default in
+   production** too. Go-live needs a running `clamd` service that the API can reach
+   (`FILES_SCANNER_CLAMAV_HOST` / `_PORT`). Without it, uploads wait or are refused, and the API logs
+   a clear error at start. Who runs it is still open (see "Virus scanner" below).
 
 Items still open at the end of Sprint 2 (check the code before assuming they are still open):
 - A general "attach a file to any record" feature (only staff documents have one).
@@ -137,11 +139,13 @@ results see `docs/TEST_HANDOFF.md`.
 18. **API request limits (OD-77, SEC-V4-12), added 2026-12-08:** `ApiRateLimitFilter` limits every
     API call. Proposed numbers per minute: signed-in user 300 reads / 60 writes; no sign-in, per
     network address 60 reads / 20 writes (`app.rate-limit.api.*`). Decide the real numbers. Open points:
-    (a) a school where everyone shares one public IP may hit the per-address limit at sign-in time,
-    and `RateLimitService` login (30 per address per 15 minutes) has the same problem;
+    (a) a school where everyone shares one public IP may hit the per-address limit of
+    `ApiRateLimitFilter` at sign-in time. The `RateLimitService` part is DECIDED (user, 26 Dec):
+    sign-in 20 per account and 300 per address per 15 minutes, bulk import 30 per person per hour.
+    The other per-address numbers were raised in the same approved plan;
     (b) counters are in memory per API instance, so several instances need Redis;
-    (c) `RateLimitService` still uses the direct peer address, so behind a proxy all callers share
-    one address; switch it to `ApiRateLimitFilter.clientIp`;
+    (c) DONE 26 Dec: every `RateLimitService` caller now uses `ApiRateLimitFilter.clientIp`. Before
+    SQL 166 the counter of SQL 97 never refused anyone, so these limits only work once 166 is applied;
     (d) edge protection (Cloudflare rate-limit rule, Turnstile, nginx `limit_req`) is not set up.
 
 ## 7. Temporary permission mappings (need proper action codes)
@@ -188,8 +192,8 @@ trigger checks the guardian link.
 11. **Design-system pass (C10):** not finished across the whole feature tree. Several screens
     were skipped because other agents were editing them. `BillingEstimateShareModal` is not
     converted.
-12. **Production work (C12) not done:** check every file-upload path uses the scanner, full
-    secret scan, load tests (k6 scripts written, not run), accessibility checks (keyboard, screen
+12. **Production work (C12) not done:** every file-upload path uses the scanner
+    (done 26 Dec 2026, kept by `EveryUploadIsScannedTest`), full secret scan, load tests (k6 scripts written, not run), accessibility checks (keyboard, screen
     reader, contrast), audit links for support-session actions, and a review of missing action codes.
 13. **SYSTEM user (C1, C12, C13, C16):** scheduled jobs need an active SYSTEM user per tenant.
     Tenants without one are skipped. Test provisioning and the backfill end to end.

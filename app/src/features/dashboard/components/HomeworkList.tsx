@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, DataTable, EmptyState, ErrorState, Panel, SkeletonText } from "../../../design-system/components";
 import api from "../../../services/axios";
 import { formatDateTime } from "../../../utils/dateUtils";
+import { splitHomework } from "./studentDay";
 
 export type HomeworkItem = {
   assignment_id: string;
@@ -43,9 +44,9 @@ export function HomeworkList({ endpoint, teacherLabel = "Class Teacher" }: { end
 
   useEffect(() => { void load(); return () => { version.current += 1; }; }, [load]);
 
-  const now = Date.now();
+  const { due, past } = splitHomework(rows);
   return (
-    <Panel title="Homework" description="Set by your teachers, soonest due first. Homework from the last two weeks is also shown.">
+    <Panel title="Homework" description="Set by your teachers, soonest due first. Homework from the last two weeks is shown after that.">
       {loading && (
         <div role="status" aria-busy="true" className="app-dashboard__data-status">
           <span className="sr-only">Loading homework…</span>
@@ -62,8 +63,8 @@ export function HomeworkList({ endpoint, teacherLabel = "Class Teacher" }: { end
       )}
       {!loading && !error && rows.length > 0 && (
         <DataTable ariaLabel="Homework" headers={["Subject", "Homework", "Due"]} pageSize={10} showPageSize={false}>
-          {rows.map((row) => {
-            const overdue = new Date(row.due_at).getTime() < now;
+          {[...due, ...past].map((row) => {
+            const overdue = past.includes(row);
             return (
               <tr key={row.assignment_id}>
                 <td>{row.subject_name || "—"}</td>

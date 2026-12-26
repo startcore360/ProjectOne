@@ -16,6 +16,7 @@ import { describeAudit } from "../observability/auditWording";
 import { platformUserService, type PlatformUserItem } from "../../api/platformUserService";
 import { PLATFORM_PAGE_ACTIONS, usePlatformAccess } from "../../platformAccess";
 import { renderGreeting } from "../../../../utils/greeting";
+import { useFillerCards } from "./platformFillers";
 
 /**
  * Product Owner platform overview (E9-S1, D10 "Platform overview").
@@ -308,6 +309,8 @@ export function ProductOwnerDashboard() {
   const attentionLoading = attentionSources.some((source) => source.state === "loading");
   const attentionFailed = attentionSources.some((source) => source.state === "error");
 
+  const revenueNotMeasured = revenue.state === "ok" && revenue.data.metrics?.totalCollectionsThisMonth == null;
+
   /* ---- not measured yet (L-06): listed once instead of empty cards ---- */
   const notMeasured = ["5xx errors", "failed background jobs"];
   if (usage.state === "ok") {
@@ -315,6 +318,123 @@ export function ProductOwnerDashboard() {
     if (!activeUsers || activeUsers.value == null) notMeasured.push("active users");
   }
   if (backups.state === "ok" && !backups.data.wiredToRealBackupSystem) notMeasured.push("tenant backups");
+
+  if (revenueNotMeasured) notMeasured.push("revenue this month");
+
+  /* ---- four headline cards: a figure that is not allowed or not measured gives its place to the next ---- */
+  const simpleCard = (key: string, label: string, icon: IconName, value: number, context: string, to?: string) => (
+    <KpiCard key={key} label={label} icon={icon} to={to} linkLabel="Open">
+      <p className="kpi__value">{value}</p>
+      <p className="kpi__context">{context}</p>
+    </KpiCard>
+  );
+  const ownCards = [
+    tenantData.state !== "denied" && (
+      <KpiCard key="Tenants" label="Tenants" icon="building" to={tenantView ? "/platform/tenants" : undefined} linkLabel="View tenants">
+        {tenantData.state === "error" ? <BlockError what="tenants" onRetry={retryTenants} /> : tenantData.state === "loading" ? <Skeleton /> : (() => {
+          const counts = new Map<string, number>();
+          tenantData.data.tenants.forEach((tenant) => counts.set(tenant.state, (counts.get(tenant.state) ?? 0) + 1));
+          const total = tenantData.data.tenants.length;
+          const segments = STATE_ORDER.filter((state) => counts.get(state)).map((state) => ({ state, count: counts.get(state)! }));
+          return <>
+            <div className="kpi__metric-row">
+              <p className="kpi__value">{total}</p>
+            </div>
+            {total > 0 ? <>
+              <div className="po-stack" role="img" aria-label={segments.map((segment) => `${STATE_LABEL[segment.state]} ${segment.count}`).join(", ")}>
+                {segments.map((segment) => <span key={segment.state} className={`po-stack__seg po-state--${segment.state.toLowerCase()}`} style={{ flexGrow: segment.count }} />)}
+              </div>
+              <ul className="po-legend">
+                {segments.map((segment) => <li key={segment.state}><span className={`po-dot po-state--${segment.state.toLowerCase()}`} aria-hidden="true" />{STATE_LABEL[segment.state]} {segment.count}</li>)}
+              </ul>
+            </> : <p className="kpi__context">No tenants yet</p>}
+          </>;
+        })()}
+      </KpiCard>
+    ),
+    revenue.state !== "denied" && !revenueNotMeasured && (
+      <KpiCard key="Revenue this month" label="Revenue this month" icon="wallet" to={canAny(PLATFORM_PAGE_ACTIONS.invoices) ? "/platform/invoices" : undefined} linkLabel="View invoices">
+        {revenue.state === "error" ? <BlockError what="revenue" onRetry={retryRevenue} /> : revenue.state === "loading" ? <Skeleton /> : (() => {
+          const value = revenue.data.metrics?.totalCollectionsThisMonth;
+          const months = monthlyRevenue(revenue.data).slice(-6);
+          const current = months.at(-1)?.revenue ?? Number(value);
+          const previous = months.at(-2)?.revenue;
+          const change = previous && previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
+          const sparkData = months.length >= 2 ? months.map((m) => m.revenue) : null;
+          return <>
+            <div className="kpi__metric-row">
+              <p className="kpi__value kpi__value--text">{inr(Number(value))}</p>
+              {change != null ? (
+                <span className={`kpi__trend-badge ${change >= 0 ? "kpi__trend-badge--up" : "kpi__trend-badge--down"}`}>
+                  {change >= 0 ? "▲" : "▼"} {Math.abs(change)}%
+                </span>
+              ) : (
+                <span className="kpi__trend-badge kpi__trend-badge--neutral">Monthly</span>
+              )}
+            </div>
+            {sparkData && <KpiSparkline data={sparkData} label="Collections trend" />}
+            <p className="kpi__context">
+              {change == null ? "No collections last month" : <span className={change >= 0 ? "po-change po-change--up" : "po-change po-change--down"}>{change >= 0 ? "▲" : "▼"} {Math.abs(change)}% vs last month</span>}
+            </p>
+            {months.length > 0 && (
+              <table className="visually-hidden">
+                <caption>Collections per month</caption>
+                <tbody>{months.map((month) => <tr key={month.month}><th scope="row">{monthLabel(month.month)}</th><td>{inr(month.revenue)}</td></tr>)}</tbody>
+              </table>
+            )}
+          </>;
+        })()}
+      </KpiCard>
+    ),
+    tenantData.state !== "denied" && (
+      <KpiCard key="Active tenants" label="Active tenants" icon="check-circle" to={tenantView ? "/platform/tenants" : undefined} linkLabel="View tenants">
+        {tenantData.state === "error" ? <BlockError what="tenants" onRetry={retryTenants} /> : tenantData.state === "loading" ? <Skeleton /> : (() => {
+          const total = tenantData.data.tenants.length;
+          const active = tenantData.data.tenants.filter((tenant) => tenant.state === "ACTIVE").length;
+          const percent = total ? Math.round((active / total) * 100) : 0;
+          return <>
+            <div className="kpi__metric-row">
+              <p className="kpi__value">{active}<span className="kpi__unit">{" "}of {total}</span></p>
+              <span className="kpi__trend-badge kpi__trend-badge--up">{percent}% live</span>
+            </div>
+            <progress className="progress progress--thin" max={Math.max(total, 1)} value={active} aria-label={`${active} of ${total} tenants active`} />
+            <p className="kpi__context">{percent}% of tenants are live</p>
+          </>;
+        })()}
+      </KpiCard>
+    ),
+    users.state !== "denied" && (
+      <KpiCard key="Platform users" label="Platform users" icon="users" to={canAny(PLATFORM_PAGE_ACTIONS.staff) ? "/platform/users" : undefined} linkLabel="View users">
+        {users.state === "error" ? <BlockError what="platform users" onRetry={retryUsers} /> : users.state === "loading" ? <Skeleton /> : (() => {
+          const active = users.data.filter((user) => user.status === "ACTIVE");
+          const byRole = new Map<string, number>();
+          active.forEach((user) => byRole.set(user.platformRole, (byRole.get(user.platformRole) ?? 0) + 1));
+          const summary = [...byRole.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
+            .map(([role, count]) => `${count} ${humanize(role).toLowerCase()}`).join(" · ");
+          return <>
+            <div className="kpi__metric-row">
+              <p className="kpi__value">{active.length}</p>
+              <span className="kpi__trend-badge kpi__trend-badge--neutral">Operational</span>
+            </div>
+            <p className="kpi__context">{summary || "No active platform users"}</p>
+          </>;
+        })()}
+      </KpiCard>
+    ),
+    tickets.state === "ok" && simpleCard("tickets", "Open support tickets", "users", tickets.data.filter((ticket) => ticket.status !== "RESOLVED" && ticket.status !== "CLOSED").length, "Waiting for an answer", "/platform/tickets"),
+    overdue.state === "ok" && simpleCard("overdue", "Overdue invoices", "alert", overdue.data.length, "Past the due date", "/platform/invoices"),
+    pendingDp.state === "ok" && simpleCard("dp", "Data requests waiting", "shield", pendingDp.data.count, "With the Data Protection Officer"),
+  ].filter((card) => card !== false).slice(0, 4);
+  const fillers = useFillerCards(ownCards.length < 4, refreshKey);
+  const kpis = [
+    ...ownCards,
+    ...fillers.slice(0, 4 - ownCards.length).map((card) => (
+      <KpiCard key={card.key} label={card.label} icon={card.icon}>
+        <p className="kpi__value">{card.status ? "—" : card.value}</p>
+        {card.status === "error" ? <BlockError what={card.label.toLowerCase()} onRetry={card.onRetry!} /> : <p className="kpi__context">{card.status === "loading" ? "Loading…" : card.context}</p>}
+      </KpiCard>
+    )),
+  ];
 
   const roleLabel = role ? humanize(role).replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Platform";
   const today = new Date(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
@@ -399,97 +519,8 @@ export function ProductOwnerDashboard() {
         )}
       </section>
 
-      {/* Headline numbers */}
-      <div className="kpi-grid po-kpis">
-        <KpiCard label="Tenants" icon="building" to={tenantView ? "/platform/tenants" : undefined} linkLabel="View tenants">
-          {tenantData.state === "denied" ? <Denied /> : tenantData.state === "error" ? <BlockError what="tenants" onRetry={retryTenants} /> : tenantData.state === "loading" ? <Skeleton /> : (() => {
-            const counts = new Map<string, number>();
-            tenantData.data.tenants.forEach((tenant) => counts.set(tenant.state, (counts.get(tenant.state) ?? 0) + 1));
-            const total = tenantData.data.tenants.length;
-            const segments = STATE_ORDER.filter((state) => counts.get(state)).map((state) => ({ state, count: counts.get(state)! }));
-            return <>
-              <div className="kpi__metric-row">
-                <p className="kpi__value">{total}</p>
-              </div>
-              {total > 0 ? <>
-                <div className="po-stack" role="img" aria-label={segments.map((segment) => `${STATE_LABEL[segment.state]} ${segment.count}`).join(", ")}>
-                  {segments.map((segment) => <span key={segment.state} className={`po-stack__seg po-state--${segment.state.toLowerCase()}`} style={{ flexGrow: segment.count }} />)}
-                </div>
-                <ul className="po-legend">
-                  {segments.map((segment) => <li key={segment.state}><span className={`po-dot po-state--${segment.state.toLowerCase()}`} aria-hidden="true" />{STATE_LABEL[segment.state]} {segment.count}</li>)}
-                </ul>
-              </> : <p className="kpi__context">No tenants yet</p>}
-            </>;
-          })()}
-        </KpiCard>
-
-        <KpiCard label="Revenue this month" icon="wallet" to={canAny(PLATFORM_PAGE_ACTIONS.invoices) ? "/platform/invoices" : undefined} linkLabel="View invoices">
-          {revenue.state === "denied" ? <Denied /> : revenue.state === "error" ? <BlockError what="revenue" onRetry={retryRevenue} /> : revenue.state === "loading" ? <Skeleton /> : (() => {
-            const value = revenue.data.metrics?.totalCollectionsThisMonth;
-            if (value == null) return <p className="kpi__context">Not measured</p>;
-            const months = monthlyRevenue(revenue.data).slice(-6);
-            const current = months.at(-1)?.revenue ?? Number(value);
-            const previous = months.at(-2)?.revenue;
-            const change = previous && previous > 0 ? Math.round(((current - previous) / previous) * 100) : null;
-            const sparkData = months.length >= 2 ? months.map((m) => m.revenue) : null;
-            return <>
-              <div className="kpi__metric-row">
-                <p className="kpi__value kpi__value--text">{inr(Number(value))}</p>
-                {change != null ? (
-                  <span className={`kpi__trend-badge ${change >= 0 ? "kpi__trend-badge--up" : "kpi__trend-badge--down"}`}>
-                    {change >= 0 ? "▲" : "▼"} {Math.abs(change)}%
-                  </span>
-                ) : (
-                  <span className="kpi__trend-badge kpi__trend-badge--neutral">Monthly</span>
-                )}
-              </div>
-              {sparkData && <KpiSparkline data={sparkData} label="Collections trend" />}
-              <p className="kpi__context">
-                {change == null ? "No collections last month" : <span className={change >= 0 ? "po-change po-change--up" : "po-change po-change--down"}>{change >= 0 ? "▲" : "▼"} {Math.abs(change)}% vs last month</span>}
-              </p>
-              {months.length > 0 && (
-                <table className="visually-hidden">
-                  <caption>Collections per month</caption>
-                  <tbody>{months.map((month) => <tr key={month.month}><th scope="row">{monthLabel(month.month)}</th><td>{inr(month.revenue)}</td></tr>)}</tbody>
-                </table>
-              )}
-            </>;
-          })()}
-        </KpiCard>
-
-        <KpiCard label="Active tenants" icon="check-circle" to={tenantView ? "/platform/tenants" : undefined} linkLabel="View tenants">
-          {tenantData.state === "denied" ? <Denied /> : tenantData.state === "error" ? <BlockError what="tenants" onRetry={retryTenants} /> : tenantData.state === "loading" ? <Skeleton /> : (() => {
-            const total = tenantData.data.tenants.length;
-            const active = tenantData.data.tenants.filter((tenant) => tenant.state === "ACTIVE").length;
-            const percent = total ? Math.round((active / total) * 100) : 0;
-            return <>
-              <div className="kpi__metric-row">
-                <p className="kpi__value">{active}<span className="kpi__unit">{" "}of {total}</span></p>
-                <span className="kpi__trend-badge kpi__trend-badge--up">{percent}% live</span>
-              </div>
-              <progress className="progress progress--thin" max={Math.max(total, 1)} value={active} aria-label={`${active} of ${total} tenants active`} />
-              <p className="kpi__context">{percent}% of tenants are live</p>
-            </>;
-          })()}
-        </KpiCard>
-
-        <KpiCard label="Platform users" icon="users" to={canAny(PLATFORM_PAGE_ACTIONS.staff) ? "/platform/users" : undefined} linkLabel="View users">
-          {users.state === "denied" ? <Denied /> : users.state === "error" ? <BlockError what="platform users" onRetry={retryUsers} /> : users.state === "loading" ? <Skeleton /> : (() => {
-            const active = users.data.filter((user) => user.status === "ACTIVE");
-            const byRole = new Map<string, number>();
-            active.forEach((user) => byRole.set(user.platformRole, (byRole.get(user.platformRole) ?? 0) + 1));
-            const summary = [...byRole.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3)
-              .map(([role, count]) => `${count} ${humanize(role).toLowerCase()}`).join(" · ");
-            return <>
-              <div className="kpi__metric-row">
-                <p className="kpi__value">{active.length}</p>
-                <span className="kpi__trend-badge kpi__trend-badge--neutral">Operational</span>
-              </div>
-              <p className="kpi__context">{summary || "No active platform users"}</p>
-            </>;
-          })()}
-        </KpiCard>
-      </div>
+      {/* Headline numbers: always four */}
+      <div className="kpi-grid po-kpis">{kpis}</div>
       <p className="po-not-measured"><Icon name="info" size={14} /> Not measured yet: {notMeasured.join(" · ")}.</p>
 
       {/* Work lists */}

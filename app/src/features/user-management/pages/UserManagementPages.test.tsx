@@ -4,7 +4,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
-import tenantPermissionsReducer from "../../../store/slices/tenantPermissionsSlice";
+import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { userManagementService } from "../api/userManagementService";
 import { GuardianManagementPanel, StudentStatusPanel, UserDetailPage, UserListPage } from "./UserManagementPages";
 import { academicService } from "../../institution-admin/api/academicService";
@@ -78,9 +78,19 @@ function storeWithTenantUser(tenantId: string | null = "tenant-1") {
   return store;
 }
 
-function renderList(tenantId: string | null = "tenant-1") {
+const ALL_USER_ACTIONS = ["USER_VIEW", "USER_CREATE", "USER_BULK_UPLOAD", "STAFF_RECORD_MANAGE"];
+
+function renderList(tenantId: string | null = "tenant-1", allowedActions?: string[]) {
+  const store = storeWithTenantUser(tenantId);
+  if (tenantId && allowedActions) {
+    // An institution role with no institution yet: the page waits instead of loading by itself.
+    store.dispatch(setTenantPermissions({
+      tenantId, userAccountId: "u1", activeRoleCode: "SCHOOL_ADMIN", activeRoleName: "Admin",
+      scopeType: "INSTITUTION", allowedActions,
+    }));
+  }
   return render(
-    <Provider store={storeWithTenantUser(tenantId)}>
+    <Provider store={store}>
       <MemoryRouter>
         <UserListPage />
       </MemoryRouter>
@@ -176,6 +186,23 @@ describe("UserListPage", () => {
     expect(optionValues).toContain("STAFF");
   });
 
+  it("hides every create option from a view-only role such as the Accountant", () => {
+    renderList("tenant-1", ["USER_VIEW"]);
+    expect(screen.queryByRole("button", { name: /^Create user$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /More/i })).not.toBeInTheDocument();
+    expect(screen.getByText("See the sign-in accounts of your institution.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Search$/i })).toBeInTheDocument();
+  });
+
+  it("shows a Vice Principal only the options that role holds", () => {
+    renderList("tenant-1", ["USER_VIEW", "USER_CREATE"]);
+    expect(screen.getByRole("button", { name: /^Create user$/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /More/i }));
+    expect(screen.getByRole("menuitem", { name: "Add a student" })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Bulk import/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Add staff" })).not.toBeInTheDocument();
+  });
+
   // Secondary user actions live in the page's "More" menu.
   const openMoreAction = (name: RegExp) => {
     fireEvent.click(screen.getByRole("button", { name: /More/i }));
@@ -186,7 +213,7 @@ describe("UserListPage", () => {
     vi.mocked(userManagementService.checkCreateUserAuthorization).mockResolvedValueOnce({
       data: { actionCode: "USER_CREATE", reasonCode: "ALLOWED", message: "Authorized to create a user in this scope." },
     } as never);
-    renderList();
+    renderList("tenant-1", ALL_USER_ACTIONS);
 
     openMoreAction(/Check if I can create a user/i);
     expect(screen.getByText(/does not create an account/i)).toBeInTheDocument();
@@ -210,7 +237,7 @@ describe("UserListPage", () => {
       },
     } as never);
 
-    renderList();
+    renderList("tenant-1", ALL_USER_ACTIONS);
 
     fireEvent.click(screen.getByRole("button", { name: /^Create user$/i }));
     expect(screen.getByRole("heading", { name: "Create user account" })).toBeInTheDocument();
@@ -289,7 +316,7 @@ describe("UserListPage", () => {
       },
     } as never);
 
-    renderList();
+    renderList("tenant-1", ALL_USER_ACTIONS);
 
     // Click Bulk import users
     openMoreAction(/Bulk import user accounts/i);
@@ -337,7 +364,7 @@ describe("UserListPage", () => {
   });
 
   it("no longer offers governance users here: they are added from the Staff page", async () => {
-    renderList();
+    renderList("tenant-1", ALL_USER_ACTIONS);
     openMoreAction(/Bulk import user accounts/i);
     expect(screen.queryByText(/Create governance user/i)).not.toBeInTheDocument();
   });

@@ -66,9 +66,12 @@ public class TenantBrandingService {
     private final PlanRepository planRepository;
     private final FileStorage fileStorage;
     private final PlatformAuditWriter platformAuditWriter;
+    private final com.edu360.api.files.SafeUpload safeUpload;
 
     public TenantBrandingService(TenantRepository tenantRepository, PlanRepository planRepository,
-                                 FileStorage fileStorage, PlatformAuditWriter platformAuditWriter) {
+                                 FileStorage fileStorage, PlatformAuditWriter platformAuditWriter,
+                                 com.edu360.api.files.SafeUpload safeUpload) {
+        this.safeUpload = safeUpload;
         this.tenantRepository = tenantRepository;
         this.planRepository = planRepository;
         this.fileStorage = fileStorage;
@@ -115,6 +118,7 @@ public class TenantBrandingService {
 
         if (logoBytes != null && logoBytes.length > 0) {
             String contentType = checkLogo(logoBytes);
+            safeUpload.requireClean(logoBytes);
             UUID fileId = UUID.randomUUID();
             String key = fileStorage.store(tenantId, fileId, new ByteArrayInputStream(logoBytes));
             change(changes, "logo", tenant.getBrandingLogoFileRef(), fileId);

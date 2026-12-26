@@ -130,7 +130,7 @@ public class SelfServiceService {
     @Transactional(readOnly = true)
     public List<LeaveRequestDto> getLeaveRequests(UUID tenantId, UUID userId) {
         authorizeSelfService(tenantId, userId);
-        return leaveRequestRepository.findByIdTenantIdAndRequestedByUserIdOrderByCreatedAtDesc(tenantId, userId)
+        return leaveRequestRepository.findByIdTenantIdAndRequestedByUserIdAndForStaffProfileIdIsNotNullOrderByCreatedAtDesc(tenantId, userId)
                 .stream()
                 .map(r -> new LeaveRequestDto(
                         r.getId().getLeaveRequestId(),

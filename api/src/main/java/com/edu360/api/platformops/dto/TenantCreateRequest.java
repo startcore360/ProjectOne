@@ -42,7 +42,7 @@ public class TenantCreateRequest {
     @NotBlank(message = "Subdomain is required")
     @Pattern(
             regexp = "^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$",
-            message = "Subdomain must contain 2-63 lowercase alphanumeric characters and hyphens, and cannot start/end with a hyphen"
+            message = "Subdomain must contain 3-63 lowercase alphanumeric characters and hyphens, and cannot start/end with a hyphen"
     )
     private String subdomain;
 

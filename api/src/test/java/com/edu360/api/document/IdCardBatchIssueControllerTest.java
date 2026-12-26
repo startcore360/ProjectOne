@@ -26,11 +26,11 @@ class IdCardBatchIssueControllerTest {
         Authentication auth = mock(Authentication.class);
         when(auth.getPrincipal()).thenReturn(principal);
         IdCardController.BatchIssueRequest request = new IdCardController.BatchIssueRequest(
-                institution, "SECTION", audience, template, LocalDate.of(2027, 12, 1));
+                institution, "SECTION", audience, template, LocalDate.of(2027, 12, 1), java.util.List.of(user));
 
         controller.issueBatch(tenant, request, auth);
 
         verify(service).issueBatch(principal, institution, "SECTION", audience, template,
-                LocalDate.of(2027, 12, 1));
+                LocalDate.of(2027, 12, 1), java.util.List.of(user));
     }
 }

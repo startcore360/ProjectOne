@@ -55,4 +55,13 @@ class StaffImportDetailsTest {
         assertEquals("+447700900123", StaffImportDetails.mobile("+44 7700 900123"));
         assertNull(StaffImportDetails.mobile("12345"));
     }
+
+    @Test
+    void theOptionalStaffCategoryIsReadInPlainWordsAndCheckedOnlyWhenGiven() {
+        org.assertj.core.api.Assertions.assertThat(StaffImportDetails.read(n -> "staffCategory".equals(n) ? "Non-teaching" : null).categoryCode()).isEqualTo("NON_TEACHING");
+        org.assertj.core.api.Assertions.assertThat(StaffImportDetails.read(n -> "staffCategory".equals(n) ? "contract" : null).categoryCode()).isEqualTo("CONTRACT");
+        org.assertj.core.api.Assertions.assertThat(StaffImportDetails.read(n -> null).validate()).isEmpty();
+        org.assertj.core.api.Assertions.assertThat(StaffImportDetails.read(n -> "staffCategory".equals(n) ? "Boss" : null).validate())
+                .extracting(StaffCsvRowValidator.Issue::field).containsExactly("staffCategory");
+    }
 }

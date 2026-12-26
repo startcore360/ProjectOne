@@ -196,6 +196,20 @@ export function summarizeSlots(slots: PeriodStructureSlot[]): { periods: number;
   };
 }
 
+/** The quick answers that describe an existing list, so changing one answer starts from the saved day. */
+export function answersFromRows(rows: BellRow[]): BellAnswers {
+  const periods = Math.min(Math.max(periodCount(rows), 1), MAX_PERIODS);
+  const breaks: BellBreak[] = [];
+  let done = 0;
+  for (const row of rows) {
+    if (row.kind === "period") done += 1;
+    else if (done >= 1 && done < periods && breaks.length < MAX_BREAKS && !breaks.some((item) => item.after === done))
+      breaks.push({ after: done, minutes: row.minutes, label: row.label });
+  }
+  const first = rows.find((row) => row.kind === "period");
+  return { ...DEFAULT_ANSWERS, periods, periodMinutes: first?.minutes ?? DEFAULT_ANSWERS.periodMinutes, breaks };
+}
+
 /** Turn saved slots back into a start time and rows (used when changing a saved schedule). */
 export function rowsFromSlots(slots: PeriodStructureSlot[]): { start: string; rows: BellRow[] } {
   const start = slots[0]?.startTime.slice(0, 5) ?? DEFAULT_START;

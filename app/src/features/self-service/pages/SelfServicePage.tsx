@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { humanizeCode } from "../../../components/common/humanize";
 import {
   Badge,
@@ -20,6 +21,8 @@ import { isNoStaffProfileError, isSchoolRoleCode } from "../../../components/fee
 import { useAppSelector } from "../../../store/hooks";
 import "../selfService.css";
 import { useNotifications } from "../../notifications/hooks/useNotifications";
+import { routeForNotification } from "../../notifications/utils/notificationRoutes";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import StaffLeaveApplicationPanel from "../components/StaffLeaveApplicationPanel";
 import {
   selfServiceApi,
@@ -29,13 +32,31 @@ import {
 } from "../api/selfServiceApi";
 import { formatDateTime, formatDay } from "../../../utils/dateUtils";
 
+type SelfServiceTab = "notices" | "leaves" | "notifications";
+
+const asTab = (value: string | null): SelfServiceTab | null =>
+  value === "notices" || value === "leaves" || value === "notifications" ? value : null;
+
 export default function SelfServicePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId ?? "");
   const userType = useAppSelector((state) => state.auth.user?.userType);
   const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
 
-  const [activeTab, setActiveTab] = useState<"notices" | "leaves" | "notifications">("notices");
-  const [loadedTabs, setLoadedTabs] = useState<Set<string>>(new Set(["notices"]));
+  const { canAny, permissions } = useTenantAccess();
+
+  // The notification bell links here with ?tab=notifications.
+  const linkedTab = asTab(useSearchParams()[0].get("tab"));
+  const { key: locationKey } = useLocation();
+  const [activeTab, setActiveTab] = useState<SelfServiceTab>(linkedTab ?? "notices");
+  const [loadedTabs, setLoadedTabs] = useState<Set<string>>(new Set(["notices", linkedTab ?? "notices"]));
+  const openTab = useCallback((tab: SelfServiceTab) => {
+    setActiveTab(tab);
+    // Keep the same Set when the tab was already opened, so switching back does not reload it.
+    setLoadedTabs((prev) => (prev.has(tab) ? prev : new Set(prev).add(tab)));
+  }, []);
+  useEffect(() => {
+    if (linkedTab) openTab(linkedTab);
+  }, [linkedTab, locationKey, openTab]);
 
   // Each section loads and fails independently so the other tabs remain usable
   // when a single API call returns an error (e.g. leave-balances 403).
@@ -127,12 +148,7 @@ export default function SelfServicePage() {
       <Tabs
         items={tabItems}
         activeId={activeTab}
-        onChange={(id) => {
-          const tab = id as "notices" | "leaves" | "notifications";
-          setActiveTab(tab);
-          // Keep the same Set when the tab was already opened, so switching back does not reload it.
-          setLoadedTabs((prev) => { if (prev.has(tab)) return prev; const next = new Set(prev); next.add(tab); return next; });
-        }}
+        onChange={(id) => openTab(id as SelfServiceTab)}
       />
 
       {/* Each panel has id="panel-{id}" and role="tabpanel" matching the Tabs component's
@@ -301,11 +317,17 @@ export default function SelfServicePage() {
               return (
                 <div
                   key={n.notificationId}
-                  className={"app-card app-card--notification" + (unread ? " is-unread" : "")}
+                  className={"app-card app-card--notification notif-row" + (unread ? " is-unread" : "")}
                 >
                   <div className="app-card__content">
                     <div className="app-card__title">
-                      {n.title}
+                      <Link
+                        to={routeForNotification(n, { userType, canAny: permissions ? canAny : undefined })}
+                        className="notif-row__open"
+                        onClick={() => { if (unread) void markRead(n.notificationId); }}
+                      >
+                        {n.title}
+                      </Link>
                       {unread && (
                         <span className="ss-unread">Unread</span>
                       )}

@@ -87,4 +87,27 @@ class InstitutionIdFormatServiceTest {
                 org.mockito.ArgumentMatchers.eq("STAFF_RECORD_MANAGE"), org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any());
     }
+
+    @Test
+    void makesAStaffIdOnTheFirstTryForATwentyCharacterInstitutionCode() {
+        UUID tenantId = UUID.randomUUID();
+        UUID institutionId = UUID.randomUUID();
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        InstitutionRepository institutions = mock(InstitutionRepository.class);
+        Institution school = mock(Institution.class);
+        when(school.getInstitutionCode()).thenReturn("SESHADRIPURAM-INSTIT");
+        when(institutions.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)).thenReturn(java.util.Optional.of(school));
+        when(jdbc.update(org.mockito.ArgumentMatchers.contains("INSERT INTO app.staff_code_sequence"),
+                org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.contains("next_institution_code_value"),
+                org.mockito.ArgumentMatchers.eq(Long.class), org.mockito.ArgumentMatchers.any(Object[].class))).thenReturn(1L);
+        InstitutionIdFormatService service = new InstitutionIdFormatService(jdbc, institutions,
+                mock(PermissionEvaluatorService.class), mock(AuditLogService.class), mock(StudentProfileRepository.class),
+                mock(StaffProfileRepository.class));
+
+        assertThat(service.resolveStaffCode(tenantId, institutionId, null, 2026)).isEqualTo("SESHADRIPURAM-INSTI-ST-26-0001");
+        org.mockito.Mockito.verify(jdbc, org.mockito.Mockito.times(1)).queryForObject(
+                org.mockito.ArgumentMatchers.contains("next_institution_code_value"),
+                org.mockito.ArgumentMatchers.eq(Long.class), org.mockito.ArgumentMatchers.any(Object[].class));
+    }
 }

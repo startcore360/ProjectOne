@@ -17,6 +17,7 @@ import {
   PhoneField,
   StatusBadge,
 } from "../../../design-system/components";
+import { KpiRow, type DashCard } from "../../dashboard/components/kit";
 
 type Application = {
   id: string;
@@ -45,6 +46,31 @@ type Cycle = {
   class_name?: string | null;
   program_name?: string | null;
 };
+const STATUS_TEXT: Record<string, string> = { SUBMITTED: "Submitted", SCRUTINIZED: "Checked", SHORTLISTED: "Shortlisted", ADMITTED: "Admitted", WITHDRAWN: "Withdrawn" };
+const CHECK_TEXT: Record<string, [value: string, context: string]> = {
+  PENDING: ["Being checked", "We are checking your application"], VERIFIED: ["Verified", "Your application is correct"],
+  DEFECTIVE: ["Needs a fix", "See the note below and send it again"], REJECTED: ["Not accepted", "Contact the admission office"],
+};
+const FEE_TEXT: Record<string, [value: string, context: string]> = {
+  PENDING: ["Not confirmed", "Upload your fee receipt below"], CONFIRMED: ["Paid", "Your payment is confirmed"],
+  WAIVED: ["Not needed", "Your fee is waived"], FAILED: ["Failed", "Contact the admission office"],
+};
+
+/** The applicant's four cards (every role has exactly four, user decision 25 Dec 2026). */
+function applicantCards(application: Application | null, seats: Seat[], status: DashCard["status"], onRetry: () => void): DashCard[] {
+  const offered = seats.filter((seat) => seat.status === "OFFERED").length;
+  const accepted = seats.some((seat) => seat.status === "ACCEPTED");
+  const check = application ? CHECK_TEXT[application.verification_status] ?? [application.verification_status, ""] : ["Not started", "Starts after you apply"];
+  const fee = application ? FEE_TEXT[application.fee_status] ?? [application.fee_status, ""] : ["Not due yet", "Shown after you apply"];
+  const cards: DashCard[] = [
+    { key: "application", label: "My application", icon: "file-text", value: application ? STATUS_TEXT[application.status] ?? application.status : "Not started", context: application?.application_number ?? "Fill in the form below" },
+    { key: "check", label: "Application check", icon: "check-circle", value: check[0], context: check[1], tone: application?.verification_status === "DEFECTIVE" ? "urgent" : "neutral" },
+    { key: "fee", label: "Application fee", icon: "wallet", value: fee[0], context: fee[1], tone: application && ["PENDING", "FAILED"].includes(application.fee_status) ? "warning" : "neutral" },
+    { key: "seats", label: "Seat offers", icon: "calendar", value: offered, context: offered > 0 ? "Accept or decline below" : accepted ? "You accepted a seat" : "No offer waiting", tone: offered > 0 ? "warning" : "neutral" },
+  ];
+  return cards.map((card) => ({ ...card, status, onRetry }));
+}
+
 export default function ApplicantPortalPage() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
   const { institutions } = useInstitutions(tenantId);
@@ -63,6 +89,8 @@ export default function ApplicantPortalPage() {
   const [photo, setPhoto] = useState<File | null>(null);
   const [feeReceipt, setFeeReceipt] = useState<File | null>(null);
   const [admissionFeeReceipt, setAdmissionFeeReceipt] = useState<File | null>(null);
+  const [loadStatus, setLoadStatus] = useState<DashCard["status"]>("loading");
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,6 +122,7 @@ export default function ApplicantPortalPage() {
         category,
       });
       setApplication(r.data);
+      setLoadStatus("ready");
       await loadSeats(r.data.id);
       setMessage(
         "Application registered. Upload the required supporting documents and application-fee receipt.",
@@ -154,20 +183,33 @@ export default function ApplicantPortalPage() {
       .get(`/tenants/${tenantId}/admissions/applications/mine`)
       .then(async (r) => {
         const latest = r.data?.[0];
-        if (!active || !latest) return;
+        if (!active) return;
+        if (!latest) {
+          setLoadStatus("ready");
+          return;
+        }
         setApplication(latest);
         const seatResponse = await api.get(
           `/tenants/${tenantId}/admissions/applications/${latest.id}/seat-allotments`,
         );
-        if (active) setSeats(seatResponse.data);
+        if (!active) return;
+        setSeats(seatResponse.data);
+        setLoadStatus("ready");
       })
       .catch((e) => {
-        if (active) setError(getApiErrorMessage(e));
+        if (!active) return;
+        setError(getApiErrorMessage(e));
+        setLoadStatus("error");
       });
     return () => {
       active = false;
     };
-  }, [tenantId]);
+  }, [tenantId, loadAttempt]);
+  const retryLoad = () => {
+    setError("");
+    setLoadStatus("loading");
+    setLoadAttempt((attempt) => attempt + 1);
+  };
   const refresh = async () => {
     if (!application) return;
     setBusy(true);
@@ -215,13 +257,14 @@ export default function ApplicantPortalPage() {
     institutions.find((i) => i.institutionId === (application?.institution_id ?? institutionId))
       ?.institutionType === "SCHOOL";
   return (
-    <div className="app-page">
+    <div className="app-page dash">
       <PageHeader
         title="Applicant portal"
         description="Apply for admission online. Fill in your application, upload the required documents, and check the progress of your verification and fee payment here."
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="success">{message}</Notice>}
+      <KpiRow cards={applicantCards(application, seats, loadStatus, retryLoad)} />
       {!application ? (
         <Panel title="Application registration">
           <Form onSubmit={submit} className="app-form-grid">

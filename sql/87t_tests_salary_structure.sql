@@ -85,13 +85,13 @@ DECLARE n integer;
 BEGIN
   BEGIN
     UPDATE app.staff_salary_assignment SET basic_amount=2000
-     WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+     WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111116';
     RAISE EXCEPTION 'DB-C6-87-08: UPDATE unexpectedly changed an immutable salary revision';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
   BEGIN
     DELETE FROM app.staff_salary_assignment
-     WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+     WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111116';
     RAISE EXCEPTION 'DB-C6-87-09: DELETE unexpectedly removed an immutable salary revision';
   EXCEPTION WHEN check_violation THEN NULL;
   END;
@@ -109,12 +109,12 @@ BEGIN
   END;
   PERFORM set_config('app.tenant_id','22222222-2222-4222-8222-222222222222',true);
   SELECT count(*) INTO n FROM app.staff_salary_assignment
-   WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+   WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111116';
   IF n<>0 THEN RAISE EXCEPTION 'DB-C6-87-12: another tenant can read salary revisions'; END IF;
   PERFORM set_config('app.tenant_id','11111111-1111-4111-8111-111111111111',true);
   PERFORM set_config('app.institution_ids','33333333-3333-4333-8333-333333333333',true);
   SELECT count(*) INTO n FROM app.staff_salary_assignment
-   WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111115';
+   WHERE staff_salary_assignment_id='11111111-1111-4111-8111-111111111116';
   IF n<>0 THEN RAISE EXCEPTION 'DB-C6-87-13: another institution can read salary revisions'; END IF;
 END
 $runtime$;

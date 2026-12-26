@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { MetricCard, getDeterministicSeries } from "./MetricCard";
+import { MetricCard } from "./MetricCard";
 
 describe("MetricCard", () => {
   it("does not synthesize a positive trend percentage when value is 0", () => {
@@ -21,9 +21,10 @@ describe("MetricCard", () => {
     expect(screen.queryByText(/▲/)).not.toBeInTheDocument();
   });
 
-  it("returns zeros array for value 0 in getDeterministicSeries", () => {
-    const series = getDeterministicSeries("Past Due", 0);
-    expect(series.every((val) => val === 0)).toBe(true);
+  it("never draws a trend line when no real history is given", () => {
+    const { container } = render(<MetricCard label="Open tickets" value={12} />);
+    expect(container.querySelector(".kpi__sparkline-wrap")).not.toBeInTheDocument();
+    expect(screen.queryByText(/%/)).not.toBeInTheDocument();
   });
 
   it("renders explicit trend when passed", () => {

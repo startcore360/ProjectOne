@@ -132,6 +132,7 @@ export type DepartmentItem = {
   departmentCode: string;
   departmentName: string;
   hodStaffAssignmentId?: string;
+  hodName?: string | null;
   status: string;
   facultyCount?: number;
   studentCount?: number;
@@ -189,6 +190,8 @@ export type SectionItem = {
   sectionName: string;
   status: string;
   capacity?: number | null;
+  mentorStaffAssignmentId?: string | null;
+  mentorName?: string | null;
   rowVersion?: number;
 };
 

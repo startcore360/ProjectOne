@@ -58,6 +58,7 @@ import { StaffLeaveTab, StaffPayTab } from "../components/staff/StaffMoneyTabs";
 import { downloadCsv, printAsPdf, type ExportColumn } from "../../../components/common/exportList";
 import { PersonRolesCard } from "../../../components/common/PersonRolesCard";
 import { SignInAccountCard } from "../../../components/common/SignInAccountCard";
+import { PersonPhoto } from "../../../components/common/PersonPhoto";
 import { EmergencyContactPanel } from "../../../components/common/EmergencyContactPanel";
 import { StaffPersonalDetailsPanel } from "../components/staff/StaffPersonalDetailsPanel";
 import api from "../../../services/axios";
@@ -123,7 +124,7 @@ const CREATE_FIELD_LABELS: Record<string, string> = {
   initialRoleCode: "Role",
   personalMobile: "Mobile number",
   joinedOn: "Joined on",
-  staffCategory: "Staff leave category",
+  staffCategory: "Staff category",
   employmentType: "Employment type",
   qualification: "Highest qualification",
   experienceYears: "Experience (years)",
@@ -180,6 +181,7 @@ const LETTERS_ONLY = /^[\p{L}][\p{L} .'-]*$/u;
 const STAFF_EXPORT: ExportColumn<StaffProfile>[] = [
   [(p) => p.fullName, "Name"],
   [(p) => p.staffCode, "Staff ID"],
+  [(p) => (p.roleNames ?? []).join(", "), "Role"],
   [(p) => (p.staffCategory ? humanize(p.staffCategory) : ""), "Category"],
   [(p) => p.joinedOn, "Joined on"],
   [(p) => humanize(p.employmentStatus), "Status"],
@@ -322,6 +324,11 @@ export default function StaffRecordsPage() {
   const onGovernanceTab = directoryTab === "governance";
   // QA S8: adding a governance member is its own action; reset and edit use the generic user actions.
   const canAddGovernance = can("TENANT_TOP_USERS_CREATE");
+  // TPA-24: only the owner Admin, whose role covers the whole tenant. The server checks this too.
+  const canDeactivateGovernance =
+    can("USER_DEACTIVATE") &&
+    permissions?.scopeType === "TENANT" &&
+    ["SCHOOL_ADMIN", "COLLEGE_ADMIN", "UNIVERSITY_ADMIN"].includes(permissions.activeRoleCode ?? "");
   const [staffImportOpen, setStaffImportOpen] = useState(false);
   const [importInstitutionId, setImportInstitutionId] = useState("");
   const checklistInstitutionId =
@@ -472,6 +479,17 @@ export default function StaffRecordsPage() {
       setDetailLoading(false);
     }
   }, [staffId, loadProfile]);
+
+  /** Cancel or close: the next "Add staff member" starts with an empty form and no old errors. */
+  const closeCreate = () => {
+    if (creating) return;
+    setCreateOpen(false);
+    setCreateAttempted(false);
+    setCreateError("");
+    clearCreateAll();
+    setDraft({ fullName: "", officialEmail: "", employmentStatus: "ACTIVE", joinedOn: today() });
+    setEmergency({ name: "", relationship: "", mobile: "" });
+  };
 
   const createStaff = async (event: FormEvent) => {
     event.preventDefault();
@@ -914,8 +932,12 @@ export default function StaffRecordsPage() {
     />
   ) : (
     <PageHeader
-      title="Staff"
-      description="Find a staff member and open their record."
+      title={onGovernanceTab ? "Governance" : "Staff"}
+      description={
+        onGovernanceTab
+          ? "Management and governing body members who can sign in. They are not staff records."
+          : "Find a staff member and open their record."
+      }
       actions={
         <>
           {onGovernanceTab
@@ -1025,6 +1047,7 @@ export default function StaffRecordsPage() {
             onLoaded={setGovernanceRows}
             canResetPassword={can("USER_PASSWORD_RESET_UNLOCK")}
             canEditDetails={can("USER_EDIT")}
+            canDeactivate={canDeactivateGovernance}
             currentUserId={userId}
           />
         </section>
@@ -1131,7 +1154,7 @@ export default function StaffRecordsPage() {
             )}
             {state === "loaded" && staff.length > 0 && (
               <DataTable
-                headers={["Name", "Staff ID", "Category", "Joined on", "Status"]}
+                headers={["Name", "Staff ID", "Role", "Category", "Joined on", "Status"]}
                 ariaLabel="Staff directory"
                 empty={!shown.length}
                 emptyMessage="No staff match these filters."
@@ -1152,6 +1175,7 @@ export default function StaffRecordsPage() {
                       <strong>{person.fullName}</strong>
                     </td>
                     <td>{person.staffCode}</td>
+                    <td>{person.roleNames?.length ? person.roleNames.join(", ") : "No role"}</td>
                     <td>{person.staffCategory ? humanize(person.staffCategory) : "Not set"}</td>
                     <td>{person.joinedOn ? formatDay(person.joinedOn) : "—"}</td>
                     <td>
@@ -1229,6 +1253,13 @@ export default function StaffRecordsPage() {
                   institutionId={staffInstitution}
                   staffId={selected.id}
                 />
+              )}
+              {tab === "profile" && (
+                <Panel title="Photo">
+                  <div className="app-panel__body">
+                    <PersonPhoto tenantId={tenantId!} person="staff" profileId={selected.id} name={selected.fullName} canEdit={can("STAFF_RECORD_MANAGE")} />
+                  </div>
+                </Panel>
               )}
               {tab === "profile" && canManage && (
                 <StaffPersonalDetailsPanel tenantId={tenantId!} staffId={selected.id} refreshKey={etag} />
@@ -1635,7 +1666,7 @@ export default function StaffRecordsPage() {
               />
               <SelectField
                 id="staff-edit-category"
-                label="Staff leave category"
+                label="Staff category"
                 value={profileDraft.staffCategory ?? ""}
                 onChange={(e) =>
                   setProfileDraft({
@@ -1644,7 +1675,7 @@ export default function StaffRecordsPage() {
                   })
                 }
                 disabled={!canManage}
-                hint="Set this explicitly. Do not infer it from the designation. Leave requests and accruals are blocked until it is set."
+                hint="Teaching, non-teaching or contract. It decides which leave rules apply. Leave cannot be requested until it is set."
                 options={[
                   { value: "", label: "Set the staff category first" },
                   { value: "TEACHING", label: "Teaching" },
@@ -1984,7 +2015,7 @@ export default function StaffRecordsPage() {
 
       <Modal
         isOpen={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={closeCreate}
         title="Add staff member"
         kicker="STAFF RECORDS"
         description="Creates the person’s sign-in account and staff record."
@@ -2080,7 +2111,7 @@ export default function StaffRecordsPage() {
             />
             <SelectField
               id="new-staff-category"
-              label="Staff leave category (optional)"
+              label="Staff category (optional)"
               error={createFieldErrors.staffCategory}
               value={draft.staffCategory ?? ""}
               onChange={(e) => {
@@ -2231,7 +2262,7 @@ export default function StaffRecordsPage() {
             <Button
               type="button"
               variant="secondary"
-              onClick={() => setCreateOpen(false)}
+              onClick={closeCreate}
               disabled={creating}
             >
               Cancel

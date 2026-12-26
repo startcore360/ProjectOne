@@ -188,6 +188,7 @@ public class PublishedResultsReader {
             out.put("subject_name", line.get("subject_name"));
             out.put("marks_obtained", absent ? null : marks);
             out.put("max_marks", lineMax);
+            out.put("pass_marks", pass);
             out.put("is_absent", absent);
             out.put("is_pass", passed);
             shaped.add(out);

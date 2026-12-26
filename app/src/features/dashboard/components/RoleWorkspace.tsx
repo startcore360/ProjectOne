@@ -1,43 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import { Icon, type IconName } from "../../../components/ui/Icon";
-import { Button, EmptyState, ErrorState, PageHeader, Kpi, Panel, SkeletonCard } from "../../../design-system/components";
+import { Button, ErrorState } from "../../../design-system/components";
 import { useInstitutions } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
-import { selectPendingApprovalCount } from "../../notifications/hooks/useNotifications";
+import { formatTime } from "../../../utils/dateUtils";
+import { renderGreeting } from "../../../utils/greeting";
+import { refreshNotifications, selectNotifications } from "../../notifications/hooks/useNotifications";
+import { roleDashboardByCode } from "../../role-previews/roleDashboardCatalog";
 import { dashboardService, type DashboardMetricResult, type DashboardSummary } from "../api/dashboardService";
-import { SetupGuideCard } from "./SetupGuideCard";
+import { sharedGet } from "../api/sharedGet";
 import { AdminOverview } from "./AdminOverview";
-import {
-  roleDashboardByCode,
-  roleOverrides,
-  familyCopy,
-  familyMetrics,
-  NO_HERO_ROLES,
-} from "../../role-previews/roleDashboardCatalog";
-import { greeting, renderGreeting } from "../../../utils/greeting";
-
-/** Work-area cards that have a real page behind them (TC-19). The others are descriptions only. */
-const WORK_AREA_LINKS: Record<string, string> = {
-  "Approval desk": "/approvals",
-  "Final approval desk": "/approvals",
-};
-import { RolePortalFeed } from "./RolePortalFeed";
-import { SchoolLeadershipPanel } from "./SchoolLeadershipPanel";
 import { ClassParentContactsPanel } from "./ClassParentContactsPanel";
 import { EngagementFeatureSwitch, EngagementLeadershipPanel, EngagementTeacherPanel } from "./EngagementPanels";
+import { SchoolLeadershipPanel } from "./SchoolLeadershipPanel";
+import { SetupGuideCard } from "./SetupGuideCard";
+import { DashboardHero, DashboardShell, DashColumns, KpiRow, NoticesPanel, ShortcutGrid, WorkList, type DashboardHeroProps, type WorkItem } from "./kit";
 import {
   ADMIN_ROLES,
-  ATTENTION_KEYS,
-  MONEY_KEYS,
+  APPROVALS_ONLY_ROLES,
   PRINCIPAL_ROLES,
-  SCOPED_SUMMARY_ROLES,
   TEACHING_ROLES,
-  buildQuickActions,
-  formatMetric,
-  metricSpecsFor,
-  rupees,
-  teacherFeeds,
+  arrangeFigures,
+  buildShortcuts,
+  canOpen,
+  plural,
+  taskDetail,
+  toCard,
+  toWorkItems,
+  usesSummary,
+  type Figure,
+  type FigureInput,
+  type FigureKey,
 } from "./roleWorkspaceConfig";
 
 export interface RoleWorkspaceProps {
@@ -45,139 +37,122 @@ export interface RoleWorkspaceProps {
   roleCode: string;
 }
 
-type InstitutionSummary = { total: number; active: number };
-type LiveMetric = { key: string; label: string; value: string; context: string; icon: IconName; href: string; status: DashboardMetricResult["status"]; trend?: Array<{ month?: string; amount?: number }> };
-
 const LOAD_FAILED = "Could not load this. Try again, or contact your Admin.";
 // Coming back to the tab only re-reads the figures if the last read is older than this.
 const FOCUS_REFRESH_MS = 60_000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const NO_ACTIONS: string[] = [];
+const LOADING: DashboardMetricResult = { status: "LOADING" };
 
-const isZero = (value: string) => /^[^d]*0$/.test(value.trim());
+const statusOf = (error: unknown) => (error as { response?: { status?: number } })?.response?.status;
 
-type RoleInfo = NonNullable<ReturnType<typeof roleDashboardByCode>>;
-type RoleContent = { title: string; focus: string; metrics: string[]; panels: Array<[string, string, string]> };
+type Row = Record<string, unknown>;
+/** "none" = the server says there is nothing set up for this person (404). */
+type ListStatus = "loading" | "ready" | "none" | "denied" | "error";
+type ListState = { rows: Row[]; status: ListStatus; retry: () => void };
 
-/** Turns the loaded summary into the cards the dashboard shows. Pure, so it can be memoised. */
-function deriveMetrics(
-  role: RoleInfo,
-  summary: DashboardSummary | null,
-  overrides: Record<string, DashboardMetricResult>,
-  institutionSummary: InstitutionSummary | null,
-) {
-  const isLeadership = ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code);
-  const metricSpecs = metricSpecsFor(role.code);
-
-  const liveMetrics: LiveMetric[] = role.code === "UNIVERSITY_ADMIN" && institutionSummary
-    ? [
-        { key: "all-colleges", label: "All colleges", value: String(institutionSummary.total), context: "Tenant-wide institution total", icon: "building", href: "/admin/institutions", status: "SUCCESS" },
-        { key: "active-colleges", label: "Active colleges", value: String(institutionSummary.active), context: "Tenant-wide active college total", icon: "check-circle", href: "/admin/institutions", status: "SUCCESS" },
-      ]
-    : role.code === "UNIVERSITY_ADMIN" ? []
-    : metricSpecs.length > 0 ? metricSpecs.flatMap((spec): LiveMetric[] => {
-        const base: DashboardMetricResult | undefined = overrides[spec.key] ?? summary?.metrics?.[spec.key] ??
-          (spec.key === "students" ? { status: summary?.totalStudents == null ? "ERROR" : "SUCCESS", value: summary?.totalStudents, message: LOAD_FAILED }
-            : spec.key === "staff" ? { status: summary?.totalStaff == null ? "ERROR" : "SUCCESS", value: summary?.totalStaff, message: LOAD_FAILED }
-              : undefined);
-        const moneyMetric = MONEY_KEYS.includes(spec.key);
-        if (base?.status === "DENIED" || (!base && moneyMetric)) return [];
-        if (!base) return [{ ...spec, value: "—", context: LOAD_FAILED, status: "ERROR" }];
-        if (base.status !== "SUCCESS") return [{ ...spec, value: "—", context: base.status === "LOADING" ? "Loading…" : base.message ?? LOAD_FAILED, status: base.status }];
-        const formatted = formatMetric(spec.key, base.value, summary);
-        const institutionId = summary?.institutionId;
-        const scopedHref = institutionId && spec.key === "staffAttendanceToday"
-          ? "/admin/institutions/" + institutionId + "/staff-attendance/register"
-          : institutionId && spec.key === "staffOnLeave"
-            ? "/admin/institutions/" + institutionId + "/leave-calendar"
-            : institutionId && spec.key === "substitutesNeededToday"
-              ? "/admin/institutions/" + institutionId + "/staff-attendance/register"
-              : spec.href;
-        return [{ ...spec, ...formatted, href: scopedHref, status: "SUCCESS" }];
-      })
-    // CI-018: roles with no live metric specs (for example the Accountant) must not show dead
-    // placeholder cards that only link back to /dashboard. They lead with their role panels and
-    // the working Common tasks instead. Live figures are added per role when the backend supports them.
-    : [];
-
-  // Money cards stay hidden until the first fee structure exists; before that they only show a confusing zero.
-  const feesStepDone = summary?.setup?.find((step) => step.key === "fees")?.done;
-  const hideMoney = Boolean(summary?.setup) && feesStepDone === false;
-  const visibleMetrics = hideMoney ? liveMetrics.filter((metric) => !MONEY_KEYS.includes(metric.key)) : liveMetrics;
-  const attentionMetrics = isLeadership
-    ? visibleMetrics.filter((metric) => ATTENTION_KEYS.includes(metric.key) && metric.status === "SUCCESS" && !isZero(metric.value))
-    : [];
-  const gridMetrics = visibleMetrics.filter((metric) => !attentionMetrics.includes(metric));
-  return { hideMoney, visibleMetrics, attentionMetrics, gridMetrics };
+/** One personal list. A refresh keeps the old rows on screen, and only the newest request may answer. */
+function useList(endpoint: string | null, refreshKey: number): ListState {
+  const [state, setState] = useState<{ endpoint: string; rows: Row[]; status: ListStatus } | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    if (!endpoint) return undefined;
+    let active = true;
+    sharedGet<Row[] | { items?: Row[] }>(endpoint).then(({ data }) => {
+      if (!active) return;
+      const rows = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+      setState({ endpoint, rows, status: "ready" });
+    }).catch((error: unknown) => {
+      if (!active) return;
+      const code = statusOf(error);
+      setState({ endpoint, rows: [], status: code === 404 ? "none" : code === 401 || code === 403 ? "denied" : "error" });
+    });
+    return () => { active = false; };
+  }, [endpoint, refreshKey, attempt]);
+  const current = state?.endpoint === endpoint ? state : null;
+  const retry = useCallback(() => {
+    setState(null);
+    setAttempt((value) => value + 1);
+  }, []);
+  return { rows: current?.rows ?? [], status: current?.status ?? "loading", retry };
 }
 
-function MetricCards({ metrics, onRetry, showTrend = false }: { metrics: LiveMetric[]; onRetry?: (key: string) => void; showTrend?: boolean }) {
-  return (
-    <div className="kpi-grid">
-      {metrics.map((metric) => (
-        <article key={metric.key} className={"app-dashboard__metric" + (onRetry && metric.status === "ERROR" ? " app-dashboard__metric--retry" : "")}>
-          <Link to={metric.href} className="app-dashboard__metric-link" aria-label={metric.label + ": " + metric.value + ". Open " + metric.label + " list"}>
-            <Kpi label={metric.label} value={metric.value} context={metric.context} icon={metric.icon} showSparkline={false} />
-            {showTrend && metric.trend && metric.trend.length > 0 && (
-              <div className="app-dashboard__revenue-trend" role="img" aria-label={"Six-month revenue trend: " + metric.trend.map((point) => point.month + " " + rupees(Number(point.amount ?? 0))).join(", ")} style={{ display: "flex", alignItems: "end", gap: "var(--space-1)", height: "2.5rem", marginTop: "var(--space-2)" }}>
-                {metric.trend.map((point) => {
-                  const max = Math.max(1, ...metric.trend!.map((item) => Number(item.amount ?? 0)));
-                  const height = Math.max(6, (Number(point.amount ?? 0) / max) * 100);
-                  return <span key={point.month} title={String(point.month) + ": " + rupees(Number(point.amount ?? 0))} style={{ height: String(height) + "%", background: "var(--color-primary)", flex: 1, borderRadius: "var(--radius-sm)" }} />;
-                })}
-              </div>
-            )}
-          </Link>
-          {/* Retest 22 Dec: retry and loading sit INSIDE the card (bottom-right corner), not as a button below it.
-              The button is a sibling of the card link (a button inside a link is invalid) drawn over the card. */}
-          {onRetry && metric.status === "ERROR" && (
-            <button type="button" className="app-dashboard__metric-retry" onClick={() => onRetry(metric.key)}
-              aria-label={"Try again: " + metric.label} title="Try again">
-              <Icon name="refresh" size={16} />
-            </button>
-          )}
-          {onRetry && metric.status === "LOADING" && <span className="app-dashboard__metric-status" role="status">Loading…</span>}
-        </article>
-      ))}
-    </div>
-  );
+/** A list as one figure. "Nothing set up" is a real zero; "denied" hides the figure. */
+function listFigure(list: ListState, value: (rows: Row[]) => unknown = (rows) => rows.length): DashboardMetricResult {
+  if (list.status === "loading") return LOADING;
+  if (list.status === "error") return { status: "ERROR" };
+  if (list.status === "denied") return { status: "DENIED" };
+  return { status: "SUCCESS", value: value(list.rows) };
 }
 
-export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
-  const pendingApprovalCount = useAppSelector(selectPendingApprovalCount);
-  const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
-  const activeInstitutionId = useAppSelector((s) => s.tenantPermissions?.current?.institutionId ?? "");
-  const communityActions = useAppSelector((s) => s.tenantPermissions?.current?.allowedActions ?? []);
-  const canManageStructure = communityActions.includes("STRUCTURE_MANAGE");
-  // The server applies the authenticated tenant and institution RLS scope to every metric.
-  // Institution-scoped roles load only their own figures; tenant-wide counts are omitted for LIST scope.
+/** Own leave is open to every signed-in user. No leave record means "not set" or 0, never a hidden card. */
+const ownFigure = (list: ListState, value: (rows: Row[]) => unknown) =>
+  listFigure(list.status === "denied" ? { ...list, status: "none" } : list, value);
+
+function daysLeft(rows: Row[]): number | null {
+  if (rows.length === 0) return null;
+  const year = Math.max(...rows.map((row) => Number(row.leaveYear ?? 0)));
+  return rows.filter((row) => Number(row.leaveYear ?? 0) === year).reduce((sum, row) => sum + Number(row.remainingDays ?? 0), 0);
+}
+
+const text = (value: unknown) => (value == null ? "" : String(value));
+const joined = (...parts: string[]) => parts.filter(Boolean).join(" · ");
+/** Class and section names are the same for a subject group, so the name is shown once. */
+const className = (row: Row) => joined(...new Set([text(row.class_or_program), text(row.section_name)]));
+const timeRange = (row: Row) => row.start_time ? `${formatTime(text(row.start_time))} to ${formatTime(text(row.end_time))}` : "";
+
+const ROWS_PER_JOB = 4;
+/** The first rows of one job, then one row that says how many more there are. Nothing is dropped silently. */
+function jobRows(key: string, rows: Row[], to: string | undefined, more: string, item: (row: Row) => Omit<WorkItem, "key" | "to">): WorkItem[] {
+  const shown = rows.slice(0, ROWS_PER_JOB).map((row, index): WorkItem => ({ ...item(row), key: `${key}-${index}`, to }));
+  const rest = rows.length - shown.length;
+  return rest > 0 ? [...shown, { key: `${key}-more`, icon: "more", title: `${rest} more ${more}`, to, action: "View all" }] : shown;
+}
+
+export interface StaffWorkspaceProps extends RoleWorkspaceProps {
+  roleName: string;
+  /** One plain sentence under the greeting, for a person without a role dashboard. */
+  note?: string;
+}
+
+/** The dashboard of one staff member. What it shows per role is set in roleWorkspaceConfig.ts. */
+export function StaffWorkspace({ name, roleCode, roleName, note }: StaffWorkspaceProps) {
+  const notifications = useAppSelector(selectNotifications);
+  const tenantId = useAppSelector((s) => s.auth?.user?.tenantId) ?? "";
+  const permissions = useAppSelector((s) => s.tenantPermissions?.current);
+  // Permissions that belong to another tenant are never used for this one.
+  const ownPermissions = permissions && (!tenantId || !permissions.tenantId || permissions.tenantId === tenantId) ? permissions : null;
+  const allowedActions = ownPermissions?.allowedActions ?? NO_ACTIONS;
+  const activeInstitutionId = ownPermissions?.institutionId ?? "";
+
+  const isUniversityAdmin = roleCode === "UNIVERSITY_ADMIN";
+  const isTeacher = TEACHING_ROLES.has(roleCode);
+  const isApprovalsOnly = APPROVALS_ONLY_ROLES.has(roleCode);
+  const isInstitutionAdmin = roleCode === "SCHOOL_ADMIN" || roleCode === "COLLEGE_ADMIN";
+
+  // The server applies the tenant, institution and permission rules to every metric.
+  const loadsSummary = Boolean(tenantId) && !isApprovalsOnly;
+  const needsSummary = loadsSummary && usesSummary(roleCode);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [summaryLoading, setSummaryLoading] = useState(false);
+  const [summaryLoading, setSummaryLoading] = useState(loadsSummary);
   const [summaryError, setSummaryError] = useState<string | null>(null);
   const [summaryDenied, setSummaryDenied] = useState(false);
-  const [refreshVersion, setRefreshVersion] = useState(0);
   const [metricOverrides, setMetricOverrides] = useState<Record<string, DashboardMetricResult>>({});
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const lastLoadRef = useRef(0);
-
-  const role = roleDashboardByCode(roleCode);
-  const isUniversityAdmin = role?.code === "UNIVERSITY_ADMIN";
-  const loadsSummary = Boolean(role && tenantId && (SCOPED_SUMMARY_ROLES.has(role.code) || role.code === "MANAGEMENT"));
-  const metricContextRef = useRef({ tenantId, roleCode: role?.code, refreshVersion });
-  metricContextRef.current = { tenantId, roleCode: role?.code, refreshVersion };
+  const metricContextRef = useRef({ tenantId, roleCode, refreshVersion });
+  metricContextRef.current = { tenantId, roleCode, refreshVersion };
 
   // University Admin reads the shared, cached institution list instead of its own copy.
   const institutions = useInstitutions(tenantId, { enabled: isUniversityAdmin });
   const reloadInstitutions = institutions.reload;
-  const institutionSummary = useMemo<InstitutionSummary | null>(() => {
-    if (!isUniversityAdmin || institutions.loading || institutions.error) return null;
-    return {
-      total: institutions.institutions.length,
-      active: institutions.institutions.filter((item) => item.status === "ACTIVE").length,
-    };
-  }, [isUniversityAdmin, institutions.loading, institutions.error, institutions.institutions]);
 
   const refresh = useCallback(() => {
     setRefreshVersion((version) => version + 1);
     if (isUniversityAdmin) void reloadInstitutions();
-  }, [isUniversityAdmin, reloadInstitutions]);
+    void refreshNotifications(tenantId);
+  }, [isUniversityAdmin, reloadInstitutions, tenantId]);
 
   // A different person, role or tenant starts clean. A plain refresh does not clear anything, so
   // the figures on screen stay put while the new ones load (no flashing skeletons).
@@ -186,15 +161,16 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     setMetricOverrides({});
     setSummaryError(null);
     setSummaryDenied(false);
-  }, [role?.code, tenantId]);
+    setUpdatedAt(null);
+  }, [roleCode, tenantId]);
 
   useEffect(() => {
-    if (!loadsSummary || !tenantId) {
+    lastLoadRef.current = Date.now();
+    if (!loadsSummary) {
       setSummaryLoading(false);
       return undefined;
     }
     let active = true;
-    lastLoadRef.current = Date.now();
     setSummaryLoading(true);
     setSummaryError(null);
     setSummaryDenied(false);
@@ -204,12 +180,13 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
         if (active) {
           setSummary(response.data);
           setMetricOverrides({});
+          setUpdatedAt(new Date());
         }
       } catch (error) {
         if (active) {
-          const status = (error as { response?: { status?: number } })?.response?.status;
-          setSummaryDenied(status === 403);
-          setSummaryError(status === 403
+          const denied = statusOf(error) === 403;
+          setSummaryDenied(denied);
+          setSummaryError(denied
             ? "You don't have access to these dashboard figures. Contact your Admin if you need access."
             : LOAD_FAILED);
         }
@@ -221,86 +198,102 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     return () => {
       active = false;
     };
-  }, [loadsSummary, tenantId, role?.code, refreshVersion]);
+  }, [loadsSummary, tenantId, roleCode, refreshVersion]);
 
-  // Re-read the setup progress when the person comes back to this tab, so steps finished on
-  // another screen are ticked without a manual reload. Quick tab switches do not refetch.
+  // Re-read when the person comes back to this tab, so work finished on another screen is gone
+  // without a manual reload. Quick tab switches do not refetch.
   useEffect(() => {
-    if (!loadsSummary) return undefined;
+    if (!tenantId) return undefined;
     const onVisible = () => {
       if (document.visibilityState === "visible" && Date.now() - lastLoadRef.current > FOCUS_REFRESH_MS) refresh();
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [loadsSummary, refresh]);
-
-  const loading = summaryLoading || (isUniversityAdmin && institutions.loading);
-  const institutionStatus = (institutions.error as { response?: { status?: number } } | null)?.response?.status;
-  const loadError = summaryError ?? (isUniversityAdmin && institutions.error
-    ? (institutionStatus === 403 ? "You don't have access to these dashboard figures. Contact your Admin if you need access." : LOAD_FAILED)
-    : null);
-  const loadDenied = summaryDenied || (isUniversityAdmin && institutionStatus === 403);
-
-  const content = useMemo<RoleContent | null>(() => role
-    ? (roleOverrides[role.code] as RoleContent | undefined) ?? {
-        ...familyCopy[role.family],
-        title: `${role.name} dashboard`,
-        focus: role.purpose,
-        metrics: familyMetrics[role.family],
-      }
-    : null, [role]);
-
-  const dashboardQuickActions = useMemo(
-    () => role
-      ? buildQuickActions(role.code, role.family, { activeInstitutionId, pendingApprovalCount, grantedActions: communityActions })
-      : [],
-    [role, activeInstitutionId, pendingApprovalCount, communityActions],
-  );
-
-  const derived = useMemo(
-    () => role && content ? deriveMetrics(role, summary, metricOverrides, institutionSummary) : null,
-    [role, content, summary, metricOverrides, institutionSummary],
-  );
-  const feeds = useMemo(() => (tenantId ? teacherFeeds(tenantId) : []), [tenantId]);
+  }, [tenantId, refresh]);
 
   const retryMetric = async (key: string) => {
     if (!tenantId) return;
-    const requestContext = { tenantId, roleCode: role?.code, refreshVersion };
-    const isCurrentContext = () => metricContextRef.current.tenantId === requestContext.tenantId
-      && metricContextRef.current.roleCode === requestContext.roleCode
-      && metricContextRef.current.refreshVersion === requestContext.refreshVersion;
-    setMetricOverrides((current) => ({ ...current, [key]: { status: "LOADING" } }));
+    const asked = metricContextRef.current;
+    const isCurrent = () => metricContextRef.current.tenantId === asked.tenantId
+      && metricContextRef.current.roleCode === asked.roleCode
+      && metricContextRef.current.refreshVersion === asked.refreshVersion;
+    setMetricOverrides((current) => ({ ...current, [key]: LOADING }));
     try {
       const response = await dashboardService.getMetric(tenantId, key);
-      if (isCurrentContext()) setMetricOverrides((current) => ({ ...current, [key]: response.data }));
+      if (isCurrent()) setMetricOverrides((current) => ({ ...current, [key]: response.data }));
     } catch (error) {
-      if (!isCurrentContext()) return;
-      const status = (error as { response?: { status?: number } })?.response?.status;
-      setMetricOverrides((current) => ({ ...current, [key]: {
-        status: status === 403 ? "DENIED" : "ERROR",
-        message: status === 403
-          ? "You don't have access to this information. Contact your Admin if you need access."
-          : LOAD_FAILED,
-      } }));
+      if (!isCurrent()) return;
+      setMetricOverrides((current) => ({ ...current, [key]: { status: statusOf(error) === 403 ? "DENIED" : "ERROR", message: LOAD_FAILED } }));
     }
   };
 
-  if (!role || !content || !derived) return null;
-  const { hideMoney, visibleMetrics, attentionMetrics, gridMetrics } = derived;
-  const isLeadershipDashboard = ADMIN_ROLES.has(role.code) || PRINCIPAL_ROLES.has(role.code);
-  const isTeacher = TEACHING_ROLES.has(role.code);
-  const showHero = !isTeacher && !NO_HERO_ROLES.has(role.code) && !isLeadershipDashboard;
-  const isInstitutionAdmin = role.code === "SCHOOL_ADMIN" || role.code === "COLLEGE_ADMIN";
-  const isEmptyInstitution = summary?.totalStudents === 0 && summary.totalStaff === 0;
-  const institutionType = role.code === "COLLEGE_ADMIN" || role.code === "PRINCIPAL_COLLEGE" ? "COLLEGE" : "SCHOOL";
-  // While a refresh runs, keep showing what is already on screen. Skeletons are for the first load only.
-  const firstLoad = loading && !summary && !institutionSummary;
-  const showFigures = !firstLoad && (!loadError || Boolean(summary) || Boolean(institutionSummary));
+  const base = tenantId ? `/api/tenants/${tenantId}` : null;
+  const teacher = base && isTeacher ? `${base}/portal/teacher` : null;
+  const toMark = useList(teacher && `${teacher}/attendance-to-mark`, refreshVersion);
+  const classes = useList(teacher && `${teacher}/timetable`, refreshVersion);
+  const homework = useList(teacher && `${teacher}/homework-to-check`, refreshVersion);
+  const marks = useList(teacher && `${teacher}/marks-due`, refreshVersion);
+  const inbox = useList(base && isApprovalsOnly ? `${base}/approvals/inbox` : null, refreshVersion);
 
-  const engagementSlot = tenantId && isLeadershipDashboard && (
+  const institutionId = summary?.institutionId ?? activeInstitutionId;
+  const notificationsKnown = notifications.hasReadState || notifications.items.length > 0;
+  const notificationFigure = (value: number): DashboardMetricResult => notificationsKnown
+    ? { status: "SUCCESS", value }
+    : { status: notifications.error ? "ERROR" : "LOADING" };
+  const unread = notifications.hasReadState ? notifications.unreadCount : notifications.items.filter((item) => !item.readAt).length;
+
+  const local: FigureInput["local"] = {
+    approvals: notifications.approvalCountStatus === "ready"
+      ? { status: "SUCCESS", value: notifications.pendingApprovalCount }
+      : { status: notifications.approvalCountStatus === "error" ? "ERROR" : "LOADING" },
+    unreadNotifications: notificationFigure(unread),
+    leaveBalance: LOADING,
+    leaveRequestsPending: LOADING,
+  };
+  if (isUniversityAdmin) {
+    const items = institutions.institutions;
+    local.institutions = institutions.error
+      ? { status: statusOf(institutions.error) === 403 ? "DENIED" : "ERROR" }
+      : institutions.loading && items.length === 0 ? LOADING
+        : { status: "SUCCESS", value: { total: items.length, active: items.filter((item) => item.status === "ACTIVE").length } };
+  }
+  if (isTeacher) {
+    local.attendanceToMark = listFigure(toMark);
+    local.classesToday = listFigure(classes);
+    local.homeworkToCheck = listFigure(homework);
+    local.marksDue = listFigure(marks);
+  }
+  if (isApprovalsOnly) {
+    // This role's dashboard is about leave requests only, so any other kind of request is left out.
+    const leaveOnly = (rows: Row[]) => rows.filter((row) => row.subjectType === "LEAVE_REQUEST");
+    // Everyone may read their own inbox, so a refusal is a fault to retry: the card stays, never a false 0.
+    const ownInbox: ListState = inbox.status === "denied" ? { ...inbox, status: "error" } : inbox;
+    local.leaveToDecide = listFigure(ownInbox, (rows) => leaveOnly(rows).length);
+    local.longestLeaveWait = listFigure(ownInbox, (rows) => {
+      const times = leaveOnly(rows).map((row) => new Date(text(row.requestedAt)).getTime()).filter(Number.isFinite);
+      return times.length > 0 ? Math.max(0, Math.floor((Date.now() - Math.min(...times)) / DAY_MS)) : null;
+    });
+    local.notificationsThisWeek = notificationFigure(notifications.items.filter((item) => Date.now() - new Date(item.createdAt).getTime() < 7 * DAY_MS).length);
+  }
+
+  const input: FigureInput = { summary, overrides: metricOverrides, local, allowedActions, institutionId };
+  const summaryPending = needsSummary && summaryLoading && !summary;
+  // Leave is read only when it is going to be shown (a teacher sees the balance beside the leave shortcut).
+  const planned = summaryPending || isInstitutionAdmin ? [] : arrangeFigures(roleCode, input).cards.map((figure) => figure.key);
+  const balances = useList(base && (isTeacher || planned.includes("leaveBalance")) ? `${base}/me/leave-balances` : null, refreshVersion);
+  const leaveRequests = useList(base && planned.includes("leaveRequestsPending") ? `${base}/me/leave-requests` : null, refreshVersion);
+  local.leaveBalance = ownFigure(balances, daysLeft);
+  local.leaveRequestsPending = ownFigure(leaveRequests, (rows) => rows.filter((row) => row.status === "PENDING" || row.status === "BLOCKED").length);
+  const { cards, extras } = arrangeFigures(roleCode, input);
+
+  const shortcuts = useMemo(() => buildShortcuts(roleCode, allowedActions, institutionId), [roleCode, allowedActions, institutionId]);
+
+  const canManageStructure = allowedActions.includes("STRUCTURE_MANAGE");
+  const isLeadership = ADMIN_ROLES.has(roleCode) || PRINCIPAL_ROLES.has(roleCode);
+  const engagementSlot = tenantId && isLeadership && (isInstitutionAdmin || canOpen("/engagement", allowedActions)) && (
     <div className="app-dashboard__extension-slot" data-feature-slot="C19">
       <EngagementLeadershipPanel tenantId={tenantId} />
-      {activeInstitutionId && ADMIN_ROLES.has(role.code) && canManageStructure
+      {activeInstitutionId && ADMIN_ROLES.has(roleCode) && canManageStructure
         && <EngagementFeatureSwitch tenantId={tenantId} institutionId={activeInstitutionId} />}
     </div>
   );
@@ -309,14 +302,14 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     return (
       <AdminOverview
         name={name}
-        college={role.code === "COLLEGE_ADMIN"}
+        college={roleCode === "COLLEGE_ADMIN"}
         tenantId={tenantId}
-        institutionId={summary?.institutionId ?? activeInstitutionId}
+        institutionId={institutionId}
         summary={summary}
         overrides={metricOverrides}
-        loading={loading}
-        loadError={loadError}
-        loadDenied={loadDenied}
+        loading={summaryLoading}
+        loadError={summaryError}
+        loadDenied={summaryDenied}
         refreshKey={refreshVersion}
         onRefresh={refresh}
         onRetryMetric={(key) => void retryMetric(key)}
@@ -325,152 +318,126 @@ export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
     );
   }
 
+  const retryFigure = (figure: Figure) => {
+    const retryNotifications = () => void refreshNotifications(tenantId);
+    const own: Partial<Record<FigureKey, () => void>> = {
+      attendanceToMark: toMark.retry, classesToday: classes.retry, homeworkToCheck: homework.retry, marksDue: marks.retry,
+      leaveToDecide: inbox.retry, longestLeaveWait: inbox.retry, leaveBalance: balances.retry, leaveRequestsPending: leaveRequests.retry,
+      approvals: retryNotifications, unreadNotifications: retryNotifications, notificationsThisWeek: retryNotifications,
+      institutions: () => void reloadInstitutions(),
+    };
+    const retry = own[figure.key];
+    if (retry) retry();
+    else void retryMetric(figure.source);
+  };
+
+  // While a refresh runs, keep showing what is already on screen. Skeletons are for the first load only.
+  const firstLoad = summaryPending || (isTeacher && [toMark, classes, homework, marks].every((list) => list.status === "loading"));
+  const all = [...cards, ...extras];
+  const failedExtras = extras.filter((figure) => figure.status === "ERROR");
+  const summaryFailed = needsSummary && Boolean(summaryError) && !summaryDenied && !summary;
+  const somethingFailed = summaryFailed || all.some((figure) => figure.status === "ERROR");
+  const isNew = summary?.totalStudents === 0 && summary.totalStaff === 0;
+
+  // The banner says one thing: the most important work, or that there is none (only when everything was read).
+  const urgent = all.find((figure) => figure.task);
+  const setupStep = canManageStructure ? summary?.setup?.find((step) => !step.done) : undefined;
+  let hero: DashboardHeroProps;
+  if (urgent?.task) hero = { kicker: "Most important now", title: urgent.task.title, text: taskDetail(urgent), to: urgent.to, action: urgent.task.action };
+  else if (isNew && setupStep) hero = { kicker: "Next step", title: setupStep.label, text: setupStep.hint, to: canOpen(setupStep.path, allowedActions) ? setupStep.path : undefined, action: "Do this now" };
+  else if (somethingFailed) hero = { kicker: "Today", title: "Some figures could not be loaded", text: "Use Try again to see your latest work." };
+  else if (all.some((figure) => figure.status === "LOADING")) hero = { kicker: "Today", title: "Getting your latest work", text: "This takes a moment." };
+  else hero = { kicker: "Today", title: "You are all caught up", text: "Nothing needs your action right now." };
+
+  const pageLink = (path: string) => canOpen(path, allowedActions) ? path : undefined;
+  let jobs = toWorkItems(cards, extras);
+  if (isTeacher) {
+    // A teacher works through the rows themselves, so each job lists its classes instead of one total.
+    const listed = ["attendanceToMark", "homeworkToCheck", "marksDue"];
+    jobs = [
+      ...jobRows("attendance", toMark.rows, pageLink("/academic/attendance"), "classes to mark", (row) => ({
+        icon: "check-circle", title: `Mark attendance: ${className(row) || "your class"}`, action: "Mark", tone: "warning",
+        detail: joined(row.period_no == null ? "" : `Period ${text(row.period_no)}`, timeRange(row)),
+      })),
+      ...jobRows("homework", homework.rows, pageLink("/academic/assignments/review"), "homework tasks to check", (row) => ({
+        icon: "book", title: `Check homework: ${text(row.title) || "Homework"}`, action: "Check",
+        detail: joined(className(row), row.awaiting_check == null ? "" : `${plural(Number(row.awaiting_check), "submission")} to check`),
+      })),
+      ...jobRows("marks", marks.rows, pageLink("/academic/marks"), "marks sheets to finish", (row) => ({
+        icon: "edit", title: `Enter marks: ${text(row.exam_name) || "Exam"}`, action: "Enter",
+        detail: joined(className(row), row.status === "REJECTED" ? "Sent back to you" : "Not sent yet"),
+      })),
+      ...jobs.filter((job) => !listed.includes(job.key)),
+    ];
+  }
+
+  const classRows = [...classes.rows]
+    .sort((a, b) => text(a.start_time).localeCompare(text(b.start_time)))
+    .map((row, index): WorkItem => ({
+      key: `${text(row.slot_key)}-${index}`, icon: "calendar",
+      title: joined(text(row.subject_name), className(row)) || "Class",
+      detail: joined(timeRange(row), row.room_label ? `Room ${text(row.room_label)}` : "", row.is_online ? "Online" : "", row.substituted ? "You are covering this class" : ""),
+    }));
+
+  const todo = (
+    <WorkList
+      title="To do today" description="Most important first" items={jobs} loading={firstLoad}
+      error={jobs.length === 0 && somethingFailed ? "Some of your work could not be loaded." : null} onRetry={refresh}
+    />
+  );
+  const showNotices = !isApprovalsOnly && Boolean(tenantId && institutionId) && canOpen("/notices", allowedActions);
+  const balance = local.leaveBalance;
+  const leaveNote = isTeacher && balance.status === "SUCCESS" && balance.value != null ? `${plural(Number(balance.value), "day")} of leave left. ` : "";
+
   return (
-    <div className="app-dashboard app-page">
-      {showHero ? (
-        <section className="hero" aria-labelledby="workspace-hero-title">
-          <div>
-            <p className="kicker">{role.name}</p>
-            <h2 className="hero__title" id="workspace-hero-title">
-              {greeting()},{" "}
-              <span className="app-greeting__name">{name}</span>.
-            </h2>
-            <p>{content.focus}</p>
-            <a className="hero__cta" href="#workspace-actions">
-              Quick navigation
-              <Icon name="send" size={16} />
-            </a>
-          </div>
-          <div className="hero__art" aria-hidden="true">
-            <span className="halo" />
-            <span className="leaf" />
-            <span className="star" />
-          </div>
-        </section>
-      ) : (
-        <PageHeader title={renderGreeting(name)} description={`${role.name} · ${content.focus}`} />
+    <DashboardShell title={renderGreeting(name)} subtitle={roleName} onRefresh={tenantId ? refresh : undefined} refreshing={summaryLoading} updatedAt={updatedAt}>
+      {note && <p role="note">{note}</p>}
+      {!firstLoad && <DashboardHero {...hero} />}
+      {summaryFailed && (
+        <ErrorState title="Could not load your work figures" message={summaryError ?? LOAD_FAILED}
+          action={<Button size="sm" variant="secondary" onClick={refresh} disabled={summaryLoading}>Try again</Button>} />
+      )}
+      <KpiRow cards={cards.map((figure) => toCard(figure, retryFigure))} loading={firstLoad} />
+
+      {canManageStructure && summary?.setup && (
+        <SetupGuideCard steps={summary.setup} institutionType={roleDashboardByCode(roleCode)?.level === "College" ? "COLLEGE" : "SCHOOL"} tenantId={tenantId} institutionId={institutionId} />
       )}
 
-      {engagementSlot}
-
-      {summary?.setup && summary.totalStudents === 0 && summary.totalStaff === 0 && (
-        <SetupGuideCard steps={summary.setup} institutionType={institutionType} tenantId={tenantId} institutionId={summary.institutionId ?? activeInstitutionId} />
-      )}
-
-      {attentionMetrics.length > 0 && showFigures && (
-        <Panel title="Needs your attention" description="Open items waiting for you">
-          <div className="app-panel__body">
-            <MetricCards metrics={attentionMetrics} />
-          </div>
-        </Panel>
-      )}
-
-      {!isTeacher && !(isLeadershipDashboard && isEmptyInstitution) && (loadsSummary || isUniversityAdmin || gridMetrics.length > 0) && (
-      <Panel
-        title={PRINCIPAL_ROLES.has(role.code) ? "Today" : content.title}
-        description={isLeadershipDashboard ? "Select a card to open the list behind it." : "Key figures for your role"}
-      >
-        <div className="app-panel__body">
-          {firstLoad && (
-            <div className="kpi-grid" aria-label="Loading dashboard metrics">
-              {Array.from({ length: 6 }, (_, index) => <SkeletonCard key={index} />)}
-            </div>
-          )}
-          {loadError && !summary && !institutionSummary && (
-            <ErrorState
-              title={loadDenied ? "No access" : "Could not load the dashboard"}
-              message={loadError}
-              action={!loadDenied ? <Button size="sm" variant="secondary" onClick={refresh}>Try again</Button> : undefined}
-            />
-          )}
-          {gridMetrics.length > 0 && showFigures && (
-            <MetricCards metrics={gridMetrics} onRetry={(key) => void retryMetric(key)} showTrend />
-          )}
-          {hideMoney && isLeadershipDashboard && summary && (
-            <p className="app-dashboard__data-status" role="note">
-              <span>Fee figures appear after you create your first fee structure. <Link to="/finance/structures">Set up fees</Link></span>
-            </p>
-          )}
-          {summary && visibleMetrics.length === 0 && !isUniversityAdmin && (
-            <EmptyState title="No dashboard metrics available" description="Your role does not currently have access to dashboard figures. Contact your Admin if you need access." />
-          )}
-          {isUniversityAdmin && institutionSummary && (
-            <p className="app-dashboard__data-status" role="note">
-              These are tenant-wide totals for all colleges, not per-college figures. Per-college figures need institution scope.
-            </p>
-          )}
-          {isLeadershipDashboard && summary && (
-            <div className="app-dashboard__data-status" aria-live="polite">
-              <Button variant="tertiary" size="sm" onClick={refresh} disabled={loading} busy={loading}>
-                <Icon name="refresh" size={15} spin={loading} />
-                {loading ? "Refreshing" : "Refresh all"}
-              </Button>
-            </div>
-          )}
+      {showNotices
+        ? <DashColumns>{todo}<NoticesPanel tenantId={tenantId} institutionId={institutionId} refreshKey={refreshVersion} /></DashColumns>
+        : todo}
+      {failedExtras.length > 0 && (
+        <div className="app-dashboard__data-status" role="status">
+          <span>Could not load: {failedExtras.map((figure) => figure.label).join(", ")}.</span>
+          <Button size="sm" variant="tertiary" onClick={() => failedExtras.forEach(retryFigure)}>Try again</Button>
         </div>
-      </Panel>
       )}
 
-      {summary?.setup && !(summary.totalStudents === 0 && summary.totalStaff === 0) && (
-        <SetupGuideCard steps={summary.setup} institutionType={institutionType} tenantId={tenantId} institutionId={summary.institutionId ?? activeInstitutionId} />
+      {isTeacher && classes.status !== "denied" && (
+        <WorkList
+          title="Today's classes" description="In time order, with any class you are covering" items={classRows}
+          loading={classes.status === "loading"} error={classes.status === "error" ? "Your classes could not be loaded." : null} onRetry={classes.retry}
+          emptyTitle={classes.status === "none" ? "No classes assigned yet" : "No classes today"}
+          emptyText={classes.status === "none" ? "Your Admin gives you classes and subjects under Academic setup." : "Nothing is on your timetable for today."}
+          link={pageLink("/academic/timetable") ? { label: "Open timetable", to: "/academic/timetable" } : undefined}
+        />
       )}
+
+      <ShortcutGrid items={shortcuts.map((item) => item.to === "/self-service" ? { ...item, description: leaveNote + item.description } : item)} />
 
       {isTeacher && tenantId && (
         <>
-          <div className="app-content-grid">
-            {feeds.map((feed) => <RolePortalFeed key={feed.endpoint} {...feed} />)}
-          </div>
           <SchoolLeadershipPanel tenantId={tenantId} />
           <ClassParentContactsPanel tenantId={tenantId} />
           <EngagementTeacherPanel tenantId={tenantId} endpoint={`/api/tenants/${tenantId}/engagement/teacher`} />
         </>
       )}
-
-      {content.panels.length > 0 && !isTeacher && !isInstitutionAdmin && (
-        <section className="app-role-insights" aria-label={`${role.name} work areas`}>
-          <div className="app-role-insights__heading">
-            <div>
-              <p className="app-eyebrow">{isLeadershipDashboard ? "Leadership and operations" : "Role workspace"}</p>
-              <h2>{PRINCIPAL_ROLES.has(role.code) ? "Institution oversight" : ADMIN_ROLES.has(role.code) ? "Administration work areas" : "Your work areas"}</h2>
-            </div>
-          </div>
-          <div className="app-role-insight-grid">
-            {content.panels.map(([title, eyebrow, description]) => {
-              // TC-19: a card that looks like a tile must either open its page or read as information only.
-              const href = WORK_AREA_LINKS[title];
-              return href ? (
-                <Link className="app-role-insight app-role-insight--link" to={href} key={title}>
-                  <p className="app-eyebrow">{eyebrow}</p>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                  <span className="app-role-insight__open">Open <Icon name="chevron-right" size={14} aria-hidden="true" /></span>
-                </Link>
-              ) : (
-                <article className="app-role-insight" key={title}>
-                  <p className="app-eyebrow">{eyebrow}</p>
-                  <h3>{title}</h3>
-                  <p>{description}</p>
-                </article>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      <Panel
-        id="workspace-actions"
-        title="Common tasks"
-        description="Start the work you do most often."
-      >
-        <div className="app-action-grid">
-          {dashboardQuickActions.map((action) => (
-            <Link key={action.href} to={action.href} className="app-action-tile">
-              <span className="app-action-tile__label">{action.label}</span>
-              <span className="app-action-tile__desc">{action.description}</span>
-            </Link>
-          ))}
-        </div>
-      </Panel>
-    </div>
+      {engagementSlot}
+    </DashboardShell>
   );
+}
+
+export function RoleWorkspace({ name, roleCode }: RoleWorkspaceProps) {
+  const role = roleDashboardByCode(roleCode);
+  return role ? <StaffWorkspace name={name} roleCode={role.code} roleName={role.name} /> : null;
 }

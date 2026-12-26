@@ -275,4 +275,62 @@ class UserDeactivationActionTest {
         verify(userAccountRepository, never()).save(any());
         verify(userAccountRepository, never()).delete(any());
     }
+
+    // ------------------------------------------------------------- TPA-24: governance members
+
+    private UserRoleAssignment tenantRole(UUID user) {
+        return UserRoleAssignment.builder().id(new UserRoleAssignmentId(TENANT_ID, UUID.randomUUID())).userAccountId(user)
+                .roleDefinitionId(user).scopeType(ScopeType.TENANT).effectiveFrom(Instant.now().minusSeconds(3600))
+                .status(AssignmentStatus.ACTIVE).build();
+    }
+
+    private UserDeactivationController governanceController(String callerRole, UserAccountStatus targetStatus) {
+        RoleDefinitionRepository roles = org.mockito.Mockito.mock(RoleDefinitionRepository.class);
+        org.mockito.Mockito.lenient().when(roles.findById(any())).thenAnswer(call -> {
+            RoleDefinitionId id = call.getArgument(0);
+            return Optional.of(RoleDefinition.builder().id(id)
+                    .roleCode(USER_ACCOUNT_ID.equals(id.getRoleDefinitionId()) ? callerRole : "MANAGEMENT").build());
+        });
+        org.mockito.Mockito.lenient().when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndStatus(
+                TENANT_ID, USER_ACCOUNT_ID, AssignmentStatus.ACTIVE)).thenReturn(List.of(tenantRole(USER_ACCOUNT_ID)));
+        org.mockito.Mockito.lenient().when(userRoleAssignmentRepository.findByIdTenantIdAndUserAccountIdAndStatus(
+                TENANT_ID, TARGET_USER_ID, AssignmentStatus.ACTIVE)).thenReturn(
+                        targetStatus == UserAccountStatus.DEACTIVATED ? List.of() : List.of(tenantRole(TARGET_USER_ID)));
+        org.mockito.Mockito.lenient().when(userAccountRepository.findById(new UserAccountId(TENANT_ID, TARGET_USER_ID)))
+                .thenReturn(Optional.of(UserAccount.builder().id(new UserAccountId(TENANT_ID, TARGET_USER_ID))
+                        .userType(UserType.GOVERNANCE).displayName("Meera").email("m@example.edu").status(targetStatus).build()));
+        when(authentication.getPrincipal()).thenReturn(new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Admin", false));
+        return new UserDeactivationController(org.mockito.Mockito.mock(PermissionEvaluatorService.class), userAccountRepository,
+                userRoleAssignmentRepository, userIdentityLinkRepository, tenantRepository, keycloakAdminClient, auditLogService,
+                new UserGovernanceGuard(userRoleAssignmentRepository, roles, userAccountRepository));
+    }
+
+    @Test
+    void theOwnerAdminDeactivatesAGovernanceMemberAcrossTheTenant() {
+        var response = governanceController("SCHOOL_ADMIN", UserAccountStatus.ACTIVE)
+                .deactivateUser(TENANT_ID, TARGET_USER_ID, new InstitutionScopeRequest(null), authentication);
+
+        assertThat(response.getBody().reasonCode()).isEqualTo("ALLOWED");
+        verify(userAccountRepository).save(org.mockito.ArgumentMatchers.argThat(a -> a.getStatus() == UserAccountStatus.DEACTIVATED));
+        verify(userRoleAssignmentRepository).save(org.mockito.ArgumentMatchers.argThat(a -> a.getStatus() == AssignmentStatus.ENDED));
+    }
+
+    @Test
+    void nobodyElseMayDeactivateAGovernanceMember() {
+        for (String role : List.of("IT_ADMINISTRATOR", "MANAGEMENT", "SCHOOL_PRINCIPAL")) {
+            assertThrows(com.edu360.api.exception.UnauthorizedException.class,
+                    () -> governanceController(role, UserAccountStatus.ACTIVE)
+                            .deactivateUser(TENANT_ID, TARGET_USER_ID, new InstitutionScopeRequest(null), authentication));
+        }
+        verify(userAccountRepository, never()).save(any());
+    }
+
+    @Test
+    void deactivatingAGovernanceMemberTwiceSaysItIsAlreadyDone() {
+        var response = governanceController("SCHOOL_ADMIN", UserAccountStatus.DEACTIVATED)
+                .deactivateUser(TENANT_ID, TARGET_USER_ID, new InstitutionScopeRequest(null), authentication);
+
+        assertThat(response.getBody().reasonCode()).isEqualTo("ALREADY_DEACTIVATED");
+        verify(userAccountRepository, never()).save(any());
+    }
 }

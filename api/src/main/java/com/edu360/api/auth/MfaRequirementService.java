@@ -14,6 +14,8 @@ import org.springframework.stereotype.Service;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.identity.IdentityLinkStatus;
 import com.edu360.api.identity.UserIdentityLinkRepository;
+import com.edu360.api.platform.PlatformRole;
+import com.edu360.api.platformops.security.SecurityPolicyService;
 import com.edu360.api.rbac.AssignmentStatus;
 import com.edu360.api.rbac.RoleDefinition;
 import com.edu360.api.rbac.RoleDefinitionId;
@@ -30,6 +32,10 @@ import com.edu360.api.rbac.UserRoleAssignmentRepository;
  * and the Governing Body Approver. A user needs it when ANY of their current role assignments is
  * in the list, not just the first one. Every code below exists in ref.standard_role
  * (sql/05_ref_data.sql) - MfaRequirementServiceTest checks that against the file (REG-I01-7).
+ *
+ * SWITCH (TPA-26): the Platform Owner can turn two-step login off for the whole application on
+ * the platform Security screen. While it is off nobody needs a code, whatever their role;
+ * saved authenticators and backup codes are kept for when it is turned on again.
  *
  * WHEN the attribute is written:
  * - after a role is assigned or ended (RoleAssignmentService calls syncTenantUser);
@@ -58,18 +64,22 @@ public class MfaRequirementService {
     private final UserIdentityLinkRepository userIdentityLinkRepository;
     private final UserRoleAssignmentRepository userRoleAssignmentRepository;
     private final RoleDefinitionRepository roleDefinitionRepository;
+    private final SecurityPolicyService securityPolicyService;
 
     @Autowired
     public MfaRequirementService(KeycloakAdminClient keycloakAdminClient,
                                  UserIdentityLinkRepository userIdentityLinkRepository,
                                  UserRoleAssignmentRepository userRoleAssignmentRepository,
-                                 RoleDefinitionRepository roleDefinitionRepository) {
+                                 RoleDefinitionRepository roleDefinitionRepository,
+                                 SecurityPolicyService securityPolicyService) {
         this.keycloakAdminClient = keycloakAdminClient;
         this.userIdentityLinkRepository = userIdentityLinkRepository;
         this.userRoleAssignmentRepository = userRoleAssignmentRepository;
         this.roleDefinitionRepository = roleDefinitionRepository;
+        this.securityPolicyService = securityPolicyService;
     }
 
+    /** The role list only, ignoring the application-wide switch. */
     public static boolean requiresMfa(Collection<String> roleCodes) {
         return roleCodes != null && roleCodes.stream().anyMatch(MFA_REQUIRED_ROLES::contains);
     }
@@ -88,8 +98,12 @@ public class MfaRequirementService {
                 .toList();
     }
 
+    public boolean platformRoleRequiresMfa(PlatformRole role) {
+        return securityPolicyService.twoStepLoginEnabled() && requiresMfa(List.of(role.name()));
+    }
+
     public boolean tenantUserRequiresMfa(UUID tenantId, UUID userAccountId) {
-        return requiresMfa(currentTenantRoleCodes(tenantId, userAccountId));
+        return securityPolicyService.twoStepLoginEnabled() && requiresMfa(currentTenantRoleCodes(tenantId, userAccountId));
     }
 
     /**

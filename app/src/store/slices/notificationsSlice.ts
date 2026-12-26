@@ -8,6 +8,8 @@ export interface NotificationsState {
   hasReadState: boolean;
   unreadCount: number;
   pendingApprovalCount: number;
+  /** Until this is "ready" the count is unknown, so screens must not show it as 0. */
+  approvalCountStatus: "loading" | "ready" | "error";
 }
 
 export const initialNotificationsState: NotificationsState = {
@@ -17,6 +19,7 @@ export const initialNotificationsState: NotificationsState = {
   hasReadState: false,
   unreadCount: 0,
   pendingApprovalCount: 0,
+  approvalCountStatus: "loading",
 };
 
 const slice = createSlice({
@@ -39,6 +42,11 @@ const slice = createSlice({
     },
     setPendingApprovalCount(state, action: PayloadAction<number>) {
       state.pendingApprovalCount = action.payload;
+      state.approvalCountStatus = "ready";
+    },
+    /** Keeps the last known count; only a count that was never read becomes an error. */
+    setApprovalCountFailed(state) {
+      if (state.approvalCountStatus !== "ready") state.approvalCountStatus = "error";
     },
     markNotificationReadLocally(
       state,
@@ -71,6 +79,7 @@ export const {
   setNotificationItems,
   setUnreadCount,
   setPendingApprovalCount,
+  setApprovalCountFailed,
   markNotificationReadLocally,
   markAllNotificationsReadLocally,
   clearNotifications,

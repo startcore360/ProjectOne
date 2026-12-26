@@ -17,6 +17,7 @@ import { useConfirm, useInstitutions } from "../../../hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
+import { formatDay } from "../../../utils/dateUtils";
 type Exam = {
   exam_id: string;
   exam_name: string;
@@ -40,6 +41,9 @@ export type ExamCycleReadiness = {
   missing_marks: number;
   publication_id: string | null;
   published_at: string | null;
+  /** EX-14: results open on the day of the last paper; false means that day has not come yet. */
+  last_exam_date?: string | null;
+  exams_held?: boolean;
 };
 type Publication = {
   result_publication_id: string;
@@ -138,7 +142,7 @@ function specialCodeLabel(code: string | null) {
 
 export default function ResultsAndMarksheetPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const { institutions } = useInstitutions(tenantId);
+  const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
   const { confirm, dialog } = useConfirm();
   const [institutionId, setInstitutionId] = useState("");
   const [exams, setExams] = useState<Exam[]>([]);
@@ -334,6 +338,10 @@ export default function ResultsAndMarksheetPage() {
   const selectedPublication = publications.find(
     (item) => item.result_publication_id === publicationId,
   );
+  // EX-19: grade columns only when the school has grade bands; blank columns helped nobody.
+  const hasGrades = Boolean(
+    marksheet?.lines.some((line) => line.grade_label != null || line.grade_points != null),
+  );
   return (
     <div className="app-page">
       <PageHeader
@@ -342,7 +350,9 @@ export default function ResultsAndMarksheetPage() {
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="info">{message}</Notice>}
+      {/* EX-20: with one school there is nothing to choose, so the card is not shown. */}
       <Panel
+        className={institutions.length === 1 ? "sr-only" : ""}
         title="Institution"
         description="Choose a school or college to load its exams and result publications."
       >
@@ -359,7 +369,9 @@ export default function ResultsAndMarksheetPage() {
             setPublicationId("");
           }}
         >
-          <option value="">Choose an institution</option>
+          <option value="">
+            {institutionsLoading ? "Loading…" : "Choose an institution"}
+          </option>
           {institutions.map((item) => (
             <option key={item.institutionId} value={item.institutionId}>
               {item.institutionName}
@@ -379,7 +391,13 @@ export default function ResultsAndMarksheetPage() {
             </Button>
           </Notice>
         )}
-        {loading && cycles.length === 0 ? (
+        {cycles.some((row) => row.exams_held === false && !row.publication_id) && (
+          <Notice tone="warning">
+            Some exams are not finished yet. Their results can be published from the day of the last
+            paper.
+          </Notice>
+        )}
+        {(loading || institutionsLoading) && cycles.length === 0 ? (
           <SkeletonCard />
         ) : !institutionId ? (
           <EmptyState
@@ -397,6 +415,7 @@ export default function ResultsAndMarksheetPage() {
               const key = `${row.exam_cycle_id}:${row.section_id}`;
               const stillNeeded = Number(row.missing_marks) + Number(row.pending_marks);
               const published = Boolean(row.publication_id);
+              const notHeld = row.exams_held === false;
               return (
                 <tr key={key}>
                   <td>{row.cycle_name}</td>
@@ -418,6 +437,11 @@ export default function ResultsAndMarksheetPage() {
                   <td>
                     {published ? (
                       <StatusBadge label="Published" status="PUBLISHED" />
+                    ) : notHeld ? (
+                      <>
+                        <StatusBadge label="Exam not finished" status="PENDING" />
+                        <p className="app-hint">Opens on {formatDay(row.last_exam_date)}</p>
+                      </>
                     ) : stillNeeded === 0 ? (
                       <StatusBadge label="Ready to publish" status="APPROVED" />
                     ) : (
@@ -429,10 +453,12 @@ export default function ResultsAndMarksheetPage() {
                       <Button
                         type="button"
                         size="sm"
-                        disabled={stillNeeded > 0 || Boolean(publishingKey)}
+                        disabled={stillNeeded > 0 || notHeld || Boolean(publishingKey)}
                         busy={publishingKey === key}
                         title={
-                          stillNeeded > 0
+                          notHeld
+                            ? `The last paper is on ${formatDay(row.last_exam_date)}. Results can be published from that day.`
+                            : stillNeeded > 0
                             ? "Every student needs an approved mark for every subject first."
                             : undefined
                         }
@@ -504,14 +530,22 @@ export default function ResultsAndMarksheetPage() {
                 SGPA: {marksheet.semester_gpa} · CGPA: {marksheet.cgpa ?? "—"}
               </p>
             )}
-            {marksheet.semester_gpa === null && (
-              <p>School grade bands are shown against each subject below.</p>
+            {marksheet.semester_gpa === null && !hasGrades && (
+              <p className="app-hint">
+                No grade bands are set up for this school, so only marks are shown. Set them under
+                Academic governance.
+              </p>
             )}
             <Button type="button" variant="secondary" onClick={() => void downloadMarksheetPdf()}>
               Download PDF marksheet
             </Button>
             <DataTable
-              headers={["Subject", "Marks", "Grade band", "Grade points", "Result"]}
+              headers={[
+                "Subject",
+                "Marks",
+                ...(hasGrades ? ["Grade band", "Grade points"] : []),
+                "Result",
+              ]}
               pagination={false}
               empty={marksheet.lines.length === 0}
               emptyMessage="No subject lines on this marksheet."
@@ -520,8 +554,12 @@ export default function ResultsAndMarksheetPage() {
                 <tr key={index}>
                   <td>{line.subject_name}</td>
                   <td>{line.marks_obtained == null ? specialCodeLabel(line.special_code) : line.max_marks != null ? `${line.marks_obtained} / ${line.max_marks}` : line.marks_obtained}</td>
-                  <td>{line.grade_label ?? "—"}</td>
-                  <td>{line.grade_points ?? "—"}</td>
+                  {hasGrades && (
+                    <>
+                      <td>{line.grade_label ?? "—"}</td>
+                      <td>{line.grade_points ?? "—"}</td>
+                    </>
+                  )}
                   <td>
                     {line.is_pass === null ? "Pending" : line.is_pass ? "Pass" : "Not passed"}
                   </td>

@@ -45,7 +45,7 @@ class CertificateAcademicGroupLabelTest {
         doReturn(Map.ofEntries(
                 Map.entry("institutionId", institution), Map.entry("certificateNumber", "EDU-CERT-0001"),
                 Map.entry("issuedAt", OffsetDateTime.parse("2026-12-01T10:00:00Z")), Map.entry("revoked", false),
-                Map.entry("studentId", UUID.randomUUID()), Map.entry("templateHtml", "<p>{{academicGroupLabel}}: {{academicGroup}}</p>"),
+                Map.entry("studentId", UUID.randomUUID()), Map.entry("templateHtml", "<p>{{academicGroupLabel}}: {{academicGroup}}</p><p>{{issueDate}}</p><p>{{verificationUrl}}</p>"),
                 Map.entry("type", "BONAFIDE"), Map.entry("studentName", "Student Name"), Map.entry("institutionName", "Example"),
                 Map.entry("institutionType", institutionType), Map.entry("programName", group), Map.entry("academicGroup", group),
                 Map.entry("academicGroupLabel", label)))
@@ -53,10 +53,18 @@ class CertificateAcademicGroupLabelTest {
 
         CertificateService service = new CertificateService(jdbc, permissions,
                 mock(NoDuesVerificationService.class), mock(AuditLogService.class),
-                new ObjectMapper(), "c16-certificate-test-signing-secret-at-least-32-chars");
+                new ObjectMapper(), new com.edu360.api.document.design.DocumentPrinter(), reader(), "c16-certificate-test-signing-secret-at-least-32-chars");
 
         String html = service.renderIssuance(principal, issuance);
 
-        assertThat(html).contains(label + ": " + group);
+        assertThat(html).contains(label + ": " + group)
+                // A readable date and a link that opens, not a raw time stamp and half an address.
+                .contains("<p>01 Dec 2026</p>").contains("<p>https://school.example/verify/certificate?code=");
+    }
+
+    private static com.edu360.api.document.design.DocumentDataReader reader() {
+        var reader = mock(com.edu360.api.document.design.DocumentDataReader.class);
+        when(reader.webAddress(any(), any())).thenAnswer(call -> "https://school.example" + call.getArgument(1));
+        return reader;
     }
 }

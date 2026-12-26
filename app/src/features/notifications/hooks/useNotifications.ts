@@ -5,6 +5,7 @@ import { store, type RootState } from "../../../store";
 import {
   clearNotifications,
   initialNotificationsState,
+  setApprovalCountFailed,
   markAllNotificationsReadLocally,
   markNotificationReadLocally,
   setNotificationItems,
@@ -25,6 +26,7 @@ export type NotificationsState = {
   hasReadState: boolean;
   unreadCount: number;
   pendingApprovalCount: number;
+  approvalCountStatus: "loading" | "ready" | "error";
   refresh: () => Promise<void>;
   markRead: (notificationId: string) => Promise<void>;
   markAllRead: () => Promise<void>;
@@ -47,6 +49,12 @@ let subscriberCount = 0;
 let refreshInFlight: Promise<void> | null = null;
 let globalFocusListener: (() => void) | null = null;
 let globalLiveListener: ((raw: Event) => void) | null = null;
+// Marking as read lowers the count on screen at once. A read of the server that overlaps with it may still carry the
+// old count, so that read is thrown away and done again; otherwise the number would jump back up.
+let readChanges = 0;
+let readsBeingSaved = 0;
+let refreshAfterSave = false;
+let heldUnreadCount: number | null = null;
 
 export async function refreshNotifications(tenantId: string | null | undefined): Promise<void> {
   if (!tenantId) return;
@@ -55,17 +63,26 @@ export async function refreshNotifications(tenantId: string | null | undefined):
   refreshInFlight = (async () => {
     store.dispatch(setNotificationsLoading(true));
     try {
-      const [listResult, summaryResult] = await Promise.allSettled([
-        notificationsApi.list(tenantId),
-        notificationsApi.summary(tenantId),
-      ]);
-      if (listResult.status === "fulfilled") {
-        store.dispatch(setNotificationItems(listResult.value));
-      } else {
-        store.dispatch(setNotificationsError("Could not load notifications."));
-      }
-      if (summaryResult.status === "fulfilled") {
-        store.dispatch(setUnreadCount(summaryResult.value.unreadCount));
+      for (;;) {
+        const changesAtStart = readChanges;
+        const [listResult, summaryResult] = await Promise.allSettled([
+          notificationsApi.list(tenantId),
+          notificationsApi.summary(tenantId),
+        ]);
+        if (readsBeingSaved > 0) {
+          refreshAfterSave = true;
+          break;
+        }
+        if (changesAtStart !== readChanges) continue;
+        if (listResult.status === "fulfilled") {
+          store.dispatch(setNotificationItems(listResult.value));
+        } else {
+          store.dispatch(setNotificationsError("Could not load notifications."));
+        }
+        if (summaryResult.status === "fulfilled") {
+          store.dispatch(setUnreadCount(summaryResult.value.unreadCount));
+        }
+        break;
       }
       // Approval inbox is an independent source: its failure must not suppress notifications.
       try {
@@ -75,6 +92,7 @@ export async function refreshNotifications(tenantId: string | null | undefined):
         }
       } catch {
         // Keep the last known approval count; the next poll/focus refresh retries it.
+        store.dispatch(setApprovalCountFailed());
       }
     } catch {
       store.dispatch(setNotificationsError("Could not load notifications."));
@@ -85,6 +103,35 @@ export async function refreshNotifications(tenantId: string | null | undefined):
   })();
 
   return refreshInFlight;
+}
+
+/** Saves a read change and keeps the count steady while it is on its way. */
+async function saveReadChange(tenantId: string, save: () => Promise<void>, failure: string): Promise<void> {
+  readChanges++;
+  readsBeingSaved++;
+  let failed = false;
+  try {
+    await save();
+  } catch {
+    failed = true;
+  } finally {
+    readChanges++;
+    readsBeingSaved--;
+  }
+  if (activeTenantId !== tenantId) return;
+  if (failed) {
+    store.dispatch(setNotificationsError(failure));
+    heldUnreadCount = null;
+    refreshAfterSave = true;
+  }
+  if (readsBeingSaved > 0) return;
+  if (heldUnreadCount !== null) store.dispatch(setUnreadCount(heldUnreadCount));
+  heldUnreadCount = null;
+  if (refreshAfterSave) {
+    refreshAfterSave = false;
+    // One that is still running notices the change and reads again by itself.
+    await refreshNotifications(tenantId);
+  }
 }
 
 function setupSharedController(tenantId: string) {
@@ -126,7 +173,8 @@ function setupSharedController(tenantId: string) {
     } else if (event.type === "UNREAD_COUNT") {
       const value = event.payload?.unreadCount;
       if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
-        store.dispatch(setUnreadCount(value));
+        if (readsBeingSaved > 0) heldUnreadCount = value;
+        else store.dispatch(setUnreadCount(value));
       }
     }
   };
@@ -148,6 +196,8 @@ function cleanupSharedController() {
   }
   activeTenantId = null;
   refreshInFlight = null;
+  refreshAfterSave = false;
+  heldUnreadCount = null;
   store.dispatch(clearNotifications());
 }
 
@@ -185,12 +235,11 @@ export function useNotifications(tenantId: string | null | undefined): Notificat
       if (!tenantId) return;
       const now = new Date().toISOString();
       store.dispatch(markNotificationReadLocally({ notificationId, readAt: now }));
-      try {
-        await notificationsApi.markRead(tenantId, notificationId);
-      } catch {
-        store.dispatch(setNotificationsError("Could not mark the notification as read."));
-        await refreshNotifications(tenantId);
-      }
+      await saveReadChange(
+        tenantId,
+        () => notificationsApi.markRead(tenantId, notificationId),
+        "Could not mark the notification as read.",
+      );
     },
     [tenantId],
   );
@@ -199,12 +248,11 @@ export function useNotifications(tenantId: string | null | undefined): Notificat
     if (!tenantId) return;
     const now = new Date().toISOString();
     store.dispatch(markAllNotificationsReadLocally({ readAt: now }));
-    try {
-      await notificationsApi.markAllRead(tenantId);
-    } catch {
-      store.dispatch(setNotificationsError("Could not mark all notifications as read."));
-      await refreshNotifications(tenantId);
-    }
+    await saveReadChange(
+      tenantId,
+      () => notificationsApi.markAllRead(tenantId),
+      "Could not mark all notifications as read.",
+    );
   }, [tenantId]);
 
   return {
@@ -214,6 +262,7 @@ export function useNotifications(tenantId: string | null | undefined): Notificat
     hasReadState: state.hasReadState,
     unreadCount: state.unreadCount,
     pendingApprovalCount: state.pendingApprovalCount,
+    approvalCountStatus: state.approvalCountStatus,
     refresh,
     markRead,
     markAllRead,

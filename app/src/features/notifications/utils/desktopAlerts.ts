@@ -14,7 +14,8 @@ const ENABLED_KEY = "edu360:desktop-alerts";
 export type DesktopAlertState = "unsupported" | "blocked" | "ask" | "off" | "on";
 
 export function desktopAlertsSupported(): boolean {
-  return typeof window !== "undefined" && "Notification" in window;
+  // Phones refuse alerts made by a page (they need a background worker), so never offer a switch that does nothing.
+  return typeof window !== "undefined" && "Notification" in window && !/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
 }
 
 /** What the bell should offer: ask (permission not decided), on, off (allowed but switched off), blocked, unsupported. */
@@ -44,51 +45,23 @@ export function disableDesktopAlerts(): DesktopAlertState {
   return desktopAlertState();
 }
 
-/** The screen a notification belongs to, by what it is about and who is reading it. */
-export function routeForNotification(entityType: string | null | undefined, userType?: string | null): string {
-  const student = userType === "STUDENT";
-  const guardian = userType === "GUARDIAN";
-  switch (entityType) {
-    case "APPROVAL_REQUEST":
-      return "/approvals";
-    case "NOTICE_BULLETIN":
-      return "/notices";
-    case "RESULT_PUBLICATION":
-      return student ? "/student/portal" : guardian ? "/guardian/portal" : "/academic/results";
-    case "STUDENT_INSTALLMENT":
-      return student ? "/student/payments" : guardian ? "/guardian/payments" : "/finance/invoices";
-    case "PAYMENT":
-      return student ? "/student/payments" : guardian ? "/guardian/payments" : "/finance/payments";
-    case "GRIEVANCE_CASE":
-      return "/governance/grievances";
-    case "ADMISSION_APPLICATION":
-      return "/admissions/scrutiny";
-    case "USER_ACCOUNT":
-      return "/profile";
-    case "SUPPORT_TICKET":
-    case "INVOICE":
-      return "/support";
-    default:
-      return "/self-service";
-  }
-}
-
 export type LiveNotificationPayload = {
   notificationId?: string;
   title?: string;
   body?: string;
+  triggerCode?: string;
   priorityClass?: string;
   entityType?: string;
+  entityId?: string;
 };
 
 /**
  * Shows a desktop alert for a live notification when the person is not looking at the app.
- * Returns true when an alert was shown. Never throws: a failing alert must not affect the page.
+ * {@code onOpen} runs when the person clicks it. Returns true when an alert was shown. Never throws: a failing alert must not affect the page.
  */
 export function showDesktopAlert(
   payload: LiveNotificationPayload | undefined,
-  userType: string | null | undefined,
-  navigate: (path: string) => void,
+  onOpen: () => void,
 ): boolean {
   try {
     if (desktopAlertState() !== "on" || !payload?.title) return false;
@@ -102,7 +75,7 @@ export function showDesktopAlert(
     });
     alert.onclick = () => {
       window.focus();
-      navigate(routeForNotification(payload.entityType, userType));
+      onOpen();
       alert.close();
     };
     return true;

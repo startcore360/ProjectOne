@@ -26,6 +26,8 @@ describe("getApiErrorMessage: one plain-language source", () => {
   it("maps 401, 404, 413, 429 and 5xx to fixed sentences", () => {
     expect(getApiErrorMessage(http(401))).toBe(API_ERROR_TEXT.session);
     expect(getApiErrorMessage(http(404, { error: "Student 7 not found" }))).toBe(API_ERROR_TEXT.notFound);
+    expect(getApiErrorMessage(http(404, { code: "REFERENCE_NOT_FOUND", message: "Choose another academic year." }))).toBe("Choose another academic year.");
+    expect(getApiErrorMessage(http(404, { code: "REFERENCE_NOT_FOUND", message: "Referenced entity was not found in the current scope." }))).toBe(API_ERROR_TEXT.notFound);
     expect(getApiErrorMessage(http(413))).toBe(API_ERROR_TEXT.tooLarge);
     expect(getApiErrorMessage(http(429))).toBe(API_ERROR_TEXT.tooMany);
     const internal = http(500, {

@@ -196,7 +196,11 @@ function axiosMessage(error: ApiError): string {
   if (status === 401) return API_ERROR_TEXT.session;
   if (status === 403) return forbiddenMessage(data);
   if (isValidationFailure(data)) return validationFailureMessage(data);
-  if (status === 404) return API_ERROR_TEXT.notFound;
+  if (status === 404) {
+    // A linked record is wrong (not the one on screen): say which, when the server wrote a sentence for people.
+    const text = data?.code === "REFERENCE_NOT_FOUND" ? serverText(data) : null;
+    return text && !/referenced entity/i.test(text) ? text : API_ERROR_TEXT.notFound;
+  }
   if (status === 412 || data?.code === "VERSION_CONFLICT") return API_ERROR_TEXT.changed;
   if (status === 409) {
     const text = serverText(data);
@@ -208,6 +212,8 @@ function axiosMessage(error: ApiError): string {
   }
   if (status === 413) return API_ERROR_TEXT.tooLarge;
   if (status === 429) return API_ERROR_TEXT.tooMany;
+  // The virus check is down: the server says so in plain words, and "try again later" is the right advice.
+  if (data?.code === "FILE_CHECK_UNAVAILABLE") return serverText(data) ?? API_ERROR_TEXT.server;
   if (status >= 500) return API_ERROR_TEXT.server;
   return serverText(data) ?? (status === 400 ? API_ERROR_TEXT.badRequest : API_ERROR_TEXT.generic);
 }

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import {
   Form,
   PageHeader,
@@ -78,6 +79,10 @@ export default function NoticeBulletinPage() {
   const [editBody, setEditBody] = useState("");
   const [editAck, setEditAck] = useState(false);
   const { confirm, dialog } = useConfirm();
+  // A notification links here with ?notice=<id>: open that notice and move to it.
+  const linkedNoticeId = useSearchParams()[0].get("notice") ?? "";
+  const { key: locationKey } = useLocation();
+  const linkedCard = useRef<HTMLLIElement>(null);
 
   // Until the person picks one: their own institution, else the first one in the list.
   const effectiveInstitution = selectedInstitution || activeInstitution || institutions[0]?.institutionId || "";
@@ -117,6 +122,19 @@ export default function NoticeBulletinPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    if (!linkedNoticeId) return;
+    setFilter("all");
+    setQuery("");
+    setExpanded((old) => new Set(old).add(linkedNoticeId));
+  }, [linkedNoticeId, locationKey]);
+  const linkedNoticeListed = items.some((notice) => notice.notice_id === linkedNoticeId);
+  useEffect(() => {
+    if (!linkedNoticeListed) return;
+    linkedCard.current?.scrollIntoView?.({ block: "center" });
+    linkedCard.current?.focus({ preventScroll: true });
+  }, [linkedNoticeListed, linkedNoticeId, locationKey]);
 
   useEffect(() => {
     if (!tenant || !effectiveInstitution || !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind)) { setAudienceOptions([]); setAudienceId(""); return; }
@@ -245,6 +263,11 @@ export default function NoticeBulletinPage() {
       )}
       {error && !loadFailed && <Notice tone="danger">{error}</Notice>}
       {successMsg && <Notice tone="success">{successMsg}</Notice>}
+      {linkedNoticeId && !linkedNoticeListed && !loading && !loadFailed && canView && effectiveInstitution && (
+        <Notice tone="info">
+          The notice from your notification is not in this list.{institutions.length > 1 ? " It may belong to another institution: choose it at the top." : " It may have expired or been withdrawn."}
+        </Notice>
+      )}
       {waitingForMe.length > 0 && (
         <Notice tone="warning">
           {waitingForMe.length === 1 ? "1 notice is" : `${waitingForMe.length} notices are`} waiting for your approval.
@@ -284,7 +307,12 @@ export default function NoticeBulletinPage() {
                 const long = notice.body.length > 280 || notice.body.split("\n").length > 4;
                 const open = expanded.has(notice.notice_id);
                 return (
-                  <li key={notice.notice_id} className={"notice-card" + (notice.is_urgent ? " notice-card--urgent" : "")}>
+                  <li
+                    key={notice.notice_id}
+                    ref={notice.notice_id === linkedNoticeId ? linkedCard : undefined}
+                    tabIndex={notice.notice_id === linkedNoticeId ? -1 : undefined}
+                    className={"notice-card" + (notice.is_urgent ? " notice-card--urgent" : "") + (notice.notice_id === linkedNoticeId ? " notice-card--linked" : "")}
+                  >
                     <header className="notice-card__header">
                       <h3 className="notice-card__title">{notice.title}</h3>
                       <span className="notice-card__badges">

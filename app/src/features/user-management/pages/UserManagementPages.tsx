@@ -72,9 +72,15 @@ function defaultScopeFrom(permissions: TenantPermissions | null): ActingScope {
 }
 
 export function UserListPage() {
-  const { canAny } = useTenantAccess();
+  const { can, canAny, permissions: access } = useTenantAccess();
   // Only the tenant admin may create top users; the server enforces it, this just hides the menu item.
   const canAddTopUser = canAny(["TENANT_TOP_USERS_CREATE"]);
+  // The same rules as the Students and Staff pages these items open; the server still decides.
+  const canCreateUser = can("USER_CREATE");
+  const canBulkUpload = can("USER_BULK_UPLOAD");
+  const canAddStaff =
+    can("STAFF_RECORD_MANAGE") ||
+    ["COLLEGE_ADMIN", "UNIVERSITY_ADMIN", "TENANT_ADMIN"].includes(access?.activeRoleCode ?? "");
   const navigate = useNavigate();
   const [typeFilter, setTypeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
@@ -163,6 +169,25 @@ export function UserListPage() {
     );
   }
 
+  const moreItems = [
+    ...(canCreateUser
+      ? [
+          { label: "Check if I can create a user", onSelect: () => setShowCreateCheck(true) },
+          { label: "Add a student", onSelect: () => navigate("/admin/students?add=1") },
+        ]
+      : []),
+    ...(canBulkUpload
+      ? [
+          { label: "Add students from a file", onSelect: () => navigate("/admin/students?import=1") },
+          { label: "Bulk import user accounts", onSelect: () => setShowBulkModal(true) },
+        ]
+      : []),
+    ...(canAddStaff ? [{ label: "Add staff", onSelect: () => navigate("/admin/staff?add=1") }] : []),
+    ...(canAddTopUser
+      ? [{ label: "Add management or governance user", onSelect: () => setShowTopUserModal(true) }]
+      : []),
+  ];
+
   const detailPath = (id: string) =>
     `/admin/users/${id}?scopeType=${scope.scopeType}${scope.institutionId ? `&institutionId=${scope.institutionId}` : ""}${scope.departmentId ? `&departmentId=${scope.departmentId}` : ""}`;
 
@@ -170,25 +195,19 @@ export function UserListPage() {
     <div className="app-page">
       <PageHeader
         title="Users and roles"
-        description="Create sign-in accounts and give people their roles."
+        description={
+          canCreateUser
+            ? "Create sign-in accounts and give people their roles."
+            : "See the sign-in accounts of your institution."
+        }
         actions={
           <div className="um-header-actions">
-            <ActionMenu
-              label="More"
-              items={[
-                { label: "Check if I can create a user", onSelect: () => setShowCreateCheck(true) },
-                { label: "Add a student", onSelect: () => navigate("/admin/students?add=1") },
-                { label: "Add students from a file", onSelect: () => navigate("/admin/students?import=1") },
-                { label: "Bulk import user accounts", onSelect: () => setShowBulkModal(true) },
-                { label: "Add staff", onSelect: () => navigate("/admin/staff?add=1") },
-                ...(canAddTopUser
-                  ? [{ label: "Add management or governance user", onSelect: () => setShowTopUserModal(true) }]
-                  : []),
-              ]}
-            />
-            <Button variant="primary" onClick={() => setShowCreateModal(true)}>
-              Create user
-            </Button>
+            {moreItems.length > 0 && <ActionMenu label="More" items={moreItems} />}
+            {canCreateUser && (
+              <Button variant="primary" onClick={() => setShowCreateModal(true)}>
+                Create user
+              </Button>
+            )}
           </div>
         }
       />

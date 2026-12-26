@@ -1073,6 +1073,22 @@ class PlatformActionTest {
 
     @Test
     @DisplayName("ACT-SECURITY_POLICY_SET-FLOORS: values below the platform floors are refused, not saved and then silently raised")
+    void actSecurityPolicySet_twoStepCanBeSwitchedOffAndReadBack() {
+        java.util.concurrent.atomic.AtomicReference<com.edu360.api.platformops.security.PlatformSettingValue> saved =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        org.mockito.Mockito.lenient().when(settingValueRepository.save(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(i -> { saved.set(i.getArgument(0)); return i.getArgument(0); });
+        org.mockito.Mockito.lenient().when(settingValueRepository.findBySettingKeyAndStatus("security.policy", "ACTIVE"))
+                .thenAnswer(i -> java.util.Optional.ofNullable(saved.get()));
+
+        securityPolicyController.updatePolicy(new UpdateSecurityPolicyRequest(12, true, true, 5, 30, 15, false, 90),
+                auth(PlatformRole.PRODUCT_OWNER));
+
+        assertThat(securityPolicyController.getPolicy(auth(PlatformRole.PRODUCT_OWNER)).getBody()
+                .mfaRequiredForPrivileged()).isFalse();
+    }
+
+    @Test
     void actSecurityPolicySet_belowFloorsIsRefused() {
         // The regression: these used to be accepted ("saved"), then read back as 12 / 5 / 30 after a refresh.
         for (UpdateSecurityPolicyRequest weaker : java.util.List.of(

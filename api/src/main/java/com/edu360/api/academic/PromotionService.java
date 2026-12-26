@@ -50,6 +50,34 @@ public class PromotionService {
     @Autowired(required = false)
     private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
 
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    /** Standalone school ladder, else standalone college ladder, else null (the existing path for every other tenant). */
+    private java.util.List<String> ladderStepRoles(UUID tenantId, UUID institutionId,
+            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind kind, String requesterRole) {
+        java.util.List<String> roles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        if (roles == null && collegeApprovals != null) {
+            roles = collegeApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        }
+        return roles;
+    }
+
+    private void insertLadderSteps(UUID tenantId, UUID approvalRequestId, java.util.List<String> roles, UUID actor,
+            java.time.OffsetDateTime now) {
+        if (standaloneApprovals != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        }
+    }
+
     @Autowired(required = false)
     private PromotionRunItemRepository promotionItems;
 
@@ -219,8 +247,7 @@ public class PromotionService {
                         .orElse("PRINCIPAL_COLLEGE");
             }
 
-            java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
-                    : standaloneApprovals.stepRoles(tenantId, run.getInstitutionId(),
+            java.util.List<String> standaloneRoles = ladderStepRoles(tenantId, run.getInstitutionId(),
                             com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS, activeRole);
             if (standaloneRoles != null) approverRole = standaloneRoles.get(0);
 
@@ -243,7 +270,7 @@ public class PromotionService {
             approvalRequestRepository.saveAndFlush(approvalReq);
 
             if (standaloneRoles != null) {
-                standaloneApprovals.insertSteps(tenantId, approvalRequestId, standaloneRoles, principal.userAccountId(),
+                insertLadderSteps(tenantId, approvalRequestId, standaloneRoles, principal.userAccountId(),
                         java.time.OffsetDateTime.now(java.time.ZoneOffset.UTC));
             } else {
             ApprovalStep step = ApprovalStep.builder()

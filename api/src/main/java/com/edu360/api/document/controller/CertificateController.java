@@ -29,7 +29,7 @@ public class CertificateController {
     private final CertificateService certificates;
 
     public record CreateTemplateRequest(@NotBlank String type, @NotBlank @Size(max=100) String name,
-            @NotBlank @Size(max=50000) String templateHtml) { }
+            @Size(max=50000) String templateHtml, @Size(max=200000) String designJson, Boolean active) { }
     public record CreateRequest(@NotNull UUID studentId, @NotNull UUID templateId,
             @NotBlank @Size(max=1000) String reason) { }
     public record DecisionRequest(@NotBlank @Size(max=1000) String reason) { }
@@ -52,7 +52,14 @@ public class CertificateController {
             @RequestParam UUID institutionId, @Valid @RequestBody CreateTemplateRequest body,
             Authentication auth) {
         return certificates.createTemplate(principal(auth, tenantId), institutionId,
-                body.type(), body.name(), body.templateHtml());
+                body.type(), body.name(), body.templateHtml(), body.designJson());
+    }
+
+    @PutMapping("/templates/{templateId}")
+    public CertificateService.Template updateTemplate(@PathVariable UUID tenantId, @PathVariable UUID templateId,
+            @RequestParam int expectedVersion, @Valid @RequestBody CreateTemplateRequest body, Authentication auth) {
+        return certificates.updateTemplate(principal(auth, tenantId), templateId, body.type(), body.name(),
+                body.templateHtml(), body.designJson(), body.active(), expectedVersion);
     }
 
     @PostMapping("/requests")
@@ -109,6 +116,13 @@ public class CertificateController {
                 .header("X-Content-Type-Options", "nosniff")
                 .contentType(MediaType.TEXT_HTML)
                 .body(html);
+    }
+
+    @GetMapping(value = "/issuances/{issuanceId}/print.pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> pdf(@PathVariable UUID tenantId, @PathVariable UUID issuanceId, Authentication auth) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header("Content-Disposition", "attachment; filename=\"certificate.pdf\"")
+                .body(certificates.pdf(principal(auth, tenantId), issuanceId));
     }
 
     @PostMapping("/issuances/{issuanceId}/revoke")

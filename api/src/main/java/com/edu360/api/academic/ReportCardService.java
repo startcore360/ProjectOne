@@ -64,24 +64,7 @@ public class ReportCardService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> get(UUID tenantId, TenantPrincipal actor, UUID reportCardId) {
-        Map<String, Object> card;
-        try {
-            card = jdbc.queryForMap("""
-                    SELECT rc.report_card_id, rc.institution_id, rc.student_profile_id, sp.full_name,
-                           sp.student_code, rc.academic_session_id, rc.semester_id, asess.session_label AS academic_session_label,
-                           sm.label AS semester_label, rc.sgpa, rc.cgpa,
-                           rc.total_credits, rc.grade_letter, rc.verification_hash, rc.status, rc.published_at
-                      FROM app.report_card rc JOIN app.student_profile sp
-                        ON sp.tenant_id = rc.tenant_id AND sp.student_profile_id = rc.student_profile_id
-                      JOIN app.academic_session asess
-                        ON asess.tenant_id=rc.tenant_id AND asess.academic_session_id=rc.academic_session_id
-                      LEFT JOIN app.semester sm
-                        ON sm.tenant_id=rc.tenant_id AND sm.semester_id=rc.semester_id
-                     WHERE rc.tenant_id = ? AND rc.report_card_id = ?
-                    """, tenantId, reportCardId);
-        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("Report card not found.");
-        }
+        Map<String, Object> card = head(tenantId, reportCardId);
         RbacPrincipal principal = new RbacPrincipal(tenantId, actor.userAccountId());
         RbacScope scope = RbacScope.institution((UUID) card.get("institution_id"));
         if (!permissions.can(principal, "RESULT_VIEW", scope, RbacTarget.NONE).allowed()) {
@@ -94,6 +77,54 @@ public class ReportCardService {
                 throw new ResourceNotFoundException("Report card not found.");
             }
         }
+        return withMarks(tenantId, card);
+    }
+
+    /**
+     * EX-27: one student's own PUBLISHED card, for the student portal download. The caller has already proven the
+     * student is the signed-in person and authorized RESULT_VIEW_OWN.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> publishedCardOf(UUID tenantId, UUID studentProfileId, UUID reportCardId) {
+        Map<String, Object> card = head(tenantId, reportCardId);
+        if (!"PUBLISHED".equals(card.get("status")) || !studentProfileId.equals(card.get("student_profile_id"))) {
+            throw new ResourceNotFoundException("Report card not found.");
+        }
+        return withMarks(tenantId, card);
+    }
+
+    private Map<String, Object> head(UUID tenantId, UUID reportCardId) {
+        try {
+            return jdbc.queryForMap("""
+                    SELECT rc.report_card_id, rc.institution_id, rc.student_profile_id, sp.full_name,
+                           sp.student_code, rc.academic_session_id, rc.semester_id, asess.session_label AS academic_session_label,
+                           sm.label AS semester_label, rc.sgpa, rc.cgpa,
+                           rc.total_credits, rc.grade_letter, rc.verification_hash, rc.status, rc.published_at,
+                           sp.admission_id, i.institution_name, i.institution_type,
+                           (SELECT CONCAT_WS('-', COALESCE(sc.class_name, csm.label), s.section_name)
+                              FROM app.student_enrollment e
+                              JOIN app.section s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id AND s.section_id=e.section_id
+                              LEFT JOIN app.school_class sc ON sc.tenant_id=s.tenant_id AND sc.class_id=s.class_id
+                              LEFT JOIN app.semester csm ON csm.tenant_id=s.tenant_id AND csm.semester_id=s.semester_id
+                             WHERE e.tenant_id=rc.tenant_id AND e.institution_id=rc.institution_id
+                               AND e.student_profile_id=rc.student_profile_id AND e.academic_session_id=rc.academic_session_id
+                               AND (rc.semester_id IS NULL OR s.semester_id=rc.semester_id)
+                             ORDER BY (e.ended_on IS NULL) DESC, e.created_at DESC LIMIT 1) AS class_section
+                      FROM app.report_card rc JOIN app.student_profile sp
+                        ON sp.tenant_id = rc.tenant_id AND sp.student_profile_id = rc.student_profile_id
+                      JOIN app.academic_session asess
+                        ON asess.tenant_id=rc.tenant_id AND asess.academic_session_id=rc.academic_session_id
+                      JOIN app.institution i ON i.tenant_id=rc.tenant_id AND i.institution_id=rc.institution_id
+                      LEFT JOIN app.semester sm
+                        ON sm.tenant_id=rc.tenant_id AND sm.semester_id=rc.semester_id
+                     WHERE rc.tenant_id = ? AND rc.report_card_id = ?
+                    """, tenantId, reportCardId);
+        } catch (org.springframework.dao.EmptyResultDataAccessException ex) {
+            throw new ResourceNotFoundException("Report card not found.");
+        }
+    }
+
+    private Map<String, Object> withMarks(UUID tenantId, Map<String, Object> card) {
         java.util.Map<String, Object> withLines = new java.util.LinkedHashMap<>(card);
         java.util.Map<String, Object> summary = PublishedResultsReader.summarise(Map.of(), "REPORT_CARD",
                 new PublishedResultsReader(jdbc).termLines(tenantId, (UUID) card.get("institution_id"),
@@ -179,6 +210,39 @@ public class ReportCardService {
         return result;
     }
 
+    private com.edu360.api.time.TenantClock tenantClock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setTenantClock(com.edu360.api.time.TenantClock clock) { this.tenantClock = clock; }
+
+    /**
+     * EX-14 (decided 25 Dec 2026): a report card covers every exam of the year (or semester), so it cannot be
+     * published before the day of the last paper of the student's class.
+     */
+    private void requireExamsHeld(UUID tenantId, UUID institutionId, UUID studentProfileId, UUID sectionId,
+            UUID sessionId, UUID semesterId) {
+        java.time.LocalDate last = jdbc.queryForObject("""
+                SELECT max(es.exam_date) FROM app.exam_schedule es
+                  JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
+                  JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                 WHERE ec.tenant_id=? AND ec.institution_id=? AND ec.academic_session_id=?
+                   AND ec.semester_id IS NOT DISTINCT FROM ? AND ec.status<>'CANCELLED'
+                   AND EXISTS (SELECT 1 FROM app.section s
+                                WHERE s.tenant_id=es.tenant_id AND (s.class_id=co.class_id OR s.semester_id=co.semester_id)
+                                  AND (s.section_id=?::uuid OR s.section_id IN (
+                                       SELECT e.section_id FROM app.student_enrollment e
+                                        WHERE e.tenant_id=es.tenant_id AND e.student_profile_id=?::uuid
+                                          AND e.academic_session_id=ec.academic_session_id)))
+                """, java.time.LocalDate.class, tenantId, institutionId, sessionId, semesterId, sectionId, studentProfileId);
+        java.time.LocalDate today = tenantClock != null ? tenantClock.today(tenantId)
+                : java.time.LocalDate.now(com.edu360.api.time.TenantClock.DEFAULT_ZONE);
+        if (last != null && last.isAfter(today)) {
+            throw new BusinessRuleViolationException("RESULT_BEFORE_EXAM_DATE",
+                    "The last exam for this class is on " + ExaminationService.words(last)
+                            + ". Report cards can be published from that day.");
+        }
+    }
+
     @Transactional
     public Map<String, Object> publish(UUID tenantId, TenantPrincipal actor, UUID reportCardId) {
         Map<String, Object> card;
@@ -193,6 +257,8 @@ public class ReportCardService {
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "RESULT_PUBLISH",
                 RbacScope.institution((UUID) card.get("institution_id")), RbacTarget.NONE);
         if ("PUBLISHED".equals(card.get("status"))) return get(tenantId, actor, reportCardId);
+        requireExamsHeld(tenantId, (UUID) card.get("institution_id"), (UUID) card.get("student_profile_id"), null,
+                (UUID) card.get("academic_session_id"), (UUID) card.get("semester_id"));
         // FN-10 (Round 4): the grade is fixed when the card is published, from the scheme active at that moment.
         UUID cardInstitution = (UUID) card.get("institution_id");
         String gradeAtPublish = gradeFor(tenantId, cardInstitution, (java.math.BigDecimal) PublishedResultsReader.summarise(
@@ -366,6 +432,9 @@ public class ReportCardService {
     public Map<String, Object> publishClass(UUID tenantId, TenantPrincipal actor, UUID institutionId, UUID sectionId) {
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "RESULT_PUBLISH",
                 RbacScope.institution(institutionId), RbacTarget.NONE);
+        Map<String, Object> term = sectionTerm(tenantId, institutionId, sectionId);
+        requireExamsHeld(tenantId, institutionId, null, sectionId, (UUID) term.get("academic_session_id"),
+                "SCHOOL".equals(term.get("institution_type")) ? null : (UUID) term.get("semester_id"));
         org.springframework.transaction.support.TransactionTemplate tx = transactionManager == null ? null
                 : new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         if (tx != null) tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);

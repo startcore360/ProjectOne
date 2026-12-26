@@ -93,7 +93,7 @@ class SelfServiceControllerTest {
                 .thenReturn(List.of(balance));
 
         UserLeaveRequest request = new UserLeaveRequest(tenantId, UUID.randomUUID(), userId, UUID.randomUUID(), "DAY", LocalDate.now(), LocalDate.now().plusDays(1), "Conference", BigDecimal.valueOf(2), "STAFF_CASUAL_LEAVE", "APPROVED");
-        when(leaveRequestRepository.findByIdTenantIdAndRequestedByUserIdOrderByCreatedAtDesc(tenantId, userId))
+        when(leaveRequestRepository.findByIdTenantIdAndRequestedByUserIdAndForStaffProfileIdIsNotNullOrderByCreatedAtDesc(tenantId, userId))
                 .thenReturn(List.of(request));
 
         Notice notice = new Notice(tenantId, UUID.randomUUID(), "UNIVERSITY", "GENERAL", "Campus Holiday", "Campus will be closed tomorrow", UUID.randomUUID(), "UNIVERSITY_ADMIN", "ALL", "PUBLISHED");

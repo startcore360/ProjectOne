@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import GrievanceCaseManagementPage from "../pages/GrievanceCaseManagementPage";
 
 const mocks = vi.hoisted(() => ({
@@ -38,6 +39,8 @@ vi.mock("../api/governanceApi", () => ({
   },
 }));
 
+const renderPage = (ui: React.ReactElement, path = "/governance") => render(<MemoryRouter initialEntries={[path]}>{ui}</MemoryRouter>);
+
 describe("GrievanceCaseManagementPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -48,7 +51,7 @@ describe("GrievanceCaseManagementPage", () => {
   });
 
   it("submits a named or anonymous grievance and shows only a receipt", async () => {
-    render(<GrievanceCaseManagementPage mode="submit" />);
+    renderPage(<GrievanceCaseManagementPage mode="submit" />);
     expect(await screen.findByText("Test School")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/^Details/), { target: { value: "I need to report an incident." } });
     fireEvent.click(screen.getByRole("button", { name: "Submit confidential grievance" }));
@@ -75,7 +78,7 @@ describe("GrievanceCaseManagementPage", () => {
       nextHearingAt: null, resolutionNotes: null, submittedAt: "2026-11-26T10:00:00Z",
     });
     mocks.evidence.mockResolvedValue([]);
-    render(<GrievanceCaseManagementPage mode="review" />);
+    renderPage(<GrievanceCaseManagementPage mode="review" />);
     expect(await screen.findByText("Test School")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
@@ -85,9 +88,23 @@ describe("GrievanceCaseManagementPage", () => {
     expect(await screen.findByText("Confidential case details")).toBeInTheDocument();
   });
 
+  it("opens the case a notification links to", async () => {
+    mocks.detail.mockResolvedValue({
+      grievanceCaseId: "case-9", caseNumber: "GRV-2026-009", institutionId: "institution-1",
+      category: "GENERAL", details: "Linked case details", accusedUserId: null,
+      anonymousSubmission: false, status: "SUBMITTED", assignedToUserId: null,
+      nextHearingAt: null, resolutionNotes: null, submittedAt: "2026-11-26T10:00:00Z",
+    });
+    mocks.evidence.mockResolvedValue([]);
+    renderPage(<GrievanceCaseManagementPage mode="review" />, "/governance?tab=grievances&case=case-9");
+    expect(await screen.findByText("Test School")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Linked case details")).toBeInTheDocument());
+    expect(mocks.detail).toHaveBeenCalledWith("tenant-t9", "case-9");
+  });
+
   it("shows an empty state when the queue has no cases", async () => {
     mocks.list.mockResolvedValue([]);
-    render(<GrievanceCaseManagementPage mode="review" />);
+    renderPage(<GrievanceCaseManagementPage mode="review" />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
     expect(await screen.findByText("No cases in this queue")).toBeInTheDocument();
@@ -95,7 +112,7 @@ describe("GrievanceCaseManagementPage", () => {
 
   it("shows a retry state when the queue cannot be loaded", async () => {
     mocks.list.mockRejectedValue(new Error("boom"));
-    render(<GrievanceCaseManagementPage mode="review" />);
+    renderPage(<GrievanceCaseManagementPage mode="review" />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
@@ -103,7 +120,7 @@ describe("GrievanceCaseManagementPage", () => {
   });
 
   it("asks for confirmation before escalating overdue cases and does nothing on cancel", async () => {
-    render(<GrievanceCaseManagementPage mode="review" />);
+    renderPage(<GrievanceCaseManagementPage mode="review" />);
     await waitFor(() => expect(screen.getByRole("button", { name: "Escalate overdue cases" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Escalate overdue cases" }));
     expect(await screen.findByText("Escalate overdue cases?")).toBeInTheDocument();

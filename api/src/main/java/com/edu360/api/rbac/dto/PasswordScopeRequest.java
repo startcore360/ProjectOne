@@ -13,8 +13,8 @@ import java.util.UUID;
  * body approver, Vice Chancellor and Data protection contact accounts belong to no institution, so
  * no institution-scoped reset could ever reach them).
  *
- * WHY a separate type from InstitutionScopeRequest: USER_DEACTIVATE keeps its required institutionId;
- * only the password operations gained the tenant-scope form.
+ * WHY a separate type from InstitutionScopeRequest: a tenant-scope deactivation is limited to the owner Admin
+ * (TPA-24); a tenant-scope password reset is not.
  */
 public record PasswordScopeRequest(UUID institutionId) {
 }

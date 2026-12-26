@@ -4,9 +4,10 @@ import { Provider } from "react-redux";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
-import notificationsReducer from "../../../store/slices/notificationsSlice";
+import notificationsReducer, { setPendingApprovalCount, setUnreadCount } from "../../../store/slices/notificationsSlice";
 import tenantPermissionsReducer, { setTenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { dashboardService } from "../api/dashboardService";
+import { sharedGet } from "../api/sharedGet";
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { clearInstitutionsCache } from "../../../hooks";
 import { RoleWorkspace } from "./RoleWorkspace";
@@ -17,10 +18,9 @@ vi.mock("./EngagementPanels", () => ({
   EngagementTeacherPanel: () => <div data-testid="engagement-teacher" />,
 }));
 
-vi.mock("./RolePortalFeed", () => ({
-  RolePortalFeed: ({ title, actionHref, actionLabel }: { title:string; actionHref?:string; actionLabel?:string }) => (
-    <div><h3>{title}</h3>{actionHref && <a href={actionHref}>{actionLabel ?? "Open"}</a>}</div>
-  ),
+vi.mock("../api/sharedGet", () => ({ sharedGet: vi.fn() }));
+vi.mock("../../notifications/api/notificationsApi", () => ({
+  notificationsApi: { list: vi.fn().mockResolvedValue([]), summary: vi.fn().mockResolvedValue({ unreadCount: 0 }), pendingApprovalCount: vi.fn().mockResolvedValue(0) },
 }));
 
 vi.mock("./SchoolLeadershipPanel", () => ({
@@ -48,7 +48,7 @@ vi.mock("../api/dashboardService", () => ({
 
 // Every existing role here is the sole, tenant-scoped admin of their own tenant - "TENANT" is the
 // default so those tests need not care about this. The scope-mismatch test below overrides it.
-function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" | "DEPARTMENT" | null = "TENANT") {
+function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" | "DEPARTMENT" | null = "TENANT", { actions = [] as string[], approvals = 0 } = {}) {
   const store = configureStore({
     reducer: { auth: authReducer, notifications: notificationsReducer, tenantPermissions: tenantPermissionsReducer },
   });
@@ -74,9 +74,11 @@ function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" |
       scopeType,
       institutionId: scopeType === "TENANT" ? null : "inst-1",
       departmentId: null,
-      allowedActions: [],
+      allowedActions: actions,
     })
   );
+  store.dispatch(setPendingApprovalCount(approvals));
+  store.dispatch(setUnreadCount(0));
   render(
     <Provider store={store}>
       <MemoryRouter>
@@ -86,8 +88,22 @@ function renderWorkspace(roleCode: string, scopeType: "TENANT" | "INSTITUTION" |
   );
 }
 
+const TEACHER_ACTIONS = ["ATTENDANCE_MARK", "ASSIGNMENT_EVALUATE", "MARKS_ENTER", "TIMETABLE_VIEW", "SELF_SERVICE_VIEW", "STAFF_ATTENDANCE_CHECKIN_SUBMIT"];
+/** Card labels in the order they are shown. */
+const cardLabels = () => [...document.querySelectorAll(".kpi-grid .kpi__label")].map((node) => node.textContent);
+/** Answers each personal list by the end of its address. */
+const answerLists = (lists: Record<string, unknown>) => vi.mocked(sharedGet).mockImplementation((endpoint) => {
+  const key = Object.keys(lists).find((end) => endpoint.endsWith(end));
+  return Promise.resolve({ status: 200, data: (key ? lists[key] : []) as never });
+});
+
 describe("RoleWorkspace", () => {
-  beforeEach(() => { vi.clearAllMocks(); clearInstitutionsCache(); });
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearInstitutionsCache();
+    vi.mocked(sharedGet).mockResolvedValue({ status: 200, data: [] });
+    vi.mocked(dashboardService.getSummary).mockResolvedValue({ data: { metrics: {} } } as never);
+  });
   it("shows the School Admin cards, today, waiting items and their links", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({
       data: {
@@ -187,7 +203,7 @@ describe("RoleWorkspace", () => {
     expect(screen.queryByRole("button", { name: /Try again/ })).not.toBeInTheDocument();
   });
 
-  it("puts the setup guide first for a new institution with no students or staff", async () => {
+  it.each([["SCHOOL_ADMIN", "Get your school ready"], ["COLLEGE_ADMIN", "Get your college ready"]])("shows four cards and the setup guide to a new institution (%s)", async (roleCode, guide) => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       totalStudents: 0, totalStaff: 0,
       setup: [{ key: "year", label: "Academic year", done: false, path: "/admin/setup/structure", hint: "Create the current academic year." }],
@@ -199,12 +215,12 @@ describe("RoleWorkspace", () => {
         pendingApprovals: { status: "SUCCESS", value: 0 },
       },
     } } as never);
-    renderWorkspace("SCHOOL_ADMIN");
-    expect(await screen.findByText("Get your school ready")).toBeInTheDocument();
+    renderWorkspace(roleCode);
+    expect(await screen.findByText(guide)).toBeInTheDocument();
     expect(screen.getByText("Create the current academic year.")).toBeInTheDocument();
-    // The empty metrics are hidden on day one so the guide is the only thing to do.
     expect(screen.queryByText("No institution activity yet")).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Students:/ })).not.toBeInTheDocument();
+    // User decision 25 Dec 2026: every dashboard shows exactly four cards, also on day one.
+    expect(document.querySelectorAll(".kpi-grid article")).toHaveLength(4);
   });
 
   it("hides money cards until fees are set up and lists open items under 'To do today'", async () => {
@@ -272,47 +288,42 @@ describe("RoleWorkspace", () => {
     expect(screen.getByRole("link", { name: /Users & roles/ })).toBeInTheDocument();
   });
 
-  it("loads principal oversight metrics and role panels", async () => {
+  it("orders the Principal's cards and moves the rest to 'To do today'", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { institutionId: "institution-1", metrics: {
       studentAttendanceToday: { status: "SUCCESS", value: { present: 48, absent: 4, onLeave: 1, marked: 53 } },
       marksAwaitingApproval: { status: "SUCCESS", value: 3 },
       resultsAwaitingApproval: { status: "SUCCESS", value: 6 },
+      feesCollectedThisMonth: { status: "SUCCESS", value: 50000 },
       staffOnLeave: { status: "SUCCESS", value: 2 },
-      pendingApprovals: { status: "SUCCESS", value: 3 },
-      substitutesNeededToday: { status: "SUCCESS", value: 1 },
+      studentsAtRisk: { status: "SUCCESS", value: { attendance: 0, academic: 0 } },
+      overdueFees: { status: "SUCCESS", value: { invoices: 2, amount: 1000 } },
     } } } as never);
-    renderWorkspace("PRINCIPAL_COLLEGE");
-    await waitFor(() => { expect(screen.getByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument(); expect(screen.getByRole("link", { name: /Results ready to publish: 6/ })).toHaveAttribute("href", "/academic/results"); });
-    // BLK-06 (retest 22 Dec): marks waiting for the Principal are counted on their own tile and open the Marks page.
-    expect(screen.getByRole("link", { name: /Marks papers awaiting approval: 3/ })).toHaveAttribute("href", "/approvals");
-    expect(screen.getByText("Approval desk")).toBeInTheDocument();
-    // TC-19: the approval card opens Approvals; description-only cards are not links.
-    expect(screen.getByRole("link", { name: /Approval desk/ })).toHaveAttribute("href", "/approvals");
-    expect(screen.queryByRole("link", { name: /Academic pulse/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Academic pulse")).toBeInTheDocument();
-    expect(screen.getByText("College oversight")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Staff on leave: 2/ })).toHaveAttribute("href", "/admin/institutions/institution-1/leave-calendar");
-    expect(screen.getByRole("link", { name: /Staff absent or on leave today: 1/ })).toHaveAttribute("href", "/admin/institutions/institution-1/staff-attendance/register");
+    renderWorkspace("PRINCIPAL_COLLEGE", "TENANT", { approvals: 3, actions: ["APPROVAL_DELEGATE", "ATTENDANCE_VIEW", "RESULT_PUBLISH", "LEDGER_VIEW", "STAFF_RECORD_VIEW"] });
+    expect(await screen.findByRole("link", { name: /Attendance today: 48 present/ })).toHaveAttribute("href", "/academic/attendance");
+    expect(cardLabels()).toEqual(["Approvals waiting", "Attendance today", "Marks to approve", "Collected this month"]);
+    // BLK-06 (retest 22 Dec): marks to approve and results to publish are counted apart.
+    expect(screen.getByRole("link", { name: /Marks to approve: 3/ })).toHaveAttribute("href", "/approvals");
+    expect(screen.getByRole("link", { name: "Publish: 6 results ready to publish" })).toHaveAttribute("href", "/academic/results");
+    expect(screen.getByRole("link", { name: "View: Staff on leave: 2" })).toHaveAttribute("href", "/admin/institutions/institution-1/leave-calendar");
+    expect(screen.getByRole("link", { name: "View invoices: Some fees are overdue" })).toHaveAttribute("href", "/finance/invoices");
+    // A figure that is zero is not work, so it is not listed.
+    expect(screen.queryByText(/Students at risk/)).not.toBeInTheDocument();
+    // The banner names the first job, and the text-only "work areas" are gone.
+    expect(screen.getByRole("region", { name: "Most important now" })).toHaveTextContent("3 approvals waiting for you");
+    expect(screen.queryByText("Academic pulse")).not.toBeInTheDocument();
   });
 
-  it("uses Principal and Management oversight metrics for Management", async () => {
+  it("orders Management's cards, and fills the gap when money may not be seen", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
       institutionScope: "ALL",
       metrics: {
         studentAttendanceToday: { status: "SUCCESS", value: { present: 120, absent: 8, onLeave: 2, marked: 130 } },
         resultsAwaitingApproval: { status: "SUCCESS", value: 4 },
-        staffOnLeave: { status: "SUCCESS", value: 3 },
-        pendingApprovals: { status: "SUCCESS", value: 5 },
-        substitutesNeededToday: { status: "SUCCESS", value: 2 },
       },
     } } as never);
-    renderWorkspace("MANAGEMENT");
-    expect(await screen.findByRole("link", { name: /Attendance today: 120 present/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Results ready to publish: 4/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Staff on leave: 3/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Pending approvals: 5/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Staff absent or on leave today: 2/ })).toBeInTheDocument();
+    renderWorkspace("MANAGEMENT", "TENANT", { approvals: 5 });
+    expect(await screen.findByText("120 present")).toBeInTheDocument();
+    expect(cardLabels()).toEqual(["Approvals waiting", "Attendance today", "Results to publish", "Unread notifications"]);
     expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
   });
 
@@ -328,42 +339,39 @@ describe("RoleWorkspace", () => {
 
   it("loads the institution portfolio for University Admin", async () => {
     vi.mocked(institutionService.listInstitutions).mockResolvedValueOnce({ total: 3, items: [ { institutionId: "i1", name: "College North", status: "ACTIVE" }, { institutionId: "i2", name: "College South", status: "ACTIVE" }, { institutionId: "i3", name: "College West", status: "DRAFT" } ] } as never);
-    renderWorkspace("UNIVERSITY_ADMIN");
-    await waitFor(() => { expect(screen.getByText("3")).toBeInTheDocument(); expect(screen.getByText("2")).toBeInTheDocument(); });
-    expect(screen.getByText("Institution setup")).toBeInTheDocument();
-    expect(screen.getByText("Users and roles")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /All colleges: 3/ })).toHaveAttribute("href", "/admin/institutions");
-    expect(screen.getByText(/These are tenant-wide totals for all colleges, not per-college figures/)).toBeInTheDocument();
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { totalStudents: 900, totalStaff: 70, metrics: {} } } as never);
+    renderWorkspace("UNIVERSITY_ADMIN", "TENANT", { actions: ["INSTITUTION_CREATE_DRAFT", "USER_VIEW"] });
+    expect(await screen.findByRole("link", { name: /Institutions: 3/ })).toHaveAttribute("href", "/admin/institutions");
+    expect(screen.getByText("2 active")).toBeInTheDocument();
+    expect(cardLabels().slice(0, 3)).toEqual(["Institutions", "Students", "Staff"]);
     expect(screen.queryByText("College North")).not.toBeInTheDocument();
-    expect(screen.queryByText("College South")).not.toBeInTheDocument();
   });
 
-  it("places leadership engagement in the shared C19 extension slot", () => {
-    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
+  it("places leadership engagement in the shared C19 extension slot, below the work", () => {
+    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION", { actions: ["ATTENDANCE_VIEW"] });
     const slot=document.querySelector('[data-feature-slot="C19"]');
     expect(slot).toBeInTheDocument();
     expect(slot).toContainElement(screen.getByTestId("engagement-leadership"));
+    expect(slot?.compareDocumentPosition(screen.getByText("Quick actions"))).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   });
 
-  it("shows Professor Today personal feeds without generic tenant metrics", () => {
-    renderWorkspace("PROFESSOR");
-
-    expect(screen.getByRole("heading", { name: "My leave balance" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Today’s timetable" })).toBeInTheDocument();
-    expect(screen.queryByText("Live data not connected for this metric")).not.toBeInTheDocument();
-    expect(screen.queryByText("Leave balance")).not.toBeInTheDocument();
+  it("shows a Professor their own work, with no school totals", async () => {
+    renderWorkspace("PROFESSOR", "TENANT", { actions: TEACHER_ACTIONS });
+    expect(await screen.findByRole("heading", { name: "Today's classes" })).toBeInTheDocument();
+    await waitFor(() => expect(cardLabels()).toEqual(["Attendance to mark", "Today's classes", "Homework to check", "Marks due"]));
+    expect(screen.getByText("You are all caught up")).toBeInTheDocument();
+    expect(screen.getByTestId("school-leadership")).toBeInTheDocument();
+    expect(screen.getByTestId("class-parent-contacts")).toBeInTheDocument();
+    expect(screen.getByTestId("engagement-teacher")).toBeInTheDocument();
     expect(document.querySelector('[data-feature-slot="C19"]')).not.toBeInTheDocument();
-    expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
-  it("shows only the teacher's personal leave and C13 check-in destinations", async () => {
-    renderWorkspace("CLASS_TEACHER", "INSTITUTION");
-    expect(screen.getByRole("link", { name: /Leave and requests/i })).toHaveAttribute("href", "/self-service");
+  it("gives a teacher the leave page, with the days left, and the C13 check-in", async () => {
+    answerLists({ "/me/leave-balances": [{ leaveYear: 2026, remainingDays: 8 }, { leaveYear: 2026, remainingDays: 4 }, { leaveYear: 2025, remainingDays: 9 }] });
+    renderWorkspace("CLASS_TEACHER", "INSTITUTION", { actions: TEACHER_ACTIONS });
+    expect(await screen.findByRole("link", { name: /Leave and requests.*12 days of leave left/ })).toHaveAttribute("href", "/self-service");
     expect(screen.getByRole("link", { name: /My check-in/i })).toHaveAttribute(
       "href", "/admin/institutions/inst-1/staff-attendance/check-in"
     );
-    expect(screen.queryByRole("link", { name: /^student attendance/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /homework to check/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /marks due/i })).not.toBeInTheDocument();
     expect(document.querySelector('[data-feature-slot="C19"]')).not.toBeInTheDocument();
   });
 
@@ -379,53 +387,118 @@ describe("RoleWorkspace", () => {
       },
     } } as never);
     renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
-    expect(await screen.findByRole("link", { name: /Attendance today: 48 present/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Results ready to publish: 6/ })).toBeInTheDocument();
-    expect(screen.queryByText("Overdue fees")).not.toBeInTheDocument();
+    expect(await screen.findByText("48 present")).toBeInTheDocument();
+    expect(cardLabels()).toContain("Results to publish");
+    expect(screen.queryByText(/overdue/i)).not.toBeInTheDocument();
     expect(screen.getByText(/4 absent/)).toBeInTheDocument();
   });
 
-  it("renders the five independently-fed Teacher Today work areas and direct marking link", () => {
-    renderWorkspace("CLASS_TEACHER", "INSTITUTION");
-    expect(screen.getByRole("heading", { name: "Today’s timetable" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "My leave balance" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Classes needing attendance" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Homework to check" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Marks due" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open marking screen" })).toHaveAttribute("href", "/academic/attendance");
-    expect(screen.getByRole("link", { name: "Open submissions to check" })).toHaveAttribute("href", "/academic/assignments/review");
-    expect(screen.getByRole("link", { name: "Open marks entry" })).toHaveAttribute("href", "/academic/marks");
+  it("counts a teacher's work in the cards and lists it below, with classes in time order", async () => {
+    answerLists({
+      "/attendance-to-mark": [{ section_id: "s1", period_no: 2, start_time: "10:00:00", end_time: "10:45:00", class_or_program: "Class 6", section_name: "A" }],
+      "/timetable": [
+        { slot_key: "b", start_time: "11:00:00", end_time: "11:45:00", subject_name: "Science", class_or_program: "Class 7", section_name: "B" },
+        { slot_key: "a", start_time: "09:00:00", end_time: "09:45:00", subject_name: "Maths", class_or_program: "Class 6", section_name: "A" },
+      ],
+      "/homework-to-check": Array.from({ length: 6 }, (_, index) => ({ item_key: `h${index}`, title: `Sheet ${index}`, awaiting_check: 2 })),
+      "/marks-due": [{ item_key: "m1", exam_name: "Term 1", status: "REJECTED", class_or_program: "Class 6", section_name: "A" }],
+    });
+    renderWorkspace("CLASS_TEACHER", "INSTITUTION", { actions: TEACHER_ACTIONS });
+    expect(await screen.findByRole("link", { name: /Attendance to mark: 1/ })).toHaveAttribute("href", "/academic/attendance");
+    expect(await screen.findByRole("link", { name: /Homework to check: 6/ })).toHaveAttribute("href", "/academic/assignments/review");
+    expect(screen.getByRole("link", { name: /Marks due: 1/ })).toHaveAttribute("href", "/academic/marks");
+    expect(screen.getByRole("link", { name: /Today's classes: 2/ })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Mark: Mark attendance: Class 6 · A" })).toHaveAttribute("href", "/academic/attendance");
+    expect(screen.getByText("2 more homework tasks to check")).toBeInTheDocument();
+    expect(screen.getByText("Class 6 · A · Sent back to you")).toBeInTheDocument();
+    const maths = screen.getByText("Maths · Class 6 · A");
+    expect(maths.compareDocumentPosition(screen.getByText("Science · Class 7 · B"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(screen.getByRole("region", { name: "Most important now" })).toHaveTextContent("1 class to mark");
   });
 
-  it("CI-018: gives the Accountant working finance tasks, not dead placeholder tiles", () => {
-    renderWorkspace("SCHOOL_ACCOUNTANT", "INSTITUTION");
-    // The dead placeholder metric cards that only linked back to /dashboard are gone.
-    expect(screen.queryByText("Live data not connected for this metric")).not.toBeInTheDocument();
-    // The accountant leads with real, clickable finance actions instead.
+  it("does not say 'all caught up' when a list failed, and retries only that list", async () => {
+    vi.mocked(sharedGet).mockImplementation((endpoint) => endpoint.endsWith("/marks-due") ? Promise.reject(new Error("offline")) : Promise.resolve({ status: 200, data: [] as never }));
+    renderWorkspace("SUBJECT_TEACHER", "INSTITUTION", { actions: TEACHER_ACTIONS });
+    const retry = await screen.findByRole("button", { name: "Try again: Marks due" });
+    expect(screen.queryByText("You are all caught up")).not.toBeInTheDocument();
+    vi.mocked(sharedGet).mockClear();
+    vi.mocked(sharedGet).mockResolvedValue({ status: 200, data: [] });
+    fireEvent.click(retry);
+    expect(await screen.findByText("You are all caught up")).toBeInTheDocument();
+    expect(vi.mocked(sharedGet).mock.calls.map(([endpoint]) => endpoint)).toEqual(["/api/tenants/tenant-1/portal/teacher/marks-due"]);
+  });
+
+  it("CI-018: gives the Accountant money figures and working finance pages", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: { metrics: {
+      paymentsPending: { status: "SUCCESS", value: { amount: 0, count: 0 } },
+      overdueFees: { status: "SUCCESS", value: { amount: 1000, invoices: 2 } },
+      feesCollectedToday: { status: "ERROR" },
+      feesCollectedThisMonth: { status: "SUCCESS", value: 50000 },
+      payrollStatus: { status: "SUCCESS", value: { month: "2026-12", status: "DRAFT" } },
+    } } } as never);
+    vi.mocked(dashboardService.getMetric).mockResolvedValueOnce({ data: { status: "SUCCESS", value: { amount: 700, count: 1 } } } as never);
+    renderWorkspace("SCHOOL_ACCOUNTANT", "INSTITUTION", { actions: ["PAYMENT_OFFLINE_RECORD", "LEDGER_VIEW", "FEE_STRUCTURE_CREATE", "PAYROLL_GENERATE"] });
+    expect(await screen.findByText("Payroll: Draft")).toBeInTheDocument();
+    expect(cardLabels()).toEqual(["Payments pending", "Overdue fees", "Collected today", "Collected this month"]);
+    expect(screen.getByRole("region", { name: "Most important now" })).toHaveTextContent("Some fees are overdue");
     expect(screen.getByRole("link", { name: /Collect fees/i })).toHaveAttribute("href", "/finance/collect");
     expect(screen.getByRole("link", { name: /Fee invoices/i })).toHaveAttribute("href", "/finance/invoices");
     expect(screen.getByRole("link", { name: /Fee structures/i })).toHaveAttribute("href", "/finance/structures");
+    fireEvent.click(screen.getByRole("button", { name: "Try again: Collected today" }));
+    expect(await screen.findByRole("link", { name: /Collected today: ₹700/ })).toBeInTheDocument();
+    expect(dashboardService.getMetric).toHaveBeenCalledWith("tenant-1", "feesCollectedToday");
+  });
+
+  it("keeps money cards away before the first fee structure, and still shows four cards", async () => {
+    vi.mocked(dashboardService.getSummary).mockResolvedValueOnce({ data: {
+      setup: [{ key: "fees", label: "Fees", done: false, path: "/finance/structures", hint: "Create the first fee structure." }],
+      metrics: { feesCollectedThisMonth: { status: "SUCCESS", value: 0 }, overdueFees: { status: "SUCCESS", value: { amount: 0, invoices: 0 } } },
+    } } as never);
+    renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
+    await waitFor(() => expect(cardLabels()).toEqual(["Approvals waiting", "Unread notifications", "My leave balance", "My leave requests"]));
+  });
+
+  it("still shows four cards and one Try again when the summary cannot be read", async () => {
+    vi.mocked(dashboardService.getSummary).mockRejectedValueOnce({ response: { status: 503 } });
+    renderWorkspace("LIBRARIAN", "INSTITUTION");
+    expect(await screen.findByText("Could not load your work figures")).toBeInTheDocument();
+    expect(cardLabels()).toHaveLength(4);
+    expect(screen.queryByText("You are all caught up")).not.toBeInTheDocument();
+  });
+
+  it("shows the Governing Body Approver only their leave requests and own notifications", async () => {
+    answerLists({ "/approvals/inbox": { items: [
+      { subjectType: "LEAVE_REQUEST", requestedAt: new Date(Date.now() - 3 * 86_400_000 - 1000).toISOString() },
+      { subjectType: "FEE_STRUCTURE", requestedAt: "2020-01-01T00:00:00Z" },
+    ] } });
+    renderWorkspace("GOVERNING_BODY_APPROVER", "TENANT", { actions: ["LEDGER_VIEW", "SELF_SERVICE_VIEW", "FEE_STRUCTURE_APPROVE"], approvals: 2 });
+    expect(await screen.findByRole("link", { name: /Leave requests waiting: 1/ })).toHaveAttribute("href", "/approvals");
+    expect(cardLabels()).toEqual(["Leave requests waiting", "Longest wait", "Unread notifications", "Notifications this week"]);
+    expect(screen.getByText("3 days")).toBeInTheDocument();
+    expect(screen.queryByText("Latest notices")).not.toBeInTheDocument();
     expect(dashboardService.getSummary).not.toHaveBeenCalled();
   });
 
 });
 
 describe("RoleWorkspace refresh behaviour", () => {
+  beforeEach(() => { vi.clearAllMocks(); vi.mocked(sharedGet).mockResolvedValue({ status: 200, data: [] }); });
   it("keeps showing the figures while refreshing and ignores quick tab switches", async () => {
     vi.mocked(dashboardService.getSummary).mockResolvedValue({ data: {
       institutionId: "institution-1",
       metrics: { pendingApprovals: { status: "SUCCESS", value: 3 }, studentAttendanceToday: { status: "SUCCESS", value: { present: 1, absent: 0, onLeave: 0, marked: 1 } } },
     } } as never);
     renderWorkspace("SCHOOL_PRINCIPAL", "INSTITUTION");
-    expect(await screen.findByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
+    expect(await screen.findByText("1 present")).toBeInTheDocument();
     expect(dashboardService.getSummary).toHaveBeenCalledTimes(1);
     // Returning to the tab straight away must not fetch again.
     document.dispatchEvent(new Event("visibilitychange"));
     expect(dashboardService.getSummary).toHaveBeenCalledTimes(1);
     // A manual refresh keeps the cards on screen (no skeleton) while it loads.
     vi.mocked(dashboardService.getSummary).mockReturnValueOnce(new Promise(() => {}) as never);
-    fireEvent.click(screen.getByRole("button", { name: /Refresh all|Refreshing/ }));
-    expect(screen.getByRole("link", { name: /Pending approvals: 3/ })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Loading dashboard metrics")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh dashboard" }));
+    expect(dashboardService.getSummary).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("1 present")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading dashboard figures")).not.toBeInTheDocument();
   });
 });

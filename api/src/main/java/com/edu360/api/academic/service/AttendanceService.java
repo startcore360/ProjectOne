@@ -97,7 +97,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
     INSERT INTO app.attendance_entry(tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,status,recorded_via,recorded_by_user_id,created_by,updated_by)
     VALUES (?,?,?,?,?,?,?,'MANUAL',?,?,?)
     ON CONFLICT (tenant_id,institution_id,attendance_session_id,enrollment_id,academic_year)
-    DO UPDATE SET status=EXCLUDED.status,recorded_via='MANUAL',recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
+    DO UPDATE SET status=EXCLUDED.status,recorded_via=EXCLUDED.recorded_via,leave_request_id=EXCLUDED.leave_request_id,status_before_leave_adjustment=EXCLUDED.status_before_leave_adjustment,recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
     """,tenant,UUID.randomUUID(),institution,sessionId,item.enrollmentId(),year,item.status(),actor.userAccountId(),actor.userAccountId(),actor.userAccountId());
   }
   if("HELD".equals(held))messagePort.attendanceRecorded(tenant,institution,sessionId,entries.stream().map(AttendanceItem::enrollmentId).distinct().toList());

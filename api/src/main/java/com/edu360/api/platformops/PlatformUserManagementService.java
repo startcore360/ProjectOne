@@ -52,6 +52,10 @@ public class PlatformUserManagementService {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private PlatformTemporaryPasswordVault temporaryPasswordVault;
 
+    /** Display only (sign-in decides on its own), so optional like the vault above. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.edu360.api.platformops.security.SecurityPolicyService securityPolicyService;
+
     private final PlatformUserRepository platformUserRepository;
     private final KeycloakAdminClient keycloakAdminClient;
     private final KeycloakProperties keycloakProperties;
@@ -109,7 +113,7 @@ public class PlatformUserManagementService {
         log.info("Created platform user {} ({}) with role {} by {}",
                 platformUserId, normalizedEmail, assigned.base(), principal.email());
 
-        return PlatformUserResponse.from(saved, assigned.customRoleName(), tempPassword);
+        return PlatformUserResponse.from(saved, assigned.customRoleName(), tempPassword, twoStepLoginEnabled());
     }
 
     /**
@@ -183,7 +187,7 @@ public class PlatformUserManagementService {
         PlatformUser saved = platformUserRepository.save(user);
         auditWriter.record(principal, null, "PLATFORM_USER_UPDATED", "UPDATE", "PLATFORM_USER_MANAGE",
                 "platform_user", platformUserId, PlatformAuditWriter.SUCCESS, changes);
-        return PlatformUserResponse.from(saved, customRoleName(saved.getPlatformRoleId()), null);
+        return PlatformUserResponse.from(saved, customRoleName(saved.getPlatformRoleId()), null, twoStepLoginEnabled());
     }
 
     @Transactional(transactionManager = "platformTransactionManager")
@@ -244,7 +248,13 @@ public class PlatformUserManagementService {
         return PlatformUserResponse.from(
                 user,
                 customRoleName(user.getPlatformRoleId()),
-                temporaryPassword);
+                temporaryPassword,
+                twoStepLoginEnabled());
+    }
+
+    /** TPA-26: the application-wide switch, so the screen never says "Required" while it is off. */
+    private boolean twoStepLoginEnabled() {
+        return securityPolicyService == null || securityPolicyService.twoStepLoginEnabled();
     }
 
     private static Map<String, Object> change(Object oldValue, Object newValue) {
@@ -282,8 +292,9 @@ public class PlatformUserManagementService {
     public List<PlatformUserResponse> listPlatformUsers() {
         Map<UUID, String> roleNames = customRoleRepository.findAll().stream()
                 .collect(Collectors.toMap(PlatformCustomRole::getPlatformRoleId, PlatformCustomRole::getRoleName));
+        boolean twoStep = twoStepLoginEnabled();
         return platformUserRepository.findAll().stream()
-                .map(user -> PlatformUserResponse.from(user, roleNames.get(user.getPlatformRoleId()), null))
+                .map(user -> PlatformUserResponse.from(user, roleNames.get(user.getPlatformRoleId()), null, twoStep))
                 .toList();
     }
 

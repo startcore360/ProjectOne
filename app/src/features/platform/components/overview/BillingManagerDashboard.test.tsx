@@ -1,119 +1,78 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
-import { configureStore } from "@reduxjs/toolkit";
-import authReducer from "../../../../store/slices/authSlice";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { BillingManagerDashboard } from "./BillingManagerDashboard";
 import { platformOpsService } from "../../api/platformOpsService";
+import { platformTenantService } from "../../api/platformTenantService";
 
-const access = vi.hoisted(() => ({ can: vi.fn<(action: string) => boolean>() }));
-vi.mock("../../platformAccess", () => ({ usePlatformAccess: () => access }));
+const access = vi.hoisted(() => ({ can: vi.fn<(action: string) => boolean>(), canAny: vi.fn<(actions: string[]) => boolean>() }));
+vi.mock("../../platformAccess", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../platformAccess")>()),
+  usePlatformAccess: () => access,
+}));
 vi.mock("../../api/platformOpsService", () => ({
   platformOpsService: { listInvoices: vi.fn(), listOverdueInvoices: vi.fn(), getReport: vi.fn() },
 }));
+vi.mock("../../api/platformNotificationsApi", () => ({ platformNotificationsApi: { list: vi.fn(async () => []) } }));
+vi.mock("../../api/platformTenantService", () => ({ platformTenantService: { getTenants: vi.fn() } }));
 
 const ops = vi.mocked(platformOpsService);
+const tenants = vi.mocked(platformTenantService);
+const renderDashboard = () => render(<MemoryRouter><BillingManagerDashboard /></MemoryRouter>);
+const labels = () => Array.from(document.querySelectorAll(".kpi__label"), (node) => node.textContent);
+const invoice = (id: string, extra: Record<string, unknown> = {}) =>
+  ({ invoiceId: id, tenantId: `t-${id}`, invoiceNumber: `INV-${id}`, totalAmount: 125000, currencyCode: "INR", status: "SENT", overdue: false, ...extra });
 
-function renderDashboard() {
-  const store = configureStore({ reducer: { auth: authReducer } });
-  return render(<Provider store={store}><BillingManagerDashboard /></Provider>);
-}
-
-function resolveSources() {
-  ops.listInvoices.mockResolvedValue([]);
-  ops.listOverdueInvoices.mockResolvedValue([]);
-  ops.getReport.mockResolvedValue({
-    currency: "INR",
-    metrics: { totalCollectionsThisMonth: 0, renewalsDueIn60Days: 0 },
-  } as never);
-}
-
-describe("BillingManagerDashboard tile states", () => {
+describe("BillingManagerDashboard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     access.can.mockReturnValue(true);
-    resolveSources();
+    access.canAny.mockReturnValue(true);
+    ops.listInvoices.mockResolvedValue([]);
+    ops.listOverdueInvoices.mockResolvedValue([]);
+    ops.getReport.mockResolvedValue({ currency: "INR", metrics: { totalCollectionsThisMonth: 640400, renewalsDueIn60Days: 3 } } as never);
+    tenants.getTenants.mockResolvedValue({ data: { items: [] } } as never);
   });
 
-  it("shows independent loading states while each source is pending", () => {
-    ops.listInvoices.mockReturnValue(new Promise(() => {}) as never);
-    ops.listOverdueInvoices.mockReturnValue(new Promise(() => {}) as never);
-    ops.getReport.mockReturnValue(new Promise(() => {}) as never);
-
-    renderDashboard();
-
-    expect(screen.getByText("Loading invoices due...")).toBeInTheDocument();
-    expect(screen.getByText("Loading invoices paid...")).toBeInTheDocument();
-    expect(screen.getByText("Loading invoices overdue...")).toBeInTheDocument();
-    expect(screen.getByText("Loading revenue this month...")).toBeInTheDocument();
-    expect(screen.getByText("Loading renewals due in 60 days...")).toBeInTheDocument();
+  it("shows overdue, due, revenue, renewals in that order, with no made-up trend", async () => {
+    const { container } = renderDashboard();
+    expect(await screen.findByText("₹6,40,400")).toBeInTheDocument();
+    expect(labels()).toEqual(["Overdue invoices", "Invoices due", "Revenue this month", "Renewals due in 60 days"]);
+    expect(container.querySelector(".kpi__sparkline-wrap")).toBeNull();
+    expect(screen.queryByText(/telemetry|Phase I/i)).not.toBeInTheDocument();
   });
 
-  it("counts due, paid and overdue invoices and reads revenue and renewals from the REVENUE report", async () => {
-    ops.listInvoices.mockResolvedValue([
-      { status: "SENT", overdue: false },
-      { status: "PAID", overdue: false },
-      { status: "DRAFT", overdue: false },
-    ] as never);
-    ops.listOverdueInvoices.mockResolvedValue([{ status: "SENT", overdue: true }] as never);
-    ops.getReport.mockResolvedValue({
-      currency: "INR",
-      metrics: { totalCollectionsThisMonth: 125000, renewalsDueIn60Days: 3 },
-    } as never);
-
+  it("lists overdue invoices with institution, amount and days late", async () => {
+    const dueAt = new Date(Date.now() - 3 * 86_400_000).toLocaleDateString("en-CA");
+    ops.listOverdueInvoices.mockResolvedValue([invoice("1", { dueAt })] as never);
+    tenants.getTenants.mockResolvedValue({ data: { items: [{ tenantId: "t-1", tenantName: "Oakridge High" }] } } as never);
     renderDashboard();
-
-    await waitFor(() => expect(screen.getByText("Invoices overdue")).toBeInTheDocument());
-    expect(screen.getByText("₹1,25,000")).toBeInTheDocument();
-    expect(screen.getByText("3")).toBeInTheDocument();
-    expect(screen.getAllByText("1")).toHaveLength(3);
-    expect(ops.listInvoices).toHaveBeenCalledTimes(1);
-    expect(ops.listOverdueInvoices).toHaveBeenCalledTimes(1);
-    expect(ops.getReport).toHaveBeenCalledTimes(1);
-    expect(ops.getReport).toHaveBeenCalledWith("REVENUE");
+    expect(await screen.findByText("Oakridge High")).toBeInTheDocument();
+    expect(screen.getByText("₹1,25,000 · 3 days late · INV-1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open invoice: Oakridge High" })).toHaveAttribute("href", "/platform/invoices/1");
   });
 
-  it("shows real zero values for empty sources", async () => {
+  it("keeps the other figures when one source fails, and retries it", async () => {
+    ops.getReport.mockRejectedValueOnce(new Error("down"));
     renderDashboard();
-
-    await waitFor(() => expect(screen.getByText("Revenue this month")).toBeInTheDocument());
-    expect(screen.getAllByText("0", { exact: true })).toHaveLength(4);
-    expect(screen.getByText("₹0")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Try again: Revenue this month" }));
+    expect(await screen.findByText("Nothing past due")).toBeInTheDocument();
+    expect(await screen.findByText("₹6,40,400")).toBeInTheDocument();
   });
 
-  it("shows errors independently for invoice and report sources", async () => {
-    ops.listInvoices.mockRejectedValue(new Error("invoice source unavailable"));
-    ops.listOverdueInvoices.mockRejectedValue(new Error("overdue source unavailable"));
-    ops.getReport.mockRejectedValue(new Error("revenue report unavailable"));
-
+  it("hides figures the role may not read and does not call for them", async () => {
+    access.can.mockImplementation((action) => action !== "INVOICE_MANAGE");
     renderDashboard();
-
-    expect(await screen.findAllByText("invoice source unavailable")).toHaveLength(2);
-    expect(screen.getByText("overdue source unavailable")).toBeInTheDocument();
-    expect(screen.getAllByText("revenue report unavailable")).toHaveLength(2);
-  });
-
-  it("denies invoice and report tiles independently by permission", async () => {
-    access.can.mockImplementation(action => action !== "INVOICE_MANAGE");
-
-    renderDashboard();
-
-    await waitFor(() => expect(screen.getAllByText("Not available for this role")).toHaveLength(3));
-    expect(screen.getAllByText("0", { exact: true })).toHaveLength(1);
-    expect(screen.getByText("₹0")).toBeInTheDocument();
+    expect(await screen.findByText("₹6,40,400")).toBeInTheDocument();
+    expect(labels()).toEqual(["Revenue this month", "Renewals due in 60 days", "Unread notifications", "Notifications this week"]);
     expect(ops.listInvoices).not.toHaveBeenCalled();
     expect(ops.listOverdueInvoices).not.toHaveBeenCalled();
-    expect(ops.getReport).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps missing report metrics explicitly unmeasured without fragile single-text queries", async () => {
+  it("puts a figure that is not measured in one line, not a card", async () => {
     ops.getReport.mockResolvedValue({ currency: "INR", metrics: {} } as never);
-
     renderDashboard();
-
-    await waitFor(() => expect(screen.getAllByText("Not measured")).toHaveLength(2));
-    expect(screen.getByText("Invoices due")).toBeInTheDocument();
-    expect(screen.getByText("Invoices paid")).toBeInTheDocument();
-    expect(screen.getByText("Invoices overdue")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Not measured yet: revenue this month · renewals.")).toBeInTheDocument());
+    expect(labels()).toEqual(["Overdue invoices", "Invoices due", "Invoices paid", "Draft invoices"]);
   });
 });

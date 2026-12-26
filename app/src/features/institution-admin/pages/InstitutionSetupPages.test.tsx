@@ -309,6 +309,19 @@ describe("Institution setup action screens", () => {
     expect(within(table).getByText("Asha Rao")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Change class teacher for UKG - A" }));
     expect(await screen.findByText(/Now: Asha Rao, since/)).toBeInTheDocument();
+
+    // DOC-7: Remove asks first, sends the section's version, and the list is read again.
+    vi.mocked(api.delete).mockResolvedValue({ status: 204, data: undefined });
+    listClassTeachers.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove class teacher for UKG - A" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(api.delete).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove class teacher" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(
+      expect.stringContaining(`/tenants/${TENANT_ID}/sections/${SECTION_ID}/class-teacher`),
+      { headers: { "If-Match": expect.stringContaining("1") } },
+    ));
+    expect(await screen.findByText(/0 of 2 sections have a class teacher/)).toBeInTheDocument();
   });
 
   it("loads a school and class by name before saving student-login state", async () => {
@@ -597,6 +610,37 @@ describe("Institution setup action screens", () => {
     });
   });
 
+  it("shows the HOD name with Change HOD, and explains an empty faculty list", async () => {
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((url: string) => {
+      if (url.endsWith("/departments"))
+        return Promise.resolve({
+          data: [
+            {
+              departmentId: DEPT_ID,
+              institutionId: INST_ID,
+              departmentCode: "CSE",
+              departmentName: "Computer Science",
+              hodStaffAssignmentId: STAFF_ASSIGNMENT_ID,
+              hodName: "Dr. Grace Hopper",
+              status: "ACTIVE",
+              rowVersion: 2,
+            },
+          ],
+        });
+      if (url.endsWith("/staff"))
+        return Promise.resolve({ data: { items: [], page: { limit: 100, hasMore: false } } });
+      return Promise.resolve({ data: [] });
+    });
+
+    renderWithTenant(<AcademicStructurePage />, TENANT_ID, "COLLEGE_ADMIN");
+    expect(await screen.findByText("Dr. Grace Hopper")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /change HOD/i }));
+    expect(
+      await screen.findByText(/No faculty are posted to this department yet/),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Faculty member/i)).not.toBeInTheDocument();
+  });
+
   it("assigns a department HOD from the integrated department-management modal", async () => {
     const institutionId = "55555555-5555-5555-5555-555555555555";
     const staffAssignmentId = "77777777-7777-7777-7777-777777777777";
@@ -649,6 +693,7 @@ describe("Institution setup action screens", () => {
     expect(screen.getByText("5")).toBeInTheDocument();
     expect(screen.getByText("42")).toBeInTheDocument();
 
+    expect(screen.getByText("No HOD yet")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /assign HOD/i }));
     const facultyPicker = await screen.findByLabelText(/Faculty member/i);
     fireEvent.change(facultyPicker, { target: { value: staffAssignmentId } });
@@ -916,7 +961,7 @@ describe("Institution setup action screens", () => {
     expect(code.value).toBe("SOC");
   });
 
-  it("adds the next section to a class with one click", async () => {
+  it("asks first, then adds the next section to a class", async () => {
     const institutionId = "55555555-5555-5555-5555-555555555555";
     const classId = "77777777-7777-7777-7777-777777777777";
     const sessionId = "88888888-8888-8888-8888-888888888888";
@@ -970,6 +1015,9 @@ describe("Institution setup action screens", () => {
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     await screen.findAllByText("Grade 8");
     fireEvent.click(screen.getByRole("button", { name: "Add a section to Grade 8" }));
+    expect((await screen.findAllByText("Add section A to Grade 8?")).length).toBeGreaterThan(0);
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add section" }));
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
@@ -1952,6 +2000,7 @@ describe("Institution setup action screens", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: /load structure/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Edit section A of Grade 8" }));
+    expect(screen.queryByText(/If-Match|concurrency/i)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Section name/i, { selector: "#edit-section-name" }), {
       target: { value: "B" },
     });

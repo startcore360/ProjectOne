@@ -3,7 +3,7 @@ import type { FormEvent } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
-import { formatDay } from "../../../utils/dateUtils";
+import { formatDay, getLocalDateString } from "../../../utils/dateUtils";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import {
   Form,
@@ -61,7 +61,7 @@ type SheetRow = {
   saved?: boolean;
   error?: string;
 };
-type CycleRow = { exam_cycle_id: string; cycle_name: string };
+type CycleRow = { exam_cycle_id: string; cycle_name: string; status?: string; approval_required?: boolean };
 type ScheduleRow = {
   exam_schedule_id: string;
   exam_date: string;
@@ -70,19 +70,32 @@ type ScheduleRow = {
   class_name?: string | null;
   /** RT-02d: false when the server would refuse this caller's marks for the paper (not their subject). */
   can_enter_marks?: boolean | null;
+  /** EX-14: false until the day of the exam. */
+  marks_open?: boolean | null;
 };
+
+const TWO_DECIMALS = /^\d+(\.\d{1,2})?$/;
+/** EX-16: 37.555 used to be rounded without a word. The server refuses it too. */
+function marksProblem(value: string, max: number | null): string {
+  const number = Number(value);
+  if (Number.isNaN(number) || number < 0 || (max != null && number > max))
+    return max != null ? `Enter a number from 0 to ${max}.` : "Enter a valid number.";
+  if (!TWO_DECIMALS.test(value.trim())) return "Use at most two decimal places, for example 37.55.";
+  return "";
+}
 
 export default function MarksEntrySheetPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const toast = useFeedback();
   const { confirm, dialog } = useConfirm();
-  const { institutions } = useInstitutions(tenantId);
+  const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
   const [chosenInstitutionId, setInstitutionId] = useState("");
   // BLK-06 (retest 22 Dec): the Principal's approval queue only loads once an institution is chosen, so a
   // single-school tenant saw an empty page. With exactly one institution it is chosen automatically.
   const institutionId =
     chosenInstitutionId || (institutions?.length === 1 ? institutions[0].institutionId : "");
   const [cycles, setCycles] = useState<CycleRow[]>([]);
+  const [cyclesLoading, setCyclesLoading] = useState(false);
   const [cycleId, setCycleId] = useState("");
   const [schedules, setSchedules] = useState<ScheduleRow[]>([]);
   const [scheduleId, setScheduleId] = useState("");
@@ -136,16 +149,28 @@ export default function MarksEntrySheetPage() {
     setScheduleId("");
     setLookupNote("");
     if (!tenantId || !institutionId) return;
+    setCyclesLoading(true);
     api
       .get<CycleRow[]>(`/api/tenants/${tenantId}/academic/exams/cycles`, {
         params: { institutionId },
       })
       .then((response) => {
-        if (scope === scopeRef.current) setCycles(response.data);
+        // EX-13: where the timetable needs approval, marks start only after it is approved.
+        if (scope === scopeRef.current)
+          setCycles(
+            response.data.filter(
+              (item) =>
+                !item.approval_required ||
+                !["DRAFT", "PENDING_APPROVAL"].includes(item.status ?? ""),
+            ),
+          );
       })
       .catch(() => {
         if (scope === scopeRef.current)
           setLookupNote("Exam cycles could not be loaded. Try choosing the institution again.");
+      })
+      .finally(() => {
+        if (scope === scopeRef.current) setCyclesLoading(false);
       });
   }, [tenantId, institutionId]);
 
@@ -251,18 +276,26 @@ export default function MarksEntrySheetPage() {
   );
 
   const offeringLabel = new Map(offeringOptions.map((item) => [item.id, item.label]));
+  const chosenPaper = schedules.find((item) => item.exam_schedule_id === scheduleId);
+  const marksClosed = Boolean(
+    chosenPaper &&
+      (chosenPaper.marks_open === false || chosenPaper.exam_date > getLocalDateString()),
+  );
   const marksMissing = !absent && marks.trim() === "";
+  const marksError = absent || marksMissing ? "" : marksProblem(marks, sheetMax);
   const disabledReason = !institutionId
     ? "Choose an institution first."
     : !scheduleId
       ? "Choose the exam paper."
+      : marksClosed
+        ? `Marks open on ${formatDay(chosenPaper?.exam_date)}.`
       : !studentId
         ? "Find and choose the student."
         : !isSchool && !externalExaminerId
           ? "Choose the external examiner."
           : marksMissing
             ? "Enter the marks, or tick Student absent."
-            : "";
+            : marksError;
 
   async function enter(event: FormEvent) {
     event.preventDefault();
@@ -357,6 +390,14 @@ export default function MarksEntrySheetPage() {
     setSheetError("");
     setSheetSaved("");
     setSheetLoaded(false);
+    // EX-15: the last paper's student and mark must never be saved under the new paper.
+    setStudentId("");
+    setMarks("");
+    setAbsent(false);
+    setMarkId("");
+    setModeratedMarks("");
+    setResult(null);
+    setFormError("");
   }, [scheduleId]);
 
   useEffect(() => {
@@ -367,6 +408,7 @@ export default function MarksEntrySheetPage() {
       .then((response) => {
         if (!current) return;
         setPaperStudentsError("");
+        setSheetMax(response.data.maxMarks != null ? Number(response.data.maxMarks) : null);
         setPaperStudents(
           (response.data.students ?? []).map((s: Record<string, unknown>) => ({
             id: String(s.student_profile_id),
@@ -445,8 +487,9 @@ export default function MarksEntrySheetPage() {
         continue;
       }
       const value = row.absent ? null : Number(row.marks);
-      if (value != null && (Number.isNaN(value) || value < 0 || (sheetMax != null && value > sheetMax))) {
-        next[i] = { ...row, saved: false, error: sheetMax != null ? `Enter a number from 0 to ${sheetMax}.` : "Enter a valid number." };
+      const problem = row.absent ? "" : marksProblem(row.marks, sheetMax);
+      if (problem) {
+        next[i] = { ...row, saved: false, error: problem };
         continue;
       }
       try {
@@ -494,10 +537,16 @@ export default function MarksEntrySheetPage() {
             </Notice>
           )}
           {lookupNote && <Notice tone="warning">{lookupNote}</Notice>}
+          {marksClosed && (
+            <Notice tone="warning">
+              This exam is on {formatDay(chosenPaper?.exam_date)}. Marks can be entered from that day.
+            </Notice>
+          )}
           <div className="app-form-grid">
             <InstitutionPicker
               id="marks-institution"
               institutions={institutions}
+              loading={institutionsLoading}
               value={institutionId}
               onChange={(next) => {
                 setInstitutionId(next);
@@ -513,12 +562,12 @@ export default function MarksEntrySheetPage() {
               disabled={!institutionId || cycles.length === 0}
               onChange={(e) => setCycleId(e.target.value)}
               hint={
-                institutionId && cycles.length === 0
-                  ? "No exam cycles yet. Create one under Exams."
+                institutionId && !cyclesLoading && cycles.length === 0
+                  ? "No approved exam cycles yet. Create one under Exams and have its timetable approved."
                   : undefined
               }
             >
-              <option value="">Choose an exam cycle</option>
+              <option value="">{cyclesLoading ? "Loading exam cycles…" : "Choose an exam cycle"}</option>
               {cycles.map((item) => (
                 <option key={item.exam_cycle_id} value={item.exam_cycle_id}>
                   {item.cycle_name}
@@ -580,7 +629,8 @@ export default function MarksEntrySheetPage() {
               type="number"
               min="0"
               step="0.01"
-              disabled={absent}
+              disabled={absent || marksClosed}
+              error={marksError || undefined}
               value={marks}
               onChange={(e) => setMarks(e.target.value)}
             />
@@ -611,6 +661,7 @@ export default function MarksEntrySheetPage() {
               id="marks-absent"
               label="Student absent"
               checked={absent}
+              disabled={marksClosed}
               onChange={(e) => setAbsent(e.target.checked)}
             />
           </div>
@@ -626,7 +677,7 @@ export default function MarksEntrySheetPage() {
           </div>
         </Form>
       </Panel>
-      {isSchool && scheduleId && (
+      {isSchool && scheduleId && !marksClosed && (
         <Panel
           title="Fill the whole class"
           description="Load every student in this paper's class and enter all their marks on one screen."
@@ -784,7 +835,7 @@ export default function MarksEntrySheetPage() {
           </Form>
         </Panel>
       )}
-      {isSchool && scheduleId && (
+      {isSchool && scheduleId && !marksClosed && (
         <Panel
           title="Send for approval"
           description="When every student in a section has marks, send the paper. The section's class teacher reviews it, then the Principal approves it."

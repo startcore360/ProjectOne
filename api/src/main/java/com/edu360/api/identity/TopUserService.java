@@ -90,10 +90,13 @@ public class TopUserService {
                     ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
                   JOIN app.user_account ua
                     ON ua.tenant_id=ura.tenant_id AND ua.user_account_id=ura.user_account_id
-                 WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND ura.scope_type='TENANT'
+                 WHERE ura.tenant_id=? AND ura.scope_type='TENANT'
                    AND COALESCE(rd.base_standard_role, rd.role_code) IN
                        ('MANAGEMENT','DATA_PROTECTION_CONTACT','VICE_CHANCELLOR','GOVERNING_BODY_APPROVER')
-                   AND ura.effective_from<=now() AND (ura.effective_to IS NULL OR ura.effective_to>now())
+                   AND ((ura.status='ACTIVE' AND ura.effective_from<=now()
+                         AND (ura.effective_to IS NULL OR ura.effective_to>now()))
+                     -- TPA-24: a deactivated member stays on the list with the role they held until that moment
+                     OR (ua.status='DEACTIVATED' AND ura.status='ENDED' AND ura.effective_to>=ua.deactivated_at))
                  ORDER BY ua.display_name, ua.user_account_id
                 """, (rs, row) -> new TopUserListItem(
                         rs.getObject("user_account_id", UUID.class), rs.getString("display_name"),

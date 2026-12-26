@@ -83,6 +83,28 @@ public final class InstitutionCodeFormat {
         return result;
     }
 
+    /**
+     * Same as {@link #render}, but never longer than maxLength: the {INST} part is cut to fit. A 20 character
+     * institution code with the default staff style makes 31 characters, one more than a staff ID may have, so
+     * every number was refused and Create user said "already in use".
+     */
+    public String renderWithin(String institutionCode, int academicSessionStartYear, long sequence, int maxLength) {
+        if (institutionCode == null || institutionCode.isBlank()) {
+            throw new IllegalArgumentException("Institution code is required.");
+        }
+        String code = institutionCode.trim().toUpperCase(Locale.ROOT);
+        int uses = (source.length() - source.replace("{INST}", "").length()) / "{INST}".length();
+        int others = source.replace("{INST}", "").replace("{YYYY}", "0000").replace("{YY}", "00")
+                .replaceAll("\\{SEQ:[0-9]+\\}", String.format(Locale.ROOT, "%0" + sequenceWidth + "d", sequence)).length();
+        if (uses == 0 ? others > maxLength : others + 2 * uses > maxLength) {
+            throw new IllegalArgumentException("This ID format makes IDs longer than " + maxLength + " characters.");
+        }
+        if (uses > 0) {
+            code = code.substring(0, Math.min(code.length(), (maxLength - others) / uses)).replaceAll("[-_]+$", "");
+        }
+        return render(code, academicSessionStartYear, sequence);
+    }
+
     public String value() {
         return source;
     }

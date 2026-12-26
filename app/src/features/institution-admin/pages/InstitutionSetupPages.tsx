@@ -95,6 +95,9 @@ import { AcademicSchedulePanel } from "../components/academic/AcademicSchedulePa
 import { AcademicYearStatusModal } from "../components/academic/AcademicYearStatusModal";
 import { YEAR_ACTION_LABEL, yearStatusAction } from "../components/academic/academicYearStatus";
 import { InstitutionPicker } from "../components/InstitutionPicker";
+import { SemesterSections } from "../components/academic/SemesterSections";
+import { CollegePeriodTimings } from "../components/academic/CollegePeriodTimings";
+import { NoDepartmentFaculty } from "../components/academic/NoDepartmentFaculty";
 import {
   approvalDelegationService,
   type DelegationItem,
@@ -891,6 +894,10 @@ export function ClassTeacherAssignmentPage() {
   const [pickerError, setPickerError] = useState("");
   const [current, setCurrent] = useState<CurrentClassTeacherItem[] | null>(null);
   const [currentError, setCurrentError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [removing, setRemoving] = useState("");
+  const toast = feedback;
+  const { confirm, dialog } = useConfirm();
   const formRef = useRef<HTMLFormElement>(null);
   const { status, message, run } = useAction<{
     sectionId: string;
@@ -915,8 +922,32 @@ export function ClassTeacherAssignmentPage() {
     loadCurrent();
   }, [loadCurrent]);
   useEffect(() => {
-    if (status === "success") loadCurrent();
-  }, [status, loadCurrent]);
+    // DOC-7: every change gives the section a new version, so the sections are read again as well.
+    // Without that, a second change on the same section was refused.
+    if (status === "success") {
+      loadCurrent();
+      setReloadKey((value) => value + 1);
+    }
+  }, [status, message, loadCurrent]);
+  const remove = async (section: SectionItem, label: string, teacherName: string) => {
+    const ok = await confirm({
+      title: `Remove the class teacher of ${label}?`,
+      message: `${teacherName} will no longer be the class teacher. The section has no class teacher until you assign one.`,
+      confirmLabel: "Remove class teacher",
+    });
+    if (!ok || !tenantId) return;
+    setRemoving(section.sectionId);
+    try {
+      await setupService.removeClassTeacher(tenantId, section.sectionId, section.rowVersion ?? 1);
+      toast.success("Class teacher removed.");
+      loadCurrent();
+      setReloadKey((value) => value + 1);
+    } catch (cause) {
+      toast.error(cause, { title: "Could not remove the class teacher" });
+    } finally {
+      setRemoving("");
+    }
+  };
   const teacherOf = (id: string) => current?.find((row) => row.sectionId === id);
   const change = (id: string) => {
     setSectionId(id);
@@ -963,7 +994,7 @@ export function ClassTeacherAssignmentPage() {
     return () => {
       active = false;
     };
-  }, [tenantId, institutionId]);
+  }, [tenantId, institutionId, reloadKey]);
 
   useEffect(() => {
     if (!tenantId || !institutionId) return undefined; // the page shows NoTenantNotice instead
@@ -1126,7 +1157,20 @@ export function ClassTeacherAssignmentPage() {
                         onClick={() => change(section.sectionId)}
                       >
                         {holder ? "Change" : "Assign"}
-                      </Button>
+                      </Button>{" "}
+                      {holder && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="tertiary"
+                          busy={removing === section.sectionId}
+                          disabled={Boolean(removing)}
+                          aria-label={`Remove class teacher for ${label}`}
+                          onClick={() => void remove(section, label, holder.teacherName)}
+                        >
+                          Remove
+                        </Button>
+                      )}
                     </td>
                   </tr>
                 );
@@ -1135,6 +1179,7 @@ export function ClassTeacherAssignmentPage() {
           )}
         </Panel>
       )}
+      {dialog}
     </div>
   );
 }
@@ -2363,7 +2408,7 @@ function EditStructureRecordModal({
       onClose={onClose}
       title={title}
       titleId="edit-structure-record-title"
-      description="Changes are saved with If-Match optimistic concurrency. A stale record must be reloaded before retrying."
+      description="If someone else changed this record, refresh the page and try again."
       size="sm"
     >
       <Form onSubmit={submit}>
@@ -2618,6 +2663,7 @@ export function AcademicStructurePage() {
   const [hodStaffAssignmentId, setHodStaffAssignmentId] = useState("");
   const [hodBusy, setHodBusy] = useState(false);
   const [hodError, setHodError] = useState("");
+  const [hodTeachersLoaded, setHodTeachersLoaded] = useState(false);
   const [editingRecord, setEditingRecord] = useState<EditableStructureRecord | null>(null);
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState("");
@@ -2814,7 +2860,7 @@ export function AcademicStructurePage() {
     }
   };
 
-  /** Adds the next section to a class: D after A, B, C; or 4 after 1, 2, 3. Capacity copies the last section. */
+  /** Asks first, then adds the next section to a class: D after A, B, C; or 4 after 1, 2, 3. Capacity copies the last section. */
   const addNextSection = async (schoolClass: SchoolClassItem) => {
     if (!currentSessionId) {
       setError("Create the academic year first, then add sections.");
@@ -2828,6 +2874,15 @@ export function AcademicStructurePage() {
       setError(`A class can have at most ${MAX_BULK_SECTIONS} sections here.`);
       return;
     }
+    const capacity = existing[existing.length - 1]?.capacity ?? 40;
+    const ok = await confirmAction({
+      title: `Add section ${name} to ${schoolClass.className}?`,
+      message: `It will allow ${capacity} students. You can change this later.`,
+      kicker: "ADD SECTION",
+      confirmLabel: "Add section",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
     setAddingSectionFor(schoolClass.classId);
     setError(null);
     try {
@@ -2835,7 +2890,7 @@ export function AcademicStructurePage() {
         academicSessionId: currentSessionId,
         classId: schoolClass.classId,
         sectionName: name,
-        capacity: existing[existing.length - 1]?.capacity ?? 40,
+        capacity,
       });
       await loadStructureFor(institutionId);
     } catch (err) {
@@ -3312,6 +3367,7 @@ export function AcademicStructurePage() {
     setHodDepartment(department);
     setHodStaffAssignmentId("");
     setHodTeachers([]);
+    setHodTeachersLoaded(false);
     setHodError("");
     try {
       const teachers = await staffService.teacherLookup(
@@ -3321,6 +3377,7 @@ export function AcademicStructurePage() {
         department.departmentId,
       );
       setHodTeachers(teachers);
+      setHodTeachersLoaded(true);
     } catch (cause) {
       setHodError(getApiErrorMessage(cause));
     }
@@ -3463,6 +3520,7 @@ export function AcademicStructurePage() {
                   { id: "programmes", label: "Programmes", count: programs.length },
                   { id: "curriculum", label: "Curriculum" },
                   { id: "semesters", label: "Years & semesters" },
+                  { id: "periods", label: "Period timings" },
                 ]
           }
           activeId={structureTab}
@@ -4036,7 +4094,7 @@ export function AcademicStructurePage() {
                             {d.status}
                           </Badge>
                         </td>
-                        <td>{d.hodStaffAssignmentId ? "Assigned" : "Unassigned"}</td>
+                        <td>{d.hodStaffAssignmentId ? d.hodName || "Assigned" : "No HOD yet"}</td>
                         {!isSupportSession && (
                           <td>
                             <div className="app-inline-actions">
@@ -4055,7 +4113,7 @@ export function AcademicStructurePage() {
                                 variant="secondary"
                                 onClick={() => void openHodAssignment(d)}
                               >
-                                Assign HOD
+                                {d.hodStaffAssignmentId ? "Change HOD" : "Assign HOD"}
                               </Button>
                               <Button
                                 size="sm"
@@ -4088,21 +4146,25 @@ export function AcademicStructurePage() {
                 isOpen
                 onClose={() => setHodDepartment(null)}
                 size="md"
-                title={`Assign HOD — ${hodDepartment.departmentName}`}
+                title={`${hodDepartment.hodStaffAssignmentId ? "Change" : "Assign"} HOD — ${hodDepartment.departmentName}`}
                 description="Choose an active faculty assignment in this department. The server validates institution and department scope."
               >
                 <Form onSubmit={submitHodAssignment} className="app-form">
-                  <PersonPicker
-                    label="Faculty member"
-                    value={hodStaffAssignmentId}
-                    options={hodTeachers.map((teacher) => ({
-                      id: teacher.staffAssignmentId,
-                      name: teacher.fullName,
-                      designation: teacher.designation,
-                      department: teacher.departmentName ?? undefined,
-                    }))}
-                    onChange={setHodStaffAssignmentId}
-                  />
+                  {hodTeachersLoaded && hodTeachers.length === 0 ? (
+                    <NoDepartmentFaculty />
+                  ) : (
+                    <PersonPicker
+                      label="Faculty member"
+                      value={hodStaffAssignmentId}
+                      options={hodTeachers.map((teacher) => ({
+                        id: teacher.staffAssignmentId,
+                        name: teacher.fullName,
+                        designation: teacher.designation,
+                        department: teacher.departmentName ?? undefined,
+                      }))}
+                      onChange={setHodStaffAssignmentId}
+                    />
+                  )}
                   {hodError && <Notice tone="danger">{hodError}</Notice>}
                   <footer className="app-modal__footer">
                     <Button
@@ -4514,8 +4576,31 @@ export function AcademicStructurePage() {
                   </>
                 )}
               </div>
+              {programYears.length > 0 && semesters.length > 0 && (
+                <SemesterSections
+                  key={institutionId}
+                  tenantId={tenantId}
+                  institutionId={institutionId}
+                  semesters={semesters}
+                  departmentId={
+                    programs.find((program) => program.programId === selectedProgramId)?.departmentId ?? ""
+                  }
+                  readOnly={isSupportSession}
+                />
+              )}
             </Panel>
           </div>
+          {structureTab === "periods" && (
+            <div role="tabpanel" id="structure-panel-periods" aria-labelledby="tab-periods" className="app-stack">
+              <CollegePeriodTimings
+                key={institutionId}
+                tenantId={tenantId}
+                institutionId={institutionId}
+                programs={programs}
+                readOnly={isSupportSession}
+              />
+            </div>
+          )}
         </>
       )}
 

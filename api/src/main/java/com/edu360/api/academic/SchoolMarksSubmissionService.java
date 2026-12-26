@@ -128,7 +128,7 @@ public class SchoolMarksSubmissionService {
                  WHERE cta.tenant_id = ? AND cta.section_id = ?
                    AND cta.effective_from <= CURRENT_DATE AND (cta.effective_to IS NULL OR cta.effective_to >= CURRENT_DATE)
                    AND sp.user_account_id IS NOT NULL AND sp.employment_status = 'ACTIVE'
-                 ORDER BY cta.effective_from DESC LIMIT 1
+                 ORDER BY (cta.effective_to IS NULL) DESC, cta.effective_from DESC, cta.created_at DESC LIMIT 1
                 """, (rs, i) -> rs.getObject(1, UUID.class), tenantId, sectionId);
         return rows.isEmpty() ? null : rows.get(0);
     }

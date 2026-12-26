@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import {
   Form,
   Button,
@@ -116,8 +117,8 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
 
   useEffect(() => {
     setCases([]);
-    setSelected(null);
-    setEvidence([]);
+    // Keep a case opened from a notification: it is what chose this institution.
+    setSelected((current) => (current && current.institutionId === institutionId ? current : null));
     setListState("idle");
   }, [institutionId]);
 
@@ -159,28 +160,48 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
     }, "The grievance could not be submitted. Check the institution and details, then try again.");
   }
 
-  async function openCase(row: GrievanceCase) {
-    if (!tenantId) return;
+  const openCase = useCallback(async (caseId: string): Promise<GrievanceCase | null> => {
+    if (!tenantId) return null;
     setBusy(true);
     setFormError("");
     try {
       const [d, history, hearingRows, files] = await Promise.all([
-        governanceApi.grievance(tenantId, row.grievanceCaseId),
-        governanceApi.grievanceActions(tenantId, row.grievanceCaseId),
-        governanceApi.grievanceHearings(tenantId, row.grievanceCaseId),
-        canViewEvidence ? governanceApi.grievanceEvidence(tenantId, row.grievanceCaseId) : Promise.resolve([]),
+        governanceApi.grievance(tenantId, caseId),
+        governanceApi.grievanceActions(tenantId, caseId),
+        governanceApi.grievanceHearings(tenantId, caseId),
+        canViewEvidence ? governanceApi.grievanceEvidence(tenantId, caseId) : Promise.resolve([]),
       ]);
       setSelected(d);
       setActions(history);
       setHearings(hearingRows);
       setEvidence(files);
+      return d;
     } catch (e) {
       setSelected(null);
       setFormError(notify.formError(e, "This case is not available to your role. Only authorised committee members can open confidential cases."));
+      return null;
     } finally {
       setBusy(false);
     }
-  }
+  }, [tenantId, canViewEvidence, notify]);
+
+  // A notification links here with ?case=<id>. The server still decides whether this person may read it.
+  const linkedCaseId = useSearchParams()[0].get("case") ?? "";
+  const { key: locationKey } = useLocation();
+  const casePanel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!linkedCaseId || mode !== "review" || !canView) return;
+    let active = true;
+    void openCase(linkedCaseId).then((opened) => {
+      if (!active || !opened) return;
+      setInstitutionId(opened.institutionId);
+      casePanel.current?.scrollIntoView?.({ block: "start" });
+      casePanel.current?.focus({ preventScroll: true });
+    });
+    return () => {
+      active = false;
+    };
+  }, [linkedCaseId, locationKey, mode, canView, openCase]);
 
   async function assign() {
     if (!selected) return;
@@ -372,7 +393,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
                 <li key={c.grievanceCaseId}>
                   <button
                     type="button"
-                    onClick={() => void openCase(c)}
+                    onClick={() => void openCase(c.grievanceCaseId)}
                     className="block w-full rounded-lg border border-[var(--color-border)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     <b>{c.caseNumber}</b>
@@ -388,6 +409,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
         </div>
       </Panel>
 
+      <div ref={casePanel} tabIndex={-1} className="focus:outline-none">
       {selected && (
         <Panel title={`Case ${selected.caseNumber}`} description="Case details are shown only to authorised committee members.">
           <div className="grid gap-2 text-sm md:grid-cols-2">
@@ -508,6 +530,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
           )}
         </Panel>
       )}
+      </div>
       <HearingMinutesModal isOpen={minutesOpen} onClose={() => setMinutesOpen(false)} onSave={(n) => void minutes(n)} busy={busy} />
     </div>
   );

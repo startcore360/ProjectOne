@@ -41,6 +41,7 @@ const CommunityPage = lazy(() => import("../features/community/pages/CommunityPa
 const RoleDashboardPage = lazy(() => import("../features/role-previews/RoleDashboardPage"));
 const ProfilePage = lazy(() => import("../features/profile/pages/ProfilePage"));
 const SelfServicePage = lazy(() => import("../features/self-service/pages/SelfServicePage"));
+const StudentLeavePage = lazy(() => import("../features/student-leave/pages/StudentLeavePage"));
 const NoticeBulletinPage = lazy(() => import("../features/campus-operations/pages/NoticeBulletinPage"));
 const MessageComposerPage = lazy(() => import("../features/campus-operations/pages/MessageComposerPage"));
 const LibraryCatalogPage = lazy(() => import("../features/campus-operations/pages/LibraryCatalogPage"));
@@ -53,6 +54,7 @@ const CollectFeesPage = lazy(() => import("../features/finance/pages/CollectFees
 const FeePaymentPortalPage = lazy(() => import("../features/finance/pages/FeePaymentPortalPage"));
 const IdCardManagementPage = lazy(() => import("../features/documents/pages/IdCardManagementPage"));
 const CertificateRequestPage = lazy(() => import("../features/documents/pages/CertificateRequestPage"));
+const PublicIdCardPage = lazy(() => import("../features/documents/pages/PublicIdCardPage"));
 const PublicCertificateVerificationPage = lazy(() => import("../features/documents/pages/PublicCertificateVerificationPage"));
 const GrievanceCaseManagementPage = lazy(() => import("../features/governance/pages/GrievanceCaseManagementPage"));
 const DisciplinaryIncidentManagementPage = lazy(() => import("../features/governance/pages/DisciplinaryIncidentManagementPage"));
@@ -219,7 +221,7 @@ export default function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<RootEntry />} />
-      <Route element={<LazyRouteView />}><Route path="/verify/certificate" element={<PublicCertificateVerificationPage />} /></Route>
+      <Route element={<LazyRouteView />}><Route path="/verify/certificate" element={<PublicCertificateVerificationPage />} /><Route path="/verify/id-card" element={<PublicIdCardPage />} /></Route>
       <Route element={<PublicRoute />}>
         <Route element={<AuthLayout />}>
           <Route path="/login" element={<LoginPage />} />
@@ -399,6 +401,7 @@ export default function AppRoutes() {
             {/* Selfies are personal data: no support-session bypass on either check-in screen. */}
             <Route path="/attendance/check-in" element={<TenantUserRoute><ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckIn} allowSupportSession={false}><StaffCheckInPage /></ActionGate></TenantUserRoute>} />
             <Route path="/attendance/check-ins/review" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.staffCheckInReview} allowSupportSession={false}><StaffCheckInReviewPage /></ActionGate>} />
+            <Route path="/self-service/leave-requests" element={<TenantUserRoute><ActionGate anyOf={["STUDENT_LEAVE_APPLY"]} allowSupportSession={false}><StudentLeavePage /></ActionGate></TenantUserRoute>} />
             <Route path="/self-service/payslips" element={<TenantUserRoute><MyPayslipsPage /></TenantUserRoute>} />
             <Route path="/notices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.notices}><NoticeBulletinPage /></ActionGate>} />
             <Route path="/communications" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.communications}><MessageComposerPage /></ActionGate>} />

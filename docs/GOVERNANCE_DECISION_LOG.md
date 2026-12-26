@@ -455,3 +455,49 @@ Closes QA items **S-02** and **S-10** ("who gives the final approval").
 - **User asked for (2026-12-16):** add a "return for correction" (send-back) step to leave and marks approvals, so an approver can hand a request back to be fixed instead of rejecting it.
 - **Conflict flagged, not resolved:** **TPA-16** (2026-12-05) explicitly decided **"No send-back: an approver rejects with a reason and the requester submits again."** Building S-13 would reverse that ratified decision.
 - **Status: BLOCKED pending the user's choice** between (a) keep TPA-16 "reject + resubmit" everywhere, (b) allow send-back only for leave and marks (a named exception to TPA-16), or (c) replace TPA-16's no-send-back rule entirely. No code written until this is decided.
+
+### TPA-22 — Fee setup, exam dates, class teacher marks review and notices on Approvals (2026-12-25)
+Four decisions by the user, 2026-12-25, after the "Exams bug log" and "Issues in EDU 1.1" reviews.
+- **Fee setup:** every School Admin may set up fee items and the fee policy (`FEE_POLICY_SET`) for their **own school**. Before this only a tenant-wide owner post could. Approving fees (`FEE_STRUCTURE_APPROVE`) stays with the Principal. Migration `sql/161_v41_school_admin_fee_policy.sql`.
+- **Exam dates:** marks can be entered from the exam day, never before it. Exam results can be published from the day of the last paper of that class, and report cards from the day of the last exam of the year (or semester). The screens say from which day. "Today" is the tenant's own calendar day. Applies to every tenant type and every role.
+- **Class teacher marks review:** being assigned as class teacher of a section is enough to review that section's marks. The `CLASS_TEACHER` role is not needed as well. This covers only the class teacher step of `MARKS_SCHOOL` and only the assigned section; nobody reviews marks they sent. When the class teacher is replaced, reviews that are still waiting move to the new one.
+- **Notices on Approvals:** the Approvals page lists notices waiting for the user and recently decided ones, with a link. Approving stays on the Notices page.
+
+### TPA-26 — The Platform Owner can turn two-step login on or off for the whole application (2026-12-26)
+Decision by the user, 2026-12-26.
+- **Decision:** one switch on the platform Security screen (`SECURITY_POLICY_SET`, Product Owner only) controls two-step login for the platform and every tenant, production included. There is no per-user or per-role setting.
+- **Overrides (flagged):** D1 NF-09 (also F-14, C6) and PD-8, which make two-step login mandatory for the listed roles. While the switch is off, a password alone is enough for every account.
+- **When on:** the same roles as before need a code. It is on by default, and stays on if the saved policy cannot be read.
+- **When off:** saved authenticators and backup codes are kept and work again when it is turned on. A change applies from each person's next sign-in; open sessions are not ended.
+- **Unchanged:** password rules, lockout and idle timeout. `platform.platform_user.mfa_required` stays true in the database; the switch decides.
+
+### TPA-25 — Approved exam timetables are closed, and parent result downloads (2026-12-26)
+Two decisions by the user, 2026-12-26.
+- **Approved exam timetable:** no paper can be added to it. A missed paper goes into a new exam cycle, which is sent for approval. Applies where exam timetables need approval (standalone schools and standalone colleges). Other tenants have no approval step and are unchanged.
+- **Parent downloads:** a parent may download the PDF of a linked child's published marksheets and report cards (`RESULT_VIEW_OWN`), with the same checks as the results list. This extends the student download in TPA-24.
+
+### TPA-24 — Deactivating governance members, and student result downloads (2026-12-26)
+Two decisions by the user, 2026-12-26.
+- **Governance members** (Management, Vice Chancellor, Governing body approver, Data protection contact): only the top post of the tenant may deactivate them, and there is no delete. The top post is the owner Admin (TPA-05, TPA-06): the School Admin or College Admin from tenant creation, or the University Admin. Deactivation is permanent; the person stays on the Governance list as "Deactivated".
+- **Extends (flagged):** the standard template limits `USER_DEACTIVATE` to "Own institution". These members belong to no institution, so for them alone the check runs for the whole tenant. Other roles with `USER_DEACTIVATE`, such as IT, are unchanged.
+- **Student downloads:** a student may download the PDF of their own published marksheets and report cards (`RESULT_VIEW_OWN`). Drafts and withdrawn results cannot be downloaded.
+
+### TPA-23 — Standalone college approval hierarchy (2026-12-25)
+
+- **Decision (user, product owner, in chat):** "Standalone college ladder = copy TPA-16 with college posts; keep HOD and HR Manager steps; records go to the Principal (VP only exam timetable, D1 §13.3)".
+- **Scope:** STANDALONE_COLLEGE tenants only. University colleges, universities and schools are unchanged.
+- **Money** (salary change, payroll run, payroll unlock, fee structure, concession, scholarship, receipt cancel, fee month unlock, bank account change): the preparer submits. The Principal (College) approves first, else Management, else the Governing Body Approver. Management gives the final step, else the Governing Body Approver. Payroll run and salary change get an HR Manager verify step first when there is an HR Manager.
+- **Fee exception:** Accountant → Management → Principal (D1 §7.1).
+- **Records** (guardian change, promotion, certificate or record correction, bulk attendance, withdraw a result): one step. Principal, else Management, else the Governing Body Approver.
+- **Exam timetable:** Vice Principal (College), else Principal.
+- **Unchanged:** attendance correction (Faculty → HOD) and staff leave (faculty → HOD → Principal; non-teaching → HR Manager → Principal). The Principal's own leave goes to Management, else the Governing Body Approver.
+- **Always:** nobody approves their own request, and one person never decides two steps.
+- **Missing posts:** use the table in docs/STANDALONE_COLLEGE_HIERARCHY.md (context STANDALONE_COLLEGE, migration 163).
+
+**OPEN POINTS (flagged, not resolved):**
+
+1. **One approver or two for money.** D1 §7.1 and D6 sheet "Approval Chains" give most college money items **one** approver (Principal). This decision adds a final Management step, following the general intent of **TPA-20** (two approvers for money and salary).
+2. **Concession and scholarship order.** D1 §7.1 says Principal. **PO-T04** (docs/TENANT_COMPLETION_PLAN.md, about line 731) says Management first. This decision uses Principal, then Management.
+3. **Items D1 §7.6 does not cover.** It is silent on who approves a salary change (other than the Payroll Officer's own), a payroll unlock and a bank account change. D1 §7.6 also says the Principal sees **totals only**, never individual salaries (C11). Approving one person's salary or bank change would show the Principal and Management individual data. **Resolved 2026-12-25 (user):** showing one person's salary or bank change to the Principal and Management when they approve it is accepted, the same as standalone schools.
+4. **Owner approvals.** **TPA-14** gives the standalone College Admin approval rights. **D1 §13.1** says the College Admin configures and monitors and does not approve leave. It is not decided whether the owner keeps any approval rights as a stand-in under this ladder.
+5. **Notices and community posts** were not part of this decision. They work as before.

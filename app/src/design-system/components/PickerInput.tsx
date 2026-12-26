@@ -118,6 +118,13 @@ export default function PickerInput({
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
     if (disabled || readOnly) return;
+    // The cursor can be in the field while the pop-up is open; Escape closes the pop-up only, not the window around it.
+    if (e.key === "Escape" && open) {
+      e.preventDefault();
+      e.stopPropagation();
+      setOpen(false);
+      return;
+    }
     if (e.key === "ArrowDown" || (e.altKey && e.key === "ArrowUp")) {
       e.preventDefault();
       openPicker();
@@ -209,6 +216,13 @@ function PickerPopover({ host, kind, anchor, value, min, max, required, onPick, 
     selectedDate ?? (minDate && compareDate(today, minDate) < 0 ? minDate : maxDate && compareDate(today, maxDate) > 0 ? maxDate : startView),
   );
   const [time, setTime] = useState<TimeParts>(selectedTime ?? { h: 9, min: 0 });
+  // A date typed while the pop-up is open moves the calendar to that month.
+  const [seenValue, setSeenValue] = useState(value);
+  if (value !== seenValue) {
+    setSeenValue(value);
+    if (selectedDate) setCursor(selectedDate);
+    if (selectedTime) setTime(selectedTime);
+  }
   const [pos, setPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 0 });
   const panelRef = useRef<HTMLDivElement>(null);
 

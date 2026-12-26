@@ -371,7 +371,7 @@ public class StaffCsvRowValidator {
     private String mapRole(String raw, boolean college, List<Issue> issues) {
         if (blank(raw)) { add(issues, "role", "REQUIRED_FIELD", "Choose a role: Teacher, Class Teacher, Accountant, Librarian, Office Staff, Principal or HOD."); return null; }
         String label = raw.trim().toUpperCase(Locale.ROOT);
-        if (OWNER_POSTS.contains(label)) { add(issues, "role", "OWNER_POST_NOT_ALLOWED", "Owner and institution-admin posts cannot be created by staff import. Contact your institution owner."); return null; }
+        if (OWNER_POSTS.contains(label)) { add(issues, "role", "OWNER_POST_NOT_ALLOWED", "'" + raw.trim() + "' cannot be added from a file, because it is a top post. Add this person one at a time in Users & roles > Create user, and remove this row."); return null; }
         return switch (label) {
             case "TEACHER" -> college ? "ASSISTANT_PROFESSOR" : "SUBJECT_TEACHER";
             case "CLASS TEACHER" -> college ? invalidHodRole(issues) : "CLASS_TEACHER";

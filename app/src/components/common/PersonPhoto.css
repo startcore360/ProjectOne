@@ -1,0 +1,11 @@
+.person-photo { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
+.person-photo__frame { display: grid; place-items: center; flex: none; width: 6rem; height: 7.25rem; overflow: hidden; border: 1px solid var(--color-border-divider); border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-muted); font-size: var(--fs-caption); }
+.person-photo__frame img { width: 100%; height: 100%; object-fit: cover; }
+.person-photo__frame span { display: grid; justify-items: center; gap: var(--space-1); }
+.person-photo__text { display: grid; flex: 1 1 14rem; gap: var(--space-2); min-width: 0; justify-items: start; }
+.person-photo__text p { margin: 0; color: var(--color-text-muted); font-size: var(--fs-body-sm); }
+.person-photo__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.person-photo__upload { position: relative; }
+.person-photo__upload input[type="file"] { position: absolute; left: 0; bottom: 0; width: 1px; min-width: 0; max-width: 1px; height: 1px; padding: 0; overflow: hidden; opacity: 0; }
+.person-photo__upload label:has(+ input:focus-visible) { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.person-photo__upload label[aria-disabled="true"] { opacity: 0.7; cursor: progress; }

@@ -170,6 +170,23 @@ public class UserGovernanceGuard {
         checkHierarchy(tenantId, callerUserAccountId, targetUserAccountId, targetAssignments);
     }
 
+    /**
+     * TPA-24: a tenant-wide governance member may be deactivated only by the top post of the tenant, which is the
+     * owner Admin (TPA-06: School Admin or College Admin at TENANT scope; TPA-05: University Admin). Other roles
+     * that hold USER_DEACTIVATE, such as IT, keep it for their own institution only.
+     */
+    public void requireOwnerAdmin(UUID tenantId, UUID callerUserAccountId) {
+        boolean owner = userRoleAssignmentRepository
+                .findByIdTenantIdAndUserAccountIdAndStatus(tenantId, callerUserAccountId, AssignmentStatus.ACTIVE).stream()
+                .filter(a -> a.getScopeType() == ScopeType.TENANT)
+                .map(a -> roleDefinitionRepository.findById(new RoleDefinitionId(tenantId, a.getRoleDefinitionId())).orElse(null))
+                .anyMatch(def -> def != null && (OWNER_ADMIN_ROLES.contains(def.getRoleCode())
+                        || "UNIVERSITY_ADMIN".equals(def.getRoleCode())));
+        if (!owner) {
+            throw new UnauthorizedException("Only the owner Admin can deactivate a governance member.");
+        }
+    }
+
     /** T02: a caller who is not top governance may not manage a top-governance target. */
     private void checkHierarchy(UUID tenantId, UUID callerUserAccountId, UUID targetUserAccountId,
                                 List<UserRoleAssignment> targetAssignments) {

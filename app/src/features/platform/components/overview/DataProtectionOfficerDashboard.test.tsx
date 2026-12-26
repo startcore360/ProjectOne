@@ -82,4 +82,19 @@ describe("DataProtectionOfficerDashboard", () => {
     expect(screen.getByText("St. Jude School")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Open approval queue/ })).toBeInTheDocument();
   });
+
+  it("keeps the other queues when one fails, without a total or an invented bar", async () => {
+    service.listExports.mockRejectedValue(new Error("down"));
+    service.listDeletions.mockResolvedValue({ data: [] } as never);
+    service.listRetentionChanges.mockResolvedValue({ data: [] } as never);
+
+    const { container } = renderDashboard();
+
+    expect(await screen.findByRole("button", { name: "Try again: Export Requests" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again: Pending Approvals" })).toBeInTheDocument();
+    expect(Array.from(container.querySelectorAll(".kpi__label"), (node) => node.textContent))
+      .toEqual(["Pending Approvals", "Export Requests", "Deletion Requests", "Retention Changes"]);
+    expect(screen.queryByText(/All clear/)).not.toBeInTheDocument();
+    expect(container.querySelector("progress")).toBeNull();
+  });
 });

@@ -57,6 +57,34 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
     private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
     @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
     private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    /** Standalone school ladder, else standalone college ladder, else null (the existing path for every other tenant). */
+    private java.util.List<String> ladderStepRoles(UUID tenantId, UUID institutionId,
+            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind kind, String requesterRole) {
+        java.util.List<String> roles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        if (roles == null && collegeApprovals != null) {
+            roles = collegeApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        }
+        return roles;
+    }
+
+    private void insertLadderSteps(UUID tenantId, UUID approvalRequestId, java.util.List<String> roles, UUID actor,
+            java.time.OffsetDateTime now) {
+        if (standaloneApprovals != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        }
+    }
     /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
     @Autowired(required=false) public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals a){this.standaloneApprovals=a;}
     private final ApprovalRequestRepository approvalRequests;
@@ -167,11 +195,10 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                     .requestedByUserId(actor.userAccountId()).requesterActiveRole(activeRole).status("PENDING")
                     .currentStepNo((short)1).createdAt(now).createdBy(actor.userAccountId()).updatedAt(now)
                     .updatedBy(actor.userAccountId()).rowVersion(1).build());
-            java.util.List<String> standaloneRoles=standaloneApprovals==null?null
-                    :standaloneApprovals.stepRoles(tenantId,institutionId,
+            java.util.List<String> standaloneRoles=ladderStepRoles(tenantId,institutionId,
                             com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS,activeRole);
             if(standaloneRoles!=null) {
-                standaloneApprovals.insertSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
+                insertLadderSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
                         java.time.OffsetDateTime.ofInstant(now,java.time.ZoneOffset.UTC));
             } else {
             approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
@@ -253,7 +280,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
                     (tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,status,recorded_via,recorded_by_user_id,created_by,updated_by)
                     VALUES (?,?,?,?,?,?,?,'BULK_UPLOAD',?,?,?)
                     ON CONFLICT (tenant_id,institution_id,attendance_session_id,enrollment_id,academic_year)
-                    DO UPDATE SET status=EXCLUDED.status,recorded_via='BULK_UPLOAD',recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
+                    DO UPDATE SET status=EXCLUDED.status,recorded_via=EXCLUDED.recorded_via,leave_request_id=EXCLUDED.leave_request_id,status_before_leave_adjustment=EXCLUDED.status_before_leave_adjustment,recorded_by_user_id=EXCLUDED.recorded_by_user_id,updated_by=EXCLUDED.updated_by
                     """,tenantId,UUID.randomUUID(),upload.get("institution_id"),row.sessionId(),row.enrollmentId(),row.academicYear(),row.status(),actor,actor,actor);
             notifications.computeIfAbsent(row.sessionId(),ignored->new ArrayList<>()).add(row.enrollmentId());
             applied++;

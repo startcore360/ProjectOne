@@ -64,7 +64,7 @@ class CertificateRequestWorkflowTest {
                         "Outstanding transport installments",1,new BigDecimal("35.00"),true)));
         when(noDues.verifyClearance(student)).thenReturn(clearance);
         CertificateService service=new CertificateService(jdbc,permissions,noDues,mock(AuditLogService.class),
-                new ObjectMapper(),"c16-certificate-signing-secret-at-least-32-characters");
+                new ObjectMapper(),new com.edu360.api.document.design.DocumentPrinter(), mock(com.edu360.api.document.design.DocumentDataReader.class), "c16-certificate-signing-secret-at-least-32-characters");
         TenantPrincipal principal=new TenantPrincipal(tenant,actor,UserType.STAFF,"Registrar",false);
 
         CertificateService.Request request=service.request(principal,student,template,"Certificate required");
@@ -92,7 +92,7 @@ class CertificateRequestWorkflowTest {
         when(noDues.verifyClearance(student)).thenReturn(new NoDuesVerificationService.ClearanceResult(
                 student,institution,true,"CLEAR",List.of()));
         CertificateService service=new CertificateService(jdbc,permissions,noDues,mock(AuditLogService.class),
-                new ObjectMapper(),"c16-certificate-signing-secret-at-least-32-characters");
+                new ObjectMapper(),new com.edu360.api.document.design.DocumentPrinter(), mock(com.edu360.api.document.design.DocumentDataReader.class), "c16-certificate-signing-secret-at-least-32-characters");
         service.setApprovalNotifier(notifier);
         return service;
     }

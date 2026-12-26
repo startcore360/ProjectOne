@@ -133,6 +133,44 @@ describe("SchoolBellSchedule", () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
 
+  const saved = () => {
+    const slot = (slotOrder: number, startTime: string, endTime: string) => ({
+      slotOrder, periodNo: slotOrder, startTime, endTime, isBreak: false, breakLabel: null,
+    });
+    return {
+      periodStructureId: "p1", name: "School day", academicSessionId: "s1", classGroupId: "g1", classIds: ["c1", "c2"],
+      workingDays: [1, 2, 3, 4, 5],
+      slots: [slot(1, "08:30", "09:20"), slot(2, "09:20", "10:10"), slot(3, "10:10", "11:00")],
+    } as never;
+  };
+
+  it("does not save a changed schedule while an answer is wrong, and can keep the list", async () => {
+    vi.mocked(institutionService.updatePeriodStructure).mockReset().mockResolvedValue({} as never);
+    setup({ structures: [saved()] });
+    fireEvent.click(screen.getByRole("button", { name: /Change times/ }));
+    expect(screen.getByLabelText(/Number of periods/)).toHaveValue(3);
+    fireEvent.change(screen.getByLabelText(/Number of periods/), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByText(/Correct the answers marked in red/)).toBeInTheDocument();
+    expect(institutionService.updatePeriodStructure).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Keep the list as it is" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(institutionService.updatePeriodStructure).toHaveBeenCalledTimes(1));
+  });
+
+  it("asks to rebuild before saving a correct new answer, then saves the new list", async () => {
+    vi.mocked(institutionService.updatePeriodStructure).mockReset().mockResolvedValue({} as never);
+    setup({ structures: [saved()] });
+    fireEvent.click(screen.getByRole("button", { name: /Change times/ }));
+    fireEvent.change(screen.getByLabelText(/Number of periods/), { target: { value: "2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(institutionService.updatePeriodStructure).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Rebuild from the answers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(institutionService.updatePeriodStructure).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(institutionService.updatePeriodStructure).mock.calls[0][3].slots).toHaveLength(2);
+  });
+
   it("shows the server's reason in plain words when saving fails", async () => {
     vi.mocked(institutionService.createPeriodStructure).mockImplementation(async () => {
       throw new Error("This class group already has a period structure.");

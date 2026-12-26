@@ -89,25 +89,26 @@ BEGIN
     UPDATE app.staff_payout_bank_revision SET account_number='000000000000'
      WHERE staff_payout_bank_revision_id='95959595-9595-4959-8959-959595959506';
     RAISE EXCEPTION 'DB-C6-95-05: payout account revision UPDATE unexpectedly succeeded';
-  EXCEPTION WHEN check_violation THEN NULL;
+  EXCEPTION WHEN check_violation OR insufficient_privilege THEN NULL;  -- 98 also revokes the grant
   END;
   BEGIN
     DELETE FROM app.staff_payout_bank_revision
      WHERE staff_payout_bank_revision_id='95959595-9595-4959-8959-959595959506';
     RAISE EXCEPTION 'DB-C6-95-06: payout account revision DELETE unexpectedly succeeded';
-  EXCEPTION WHEN check_violation THEN NULL;
+  EXCEPTION WHEN check_violation OR insufficient_privilege THEN NULL;  -- 98 also revokes the grant
   END;
   BEGIN
     UPDATE app.staff_payout_bank_decision SET decision_note='changed'
      WHERE staff_payout_bank_decision_id='95959595-9595-4959-8959-959595959507';
     RAISE EXCEPTION 'DB-C6-95-07: payout account decision UPDATE unexpectedly succeeded';
-  EXCEPTION WHEN check_violation THEN NULL;
+  -- After 98 the shared guard also refuses this, but with "no field account_number" instead of its own message.
+  EXCEPTION WHEN check_violation OR undefined_column THEN NULL;
   END;
   BEGIN
     DELETE FROM app.staff_payout_bank_decision
      WHERE staff_payout_bank_decision_id='95959595-9595-4959-8959-959595959507';
     RAISE EXCEPTION 'DB-C6-95-08: payout account decision DELETE unexpectedly succeeded';
-  EXCEPTION WHEN check_violation THEN NULL;
+  EXCEPTION WHEN check_violation OR undefined_column THEN NULL;
   END;
   PERFORM set_config('app.tenant_id','95959595-9595-4959-8959-959595959599',true);
   SELECT count(*) INTO n FROM app.staff_payout_bank_revision

@@ -43,6 +43,9 @@ describe("PhoneField component", () => {
   it("validates per country", () => {
     expect(validatePhoneNumber("", false)).toBeNull();
     expect(validatePhoneNumber("", true)).toBe("Mobile number is required.");
+    // Only the country code: an optional mobile is empty, a required one is still asked for.
+    expect(validatePhoneNumber("+91", false)).toBeNull();
+    expect(validatePhoneNumber("+91", true)).toBe("Enter the India mobile number.");
     expect(validatePhoneNumber("+919876543210", true)).toBeNull();
     expect(validatePhoneNumber("+14155552671", true)).toBeNull();
     expect(validatePhoneNumber("+91987654", false)).toMatch(/for India has 10 digits/);

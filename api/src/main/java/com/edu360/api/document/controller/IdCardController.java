@@ -30,15 +30,18 @@ public class IdCardController {
     private final IdCardService cards;
 
     public record CreateTemplateRequest(@NotBlank @Size(max=100) String name,
-            @NotBlank String layout, String backgroundImageRef, String fieldsConfigJson) { }
+            @NotBlank String layout, String backgroundImageRef, String fieldsConfigJson,
+            String holderType, Boolean active) { }
     public record IssueRequest(@NotNull UUID institutionId, @NotBlank String subjectType,
-            @NotNull UUID profileId, @NotNull UUID templateId, LocalDate expiryDate) { }
+            @NotNull UUID profileId, @NotNull UUID templateId, LocalDate expiryDate,
+            List<UUID> acceptedWithoutPhoto) { }
     public record ReplacementRequest(@NotBlank @Size(max=1000) String reason, @NotBlank @Size(max=80) String feeReceiptNumber) { }
     public record ReplacementDecision(@NotNull Boolean approve, @NotBlank @Size(max=1000) String note) { }
     public record RevokeRequest(@NotBlank @Size(max=1000) String reason) { }
     public record BatchPrintRequest(@NotNull UUID institutionId, @NotNull List<UUID> issuanceIds) { }
     public record BatchIssueRequest(@NotNull UUID institutionId, @NotBlank String scopeType,
-            @NotNull UUID scopeId, @NotNull UUID templateId, LocalDate expiryDate) { }
+            @NotNull UUID scopeId, @NotNull UUID templateId, LocalDate expiryDate,
+            @Size(max=100) List<UUID> acceptedWithoutPhoto) { }
 
     @GetMapping("/templates")
     public List<IdCardService.Template> templates(@PathVariable UUID tenantId,
@@ -52,7 +55,7 @@ public class IdCardController {
             @RequestParam UUID institutionId, @Valid @RequestBody CreateTemplateRequest body,
             Authentication auth) {
         return cards.createTemplate(principal(auth, tenantId), institutionId, body.name(),
-                body.layout(), body.backgroundImageRef(), body.fieldsConfigJson());
+                body.layout(), body.backgroundImageRef(), body.fieldsConfigJson(), body.holderType());
     }
 
     @PutMapping("/templates/{templateId}")
@@ -60,7 +63,8 @@ public class IdCardController {
             @PathVariable UUID templateId, @RequestParam int expectedVersion,
             @Valid @RequestBody CreateTemplateRequest body, Authentication auth) {
         return cards.updateTemplate(principal(auth, tenantId), templateId, body.name(),
-                body.layout(), body.backgroundImageRef(), body.fieldsConfigJson(), expectedVersion);
+                body.layout(), body.backgroundImageRef(), body.fieldsConfigJson(), body.holderType(), body.active(),
+                expectedVersion);
     }
 
     @PostMapping("/issuances")
@@ -68,7 +72,7 @@ public class IdCardController {
     public IdCardService.Card issue(@PathVariable UUID tenantId,
             @Valid @RequestBody IssueRequest body, Authentication auth) {
         return cards.issue(principal(auth, tenantId), body.institutionId(), body.subjectType(),
-                body.profileId(), body.templateId(), body.expiryDate());
+                body.profileId(), body.templateId(), body.expiryDate(), body.acceptedWithoutPhoto());
     }
     @GetMapping("/scope-options")
     public List<java.util.Map<String,Object>> scopeOptions(@PathVariable UUID tenantId,
@@ -80,7 +84,13 @@ public class IdCardController {
     public List<IdCardService.Card> issueBatch(@PathVariable UUID tenantId,
             @Valid @RequestBody BatchIssueRequest body,Authentication auth) {
         return cards.issueBatch(principal(auth,tenantId),body.institutionId(),body.scopeType(),
-                body.scopeId(),body.templateId(),body.expiryDate());
+                body.scopeId(),body.templateId(),body.expiryDate(),body.acceptedWithoutPhoto());
+    }
+    /** How many cards a batch would make, and who has no photo. Makes nothing. */
+    @GetMapping("/issuances/batch/check")
+    public IdCardService.BatchCheck checkBatch(@PathVariable UUID tenantId, @RequestParam UUID institutionId,
+            @RequestParam String scopeType, @RequestParam UUID scopeId, @RequestParam UUID templateId, Authentication auth) {
+        return cards.checkBatch(principal(auth, tenantId), institutionId, scopeType, scopeId, templateId);
     }
     @GetMapping("/issuances")
     public List<IdCardService.Card> list(@PathVariable UUID tenantId,

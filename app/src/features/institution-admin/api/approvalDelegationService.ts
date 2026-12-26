@@ -70,6 +70,47 @@ export type ApprovalInboxItem = {
   requestStatus: string;
 };
 
+/** BUG-05: the charges a fee structure request asks to approve. */
+export type FeeStructureDetail = {
+  /** A class name, or program, year and semester when college is true. */
+  appliesTo: string | null;
+  college: boolean;
+  academicYear: string | null;
+  totalAmount: number;
+  items: { name: string; amount: number }[];
+  instalments: { number: number; dueDate: string; amount: number }[];
+};
+
+/** EX-11: every paper of the exam timetable a request asks to approve. */
+export type ExamTimetableDetail = {
+  cycleName: string;
+  startDate: string;
+  endDate: string;
+  papers: {
+    subject: string;
+    className: string | null;
+    examDate: string;
+    startTime: string;
+    endTime: string;
+    maxMarks: number;
+    passMarks: number;
+    room: string | null;
+    invigilators: string[];
+  }[];
+};
+
+/** EX-17: the marks of one section for one paper. */
+export type ExamMarksDetail = {
+  subject: string;
+  section: string;
+  cycleName: string;
+  examDate: string;
+  maxMarks: number;
+  passMarks: number;
+  submittedBy: string | null;
+  students: { studentName: string; studentCode: string | null; marks: number | null; absent: boolean }[];
+};
+
 export type ApprovalRequestSummary = {
   approvalRequestId: string;
   processCode: string;
@@ -81,6 +122,12 @@ export type ApprovalRequestSummary = {
     display?: string | null;
     documentFileId?: string | null;
     documentScanStatus?: string | null;
+    /** Only for FEE_STRUCTURE requests; missing there means the charges could not be read. */
+    feeStructure?: FeeStructureDetail | null;
+    /** Only for EXAM_CYCLE requests; missing there means the papers could not be read. */
+    examTimetable?: ExamTimetableDetail | null;
+    /** Only for EXAM_PAPER_SUBMISSION requests; missing there means the marks could not be read. */
+    examMarks?: ExamMarksDetail | null;
   };
   steps: ApprovalStepItem[];
 };

@@ -54,6 +54,18 @@ public class ApprovalScopeResolver {
         this.staffAssignments = Objects.requireNonNull(staffAssignments);
     }
 
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** Optional: only student leave needs it (the department comes from the student's section, not a staff profile). */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setDataSource(javax.sql.DataSource dataSource) {
+        this.jdbc = new org.springframework.jdbc.core.JdbcTemplate(dataSource);
+    }
+
+    void setJdbcTemplate(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
     /** The scope to check the approval action at, for this (already routed) caller. */
     public RbacScope scopeFor(RbacPrincipal checked, ApprovalRequest request) {
         UUID institutionId = request.getInstitutionId();
@@ -69,6 +81,9 @@ public class ApprovalScopeResolver {
                 || request.getSubjectType() == null
                 || !STAFF_OWN_SUBJECT_TYPES.contains(request.getSubjectType().toUpperCase(java.util.Locale.ROOT))) {
             return null;
+        }
+        if (com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) {
+            return studentLeaveDepartment(tenantId, request);
         }
         UUID staffProfileId = staffProfiles.findByIdTenantIdAndUserAccountId(tenantId, request.getRequestedByUserId())
                 .map(p -> p.getStaffProfileId()).orElse(null);
@@ -93,5 +108,27 @@ public class ApprovalScopeResolver {
             return null;
         }
         return departments.iterator().next();
+    }
+
+    /**
+     * Student leave: the requester is a student or parent, so the department is the one that owns the student's
+     * section: section -> semester -> program year -> program -> department (as MedicalExemptionService does).
+     * A school section has no program, so it gives no department and an HOD is denied (fail closed).
+     */
+    private UUID studentLeaveDepartment(UUID tenantId, ApprovalRequest request) {
+        if (jdbc == null || request.getSubjectId() == null) {
+            return null;
+        }
+        List<UUID> rows = jdbc.query("""
+                SELECT pr.department_id
+                  FROM app.leave_request lr
+                  JOIN app.student_enrollment e ON e.tenant_id=lr.tenant_id AND e.enrollment_id=lr.for_enrollment_id
+                  JOIN app.section s ON s.tenant_id=e.tenant_id AND s.section_id=e.section_id
+                  JOIN app.semester sm ON sm.tenant_id=s.tenant_id AND sm.semester_id=s.semester_id
+                  JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.program_year_id=sm.program_year_id
+                  JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+                 WHERE lr.tenant_id=? AND lr.leave_request_id=? AND lr.institution_id=?
+                """, (rs, n) -> rs.getObject(1, UUID.class), tenantId, request.getSubjectId(), request.getInstitutionId());
+        return rows.size() == 1 ? rows.get(0) : null;
     }
 }

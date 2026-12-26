@@ -219,8 +219,9 @@ export const userManagementService = {
     api.patch<UserSummary>(`/tenants/${tenantId}/users/${userId}`, { ...scopeParams(scope), ...fields }),
 
   // POST /api/tenants/{tenantId}/users/{userId}/deactivation (USER_DEACTIVATE) - always
-  // institution-scoped; soft delete only, idempotent if already deactivated.
-  deactivateUser: (tenantId: string, userId: string, institutionId: string) =>
+  // a soft delete, idempotent if already deactivated. institutionId null = TENANT scope: a governance member,
+  // by the owner Admin only (TPA-24).
+  deactivateUser: (tenantId: string, userId: string, institutionId: string | null) =>
     api.post<ActionResponse>(`/tenants/${tenantId}/users/${userId}/deactivation`, { institutionId }),
 
   // POST /api/tenants/{tenantId}/users/{userId}/password-reset (USER_PASSWORD_RESET_UNLOCK) -

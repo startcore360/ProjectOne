@@ -58,4 +58,21 @@ class InstitutionCodeFormatTest {
                 .render("LONGINSTITUTION", 2026, 1))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void aLongInstitutionCodeIsCutSoTheStaffIdFits() {
+        InstitutionCodeFormat format = InstitutionCodeFormat.parse("{INST}-ST-{YY}-{SEQ:4}");
+        // The code that broke Create user: 20 characters + "-ST-26-0001" is 31, one over the limit.
+        assertThat(format.renderWithin("SESHADRIPURAM-INSTIT", 2026, 1, 30)).isEqualTo("SESHADRIPURAM-INSTI-ST-26-0001");
+        assertThat(format.renderWithin("ABC", 2026, 1, 30)).isEqualTo("ABC-ST-26-0001");
+        // A number wider than its width still fits, and a cut never leaves a double separator.
+        assertThat(format.renderWithin("SESHADRIPURAM-INSTIT", 2026, 10000, 30)).isEqualTo("SESHADRIPURAM-INST-ST-26-10000");
+        assertThat(format.renderWithin("ABCDEFGHIJKLMNOPQR-T", 2026, 1, 30)).isEqualTo("ABCDEFGHIJKLMNOPQR-ST-26-0001");
+    }
+
+    @Test
+    void aStyleThatCanNeverFitIsRefused() {
+        assertThatThrownBy(() -> InstitutionCodeFormat
+                .parse("COLLEGE-STAFF-MEMBER-{YYYY}-{SEQ:10}").renderWithin("ABC", 2026, 1, 30)).isInstanceOf(IllegalArgumentException.class);
+    }
 }

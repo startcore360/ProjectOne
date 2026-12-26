@@ -37,6 +37,7 @@ export function GovernanceUsersPanel({
   onLoaded,
   canResetPassword = false,
   canEditDetails = false,
+  canDeactivate = false,
   currentUserId,
 }: {
   tenantId: string;
@@ -47,6 +48,8 @@ export function GovernanceUsersPanel({
   onLoaded?: (items: TopUserListItem[]) => void;
   canResetPassword?: boolean;
   canEditDetails?: boolean;
+  /** Only the owner Admin of the tenant (TPA-24). */
+  canDeactivate?: boolean;
   /** The signed-in user: their own row offers no reset (they change it from their profile). */
   currentUserId?: string;
 }) {
@@ -57,6 +60,8 @@ export function GovernanceUsersPanel({
   const [actionError, setActionError] = useState("");
   const [resetTarget, setResetTarget] = useState<TopUserListItem | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [deactivateTarget, setDeactivateTarget] = useState<TopUserListItem | null>(null);
+  const [deactivating, setDeactivating] = useState(false);
   const [newPassword, setNewPassword] = useState<{ person: TopUserListItem; password: string } | null>(null);
   const [editTarget, setEditTarget] = useState<TopUserListItem | null>(null);
   const [editFields, setEditFields] = useState({ displayName: "", mobile: "" });
@@ -95,6 +100,22 @@ export function GovernanceUsersPanel({
     } finally {
       setResetting(false);
       setResetTarget(null);
+    }
+  };
+
+  const runDeactivate = async () => {
+    if (!deactivateTarget) return;
+    setDeactivating(true);
+    setActionError("");
+    try {
+      await userManagementService.deactivateUser(tenantId, deactivateTarget.userAccountId, null);
+      notify.success(`${deactivateTarget.displayName} is deactivated.`);
+      void load();
+    } catch (cause) {
+      setActionError(getApiErrorMessage(cause));
+    } finally {
+      setDeactivating(false);
+      setDeactivateTarget(null);
     }
   };
 
@@ -176,9 +197,12 @@ export function GovernanceUsersPanel({
         ? [{ label: "Reset password", onSelect: () => { setActionError(""); setResetTarget(person); } }]
         : []),
       ...(canEditDetails ? [{ label: "Edit details", onSelect: () => openEdit(person) }] : []),
+      ...(canDeactivate && person.userAccountId !== currentUserId
+        ? [{ label: "Deactivate", onSelect: () => { setActionError(""); setDeactivateTarget(person); } }]
+        : []),
     ];
   };
-  const showActions = canResetPassword || canEditDetails;
+  const showActions = canResetPassword || canEditDetails || canDeactivate;
 
   return (
     <>
@@ -200,7 +224,7 @@ export function GovernanceUsersPanel({
             </td>
             {showActions && (
               <td>
-                <ActionMenu label="Actions" items={rowActions(person)} />
+                {rowActions(person).length > 0 && <ActionMenu label="Actions" items={rowActions(person)} />}
               </td>
             )}
           </tr>
@@ -221,6 +245,22 @@ export function GovernanceUsersPanel({
         busy={resetting}
         onConfirm={() => void runReset()}
         onClose={() => setResetTarget(null)}
+      />
+      <ConfirmDialog
+        isOpen={!!deactivateTarget}
+        title="Deactivate this governance member?"
+        message={
+          <>
+            <strong>{deactivateTarget?.displayName}</strong> is signed out and can no longer sign in. This cannot be
+            undone. Their name and past decisions stay in the records. Approvals waiting for them need another person
+            in the same role.
+          </>
+        }
+        confirmLabel="Deactivate"
+        confirmTone="danger"
+        busy={deactivating}
+        onConfirm={() => void runDeactivate()}
+        onClose={() => setDeactivateTarget(null)}
       />
       <CreatedCredentialsModal
         isOpen={!!newPassword}

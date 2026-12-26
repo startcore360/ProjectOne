@@ -247,6 +247,8 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
                     )
                     """, tenantId, fileId, file.getInstitutionId());
             case STAFF_ATTENDANCE_SELFIE -> canViewAttendanceSelfie(file, principal);
+            // Design pictures are drawn into cards and certificates on the server; nobody downloads the file itself.
+            case BRANDING -> false;
             case COMMUNITY_MEDIA -> canAccessCommunityMedia(file, principal);
         };
     }

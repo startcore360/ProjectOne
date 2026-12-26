@@ -88,6 +88,19 @@ describe("StaffRecordsPage", () => {
     vi.clearAllMocks();
   });
 
+  it("Cancel clears the Add staff member form", async () => {
+    vi.mocked(staffService.list).mockResolvedValue({
+      items: [staffMember],
+      page: { limit: 100, nextCursor: null, hasMore: false, totalCount: 1 },
+    });
+    renderWithActions(["STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"]);
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add staff member" }))[0]);
+    fireEvent.change(screen.getByLabelText(/^Full name/), { target: { value: "Old Person" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
+    expect(screen.getByLabelText(/^Full name/)).toHaveValue("");
+  });
+
   it("loads staff records and renders the scoped directory", async () => {
     vi.mocked(staffService.list).mockResolvedValue({
       items: [staffMember],
@@ -236,7 +249,7 @@ describe("StaffRecordsPage", () => {
     await waitFor(() => expect(staffService.list).toHaveBeenCalled());
     fireEvent.click(screen.getAllByRole("button", { name: "Add staff member" })[0]);
     const modal = screen.getByRole("dialog");
-    const category = within(modal).getByLabelText(/^Staff leave category/);
+    const category = within(modal).getByLabelText(/^Staff category/);
     expect(category).toBeInTheDocument();
     expect(
       within(category).getByRole("option", { name: "Not set yet" }),

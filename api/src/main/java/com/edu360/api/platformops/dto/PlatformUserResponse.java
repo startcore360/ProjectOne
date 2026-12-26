@@ -25,7 +25,8 @@ public record PlatformUserResponse(
         Instant createdAt,
         String tempPassword
 ) {
-    public static PlatformUserResponse from(PlatformUser user, String customRoleName, String tempPassword) {
+    public static PlatformUserResponse from(PlatformUser user, String customRoleName, String tempPassword,
+                                            boolean twoStepLoginEnabled) {
         return new PlatformUserResponse(
                 user.getPlatformUserId(),
                 user.getFullName(),
@@ -34,14 +35,10 @@ public record PlatformUserResponse(
                 user.getPlatformRoleId(),
                 customRoleName,
                 user.getStatus(),
-                user.isMfaRequired(),
+                user.isMfaRequired() && twoStepLoginEnabled,
                 user.getLastLoginAt(),
                 user.getCreatedAt(),
                 tempPassword
         );
-    }
-
-    public static PlatformUserResponse from(PlatformUser user) {
-        return from(user, null, null);
     }
 }

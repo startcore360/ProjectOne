@@ -2,11 +2,15 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Form,
   Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge,
-  Tabs, TextAreaField, TextField, useReasonDialog,
+  Tabs, TextField, useReasonDialog,
 } from "../../../design-system/components";
 import { feedback, useConfirm, useInstitutions } from "../../../hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { useAppSelector } from "../../../store/hooks";
+import DesignStudio, { type StudioResult } from "../designer/DesignStudio";
+import SavedDesigns from "../designer/SavedDesigns";
+import MissingPhotos from "../components/MissingPhotos";
+import { PersonPhoto } from "../../../components/common/PersonPhoto";
 import PrintableIdCard from "../components/PrintableIdCard";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { StudentPicker } from "../../students/components/StudentPicker";
@@ -15,6 +19,7 @@ import { StaffPicker } from "../../institution-admin/components/StaffPicker";
 import {
   documentsApi,
   type IdCard,
+  type IdCardBatchCheck,
   type IdCardReplacement,
   type IdCardTemplate,
 } from "../api/documentsApi";
@@ -28,9 +33,6 @@ function idCardStatusLabel(value:string):string {
 }
 // Plain sentence for a failed request: the server's own sentence when it wrote one for people, else ours.
 const messageOf = (error: unknown, fallback: string) => feedback.formError(error, fallback);
-const isConflict = (error: unknown) => (error as { response?: { status?: number } })?.response?.status === 409;
-const DEFAULT_TEMPLATE_NAME = "Standard identity card";
-const DEFAULT_FIELDS_CONFIG = '{"showInstitution":true,"showProfileCode":true,"showCardNumber":true,"showIssueDate":true,"showExpiry":true,"showQr":true,"headerColor":"#172554","backgroundColor":"#ffffff","textColor":"#0f172a"}';
 
 export default function IdCardManagementPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -51,15 +53,15 @@ export default function IdCardManagementPage() {
   const [templates, setTemplates] = useState<IdCardTemplate[]>([]);
   const [cards, setCards] = useState<IdCard[]>([]);
   const [replacements, setReplacements] = useState<IdCardReplacement[]>([]);
-  const [templateName, setTemplateName] = useState(DEFAULT_TEMPLATE_NAME);
-  const [layout, setLayout] = useState<"PORTRAIT" | "LANDSCAPE">("PORTRAIT");
-  const [fieldsConfigJson, setFieldsConfigJson] = useState(DEFAULT_FIELDS_CONFIG);
-  // The design being edited; null = the form creates a new design.
-  const [editingTemplate, setEditingTemplate] = useState<IdCardTemplate | null>(null);
+  // The design screen: closed, a new design, or a saved one being changed.
+  const [studio, setStudio] = useState<{ template: IdCardTemplate | null } | null>(null);
   const [subjectType, setSubjectType] = useState<"STUDENT" | "STAFF">("STUDENT");
   const [profileId, setProfileId] = useState("");
   const [templateId, setTemplateId] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
+  // Whether the chosen person has a photo (null: not known yet), and the bulk list of people without one.
+  const [hasPhoto, setHasPhoto] = useState<boolean | null>(null);
+  const [gaps, setGaps] = useState<IdCardBatchCheck | null>(null);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchScopeType, setBatchScopeType] = useState<"CLASS" | "SECTION" | "PROGRAM" | "SEMESTER">("CLASS");
   const [batchScopeId, setBatchScopeId] = useState("");
@@ -118,76 +120,54 @@ export default function IdCardManagementPage() {
     setReplacements([]);
     setSelectedIds([]);
     setPreviewSvg("");
-    setEditingTemplate(null);
+    setStudio(null);
+    setTemplateId(""); setProfileId(""); setHasPhoto(null);
   }, [institutionId]);
+  // Another group or design: the list of missing photos no longer fits.
+  useEffect(() => { setGaps(null); }, [institutionId, batchScopeType, batchScopeId, templateId]);
+  // Students and staff have their own designs, so the chosen design always follows the kind of person.
+  const holder = tab === "issue" ? subjectType : "STUDENT";
+  useEffect(() => {
+    setTemplateId((old) => {
+      const active = templates.filter((item) => item.status === "ACTIVE"), own = active.filter((item) => (item.holderType ?? "STUDENT") === holder);
+      if (own.some((item) => item.templateId === old)) return old;
+      return own.length === 1 ? own[0].templateId : "";
+    });
+  }, [templates, holder]);
   // Records load as soon as the institution is known (QA-016); "Load records" now only refreshes them.
   useEffect(() => { void load(); }, [load]);
 
-  function resetTemplateForm() {
-    setEditingTemplate(null);
-    setTemplateName(DEFAULT_TEMPLATE_NAME);
-    setLayout("PORTRAIT");
-    setFieldsConfigJson(DEFAULT_FIELDS_CONFIG);
-    setFieldErrors({});
-  }
-
-  function startEditTemplate(template: IdCardTemplate) {
-    setEditingTemplate(template);
-    setTemplateName(template.name);
-    setLayout(template.layout);
-    let pretty = template.fieldsConfigJson;
-    try { pretty = JSON.stringify(JSON.parse(template.fieldsConfigJson)); } catch { /* keep the stored text */ }
-    setFieldsConfigJson(pretty);
-    setFieldErrors({}); setError(""); setNotice("");
-    document.getElementById("id-template-name")?.focus();
-  }
-
-  async function saveTemplate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function saveDesign(result: StudioResult) {
     if (!tenantId) return;
-    const problems: Record<string, string> = {};
-    if (!templateName.trim()) problems.name = "Enter a name for this design.";
-    try { JSON.parse(fieldsConfigJson); } catch { problems.fieldsConfigJson = "This text is not valid. Check the commas, quotes and brackets, or put back the standard text."; }
-    setFieldErrors(problems);
-    if (Object.keys(problems).length > 0) return;
+    const template = studio?.template;
+    const page = (JSON.parse(result.designJson) as { page: { width: number; height: number } }).page;
+    const body = { name: result.name, layout: page.width > page.height ? "LANDSCAPE" : "PORTRAIT", fieldsConfigJson: result.designJson, holderType: result.holderType };
+    if (template) await documentsApi.updateIdCardTemplate(tenantId, template.templateId, template.rowVersion, { ...body, backgroundImageRef: template.backgroundImageRef });
+    else setTemplateId((await documentsApi.createIdCardTemplate(tenantId, institutionId, body)).templateId);
+    setStudio(null); setError("");
+    setNotice(template ? "Design saved. New cards will use it. Cards already issued keep their old look." : "Design saved. Choose it when you issue a card or a batch of cards.");
+    await load();
+  }
+
+  async function changeDesign(work: () => Promise<unknown>, done: string) {
     setBusy(true); setError(""); setNotice("");
-    try {
-      if (editingTemplate) {
-        await documentsApi.updateIdCardTemplate(tenantId, editingTemplate.templateId, editingTemplate.rowVersion, {
-          name: templateName, layout, backgroundImageRef: editingTemplate.backgroundImageRef, fieldsConfigJson,
-        });
-        setNotice("Card design updated.");
-        resetTemplateForm();
-      } else {
-        const template = await documentsApi.createIdCardTemplate(tenantId, institutionId, {
-          name: templateName, layout, fieldsConfigJson,
-        });
-        setNotice("Card design created. Select it when you issue a card or a batch of cards.");
-        setTemplateId(template.templateId);
-      }
-      await load();
-    } catch (cause) {
-      setFieldErrors(feedback.fieldErrors(cause));
-      if (editingTemplate && isConflict(cause)) {
-        setError("Someone else changed this design. Click Cancel, then Edit again to load the latest version.");
-      } else {
-        setError(messageOf(cause, editingTemplate
-          ? "The card design could not be saved. Check the design fields and your access, then contact your Admin if it continues."
-          : "The identity-card template could not be created. Check the template fields and your access, then contact your Admin if it continues."));
-      }
-    }
+    try { await work(); setNotice(done); await load(); }
+    catch (cause) { setError(messageOf(cause, "The design was not changed. Reload the page and try again.")); }
     finally { setBusy(false); }
   }
+  const templateBody = (template: IdCardTemplate) => ({ name: template.name, layout: template.layout, backgroundImageRef: template.backgroundImageRef,
+    fieldsConfigJson: template.fieldsConfigJson, holderType: template.holderType ?? "STUDENT" });
 
   async function issueCard(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId) return;
+    if (hasPhoto === false && !(await confirm({ title: "Issue this card without a photo?", message: "This person has no photo. The card will show an empty photo box, if the design has one. You can also add the photo first.", confirmLabel: "Issue without photo", confirmTone: "primary" }))) return;
     setFieldErrors({});
     setBusy(true); setError(""); setNotice("");
     try {
       const card = await documentsApi.issueIdCard(tenantId, {
         institutionId, subjectType, profileId, templateId,
-        expiryDate: expiryDate || null,
+        expiryDate: expiryDate || null, ...(hasPhoto === false ? { acceptedWithoutPhoto: [profileId] } : {}),
       });
       setNotice(`The identity card was issued to ${card.fullName}. Scan its QR code to verify it publicly, then download the PDF; contact your Admin if verification fails.`);
       // FE-UX-035: the card exists now; a failed list refresh or preview must not read as "not issued".
@@ -200,6 +180,12 @@ export default function IdCardManagementPage() {
   async function issueBatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!tenantId || !institutionId || !batchScopeId || !templateId) return;
+    setFieldErrors({}); setBusy(true); setError(""); setNotice("");
+    let check: IdCardBatchCheck;
+    try { check = await documentsApi.checkIdCardBatch(tenantId, { institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId }); }
+    catch (cause) { setError(messageOf(cause, "The group could not be checked. Check the academic group and the design, then try again.")); return; }
+    finally { setBusy(false); }
+    if (check.noPhoto.length > 0) { setGaps(check); return; }
     const groupLabel = batchScopeOptions.find((item) => item.value === batchScopeId)?.label ?? "the selected group";
     const go = await confirm({
       title: "Issue cards to the whole group?",
@@ -207,13 +193,17 @@ export default function IdCardManagementPage() {
       confirmLabel: "Issue cards",
       confirmTone: "primary",
     });
-    if (!go) return;
+    if (go) await makeBatch([]);
+  }
+
+  async function makeBatch(acceptedWithoutPhoto: string[]) {
+    if (!tenantId) return;
     setFieldErrors({});
     setBusy(true); setError(""); setNotice("");
     try {
-      const issued=await documentsApi.issueIdCardBatch(tenantId,{ institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId, expiryDate: expiryDate || null });
-      setTab("issued");
-      setNotice(`Issued ${issued.length} identity cards for the selected academic group. Cards without a stored photo show the standard photo placeholder. Select the issued cards below to download a PDF batch; contact your Admin if a student is missing.`);
+      const issued=await documentsApi.issueIdCardBatch(tenantId,{ institutionId, scopeType: batchScopeType, scopeId: batchScopeId, templateId, expiryDate: expiryDate || null, acceptedWithoutPhoto });
+      setGaps(null); setTab("issued");
+      setNotice(`Issued ${issued.length} identity cards for the selected academic group. ${acceptedWithoutPhoto.length ? `${acceptedWithoutPhoto.length} of them have no photo.` : ""} Select the issued cards below to download a PDF batch; contact your Admin if a student is missing.`);
       await load();
     } catch (cause) {
       setFieldErrors(feedback.fieldErrors(cause));
@@ -324,6 +314,10 @@ export default function IdCardManagementPage() {
   }
 
   const selectedCount = selectedIds.length;
+  // Only designs made for this kind of person: a student design on a staff card would print empty or wrong details.
+  const designsFor = (kind: "STUDENT" | "STAFF") => templates.filter((item) => item.status === "ACTIVE" && (item.holderType ?? "STUDENT") === kind);
+  const noDesign = (kind: "STUDENT" | "STAFF") => !listLoading && Boolean(institutionId) && designsFor(kind).length === 0
+    ? `There is no ${kind === "STAFF" ? "staff" : "student"} card design yet. ${canManageTemplate ? "Create one under Card designs, and choose who it is for." : "Ask your Admin to create one."}` : undefined;
 
   if (!tenantId) return <div className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></div>;
   const tabItems = [
@@ -362,42 +356,20 @@ export default function IdCardManagementPage() {
       </Panel>
       <Tabs ariaLabel="ID card sections" activeId={activeTab} onChange={setTab} items={tabItems} />
 
-      {activeTab === "templates" && canManageTemplate && <Panel title="Card designs" description="Choose portrait or landscape, which details show on the card, and the card colours.">
-        <Form className="app-form-grid" onSubmit={saveTemplate} noValidate>
-          {editingTemplate && <div className="docs-span-all"><Notice tone="info">Editing: {editingTemplate.name}</Notice></div>}
-          <TextField id="id-template-name" label="Design name" required value={templateName} error={fieldErrors.name}
-            onChange={(e) => { setTemplateName(e.target.value); clearField("name"); }} />
-          <SelectField id="id-template-layout" label="Layout" value={layout} error={fieldErrors.layout} onChange={(e) => setLayout(e.target.value as "PORTRAIT" | "LANDSCAPE")}>
-            <option value="PORTRAIT">Portrait</option><option value="LANDSCAPE">Landscape</option>
-          </SelectField>
-          <div className="docs-span-all docs-mono">
-            <TextAreaField id="id-template-fields" label="Card details and colours (advanced)" rows={5} value={fieldsConfigJson} error={fieldErrors.fieldsConfigJson}
-              hint="Leave the standard text as it is unless you know what to change. Colours are written as codes such as #172554."
-              onChange={(e) => { setFieldsConfigJson(e.target.value); clearField("fieldsConfigJson"); }} />
-          </div>
-          <div className="docs-form-actions"><div className="docs-form-actions__row">
-            {editingTemplate && <Button variant="secondary" onClick={resetTemplateForm} disabled={busy}>Cancel</Button>}
-            <Button type="submit" busy={busy}>{editingTemplate ? "Save changes" : "Create design"}</Button>
-          </div></div>
-        </Form>
-        <div className="app-panel__body">
-          {templates.length === 0 ? (
-            <EmptyState icon="file-text" title="No card designs yet" description="Create a design above, then use it to issue cards." />
-          ) : (
-            <ul className="docs-list">
-              {templates.map((template) => <li key={template.templateId} className="docs-item">
-                <div className="docs-item__main"><p className="docs-item__title">{template.name}</p><p className="docs-item__meta">{template.layout === "PORTRAIT" ? "Portrait" : "Landscape"}</p></div>
-                <div className="docs-item__actions">
-                  <StatusBadge value={template.status} label={idCardStatusLabel(template.status)} />
-                  <Button size="sm" variant="secondary" onClick={() => startEditTemplate(template)}
-                    disabled={busy || editingTemplate?.templateId === template.templateId}
-                    aria-label={`Edit ${template.name}`}>Edit</Button>
-                </div>
-              </li>)}
-            </ul>
-          )}
-        </div>
-      </Panel>}
+      {activeTab === "templates" && canManageTemplate && (studio
+        ? <DesignStudio key={studio.template?.templateId ?? "new"} tenantId={tenantId} institutionId={institutionId} kind="ID_CARD" canTryReal={canIssue} onClose={() => setStudio(null)} onSave={saveDesign}
+            start={studio.template ? { name: studio.template.name, designJson: studio.template.fieldsConfigJson, layout: studio.template.layout, holderType: studio.template.holderType } : null} />
+        : <SavedDesigns tenantId={tenantId} institutionId={institutionId} kind="ID_CARD" loading={listLoading} busy={busy}
+            designs={templates.map((template) => ({ id: template.templateId, name: template.name, active: template.status === "ACTIVE", version: template.rowVersion,
+              about: `${template.holderType === "STAFF" ? "Staff" : "Students"} · ${template.layout === "PORTRAIT" ? "Upright" : "Wide"}`,
+              designJson: template.fieldsConfigJson, layout: template.layout, holderType: template.holderType }))}
+            onNew={() => { setNotice(""); setError(""); setStudio({ template: null }); }}
+            onEdit={({ id }) => { setNotice(""); setError(""); setStudio({ template: templates.find((item) => item.templateId === id) ?? null }); }}
+            onCopy={({ id }) => { const template = templates.find((item) => item.templateId === id)!;
+              void changeDesign(() => documentsApi.createIdCardTemplate(tenantId, institutionId, { ...templateBody(template), name: `${template.name.slice(0, 92)} (copy)` }), "Copy made. Press Change on it to make it your own."); }}
+            onSwitch={({ id, active }) => { const template = templates.find((item) => item.templateId === id)!;
+              void changeDesign(() => documentsApi.updateIdCardTemplate(tenantId, id, template.rowVersion, { ...templateBody(template), active: !active }),
+                active ? "Design switched off. It can no longer be chosen for new cards." : "Design switched on."); }} />)}
 
       {activeTab === "bulk" && canIssue && <Panel title="Issue cards in bulk" description="Issue cards to all eligible students in a Class or Section (school) or Program or Semester (college). Existing active cards are skipped.">
         <Form className="app-form-grid" onSubmit={issueBatch} noValidate>
@@ -409,29 +381,32 @@ export default function IdCardManagementPage() {
             <option value="">Select an academic group</option>
             {batchScopeOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
           </SelectField>
-          <SelectField id="id-batch-template" label="Card design" required value={templateId} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
+          <SelectField id="id-batch-template" label="Card design" required value={templateId} hint={noDesign("STUDENT")} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
             <option value="">Select a design</option>
-            {templates.map((item) => <option key={item.templateId} value={item.templateId}>{item.name}</option>)}
+            {designsFor("STUDENT").map((item) => <option key={item.templateId} value={item.templateId}>{item.name}</option>)}
           </SelectField>
           <TextField id="id-batch-expiry" label="Expiry date (optional)" type="date" value={expiryDate} error={fieldErrors.expiryDate} onChange={(e) => { setExpiryDate(e.target.value); clearField("expiryDate"); }} />
           <div className="docs-form-actions">
-            <Button type="submit" busy={busy} disabled={Boolean(batchBlocker)}>Issue cards</Button>
+            <Button type="submit" busy={busy} variant={gaps ? "secondary" : "primary"} disabled={Boolean(batchBlocker)}>{gaps ? "Check again" : "Issue cards"}</Button>
             {batchBlocker && <p className="eds-field__hint">{batchBlocker}</p>}
           </div>
         </Form>
+        {gaps && <MissingPhotos key={`${batchScopeId}-${templateId}`} tenantId={tenantId} check={gaps} canEdit={can("STUDENT_RECORD_EDIT")} busy={busy} onCancel={() => setGaps(null)} onIssue={(without) => void makeBatch(without)} />}
       </Panel>}
 
       {activeTab === "issue" && canIssue && <Panel title="Issue a card" description="Issue an identity card to a student or staff member in this institution.">
         <Form className="app-form-grid" onSubmit={issueCard} noValidate>
-          <SelectField id="id-subject-type" label="Card is for" value={subjectType} onChange={(e) => { setSubjectType(e.target.value as "STUDENT" | "STAFF"); setProfileId(""); }}>
+          <SelectField id="id-subject-type" label="Card is for" value={subjectType} onChange={(e) => { setSubjectType(e.target.value as "STUDENT" | "STAFF"); setProfileId(""); setHasPhoto(null); }}>
             <option value="STUDENT">Student</option><option value="STAFF">Staff</option>
           </SelectField>
           {subjectType === "STUDENT"
-            ? <StudentPicker id="id-card-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={profileId} onChange={(id) => setProfileId(id)} />
-            : <StaffPicker id="id-card-staff" tenantId={tenantId ?? ""} required value={profileId} onChange={(id) => setProfileId(id)} />}
-          <SelectField id="id-issue-template" label="Card design" required value={templateId} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
+            ? <StudentPicker id="id-card-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={profileId} onChange={(id) => { setProfileId(id); setHasPhoto(null); }} />
+            : <StaffPicker id="id-card-staff" tenantId={tenantId ?? ""} required value={profileId} onChange={(id) => { setProfileId(id); setHasPhoto(null); }} />}
+          {profileId && <PersonPhoto tenantId={tenantId} person={subjectType === "STUDENT" ? "students" : "staff"} profileId={profileId} name="this person"
+            canEdit={can(subjectType === "STUDENT" ? "STUDENT_RECORD_EDIT" : "STAFF_RECORD_MANAGE")} onKnown={setHasPhoto} />}
+          <SelectField id="id-issue-template" label="Card design" required value={templateId} hint={noDesign(subjectType)} error={fieldErrors.templateId} onChange={(e) => { setTemplateId(e.target.value); clearField("templateId"); }}>
             <option value="">Select a design</option>
-            {templates.map((t) => <option key={t.templateId} value={t.templateId}>{t.name}</option>)}
+            {designsFor(subjectType).map((t) => <option key={t.templateId} value={t.templateId}>{t.name}</option>)}
           </SelectField>
           <TextField id="id-issue-expiry" label="Expiry date (optional)" type="date" value={expiryDate} error={fieldErrors.expiryDate} onChange={(e) => { setExpiryDate(e.target.value); clearField("expiryDate"); }} />
           <div className="docs-form-actions">

@@ -23,7 +23,7 @@ INSERT INTO app.institution (tenant_id, institution_id, institution_type, instit
 INSERT INTO app.staff_profile (tenant_id, staff_profile_id, staff_code, full_name, :M) VALUES
  ('a0000000-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000001101','STF-0001','Teacher A', :V);
 INSERT INTO app.leave_type (tenant_id, leave_type_id, institution_id, audience, leave_code, leave_name, :M) VALUES
- ('a0000000-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000001102','a0000000-0000-0000-0000-000000000201','STAFF','CASUAL','Casual leave', :V);
+ ('a0000000-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000001102','a0000000-0000-0000-0000-000000000201','STAFF','CASUAL_TEST','Casual leave', :V);  -- not CASUAL: 85 already seeds that code for every institution
 INSERT INTO app.grading_scheme_version (tenant_id, grading_scheme_version_id, scheme_name, version_no, effective_from, :M) VALUES
  ('a0000000-0000-0000-0000-000000000000','a0000000-0000-0000-0000-000000001201','Ten-point',1,'2026-06-01', :V);
 INSERT INTO app.grade_band (tenant_id, grade_band_id, grading_scheme_version_id, lower_percent, grade_label, grade_points, :M) VALUES

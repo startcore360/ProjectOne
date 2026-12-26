@@ -163,10 +163,15 @@ export function tenantNavigation(level: NavLevel): NavItem[] {
     }));
 }
 
+/** Students see this only when their role may apply (college students; school students may not). */
+export const STUDENT_LEAVE_PATH = "/self-service/leave-requests";
+
 export const studentNavigation: NavItem[] = [
   { label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none },
   { label: "Homework", to: "/student/portal?view=homework", icon: "book", important: true, group: GROUP.none, anyOf: ["ASSIGNMENT_VIEW_OWN"] },
+  { label: "Results", to: "/student/portal?view=results", icon: "chart", important: true, group: GROUP.none, anyOf: ["RESULT_VIEW_OWN"] },
   { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: true, group: GROUP.none },
+  { label: "Leave requests", to: STUDENT_LEAVE_PATH, icon: "calendar", important: false, group: GROUP.none, anyOf: ["STUDENT_LEAVE_APPLY"] },
 ];
 
 /**
@@ -185,6 +190,7 @@ export const guardianNavigation: NavItem[] = [
   // FN-53: parents raise certificate requests (D3: PARENT_SCHOOL holds CERTIFICATE_REQUEST).
   { label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.campusLife, anyOf: ["CERTIFICATE_REQUEST"] },
   { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: false, group: GROUP.campusLife, anyOf: ["STUDENT_LEAVE_APPLY"] },
+  { label: "Leave requests", to: STUDENT_LEAVE_PATH, icon: "calendar", important: false, group: GROUP.campusLife, anyOf: ["STUDENT_LEAVE_APPLY"] },
 ];
 
 export const supportSessionNavigation: NavItem[] = [

@@ -47,7 +47,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
     /** Papers in scope x active students of the paper's class/semester, per exam cycle and section (BLK-09). */
     private static final String CYCLE_PAIRS = """
             WITH pairs AS (
-              SELECT ec.exam_cycle_id, s.section_id, es.exam_schedule_id, e.student_profile_id
+              SELECT ec.exam_cycle_id, s.section_id, es.exam_schedule_id, es.exam_date, e.student_profile_id
                 FROM app.exam_cycle ec
                 JOIN app.exam_schedule es ON es.tenant_id=ec.tenant_id AND es.exam_cycle_id=ec.exam_cycle_id
                 JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
@@ -69,11 +69,12 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> examCycleReadiness(UUID tenantId,TenantPrincipal actor,UUID institutionId) {
         authorizeAny(tenantId,actor,institutionId,"RESULT_VIEW","RESULT_PUBLISH","RESULT_WITHDRAW");
-        return jdbc.queryForList(CYCLE_PAIRS + """
+        List<Map<String,Object>> rows=jdbc.queryForList(CYCLE_PAIRS + """
                 SELECT ec.exam_cycle_id, ec.cycle_name, ec.status AS cycle_status, ec.start_date, ec.end_date,
                        s.section_id, COALESCE(sc.class_name, sm.label, '') AS class_name, s.section_name,
                        count(DISTINCT pr.student_profile_id) AS students,
                        count(DISTINCT pr.exam_schedule_id) AS papers,
+                       max(pr.exam_date) AS last_exam_date,
                        count(*) AS expected_marks,
                        count(em.exam_mark_id) FILTER (WHERE em.status='APPROVED') AS approved_marks,
                        count(em.exam_mark_id) FILTER (WHERE em.status<>'APPROVED') AS pending_marks,
@@ -95,6 +96,36 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                           sc.class_name, sm.label, s.section_name, pub.result_publication_id, pub.published_at
                  ORDER BY ec.start_date DESC, class_name, s.section_name
                 """,tenantId,institutionId,tenantId);
+        java.time.LocalDate today=today(tenantId);
+        return rows.stream().map(row->{
+            Map<String,Object> out=new java.util.LinkedHashMap<>(row);
+            java.time.LocalDate last=ExaminationService.date(row.get("last_exam_date"));
+            out.put("exams_held",last==null||!last.isAfter(today));
+            return out;
+        }).collect(java.util.stream.Collectors.toList());
+    }
+
+    private com.edu360.api.time.TenantClock tenantClock;
+
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setTenantClock(com.edu360.api.time.TenantClock clock) { this.tenantClock=clock; }
+
+    private java.time.LocalDate today(UUID tenantId) {
+        return tenantClock!=null?tenantClock.today(tenantId):java.time.LocalDate.now(com.edu360.api.time.TenantClock.DEFAULT_ZONE);
+    }
+
+    /** EX-14 (decided 25 Dec 2026): a result cannot be published before the day of its last paper. */
+    private void requireExamsHeld(UUID tenantId,UUID examCycleId,UUID sectionId) {
+        if(examCycleId==null) return;
+        java.time.LocalDate last=jdbc.queryForObject("""
+                SELECT max(es.exam_date) FROM app.exam_schedule es
+                  JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                 WHERE es.tenant_id=? AND es.exam_cycle_id=?
+                   AND (?::uuid IS NULL OR EXISTS (SELECT 1 FROM app.section s WHERE s.tenant_id=es.tenant_id AND s.section_id=?::uuid
+                          AND (s.class_id=co.class_id OR s.semester_id=co.semester_id)))
+                """,java.time.LocalDate.class,tenantId,examCycleId,sectionId,sectionId);
+        if(last!=null&&last.isAfter(today(tenantId))) throw new BusinessRuleViolationException("RESULT_BEFORE_EXAM_DATE",
+                "The last paper of this exam is on "+ExaminationService.words(last)+". Results can be published from that day.");
     }
 
     /**
@@ -118,6 +149,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active publishing role.");
         Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
         String basis=publisherBasis(role,String.valueOf(mode.get("institution_type")),Boolean.TRUE.equals(mode.get("under_university")),Boolean.TRUE.equals(mode.get("external_university_mode")));
+        requireExamsHeld(tenantId,examCycleId,sectionId);
 
         List<Map<String,Object>> problems=jdbc.queryForList(CYCLE_PAIRS + """
                 SELECT sp.full_name AS student_name, sub.subject_name,
@@ -217,6 +249,15 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
     @Transactional(readOnly=true)
     public Map<String,Object> marksheet(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID examId,String admissionNumber) {
         authorize(tenantId,actor,"RESULT_VIEW",institutionId);
+        return publishedMarksheet(tenantId,institutionId,examId,admissionNumber);
+    }
+
+    /**
+     * EX-27: one student's own published marksheet, for the student portal download. The caller has already proven
+     * the student is the signed-in person, authorized RESULT_VIEW_OWN and found the result in their published list.
+     */
+    @Transactional(readOnly=true)
+    public Map<String,Object> publishedMarksheet(UUID tenantId,UUID institutionId,UUID examId,String admissionNumber) {
         Map<String,Object> result;
         try {
             result=jdbc.queryForMap("""
@@ -250,7 +291,24 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                  ORDER BY s.subject_name
                 """,tenantId,institutionId,result.get("result_id"));
         result.put("lines",lines);
+        result.putAll(letterhead(tenantId,(UUID)result.get("enrollment_id")));
         return result;
+    }
+
+    /** The school, class and year printed at the top of a marksheet (EX-23). */
+    private Map<String,Object> letterhead(UUID tenantId,UUID enrollmentId) {
+        List<Map<String,Object>> rows=jdbc.queryForList("""
+                SELECT i.institution_name,i.institution_type,COALESCE(sc.class_name,sm.label) AS class_name,s.section_name,
+                       a.session_label AS academic_session_label
+                  FROM app.student_enrollment e
+                  JOIN app.institution i ON i.tenant_id=e.tenant_id AND i.institution_id=e.institution_id
+                  LEFT JOIN app.section s ON s.tenant_id=e.tenant_id AND s.institution_id=e.institution_id AND s.section_id=e.section_id
+                  LEFT JOIN app.school_class sc ON sc.tenant_id=s.tenant_id AND sc.class_id=s.class_id
+                  LEFT JOIN app.semester sm ON sm.tenant_id=s.tenant_id AND sm.semester_id=s.semester_id
+                  LEFT JOIN app.academic_session a ON a.tenant_id=e.tenant_id AND a.academic_session_id=e.academic_session_id
+                 WHERE e.tenant_id=? AND e.enrollment_id=?
+                """,tenantId,enrollmentId);
+        return rows.isEmpty()?Map.of():rows.get(0);
     }
 
     /**
@@ -259,7 +317,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
      */
     private Map<String,Object> examCycleMarksheet(UUID tenantId,UUID institutionId,UUID examCycleId,String admissionNumber) {
         List<Map<String,Object>> heads=jdbc.queryForList("""
-                SELECT p.student_profile_id,p.full_name,p.student_code,p.admission_id,ec.cycle_name AS exam_name,
+                SELECT e.enrollment_id,p.student_profile_id,p.full_name,p.student_code,p.admission_id,ec.cycle_name AS exam_name,
                        rp.published_at
                   FROM app.exam_cycle ec
                   JOIN app.student_enrollment e ON e.tenant_id=ec.tenant_id AND e.institution_id=ec.institution_id
@@ -271,8 +329,8 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
                        AND (rp.section_id IS NULL OR rp.section_id=e.section_id)
                  WHERE ec.tenant_id=? AND ec.institution_id=? AND ec.exam_cycle_id=?
                    AND (p.admission_id=? OR p.student_code=?)
-                 ORDER BY rp.published_at DESC LIMIT 1
-                """,tenantId,institutionId,examCycleId,admissionNumber,admissionNumber);
+                 ORDER BY (p.student_code=?) DESC, rp.published_at DESC LIMIT 1
+                """,tenantId,institutionId,examCycleId,admissionNumber,admissionNumber,admissionNumber);
         if(heads.isEmpty()) return null;
         Map<String,Object> head=heads.get(0);
         UUID studentId=(UUID)head.get("student_profile_id");
@@ -285,6 +343,8 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         sheet.put("admission_id",head.get("admission_id"));
         sheet.put("student_code",head.get("student_code"));
         sheet.put("exam_name",head.get("exam_name"));
+        sheet.put("published_at",head.get("published_at"));
+        sheet.putAll(letterhead(tenantId,(UUID)head.get("enrollment_id")));
         sheet.put("total_marks",summary.get("total_marks"));
         sheet.put("max_total_marks",summary.get("max_total_marks"));
         sheet.put("percentage",summary.get("percentage"));
@@ -309,6 +369,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
             out.put("subject_name",line.get("subject_name"));
             out.put("marks_obtained",line.get("marks_obtained"));
             out.put("max_marks",line.get("max_marks"));
+            out.put("pass_marks",line.get("pass_marks"));
             out.put("grade_label",line.get("grade_label"));
             // UX-43: the band's grade points for this subject's own percentage.
             Object got=line.get("marks_obtained"), max=line.get("max_marks");
@@ -380,6 +441,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active publishing role.");
         Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
         String basis=publisherBasis(role,String.valueOf(mode.get("institution_type")),Boolean.TRUE.equals(mode.get("under_university")),Boolean.TRUE.equals(mode.get("external_university_mode")));
+        requireExamsHeld(tenantId,(UUID)old.get("exam_cycle_id"),(UUID)old.get("section_id"));
         UUID newId=UUID.randomUUID();
         try {
             jdbc.update("""

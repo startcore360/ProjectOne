@@ -1,9 +1,15 @@
 package com.edu360.api.institution;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,6 +18,7 @@ import com.edu360.api.academic.ProgramRuleSetRepository;
 import com.edu360.api.academic.ProgramRuleSetResponse;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
+import com.edu360.api.exception.ApiException;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.institution.dto.AcademicSessionResponse;
@@ -68,6 +75,7 @@ public class StructureService {
     private CourseOfferingRepository courseOfferingRepository;
     private AcademicSessionRepository academicSessionRepository;
     private ProgramRuleSetRepository programRuleSetRepository;
+    private JdbcTemplate jdbc;
 
     // Overloaded constructor for full dependency injection
     @org.springframework.beans.factory.annotation.Autowired
@@ -116,6 +124,8 @@ public class StructureService {
     public void setAcademicSessionRepository(AcademicSessionRepository repo) { this.academicSessionRepository = repo; }
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setProgramRuleSetRepository(ProgramRuleSetRepository repo) { this.programRuleSetRepository = repo; }
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJdbc(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     @Transactional
     public DepartmentResponse createDepartment(RbacPrincipal principal, UUID institutionId, CreateDepartmentRequest request) {
@@ -164,9 +174,10 @@ public class StructureService {
     @Transactional(readOnly = true)
     public List<DepartmentResponse> listDepartments(RbacPrincipal principal, UUID institutionId) {
         permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
-        return departmentRepository.findByTenantIdAndInstitutionId(principal.tenantId(), institutionId)
-                .stream()
-                .map(this::mapDepartment)
+        List<Department> departments = departmentRepository.findByTenantIdAndInstitutionId(principal.tenantId(), institutionId);
+        Map<UUID, String> hodNames = hodNames(principal.tenantId(), departments);
+        return departments.stream()
+                .map(d -> mapDepartment(d, hodNames))
                 .toList();
     }
 
@@ -369,9 +380,8 @@ public class StructureService {
         boolean hasSemester = request.semesterId() != null;
         boolean hasClass = request.classId() != null;
         if (hasSemester == hasClass) throw new BusinessRuleViolationException("INVALID_SECTION_PARENT", "Section must belong to exactly one semester or school class.");
-        AcademicSession session = academicSessionRepository.findByTenantIdAndAcademicSessionId(principal.tenantId(), request.academicSessionId())
-                .filter(s -> institutionId.equals(s.getInstitutionId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Academic session was not found in this institution."));
+        // Check only: the year must be usable here before the section is pointed at it.
+        requireUsableSession(principal.tenantId(), institutionId, request.academicSessionId());
         if (hasSemester) {
             Semester semester = semesterRepository.findByTenantIdAndSemesterId(principal.tenantId(), request.semesterId())
                     .filter(s -> institutionId.equals(s.getInstitutionId()))
@@ -401,9 +411,7 @@ public class StructureService {
         Section saved = sectionRepository.findByTenantIdAndSectionId(principal.tenantId(), sectionId).orElseThrow();
         auditLogService.record(AuditEventType.SECTION_UPDATED, null, saved.getSectionName(), "0.0.0.0",
                 "Section " + sectionId + " updated; row version " + version + " -> " + saved.getRowVersion());
-        return new SectionResponse(saved.getSectionId(), saved.getInstitutionId(), saved.getAcademicSessionId(),
-                saved.getSemesterId(), saved.getClassId(), saved.getSectionName(), saved.getStatus(),
-                saved.getCapacity(), saved.getClassTeacherUserId(), saved.getRowVersion() == null ? 1 : saved.getRowVersion());
+        return mapSection(saved, currentMentors(principal.tenantId(), List.of(saved)));
     }
 
     @Transactional
@@ -710,8 +718,9 @@ public class StructureService {
             list = sectionRepository.findByTenantIdAndInstitutionId(principal.tenantId(), institutionId);
         }
 
+        Map<UUID, Mentor> mentors = currentMentors(principal.tenantId(), list);
         return list.stream()
-                .map(s -> new SectionResponse(s.getSectionId(), s.getInstitutionId(), s.getAcademicSessionId(), s.getSemesterId(), s.getClassId(), s.getSectionName(), s.getStatus(), s.getCapacity(), s.getClassTeacherUserId(), s.getRowVersion() == null ? 1 : s.getRowVersion()))
+                .map(s -> mapSection(s, mentors))
                 .toList();
     }
 
@@ -957,9 +966,12 @@ public class StructureService {
     @Transactional
     public AcademicSessionResponse setCurrentAcademicSession(RbacPrincipal principal, UUID institutionId, UUID sessionId) {
         permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
-        AcademicSession session = academicSessionRepository.findByTenantIdAndAcademicSessionId(principal.tenantId(), sessionId)
-                .filter(value -> institutionId.equals(value.getInstitutionId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Academic session " + sessionId + " was not found"));
+        AcademicSession session = requireUsableSession(principal.tenantId(), institutionId, sessionId);
+        if (session.getInstitutionId() == null) {
+            // A shared year is current for every institution, so it needs the same tenant-level right as
+            // starting or closing it (MasterCalendarService.changeAcademicSessionStatus).
+            permissionEvaluatorService.authorize(principal, "CALENDAR_MASTER_SET", RbacScope.tenant(), RbacTarget.NONE);
+        }
         academicSessionRepository.clearCurrentInScope(principal.tenantId(), sessionId, principal.userAccountId());
         int updated = academicSessionRepository.setCurrentById(principal.tenantId(), sessionId, principal.userAccountId());
         if (updated < 1) {
@@ -1003,21 +1015,80 @@ public class StructureService {
         Section s = sectionRepository.findByTenantIdAndSectionId(principal.tenantId(), sectionId)
                 .filter(value -> institutionId.equals(value.getInstitutionId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Section " + sectionId + " was not found"));
-        return new SectionResponse(s.getSectionId(), s.getInstitutionId(), s.getAcademicSessionId(),
-                s.getSemesterId(), s.getClassId(), s.getSectionName(), s.getStatus(), s.getCapacity(), s.getClassTeacherUserId(), s.getRowVersion() == null ? 1 : s.getRowVersion());
+        return mapSection(s, currentMentors(principal.tenantId(), List.of(s)));
     }
 
     @Transactional(readOnly = true)
     public AcademicSessionResponse getAcademicSession(RbacPrincipal principal, UUID institutionId, UUID sessionId) {
         permissionEvaluatorService.authorize(principal, "STRUCTURE_MANAGE", structureScope(principal, institutionId), RbacTarget.NONE);
-        AcademicSession s = academicSessionRepository.findByTenantIdAndAcademicSessionId(principal.tenantId(), sessionId)
-                .filter(value -> institutionId.equals(value.getInstitutionId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Academic session " + sessionId + " was not found"));
+        AcademicSession s = requireUsableSession(principal.tenantId(), institutionId, sessionId);
         return new AcademicSessionResponse(s.getAcademicSessionId(), s.getTenantId(), s.getInstitutionId(),
                 s.getSessionLabel(), s.getStartDate(), s.getEndDate(), s.getAcademicYear(), s.getStatus(), s.getRowVersion(), s.isCurrent());
     }
 
+    private record Mentor(UUID staffAssignmentId, String name) {}
+
+    private SectionResponse mapSection(Section s, Map<UUID, Mentor> mentors) {
+        Mentor mentor = mentors.get(s.getSectionId());
+        return new SectionResponse(s.getSectionId(), s.getInstitutionId(), s.getAcademicSessionId(),
+                s.getSemesterId(), s.getClassId(), s.getSectionName(), s.getStatus(), s.getCapacity(),
+                s.getClassTeacherUserId(), s.getRowVersion() == null ? 1 : s.getRowVersion(),
+                mentor == null ? null : mentor.staffAssignmentId(), mentor == null ? null : mentor.name());
+    }
+
+    /**
+     * Current mentor per college (semester) section, in one query. School sections are never looked up.
+     * A row ended today still counts, so the open-ended (or latest) row is ordered first and wins.
+     */
+    private Map<UUID, Mentor> currentMentors(UUID tenantId, List<Section> sections) {
+        List<UUID> ids = sections.stream().filter(s -> s.getSemesterId() != null).map(Section::getSectionId).toList();
+        Map<UUID, Mentor> mentors = new HashMap<>();
+        if (jdbc == null || ids.isEmpty()) return mentors;
+        jdbc.query("SELECT m.section_id, m.staff_assignment_id, p.full_name FROM app.mentor_assignment m "
+                + "JOIN app.staff_assignment a ON a.tenant_id = m.tenant_id AND a.staff_assignment_id = m.staff_assignment_id "
+                + "JOIN app.staff_profile p ON p.tenant_id = a.tenant_id AND p.staff_profile_id = a.staff_profile_id "
+                + "WHERE m.tenant_id = ? AND m.effective_from <= CURRENT_DATE "
+                + "AND (m.effective_to IS NULL OR m.effective_to >= CURRENT_DATE) "
+                + "AND m.section_id IN (" + placeholders(ids.size()) + ") "
+                + "ORDER BY m.effective_to DESC NULLS FIRST, m.effective_from DESC, m.created_at DESC",
+                rs -> {
+                    mentors.putIfAbsent(rs.getObject("section_id", UUID.class),
+                            new Mentor(rs.getObject("staff_assignment_id", UUID.class), rs.getString("full_name")));
+                }, params(tenantId, ids));
+        return mentors;
+    }
+
+    /** HOD full name keyed by staff assignment id; only ACTIVE assignments are returned. */
+    private Map<UUID, String> hodNames(UUID tenantId, List<Department> departments) {
+        List<UUID> ids = departments.stream().map(Department::getHodStaffAssignmentId)
+                .filter(Objects::nonNull).distinct().toList();
+        Map<UUID, String> names = new HashMap<>();
+        if (jdbc == null || ids.isEmpty()) return names;
+        jdbc.query("SELECT a.staff_assignment_id, p.full_name FROM app.staff_assignment a "
+                + "JOIN app.staff_profile p ON p.tenant_id = a.tenant_id AND p.staff_profile_id = a.staff_profile_id "
+                + "WHERE a.tenant_id = ? AND a.status = 'ACTIVE' AND a.staff_assignment_id IN (" + placeholders(ids.size()) + ")",
+                rs -> {
+                    names.put(rs.getObject("staff_assignment_id", UUID.class), rs.getString("full_name"));
+                }, params(tenantId, ids));
+        return names;
+    }
+
+    private static String placeholders(int count) {
+        return String.join(",", Collections.nCopies(count, "?"));
+    }
+
+    private static Object[] params(UUID tenantId, List<UUID> ids) {
+        List<Object> params = new ArrayList<>();
+        params.add(tenantId);
+        params.addAll(ids);
+        return params.toArray();
+    }
+
     private DepartmentResponse mapDepartment(Department d) {
+        return mapDepartment(d, hodNames(d.getTenantId(), List.of(d)));
+    }
+
+    private DepartmentResponse mapDepartment(Department d, Map<UUID, String> hodNames) {
         return new DepartmentResponse(
                 d.getDepartmentId(),
                 d.getInstitutionId(),
@@ -1027,7 +1098,8 @@ public class StructureService {
                 d.getStatus(),
                 departmentRepository.countActiveFaculty(d.getTenantId(), d.getDepartmentId()),
                 departmentRepository.countCurrentStudents(d.getTenantId(), d.getDepartmentId()),
-                d.getRowVersion() == null ? 1 : d.getRowVersion());
+                d.getRowVersion() == null ? 1 : d.getRowVersion(),
+                d.getHodStaffAssignmentId() == null ? null : hodNames.get(d.getHodStaffAssignmentId()));
     }
 
     private ProgramResponse mapProgram(Program p) {
@@ -1052,6 +1124,17 @@ public class StructureService {
      * Principal at the target institution. Falls back to the institution scope only if the
      * evaluator gives none.
      */
+    /**
+     * An academic year this institution may use: its own, or one shared by the whole tenant (institution_id is
+     * null, the usual case for a standalone school). Another institution's year is refused.
+     */
+    private AcademicSession requireUsableSession(UUID tenantId, UUID institutionId, UUID sessionId) {
+        return academicSessionRepository.findByTenantIdAndAcademicSessionId(tenantId, sessionId)
+                .filter(s -> s.getInstitutionId() == null || institutionId.equals(s.getInstitutionId()))
+                .orElseThrow(() -> new ApiException(org.springframework.http.HttpStatus.NOT_FOUND, "REFERENCE_NOT_FOUND",
+                        "This academic year does not belong to this institution. Choose another academic year."));
+    }
+
     private RbacScope structureScope(RbacPrincipal principal, UUID institutionId) {
         return java.util.Objects.requireNonNullElse(
                 permissionEvaluatorService.targetScope(principal, institutionId, null),

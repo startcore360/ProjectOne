@@ -50,6 +50,39 @@ public class ExaminationController {
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/schedules/{scheduleId}/invigilators/{staffUserId}")
+    public ResponseEntity<Void> removeInvigilator(@PathVariable UUID tenantId, @PathVariable UUID scheduleId,
+            @PathVariable UUID staffUserId, Authentication auth) {
+        service.removeInvigilator(tenantId, principal(auth, tenantId), scheduleId, staffUserId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/cycles/{cycleId}")
+    public Map<String, Object> updateCycle(@PathVariable UUID tenantId, @PathVariable UUID cycleId,
+            @RequestBody ExaminationService.ExamCycleUpdateRequest request, Authentication auth) {
+        return service.updateCycle(tenantId, principal(auth, tenantId), cycleId, request);
+    }
+
+    @DeleteMapping("/cycles/{cycleId}")
+    public ResponseEntity<Void> deleteCycle(@PathVariable UUID tenantId, @PathVariable UUID cycleId,
+            @RequestParam(required = false) Integer rowVersion, Authentication auth) {
+        service.deleteCycle(tenantId, principal(auth, tenantId), cycleId, rowVersion);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/schedules/{scheduleId}")
+    public Map<String, Object> updateSchedule(@PathVariable UUID tenantId, @PathVariable UUID scheduleId,
+            @RequestBody ExaminationService.ExamScheduleUpdateRequest request, Authentication auth) {
+        return service.updateSchedule(tenantId, principal(auth, tenantId), scheduleId, request);
+    }
+
+    @DeleteMapping("/schedules/{scheduleId}")
+    public ResponseEntity<Void> deleteSchedule(@PathVariable UUID tenantId, @PathVariable UUID scheduleId,
+            @RequestParam(required = false) Integer rowVersion, Authentication auth) {
+        service.deleteSchedule(tenantId, principal(auth, tenantId), scheduleId, rowVersion);
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/cycles")
     public List<Map<String,Object>> cycles(@PathVariable UUID tenantId,@RequestParam UUID institutionId,Authentication auth) {
         return service.cycles(tenantId,principal(auth,tenantId),institutionId);

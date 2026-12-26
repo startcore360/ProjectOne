@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { tenantNavigation } from "../layout/navigationConfig";
 import { TENANT_ROUTE_ACTIONS } from "./tenantRouteActions";
 
 describe("tenant route action coverage", () => {
@@ -18,5 +19,11 @@ describe("tenant route action coverage", () => {
     expect(TENANT_ROUTE_ACTIONS.mentorAssignment).toEqual(["MENTOR_ASSIGN"]);
     expect(TENANT_ROUTE_ACTIONS.classTeacherAssignment).toEqual(["CLASS_TEACHER_ASSIGN"]);
     expect(TENANT_ROUTE_ACTIONS.academicGovernance).toContain("PROMOTION_RUN");
+  });
+
+  it("keeps whole-school Reports to leadership: the own-scope reports right teachers hold does not open it (BUG-03)", () => {
+    expect(TENANT_ROUTE_ACTIONS.reports).toEqual(["USAGE_ANALYTICS_VIEW"]);
+    const link = tenantNavigation("school").find((item) => item.to === "/executive-dashboard");
+    expect(link?.anyOf).toEqual(["USAGE_ANALYTICS_VIEW"]);
   });
 });

@@ -12,6 +12,8 @@ export type StudentRow = {
   programId?: string;
   batchId?: string;
   sectionId?: string;
+  /** Class and section, or program, semester and section; sent by the server with the student. */
+  classLabel?: string | null;
   rollNumber?: string;
   photoFileId?: string;
 };

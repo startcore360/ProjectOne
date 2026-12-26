@@ -83,7 +83,8 @@ $bankKeyMatch = Get-Content $envFile | Select-String '^DEV_BANK_ACCOUNT_KEY=(.*)
 if (-not $bankKeyMatch) {
     $keyBytes = New-Object byte[] 32
     [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($keyBytes)
-    Add-Content -Path $envFile -Value ("DEV_BANK_ACCOUNT_KEY=" + [Convert]::ToBase64String($keyBytes))
+    # Leading newline: provision-edu-app.ps1 leaves the file without one, so the key was joined onto the line before it.
+    Add-Content -Path $envFile -Value ("`nDEV_BANK_ACCOUNT_KEY=" + [Convert]::ToBase64String($keyBytes))
     $bankKeyMatch = Get-Content $envFile | Select-String '^DEV_BANK_ACCOUNT_KEY=(.*)$'
 }
 $devBankKey = $bankKeyMatch.Matches[0].Groups[1].Value

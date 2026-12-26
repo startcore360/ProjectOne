@@ -25,7 +25,8 @@ public record StaffImportDetails(
         String dateOfBirth, String gender, String bloodGroup, String fatherOrSpouseName, String maritalStatus,
         String nationality, String personalEmail, String alternateMobile, String addressLine1, String addressLine2,
         String city, String state, String postalCode, String country, String idLast4, String emergencyContactName,
-        String emergencyContactRelationship, String emergencyContactMobile, String allergies, String medicalNote) {
+        String emergencyContactRelationship, String emergencyContactMobile, String allergies, String medicalNote,
+        String staffCategory) {
 
     /** Column name, then a short note for the instructions sheet. Order is the order in the template. */
     public static final List<Map.Entry<String, String>> COLUMNS = List.of(
@@ -48,7 +49,18 @@ public record StaffImportDetails(
             Map.entry("emergencyContactRelationship", "For example Spouse, Father, Sister."),
             Map.entry("emergencyContactMobile", "10 digits such as 9876543210, or with country code such as +919876543210. Needs the name too."),
             Map.entry("allergies", "Optional. Only what the school needs to know."),
-            Map.entry("medicalNote", "Optional. Only what the school needs to know."));
+            Map.entry("medicalNote", "Optional. Only what the school needs to know."),
+            Map.entry("staffCategory", "Teaching, Non-teaching or Contract. Used for leave and salary rules. Leave empty to set it from the role."));
+
+    /** Dropdown words for the staff category (DOC-6). */
+    public static final List<String> CATEGORIES = List.of("Teaching", "Non-teaching", "Contract");
+
+    /** TEACHING, NON_TEACHING or CONTRACT; null when empty or not one of them. */
+    public String categoryCode() {
+        if (blank(staffCategory)) return null;
+        String code = staffCategory.trim().toUpperCase(Locale.ROOT).replaceAll("[\\s_-]+", "_");
+        return List.of("TEACHING", "NON_TEACHING", "CONTRACT").contains(code) ? code : null;
+    }
 
     /** Dropdown words in the Excel template; PersonValues turns each into the stored value. */
     public static final List<String> GENDERS = com.edu360.api.identity.PersonValues.GENDER_WORDS;
@@ -68,7 +80,7 @@ public record StaffImportDetails(
                 get.apply("addressLine2"), get.apply("city"), get.apply("state"), get.apply("postalCode"),
                 get.apply("country"), get.apply("idLast4"), get.apply("emergencyContactName"),
                 get.apply("emergencyContactRelationship"), get.apply("emergencyContactMobile"),
-                get.apply("allergies"), get.apply("medicalNote"));
+                get.apply("allergies"), get.apply("medicalNote"), get.apply("staffCategory"));
     }
 
     /** Problems in plain words; empty when the row is fine. */
@@ -86,6 +98,8 @@ public record StaffImportDetails(
             issue(issues, "bloodGroup", "INVALID_CHOICE", "Blood group '" + bloodGroup.trim() + "' is not one we can save. " + com.edu360.api.identity.PersonValues.BLOOD_GROUP_HELP);
         if (!com.edu360.api.identity.PersonValues.isMaritalStatus(maritalStatus))
             issue(issues, "maritalStatus", "INVALID_CHOICE", "Marital status '" + maritalStatus.trim() + "' is not one we can save. " + com.edu360.api.identity.PersonValues.MARITAL_HELP);
+        if (!blank(staffCategory) && categoryCode() == null)
+            issue(issues, "staffCategory", "INVALID_CHOICE", "Staff category '" + staffCategory.trim() + "' is not one we know. Use Teaching, Non-teaching or Contract, or leave it empty.");
         length(issues, "fatherOrSpouseName", fatherOrSpouseName, 150);
         length(issues, "nationality", nationality, 80);
         length(issues, "addressLine1", addressLine1, 200);

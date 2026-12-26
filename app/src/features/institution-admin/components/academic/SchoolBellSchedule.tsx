@@ -25,6 +25,7 @@ import {
   MAX_BREAKS,
   MAX_PERIODS,
   addRow,
+  answersFromRows,
   buildRows,
   computeSlots,
   defaultBreak,
@@ -119,6 +120,8 @@ export function SchoolBellSchedule({
   const [editing, setEditing] = useState<PeriodStructureItem | null>(null);
   const [start, setStart] = useState(DEFAULT_START);
   const [answers, setAnswers] = useState<BellAnswers>(DEFAULT_ANSWERS);
+  // The answers the list was last built from (or loaded with). Different from `answers` = not in the list yet.
+  const [appliedAnswers, setAppliedAnswers] = useState<BellAnswers>(DEFAULT_ANSWERS);
   const [rows, setRows] = useState<BellRow[]>(() => buildRows(DEFAULT_ANSWERS));
   const [name, setName] = useState("School day");
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
@@ -132,7 +135,10 @@ export function SchoolBellSchedule({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [copyPlan, setCopyPlan] = useState<{ copied: string[]; skipped: string[] } | null>(null);
 
-  const answerErrors = validateAnswers(answers);
+  const answersWaiting = JSON.stringify(answers) !== JSON.stringify(appliedAnswers);
+  // Only changed answers are judged: a saved day may hold values the quick questions do not allow.
+  const answerErrors = answersWaiting ? validateAnswers(answers) : {};
+  const answersWrong = Object.keys(answerErrors).length > 0;
   const dayErrors = validateDay(start, rows);
   const slots = useMemo(() => computeSlots(start, rows), [start, rows]);
   const summary = summarize(start, rows);
@@ -145,6 +151,7 @@ export function SchoolBellSchedule({
     setAnswers(next);
     if (!customized && Object.keys(validateAnswers(next)).length === 0) {
       setRows(buildRows(next));
+      setAppliedAnswers(next);
       setOpenRow(null);
     }
   };
@@ -167,10 +174,17 @@ export function SchoolBellSchedule({
   };
 
   const rebuild = () => {
-    if (Object.keys(answerErrors).length > 0) return;
+    if (Object.keys(validateAnswers(answers)).length > 0) return;
     setRows(buildRows(answers));
+    setAppliedAnswers(answers);
     setCustomized(false);
     setOpenRow(null);
+    setFieldErrors({});
+  };
+
+  /** Forget the changed answers and leave the list as it is. */
+  const keepList = () => {
+    setAnswers(appliedAnswers);
     setFieldErrors({});
   };
 
@@ -178,6 +192,7 @@ export function SchoolBellSchedule({
     setEditing(null);
     setStart(DEFAULT_START);
     setAnswers(DEFAULT_ANSWERS);
+    setAppliedAnswers(DEFAULT_ANSWERS);
     setRows(buildRows(DEFAULT_ANSWERS));
     setCustomized(false);
     setOpenRow(null);
@@ -192,6 +207,9 @@ export function SchoolBellSchedule({
     setEditing(item);
     setStart(loaded.start);
     setRows(loaded.rows);
+    const current = answersFromRows(loaded.rows);
+    setAnswers(current);
+    setAppliedAnswers(current);
     setCustomized(true);
     setOpenRow(null);
     setName(item.name);
@@ -203,6 +221,9 @@ export function SchoolBellSchedule({
 
   const save = async () => {
     const problems: Record<string, string> = { ...dayErrors };
+    if (answersWrong) problems.answers = "Not saved. Correct the answers marked in red first.";
+    else if (answersWaiting)
+      problems.answers = "Not saved. Your new answers are not in the list yet. Rebuild the list, or keep it as it is.";
     if (!name.trim() || name.trim().length < 2) problems.name = "Give this schedule a name, for example School day.";
     if (days.length === 0) problems.days = "Choose at least one school day.";
     if (!editing && classIds.length === 0) problems.classes = "Choose at least one class.";
@@ -573,10 +594,21 @@ export function SchoolBellSchedule({
                   </h3>
                   {customized && (
                     <div className="bell__custom">
-                      <span>You changed the list by hand.</span>
-                      <button type="button" onClick={rebuild} disabled={Object.keys(answerErrors).length > 0}>
+                      <span>
+                        {answersWaiting
+                          ? "Your new answers are not in the list yet."
+                          : editing
+                            ? "Changed answers reach the list only when you rebuild it."
+                            : "You changed the list by hand."}
+                      </span>
+                      <button type="button" onClick={rebuild} disabled={answersWrong}>
                         Rebuild from the answers
                       </button>
+                      {answersWaiting && (
+                        <button type="button" onClick={keepList}>
+                          Keep the list as it is
+                        </button>
+                      )}
                     </div>
                   )}
                   {(fieldErrors.rows ?? dayErrors.rows) && (
@@ -663,6 +695,11 @@ export function SchoolBellSchedule({
                 </aside>
               </div>
 
+              {fieldErrors.answers && answersWaiting && (
+                <div className="bell__save-error">
+                  <Notice tone="danger" inline>{fieldErrors.answers}</Notice>
+                </div>
+              )}
               <div className="bell__actions">
                 {editing && (
                   <Button type="button" variant="secondary" onClick={resetEditor} disabled={busy}>

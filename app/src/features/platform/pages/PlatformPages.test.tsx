@@ -134,7 +134,7 @@ describe("Sprint 1 platform screens", () => {
       }
       return Promise.resolve({ data: [] });
     });
-    renderWithStore(<PlatformOverviewPage />, "BILLING_MANAGER");
+    renderWithStore(<MemoryRouter><PlatformOverviewPage /></MemoryRouter>, "BILLING_MANAGER");
 
     expect(screen.getByRole("heading", { name: "Billing Manager dashboard" })).toBeInTheDocument();
     await waitFor(() => expect(mockedApi.get).toHaveBeenCalledWith("/platform/invoices/overdue"));
@@ -146,7 +146,7 @@ describe("Sprint 1 platform screens", () => {
   });
 
   it("renders the DPO workspace without calling unrelated admin endpoints", async () => {
-    renderWithStore(<PlatformOverviewPage />, "DATA_PROTECTION_OFFICER");
+    renderWithStore(<MemoryRouter><PlatformOverviewPage /></MemoryRouter>, "DATA_PROTECTION_OFFICER");
     expect(await screen.findByText(/Data protection workspace/)).toBeInTheDocument();
     expect(mockedApi.get).not.toHaveBeenCalledWith(expect.stringContaining("/platform/tenants"));
     expect(mockedApi.get).not.toHaveBeenCalledWith("/platform/platform-users");
@@ -294,6 +294,22 @@ describe("Sprint 1 platform screens", () => {
         backupRetentionDays: 30,
       }), expect.objectContaining({ headers: expect.objectContaining({ "Idempotency-Key": expect.any(String) }) }));
     });
+  });
+
+  it("shows subdomain and retention problems together, under their fields, before anything is sent", async () => {
+    mockedApi.get.mockImplementation((url: string) => Promise.resolve({ data: url === "/platform/plans" ? [{ planId: "plan-1", planName: "Standard trial", pricingType: "PER_STUDENT_YEAR", priceAmount: 499, currencyCode: "INR", status: "ACTIVE" }] : [] }));
+    renderWithStore(<MemoryRouter><TenantsPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: /Create trial tenant/i }));
+    await screen.findByRole("option", { name: /Standard trial/ });
+    fireEvent.change(screen.getByLabelText(/Assigned subdomain/i), { target: { value: "bad sub!" } });
+    fireEvent.change(screen.getByLabelText(/Data retention \(months\)/i), { target: { value: "241" } });
+    fireEvent.change(screen.getByLabelText(/Backup retention \(days\)/i), { target: { value: "6" } });
+    mockedApi.post.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: /Submit & create tenant/i }));
+    expect(document.getElementById("tenant-subdomain-error")).toHaveTextContent(/Use 3 to 63/);
+    expect(document.getElementById("tenant-retention-months-error")).toHaveTextContent(/between 1 and 240 months/);
+    expect(document.getElementById("tenant-backup-retention-days-error")).toHaveTextContent(/between 7 and 3650 days/);
+    expect(mockedApi.post).not.toHaveBeenCalled();
   });
 
   it("does not ask for the first user's role: the first user is always the Admin", async () => {

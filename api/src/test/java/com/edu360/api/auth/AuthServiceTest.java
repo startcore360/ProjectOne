@@ -111,7 +111,8 @@ class AuthServiceTest {
                 auditLogService, userRoleAssignmentRepository, roleDefinitionRepository, fileObjectRepository,
                 sessionService,
                 new PasswordPolicyService(new com.edu360.api.platformops.security.SecurityPolicyService(null)),
-                new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository, userRoleAssignmentRepository, roleDefinitionRepository),
+                new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository, userRoleAssignmentRepository, roleDefinitionRepository,
+                        new com.edu360.api.platformops.security.SecurityPolicyService(null)),
                 realmSecurityService,
                 new com.edu360.api.platformops.security.SecurityPolicyService(null),
                 studentLoginLookup);
@@ -329,7 +330,7 @@ class AuthServiceTest {
         UserAccount account = account("teacher1@abc.test", null);
         when(tenantUserLookup.resolveActiveUser(tenant, REALM, "kc-subject"))
                 .thenReturn(new TenantUserLookup.ResolvedUser(account, link(UsernameKind.EMAIL)));
-        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                 TENANT_ID, USER_ACCOUNT_ID, "PROFILE_PHOTO", "ACTIVE", "CLEAN"))
                 .thenReturn(Optional.of(FileObject.builder().id(new FileObjectId(TENANT_ID, UUID.randomUUID())).build()));
 

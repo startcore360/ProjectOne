@@ -5,6 +5,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -237,9 +238,11 @@ public class EventNotificationJob {
     private int results(UUID t, UUID actor) {
         int n = 0;
         for (var r : jdbc.queryForList("""
-                SELECT rp.result_publication_id, rp.institution_id, rp.section_id, e.exam_name
+                SELECT rp.result_publication_id, rp.institution_id, rp.section_id,
+                       COALESCE(e.exam_name, ec.cycle_name) AS exam_name
                   FROM app.result_publication rp
                   LEFT JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
+                  LEFT JOIN app.exam_cycle ec ON ec.tenant_id=rp.tenant_id AND ec.exam_cycle_id=rp.exam_cycle_id
                  WHERE rp.tenant_id=? AND rp.status='PUBLISHED' AND rp.published_at > now() - interval '3 days'
                  ORDER BY rp.published_at LIMIT 100
                 """, t)) {
@@ -247,17 +250,38 @@ public class EventNotificationJob {
             UUID inst = (UUID) r.get("institution_id");
             UUID section = (UUID) r.get("section_id");
             String exam = r.get("exam_name") == null ? "your exam" : (String) r.get("exam_name");
+            Map<UUID, String> children = childrenByGuardian(t, inst, section);
             Set<UUID> to = new LinkedHashSet<>(section != null
                     ? studentsAndGuardiansOfSection(t, section)
                     : concat(studentsOfInstitution(t, inst), guardiansOfInstitution(t, inst)));
             for (UUID user : cap(to)) {
                 notifier.notify(t, user, inst, "RESULT_PUBLISHED", "Results published: " + exam,
-                        "Results are now available. Open Results to see them.", "RESULT_PUBLICATION", id,
+                        children.containsKey(user) ? "Results are ready for " + children.get(user) + ". Open Results to see them."
+                                : "Your results are ready. Open Results to see them.", "RESULT_PUBLICATION", id,
                         actor, "NORMAL", "result-" + id + "-" + user);
                 n++;
             }
         }
         return n;
+    }
+
+    /** EX-22: each guardian's own children in the published class (or institution), for the message text. */
+    private Map<UUID, String> childrenByGuardian(UUID t, UUID institution, UUID section) {
+        Map<UUID, String> names = new java.util.HashMap<>();
+        for (var r : jdbc.queryForList("""
+                SELECT gp.user_account_id, string_agg(DISTINCT sp.full_name, ' and ') AS children
+                  FROM app.student_enrollment e
+                  JOIN app.student_profile sp ON sp.tenant_id=e.tenant_id AND sp.student_profile_id=e.student_profile_id
+                  JOIN app.student_guardian_link l ON l.tenant_id=e.tenant_id AND l.student_profile_id=e.student_profile_id
+                   AND l.status='ACTIVE'
+                  JOIN app.guardian_profile gp ON gp.tenant_id=l.tenant_id AND gp.guardian_profile_id=l.guardian_profile_id
+                 WHERE e.tenant_id=? AND e.institution_id=? AND e.outcome='IN_PROGRESS' AND gp.user_account_id IS NOT NULL
+                   AND (?::uuid IS NULL OR e.section_id=?::uuid)
+                 GROUP BY gp.user_account_id
+                """, t, institution, section, section)) {
+            names.put((UUID) r.get("user_account_id"), (String) r.get("children"));
+        }
+        return names;
     }
 
     // ---- fees and payments ---------------------------------------------------------------------------------

@@ -86,6 +86,8 @@ public class ApprovalInboxService {
     private ApprovalNotifier approvalNotifier;
     @Autowired(required = false)
     private com.edu360.api.tenant.StandaloneSchoolPolicy standaloneSchoolPolicy;
+    @Autowired(required = false)
+    private com.edu360.api.tenant.StandaloneCollegePolicy standaloneCollegePolicy;
 
     public ApprovalInboxService(
             ApprovalRequestRepository approvalRequestRepository,
@@ -175,7 +177,8 @@ public class ApprovalInboxService {
                 continue;
             }
             RbacPrincipal rbac = new RbacPrincipal(tenantId, checkedUser);
-            if (!permissionEvaluatorService.can(rbac, action, approvalScope(rbac, req),
+            if (!isAssignedClassTeacher(tenantId, userId, req, step, route.get())
+                    && !permissionEvaluatorService.can(rbac, action, approvalScope(rbac, req),
                     RbacTarget.of(req.getRequestedByUserId())).allowed()) {
                 continue;
             }
@@ -212,6 +215,69 @@ public class ApprovalInboxService {
             throw notFound(approvalRequestId);
         }
         return toSummaryDto(request, steps);
+    }
+
+    /**
+     * EX-28 (decided 25 Dec 2026): being assigned as class teacher is enough to review that section's marks; the
+     * CLASS_TEACHER role is not needed as well. This covers one step only: the class teacher step of a school marks
+     * request that names this caller, who must still be that section's class teacher and not the person who sent it.
+     */
+    private boolean isAssignedClassTeacher(UUID tenantId, UUID userId, ApprovalRequest request, ApprovalStep step,
+            ApprovalRouting.Route route) {
+        if (isAssignedStudentLeavePost(tenantId, userId, request, step, route)) {
+            return true;
+        }
+        if (jdbcTemplate == null || route.via() != ApprovalRouting.Via.USER || !userId.equals(step.getApproverUserId())
+                || userId.equals(request.getRequestedByUserId())
+                || !SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode())
+                || !"CLASS_TEACHER".equalsIgnoreCase(step.getApproverRoleCode())) {
+            return false;
+        }
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                  SELECT 1 FROM app.exam_paper_submission ps
+                    JOIN app.class_teacher_assignment cta ON cta.tenant_id=ps.tenant_id AND cta.section_id=ps.section_id
+                     AND cta.effective_to IS NULL
+                    JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
+                     AND sa.status='ACTIVE'
+                    JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                     AND sp.employment_status='ACTIVE'
+                   WHERE ps.tenant_id=? AND ps.exam_paper_submission_id=? AND sp.user_account_id=?)
+                """, Boolean.class, tenantId, request.getSubjectId(), userId));
+    }
+
+    /**
+     * Student leave (migration 164): the mentor step (college) and the class teacher step (school) name one person.
+     * As with EX-28, holding that post for the student's section is enough - no role grant is needed as well - but
+     * only for the named person, who must still hold the post today and must not be the person who applied.
+     */
+    private boolean isAssignedStudentLeavePost(UUID tenantId, UUID userId, ApprovalRequest request, ApprovalStep step,
+            ApprovalRouting.Route route) {
+        if (jdbcTemplate == null || route.via() != ApprovalRouting.Via.USER || !userId.equals(step.getApproverUserId())
+                || userId.equals(request.getRequestedByUserId())
+                || !com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) {
+            return false;
+        }
+        String table;
+        if (com.edu360.api.studentleave.StudentLeaveChain.MENTOR.equalsIgnoreCase(step.getApproverRoleCode())) {
+            table = "app.mentor_assignment";
+        } else if (com.edu360.api.studentleave.StudentLeaveChain.CLASS_TEACHER.equalsIgnoreCase(step.getApproverRoleCode())) {
+            table = "app.class_teacher_assignment";
+        } else {
+            return false;
+        }
+        return Boolean.TRUE.equals(jdbcTemplate.queryForObject("""
+                SELECT EXISTS (
+                  SELECT 1 FROM app.leave_request lr
+                    JOIN app.student_enrollment e ON e.tenant_id=lr.tenant_id AND e.enrollment_id=lr.for_enrollment_id
+                    JOIN %s pa ON pa.tenant_id=e.tenant_id AND pa.section_id=e.section_id
+                     AND pa.effective_from<=current_date AND (pa.effective_to IS NULL OR pa.effective_to>=current_date)
+                    JOIN app.staff_assignment sa ON sa.tenant_id=pa.tenant_id AND sa.staff_assignment_id=pa.staff_assignment_id
+                     AND sa.status='ACTIVE'
+                    JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                     AND sp.employment_status='ACTIVE'
+                   WHERE lr.tenant_id=? AND lr.leave_request_id=? AND sp.user_account_id=?)
+                """.formatted(table), Boolean.class, tenantId, request.getSubjectId(), userId));
     }
 
     /** The one pending request of a process for a subject, if any. */
@@ -308,8 +374,10 @@ public class ApprovalInboxService {
         // exact matching still applies, so an HOD of another department is denied.
         UUID checked = route.via() == ApprovalRouting.Via.DELEGATION ? route.delegatorUserId() : userId;
         RbacPrincipal rbac = new RbacPrincipal(tenantId, checked);
-        permissionEvaluatorService.authorize(rbac, action, approvalScope(rbac, request),
-                RbacTarget.of(request.getRequestedByUserId()));
+        if (!isAssignedClassTeacher(tenantId, userId, request, step, route)) {
+            permissionEvaluatorService.authorize(rbac, action, approvalScope(rbac, request),
+                    RbacTarget.of(request.getRequestedByUserId()));
+        }
 
         Instant now = Instant.now();
         step.setDecision(decision);
@@ -451,11 +519,17 @@ public class ApprovalInboxService {
                 .findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, approvalRequestId));
     }
 
-    /** Standalone school only: tell the next approver, or the requester when it is finally decided. */
+    /** Standalone school or standalone college only: tell the next approver, or the requester when it is finally decided. */
     private void notifyStandaloneSchool(UUID tenantId, ApprovalRequest request, String outcome, UUID decidedBy,
             String remark) {
-        if (approvalNotifier == null || standaloneSchoolPolicy == null
-                || !standaloneSchoolPolicy.isStandaloneSchool(tenantId)) {
+        if (com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) {
+            notifyStudentLeave(tenantId, request, outcome, decidedBy, remark);
+            return;
+        }
+        boolean school = standaloneSchoolPolicy != null && standaloneSchoolPolicy.isStandaloneSchool(tenantId);
+        boolean college = !school && standaloneCollegePolicy != null
+                && standaloneCollegePolicy.isStandaloneCollege(tenantId);
+        if (approvalNotifier == null || (!school && !college)) {
             return;
         }
         UUID requestId = request.getId().getApprovalRequestId();
@@ -469,6 +543,24 @@ public class ApprovalInboxService {
             approvalNotifier.notifyRequester(tenantId, request.getInstitutionId(), requestId,
                     request.getProcessCode(), request.getRequestedByUserId(), decidedBy,
                     "APPROVED".equals(outcome), remark);
+        }
+    }
+
+    /**
+     * Student leave, every tenant type: the next approver (the named mentor / HOD / class teacher, or the
+     * Principal role) when it moves on, the student or parent who applied when it is decided.
+     */
+    private void notifyStudentLeave(UUID tenantId, ApprovalRequest request, String outcome, UUID decidedBy, String remark) {
+        if (approvalNotifier == null) {
+            return;
+        }
+        UUID requestId = request.getId().getApprovalRequestId();
+        if ("IN_PROGRESS".equals(outcome)) {
+            approvalStepRepository.findByIdTenantIdAndApprovalRequestIdAndStepNo(tenantId, requestId, request.getCurrentStepNo())
+                    .ifPresent(next -> approvalNotifier.notifyStep(tenantId, request, next));
+        } else if ("APPROVED".equals(outcome) || "REJECTED".equals(outcome)) {
+            approvalNotifier.notifyRequester(tenantId, request.getInstitutionId(), requestId, request.getProcessCode(),
+                    request.getRequestedByUserId(), decidedBy, "APPROVED".equals(outcome), remark);
         }
     }
 
@@ -500,6 +592,11 @@ public class ApprovalInboxService {
         }
         if ("EXAM_TIMETABLE".equalsIgnoreCase(processCode)) {
             return "EXAM_SCHEDULE_APPROVE";
+        }
+        if (com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(processCode)) {
+            // Read access / bulk eligibility for the request as a whole: the Principal's approval right. Each
+            // step is resolved to its own action below (mentor, HOD, class teacher, Principal).
+            return "STUDENT_LEAVE_APPROVE_PRINCIPAL";
         }
         if (SCHOOL_MARKS_PROCESS.equalsIgnoreCase(processCode)) {
             // The request as a whole (bulk eligibility, read access) needs the Principal's approval right;
@@ -562,6 +659,11 @@ public class ApprovalInboxService {
             // D1 §7 school marks: step 1 the Class Teacher reviews, step 2 the School Principal approves.
             return "CLASS_TEACHER".equalsIgnoreCase(step.getApproverRoleCode())
                     ? "MARKS_REVIEW_CLASS_TEACHER" : "MARKS_APPROVE_PRINCIPAL";
+        }
+        if (request != null && step != null
+                && com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) {
+            // D2 actions 120-123: mentor, HOD, class teacher, Principal; an unknown step role denies (null).
+            return com.edu360.api.studentleave.StudentLeaveChain.actionFor(step.getApproverRoleCode());
         }
         if (request == null || step == null || !isStaffLeaveApproval(request)) {
             return resolveApprovalAction(request);
@@ -660,6 +762,7 @@ public class ApprovalInboxService {
         return "EXAM_TIMETABLE".equalsIgnoreCase(request.getProcessCode())
                 || SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode())
                 || isAttendanceProcess(request) || isStaffLeaveApproval(request)
+                || com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())
                 || isStaffAttendanceCheckinReview(request)
                 || ("CONCESSION".equalsIgnoreCase(request.getProcessCode()) && "CONCESSION".equalsIgnoreCase(request.getSubjectType()))
                 || ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getProcessCode()) && "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType()))
@@ -704,6 +807,9 @@ public class ApprovalInboxService {
         if (jdbcTemplate == null || request == null || request.getSubjectId() == null) return null;
         UUID tenantId=request.getId().getTenantId();
         try {
+            if (FeeStructureApprovalReader.SUBJECT_TYPE.equalsIgnoreCase(request.getSubjectType())) {
+                return FeeStructureApprovalReader.display(jdbcTemplate, tenantId, request.getSubjectId());
+            }
             if ("EXAM_PAPER_SUBMISSION".equalsIgnoreCase(request.getSubjectType())) {
                 List<String> paper = jdbcTemplate.query("""
                     SELECT CONCAT('Marks · ',COALESCE(sub.subject_name,'Subject'),' · ',
@@ -772,6 +878,30 @@ public class ApprovalInboxService {
                     """,String.class,tenantId,request.getSubjectId(),tenantId,request.getSubjectId());
             }
             if ("LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())
+                    && com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) {
+                // Student leave: who, which class or semester, the dates, the school days and the reason.
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Student leave · ', sp.full_name, ' · ',
+                           COALESCE(sc.class_name || '-' || sec.section_name,
+                                    NULLIF(concat_ws(' · ', pr.program_name, sm.label, sec.section_name), ''), 'Section'),
+                           ' · ', to_char(lr.start_date,'DD Mon YYYY'),
+                           CASE WHEN lr.end_date <> lr.start_date
+                                THEN CONCAT(' to ', to_char(lr.end_date,'DD Mon YYYY')) ELSE '' END,
+                           ' · ', lr.days_counted, ' day(s)',
+                           CASE WHEN lr.unit='HALF_DAY' THEN ' (half day)' ELSE '' END,
+                           ' · Reason: ', left(lr.reason, 300))
+                      FROM app.leave_request lr
+                      JOIN app.student_enrollment e ON e.tenant_id=lr.tenant_id AND e.enrollment_id=lr.for_enrollment_id
+                      JOIN app.student_profile sp ON sp.tenant_id=e.tenant_id AND sp.student_profile_id=e.student_profile_id
+                      LEFT JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id
+                      LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+                      LEFT JOIN app.semester sm ON sm.tenant_id=sec.tenant_id AND sm.semester_id=sec.semester_id
+                      LEFT JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.program_year_id=sm.program_year_id
+                      LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+                     WHERE lr.tenant_id=? AND lr.leave_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())
                     || "STAFF_LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
                 // UX-22: show what is being approved - who, which leave, the dates, the days and the reason.
                 return jdbcTemplate.queryForObject("""
@@ -829,8 +959,9 @@ public class ApprovalInboxService {
                 return jdbcTemplate.queryForObject("""
                     SELECT CONCAT('Exam timetable · ',c.cycle_name,' · ',to_char(c.start_date,'DD Mon'),' to ',
                            to_char(c.end_date,'DD Mon YYYY'),' · ',
-                           (SELECT count(*) FROM app.exam_schedule s WHERE s.tenant_id=c.tenant_id
-                              AND s.exam_cycle_id=c.exam_cycle_id),' papers')
+                           (SELECT CONCAT(count(*),CASE WHEN count(*)=1 THEN ' paper' ELSE ' papers' END)
+                              FROM app.exam_schedule s WHERE s.tenant_id=c.tenant_id
+                              AND s.exam_cycle_id=c.exam_cycle_id))
                       FROM app.exam_cycle c WHERE c.tenant_id=? AND c.exam_cycle_id=?
                     """,String.class,tenantId,request.getSubjectId());
             }
@@ -918,7 +1049,34 @@ public class ApprovalInboxService {
             }
         }
         return new ApprovalSummaryDto.SubjectRef(request.getSubjectType(), request.getSubjectId(),
-                subjectDisplay(request), documentFileId, documentScanStatus);
+                subjectDisplay(request), documentFileId, documentScanStatus, feeStructure(request),
+                examDetail(request, ExamApprovalReader.TIMETABLE_SUBJECT, ExamApprovalReader::timetable),
+                examDetail(request, ExamApprovalReader.MARKS_SUBJECT, ExamApprovalReader::marks));
+    }
+
+    /** BUG-05: the charges behind a fee request; null when it is another kind of request or cannot be read. */
+    private ApprovalSummaryDto.FeeStructureDetail feeStructure(ApprovalRequest request) {
+        if (jdbcTemplate == null || request.getSubjectId() == null
+                || !FeeStructureApprovalReader.SUBJECT_TYPE.equalsIgnoreCase(request.getSubjectType())) return null;
+        try {
+            return FeeStructureApprovalReader.detail(jdbcTemplate, request.getId().getTenantId(), request.getSubjectId());
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("Fee details could not be read for approval request {}", request.getId().getApprovalRequestId(), e);
+            return null;
+        }
+    }
+
+    private interface DetailReader<T> { T read(JdbcTemplate jdbc, UUID tenantId, UUID subjectId); }
+
+    /** EX-11 / EX-17: the papers or marks behind an exam request; null when it is another kind or cannot be read. */
+    private <T> T examDetail(ApprovalRequest request, String subjectType, DetailReader<T> reader) {
+        if (jdbcTemplate == null || request.getSubjectId() == null || !subjectType.equalsIgnoreCase(request.getSubjectType())) return null;
+        try {
+            return reader.read(jdbcTemplate, request.getId().getTenantId(), request.getSubjectId());
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("Exam details could not be read for approval request {}", request.getId().getApprovalRequestId(), e);
+            return null;
+        }
     }
 
     private ApprovalSummaryDto toSummaryDto(ApprovalRequest request, List<ApprovalStep> steps) {

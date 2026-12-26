@@ -118,7 +118,84 @@ class ClassTeacherAssignmentServiceTest {
 
         service().assignClassTeacher(principal, SECTION_ID, "\"1\"", new ClassTeacherAssignRequest(STAFF_ASSIGNMENT_ID));
 
-        assertThat(current.getEffectiveTo()).isEqualTo(LocalDate.now(TenantClock.DEFAULT_ZONE));
+        // Readers count effective_to as a day still held, so the old teacher ends the day before the new one starts.
+        assertThat(current.getEffectiveTo()).isEqualTo(LocalDate.now(TenantClock.DEFAULT_ZONE).minusDays(1));
+        // EX-26: the old row must reach the database before the new one, or the one-open-row index refuses it.
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(classTeacherAssignmentRepository);
+        order.verify(classTeacherAssignmentRepository).saveAndFlush(current);
+        order.verify(classTeacherAssignmentRepository).save(any(ClassTeacherAssignment.class));
+    }
+
+    private ClassTeacherAssignment openSince(LocalDate from, UUID staffAssignmentId) {
+        ClassTeacherAssignment current = new ClassTeacherAssignment();
+        current.setClassTeacherAssignmentId(UUID.randomUUID());
+        current.setSectionId(SECTION_ID);
+        current.setStaffAssignmentId(staffAssignmentId);
+        current.setEffectiveFrom(from);
+        when(classTeacherAssignmentRepository.findByTenantIdAndSectionIdAndEffectiveToIsNull(TENANT_ID, SECTION_ID))
+                .thenReturn(Optional.of(current));
+        return current;
+    }
+
+    @Test
+    void assignClassTeacher_replacesATeacherAssignedTheSameDay() {
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, SECTION_ID)).thenReturn(Optional.of(schoolSection()));
+        when(staffAssignmentRepository.findByTenantIdAndStaffAssignmentId(TENANT_ID, STAFF_ASSIGNMENT_ID))
+                .thenReturn(Optional.of(staffAssignment(INSTITUTION_ID, "ACTIVE")));
+        ClassTeacherAssignment current = openSince(LocalDate.now(TenantClock.DEFAULT_ZONE), UUID.randomUUID());
+        when(sectionRepository.bumpRowVersion(TENANT_ID, SECTION_ID, 1, USER_ID)).thenReturn(1);
+
+        service().assignClassTeacher(principal, SECTION_ID, "\"1\"", new ClassTeacherAssignRequest(STAFF_ASSIGNMENT_ID));
+
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(classTeacherAssignmentRepository);
+        order.verify(classTeacherAssignmentRepository).delete(current);
+        order.verify(classTeacherAssignmentRepository).flush();
+        order.verify(classTeacherAssignmentRepository).save(any(ClassTeacherAssignment.class));
+    }
+
+    @Test
+    void assignClassTeacher_saysSoWhenTheTeacherIsAlreadyAssigned() {
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, SECTION_ID)).thenReturn(Optional.of(schoolSection()));
+        when(staffAssignmentRepository.findByTenantIdAndStaffAssignmentId(TENANT_ID, STAFF_ASSIGNMENT_ID))
+                .thenReturn(Optional.of(staffAssignment(INSTITUTION_ID, "ACTIVE")));
+        openSince(LocalDate.now(TenantClock.DEFAULT_ZONE).minusDays(5), STAFF_ASSIGNMENT_ID);
+        when(sectionRepository.bumpRowVersion(TENANT_ID, SECTION_ID, 1, USER_ID)).thenReturn(1);
+
+        assertThatThrownBy(() -> service().assignClassTeacher(principal, SECTION_ID, "\"1\"", new ClassTeacherAssignRequest(STAFF_ASSIGNMENT_ID)))
+                .hasMessageContaining("already the class teacher");
+    }
+
+    @Test
+    void removeClassTeacher_endsTheAssignmentAndClearsTheSection() {
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, SECTION_ID)).thenReturn(Optional.of(schoolSection()));
+        ClassTeacherAssignment current = openSince(LocalDate.now(TenantClock.DEFAULT_ZONE).minusDays(5), STAFF_ASSIGNMENT_ID);
+        when(sectionRepository.bumpRowVersion(TENANT_ID, SECTION_ID, 1, USER_ID)).thenReturn(1);
+        org.springframework.jdbc.core.JdbcTemplate jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        ClassTeacherAssignmentService service = service();
+        service.setJdbc(jdbc);
+
+        service.removeClassTeacher(principal, SECTION_ID, "\"1\"");
+
+        org.mockito.Mockito.verify(permissionEvaluatorService).authorize(
+                principal, "CLASS_TEACHER_ASSIGN", RbacScope.institution(INSTITUTION_ID), RbacTarget.NONE);
+        assertThat(current.getEffectiveTo()).isEqualTo(LocalDate.now(TenantClock.DEFAULT_ZONE).minusDays(1));
+        org.mockito.Mockito.verify(jdbc).update(org.mockito.ArgumentMatchers.contains("class_teacher_user_id=NULL"),
+                org.mockito.ArgumentMatchers.<Object>any(), org.mockito.ArgumentMatchers.<Object>any());
+    }
+
+    @Test
+    void removeClassTeacher_isRefusedWhileMarksWaitForThem() {
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, SECTION_ID)).thenReturn(Optional.of(schoolSection()));
+        openSince(LocalDate.now(TenantClock.DEFAULT_ZONE), STAFF_ASSIGNMENT_ID);
+        org.springframework.jdbc.core.JdbcTemplate jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        when(jdbc.queryForObject(org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.eq(Integer.class),
+                any(Object[].class))).thenReturn(2);
+        ClassTeacherAssignmentService service = service();
+        service.setJdbc(jdbc);
+
+        assertThatThrownBy(() -> service.removeClassTeacher(principal, SECTION_ID, "\"1\""))
+                .hasMessageContaining("Marks are waiting for this class teacher");
+        org.mockito.Mockito.verify(classTeacherAssignmentRepository, org.mockito.Mockito.never()).delete(any());
     }
 
     @Test

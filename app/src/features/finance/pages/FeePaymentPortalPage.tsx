@@ -7,6 +7,7 @@ import {
   Button, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField,
 } from "../../../design-system/components";
 import { useFeedback } from "../../../hooks";
+import { formatDay } from "../../../utils/dateUtils";
 import "./FeePaymentPortalPage.css";
 
 type Invoice = {
@@ -19,7 +20,10 @@ type Invoice = {
 };
 
 type Provider = "RAZORPAY" | "STRIPE";
-type FeeAccountOption = { accountId: string; studentName: string; institutionName: string };
+type FeeAccountOption = { accountId: string; studentProfileId?: string; studentName: string; institutionName: string };
+
+const canPayInvoice = (invoice: Invoice) =>
+  Number(invoice.outstandingAmount) > 0 && invoice.status !== "PAID" && invoice.status !== "CANCELLED";
 
 export default function FeePaymentPortalPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
@@ -44,17 +48,30 @@ export default function FeePaymentPortalPage() {
   const [error, setError] = useState("");
   const checkoutIntentRef = useRef<{ fingerprint: string; requestKey: string } | null>(null);
   const checkoutInFlightRef = useRef(false);
+  // UX-05: "Pay fees" says which child and instalment it was pressed for. This only preselects; the
+  // accounts come from the server, which also checks every payment.
+  const [linkedStudentId] = useState(() => new URLSearchParams(window.location.search).get("student") || "");
+  const linkedInstalmentRef = useRef(new URLSearchParams(window.location.search).get("instalment") || "");
 
   useEffect(() => {
     if (!tenantId) return;
     let active = true;
     setAccountsLoading(true);
     void api.get<FeeAccountOption[]>(`/tenants/${tenantId}/me/student-fee-accounts`)
-      .then((response) => { if (active) { setAccounts(response.data); setAccountsError(""); } })
+      .then((response) => {
+        if (!active) return;
+        setAccounts(response.data);
+        setAccountsError("");
+        // A link for a child we cannot find selects nobody, so a different child is never opened by mistake.
+        const preselected = linkedStudentId
+          ? response.data.find((account) => account.studentProfileId === linkedStudentId)
+          : response.data.length === 1 ? response.data[0] : undefined;
+        if (preselected) setAccountId((current) => current || preselected.accountId);
+      })
       .catch(() => { if (active) setAccountsError("We could not load your fee accounts. Check your connection and try again."); })
       .finally(() => { if (active) setAccountsLoading(false); });
     return () => { active = false; };
-  }, [tenantId, accountsAttempt]);
+  }, [tenantId, accountsAttempt, linkedStudentId]);
 
   const latestAccountRef = useRef(accountId);
   useEffect(() => { latestAccountRef.current = accountId; }, [accountId]);
@@ -68,18 +85,26 @@ export default function FeePaymentPortalPage() {
       if (latestAccountRef.current !== requestedAccount) return; // FE-UX-007: account changed while loading
       setInvoices(response.data);
       setHasLoadedInvoices(true);
-      setSelected((current) => current.filter((id) => response.data.some((invoice) => invoice.invoiceId === id && invoice.outstandingAmount > 0)));
+      const linkedInstalment = linkedInstalmentRef.current;
+      linkedInstalmentRef.current = "";
+      setSelected((current) => [...new Set(linkedInstalment ? [...current, linkedInstalment] : current)]
+        .filter((id) => response.data.some((invoice) => invoice.invoiceId === id && canPayInvoice(invoice))));
       setError("");
     } catch {
-      if (latestAccountRef.current !== accountId) return;
+      if (latestAccountRef.current !== requestedAccount) return;
       setInvoices([]);
       setSelected([]);
       setHasLoadedInvoices(false);
       setError("We could not load the invoices for this fee account. Check the account and try again.");
     } finally {
-      setInvoicesLoading(false);
+      if (latestAccountRef.current === requestedAccount) setInvoicesLoading(false);
     }
   }, [tenantId, accountId]);
+
+  // A student chosen from the list loads straight away. A typed reference waits for Refresh, so a
+  // half-typed one is never looked up.
+  const accountIsListed = accounts.some((account) => account.accountId === accountId);
+  useEffect(() => { if (accountIsListed) void Promise.resolve().then(loadInvoices); }, [accountIsListed, loadInvoices]);
 
   const payable = useMemo(() => invoices.filter((invoice) => selected.includes(invoice.invoiceId) && invoice.outstandingAmount > 0), [invoices, selected]);
   const total = payable.reduce((sum, invoice) => sum + Number(invoice.outstandingAmount), 0);
@@ -94,6 +119,8 @@ export default function FeePaymentPortalPage() {
     setInvoices([]);
     setSelected([]);
     setHasLoadedInvoices(false);
+    setInvoicesLoading(false);
+    linkedInstalmentRef.current = "";
     setError("");
   }
 
@@ -196,14 +223,14 @@ export default function FeePaymentPortalPage() {
             <ul className="fee-portal__list">
               {invoices.map((invoice) => {
                 const due = Number(invoice.outstandingAmount);
-                const canPay = due > 0 && invoice.status !== "PAID" && invoice.status !== "CANCELLED";
+                const canPay = canPayInvoice(invoice);
                 return (
                   <li key={invoice.invoiceId}>
                     <label className="fee-portal__row" data-disabled={!canPay || undefined}>
                       <input type="checkbox" disabled={!canPay} checked={selected.includes(invoice.invoiceId)} onChange={() => toggle(invoice.invoiceId)} />
                       <span className="fee-portal__row-main">
                         <span className="fee-portal__row-title">Installment #{invoice.installmentNumber}</span>
-                        <span className="fee-portal__row-meta">Due {invoice.dueDate} <StatusBadge value={invoice.status} /></span>
+                        <span className="fee-portal__row-meta">Due {formatDay(invoice.dueDate)} <StatusBadge value={invoice.status} /></span>
                       </span>
                       <span className="fee-portal__amount">{money(due)}</span>
                     </label>
@@ -217,7 +244,7 @@ export default function FeePaymentPortalPage() {
           <EmptyState
             icon="file-text"
             title={hasLoadedInvoices ? "No invoices for this account" : "No instalments to show yet"}
-            description={hasLoadedInvoices ? "No invoices were found for this fee account." : "Choose a fee account and select Refresh to load its instalments."}
+            description={hasLoadedInvoices ? "No invoices were found for this fee account." : accounts.length > 0 ? "Choose a student to see their instalments." : "Enter a fee account reference and select Refresh to load its instalments."}
           />
         ) : null}
       </Panel>

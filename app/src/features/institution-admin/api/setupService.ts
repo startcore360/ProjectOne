@@ -51,6 +51,10 @@ export const setupService = {
     );
   },
 
+  removeClassTeacher(tenantId: TenantId, sectionId: string, rowVersion: RowVersion) {
+    return api.delete<void>(`/tenants/${tenantId}/sections/${sectionId}/class-teacher`, ifMatch(rowVersion));
+  },
+
   getClass<T = unknown>(tenantId: TenantId, classId: string) {
     return api.get<T>(`/tenants/${tenantId}/classes/${classId}`);
   },

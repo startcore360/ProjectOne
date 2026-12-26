@@ -16,6 +16,7 @@ describe("collegeSetupSteps", () => {
       "faculty", "mentors", "weekly-off", "periods", "timetable",
     ]);
     expect(steps.every((s) => !s.done)).toBe(true);
+    expect(steps.find((s) => s.id === "periods")?.to).toBe("/admin/setup/structure?tab=periods");
   });
 
   it("marks steps done from the counts", () => {

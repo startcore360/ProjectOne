@@ -1,6 +1,8 @@
 export const TENANT_ROUTE_ACTIONS = {
   // APPROVALS_INBOX is not a catalog action, so anyone who can approve or delegate opens the inbox; the server returns only their own steps.
-  approvalsInbox: ["APPROVALS_INBOX", "APPROVAL_DELEGATE", "FEE_STRUCTURE_APPROVE", "CERTIFICATE_APPROVE", "MERIT_LIST_APPROVE", "PROMOTION_APPROVE"],
+  approvalsInbox: ["APPROVALS_INBOX", "APPROVAL_DELEGATE", "FEE_STRUCTURE_APPROVE", "CERTIFICATE_APPROVE", "MERIT_LIST_APPROVE", "PROMOTION_APPROVE",
+    // EX-28: the named class teacher gets MARKS_REVIEW_CLASS_TEACHER from the server; the Principal approves marks and timetables here.
+    "MARKS_REVIEW_CLASS_TEACHER", "MARKS_APPROVE_PRINCIPAL", "EXAM_SCHEDULE_APPROVE"],
   community: ["COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT", "COMMUNITY_POST_APPROVE", "COMMUNITY_COMMENT_HIDE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP"],
   institutions: ["INSTITUTION_CREATE_DRAFT", "INSTITUTION_ACTIVATE", "PRINCIPAL_LEAVE_APPROVER_SET"],
   users: ["USER_VIEW", "USER_CREATE", "USER_EDIT", "USER_DEACTIVATE"],
@@ -35,7 +37,8 @@ export const TENANT_ROUTE_ACTIONS = {
   communications: ["MESSAGE_SEND", "CLASS_BROADCAST"],
   library: ["BOOK_SEARCH_RESERVE", "CATALOG_MANAGE", "BOOK_ISSUE_RETURN", "RESERVATION_MANAGE", "FINE_COLLECT", "LIBRARY_SETTINGS_SET"],
   transport: ["TRANSPORT_MANAGE", "DRIVER_ROUTE_VIEW"],
-  reports: ["REPORTS_VIEW"],
+  // Whole-school figures: leadership only (D3 action 176). REPORTS_VIEW is own-scope and teachers hold it.
+  reports: ["USAGE_ANALYTICS_VIEW"],
   support: ["SUPPORT_TICKET_RAISE", "SUPPORT_ACCESS_GRANT"],
   dataProtection: ["TENANT_EXPORT_REQUEST", "TENANT_DELETION_REQUEST"],
   applicantPortal: ["APPLICATION_SUBMIT"],

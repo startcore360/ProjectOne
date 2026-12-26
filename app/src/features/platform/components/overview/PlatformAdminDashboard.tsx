@@ -1,157 +1,140 @@
-import { useCallback, useEffect, useState } from "react";
-import { readErrorMessage } from "../common/types";
-import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
+import { PLATFORM_PAGE_ACTIONS, usePlatformAccess } from "../../platformAccess";
 import { platformOpsService, type SupportTicketItem } from "../../api/platformOpsService";
-import { usePlatformAccess } from "../../platformAccess";
-import { PageHeader, Button, Notice, SkeletonText } from "../../../../design-system/components";
-import { KpiSparkline, getDeterministicSeries } from "../../../../design-system/components/MetricCard";
-import { Icon, type IconName } from "../../../../components/ui/Icon";
+import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
+import { formatDay } from "../../../../utils/dateUtils";
+import { DashboardHero, DashboardShell, KpiRow, ShortcutGrid, WorkList, type DashboardHeroProps, type WorkItem } from "../../../dashboard/components/kit";
+import {
+  asList, getAllTenants, isEscalated, isOpenTicket, listState, oldestFirst, plural,
+  sourceCard, useRefresh, useSource,
+} from "./platformDash";
+import { useFourCards } from "./platformFillers";
 
-type BackupRow = { stale?: boolean };
-type BackupResponse = { tenants?: BackupRow[] };
-
-const ICON_BY_TITLE: Record<string, IconName> = {
-  "Tenants pending activation": "clock",
-  "Failed setups": "alert",
-  "Open tickets": "users",
-  "Failed jobs": "activity",
-  "Backup alerts": "archive",
-};
-
-async function getAllTenants(): Promise<TenantItem[]> {
-  const all: TenantItem[] = [];
-  let page = 0;
-  while (true) {
-    const response = await platformTenantService.getTenants(page, 200);
-    const rows = response.data.items ?? [];
-    all.push(...rows);
-    if (rows.length < 200) return all;
-    page += 1;
-  }
-}
-
-type MetricState = { status: "loading" | "ok" | "not-measured" | "error" | "denied"; value?: string | number; detail?: string };
-
-// KPI card (design-system .kpi): label, then one state. The body sits inside the card padding.
-function MetricTile({ title, metric }: { title: string; metric: MetricState }) {
-  const icon = ICON_BY_TITLE[title] ?? "chart";
-  return (
-    <section className="kpi" aria-label={title}>
-      <div className="kpi__head">
-        <h2 className="kpi__label">{title}</h2>
-        <span className="kpi__icon" aria-hidden="true">
-          <Icon name={icon} size={16} />
-        </span>
-      </div>
-      {metric.status === "loading" ? (
-        <>
-          <span className="sr-only">Loading {title.toLowerCase()}...</span>
-          <SkeletonText height="2rem" width="70%" />
-        </>
-      ) : metric.status === "error" ? (
-        <Notice tone="warning">{metric.detail || "Could not load this metric."}</Notice>
-      ) : metric.status === "denied" ? (
-        <p className="kpi__context">Not available for this role</p>
-      ) : metric.status === "not-measured" ? (
-        <p className="kpi__context">Not measured{metric.detail ? ` — ${metric.detail}` : ""}</p>
-      ) : (
-        <>
-          <div className="kpi__metric-row">
-            <p className={typeof metric.value === "number" ? "kpi__value" : "kpi__value kpi__value--text"}>{metric.value}</p>
-            <span className="kpi__trend-badge kpi__trend-badge--neutral">Telemetry</span>
-          </div>
-          <KpiSparkline
-            data={getDeterministicSeries(title, typeof metric.value === "number" ? metric.value : parseInt(String(metric.value), 10) || 5)}
-            label={`${title} trend`}
-          />
-          <p className="kpi__context">Operational telemetry</p>
-        </>
-      )}
-    </section>
-  );
-}
+type TenantWork = { tenants: TenantItem[]; failed: TenantItem[] };
+type BackupRow = { tenantId: string; stale?: boolean };
 
 export function PlatformAdminDashboard() {
   const { can, canAny } = usePlatformAccess();
-  const [retryKey, setRetryKey] = useState(0);
-  const [minSpinning, setMinSpinning] = useState(false);
-  const [metrics, setMetrics] = useState<Record<string, MetricState>>({
-    pendingActivation: { status: "loading" }, failedSetups: { status: "loading" },
-    openTickets: { status: "loading" }, failedJobs: { status: "not-measured" },
-    backupAlerts: { status: "loading" },
+  const { refreshKey, updatedAt, refresh } = useRefresh();
+  const tenantRead = canAny(PLATFORM_PAGE_ACTIONS.tenants);
+  const setupRead = canAny(["TENANT_CREATE", "TENANT_SETTINGS"]);
+  const ticketRead = can("SUPPORT_TICKET_MANAGE");
+  const backupRead = can("BACKUP_STATUS_VIEW");
+
+  const tenants = useSource<TenantWork>(tenantRead, refreshKey, async () => {
+    const all = await getAllTenants();
+    // Only a tenant whose setup never finished (still CREATED) can have a failed setup.
+    const created = setupRead ? all.filter((tenant) => tenant.state === "CREATED") : [];
+    const checked = await Promise.all(created.map(async (tenant) => {
+      const response = await platformTenantService.getProvisioning(tenant.tenantId);
+      return response.data.overallStatus === "FAILED" ? tenant : null;
+    }));
+    return { tenants: all, failed: checked.filter((tenant): tenant is TenantItem => tenant !== null) };
+  });
+  const tickets = useSource<SupportTicketItem[]>(ticketRead, refreshKey, async () => asList(await platformOpsService.listSupportTickets()));
+  const backups = useSource<BackupRow[] | null>(backupRead, refreshKey, async () => {
+    const rows = (await platformOpsService.getPlatformBackupStatus()).tenants as BackupRow[] | undefined;
+    // Without the server's own "stale" flag there is nothing to count.
+    return Array.isArray(rows) && rows.length > 0 && rows.every((row) => typeof row.stale === "boolean") ? rows : null;
   });
 
-  const isRefreshing = Object.values(metrics).some((m) => m.status === "loading") || minSpinning;
+  const trials = tenants.data?.tenants.filter((tenant) => tenant.state === "TRIAL") ?? [];
+  const failed = tenants.data?.failed ?? [];
+  const open = oldestFirst((tickets.data ?? []).filter(isOpenTicket));
+  const escalated = open.filter(isEscalated);
+  const stale = (backups.data ?? []).filter((row) => row.stale === true);
+  const backupsNotMeasured = backups.status === "ready" && backups.data === null;
+  const nameOf = (tenantId: string) => tenants.data?.tenants.find((tenant) => tenant.tenantId === tenantId)?.tenantName ?? "An institution";
 
-  const refresh = useCallback(() => {
-    setMinSpinning(true);
-    setMetrics({
-      pendingActivation: { status: "loading" }, failedSetups: { status: "loading" },
-      openTickets: { status: "loading" }, failedJobs: { status: "not-measured" },
-      backupAlerts: { status: "loading" },
-    });
-    setRetryKey((k) => k + 1);
-    setTimeout(() => setMinSpinning(false), 600);
-  }, []);
+  const { cards, loading } = useFourCards([
+    sourceCard(tenants, {
+      key: "activation", label: "Tenants pending activation", icon: "clock", to: "/platform/tenants",
+    }, () => ({ value: trials.length, context: "On trial, not yet activated", tone: trials.length ? "warning" : "good" })),
+    setupRead ? sourceCard(tenants, {
+      key: "setups", label: "Failed setups", icon: "alert", to: "/platform/tenants",
+    }, () => ({ value: failed.length, context: failed.length ? "Retry setup from the institution" : "No setup has failed", tone: failed.length ? "urgent" : "good" })) : null,
+    sourceCard(tickets, {
+      key: "tickets", label: "Open tickets", icon: "users", to: "/platform/tickets",
+    }, () => ({ value: open.length, context: escalated.length ? `${escalated.length} escalated` : "None escalated", tone: escalated.length ? "warning" : "neutral" })),
+    backupsNotMeasured ? null : sourceCard(backups, {
+      key: "backups", label: "Backup alerts", icon: "archive", to: "/platform/backup-status",
+    }, () => ({ value: stale.length, context: stale.length ? "Backups out of date" : "Backups are up to date", tone: stale.length ? "urgent" : "good" })),
+    // Stand-ins, used only when a figure above is not allowed or not measured.
+    sourceCard(tenants, { key: "active", label: "Active institutions", icon: "check-circle", to: "/platform/tenants" }, (data) => ({
+      value: data.tenants.filter((tenant) => tenant.state === "ACTIVE").length, context: "Live on the platform",
+    })),
+    sourceCard(tickets, { key: "escalated", label: "Escalated tickets", icon: "bell", to: "/platform/tickets" }, () => ({
+      value: escalated.length, context: "Need a senior reply",
+    })),
+    sourceCard(tenants, { key: "all", label: "All institutions", icon: "building", to: "/platform/tenants" }, (data) => ({
+      value: data.tenants.length, context: "In every state",
+    })),
+  ], refreshKey);
 
-  useEffect(() => {
-    let active = true;
-    const set = (key: string, value: MetricState) => { if (active) setMetrics(old => ({ ...old, [key]: value })); };
-    const load = async (key: string, permitted: boolean, task: () => Promise<MetricState>) => {
-      if (!permitted) { set(key, { status: "denied" }); return; }
-      try { set(key, await task()); }
-      catch (error) { set(key, { status: "error", detail: readErrorMessage(error, "Request failed") }); }
-    };
-    const tenantRead = canAny(["TENANT_CREATE", "TENANT_SETTINGS", "TENANT_ACTIVATE", "TENANT_SUSPEND_ARCHIVE", "INVOICE_MANAGE", "SUPPORT_TICKET_MANAGE"]);
-    let tenantsPromise: Promise<TenantItem[]> | undefined;
-    const loadTenants = () => (tenantsPromise ??= getAllTenants());
-    const provisioningRead = canAny(["TENANT_CREATE", "TENANT_SETTINGS"]);
-    void load("pendingActivation", tenantRead, async () => {
-      const tenants = await loadTenants();
-      return { status: "ok", value: tenants.filter(tenant => tenant.state === "TRIAL").length };
-    });
-    void load("failedSetups", provisioningRead, async () => {
-      const tenants = await loadTenants();
-      return { status: "ok", value: tenants.filter(tenant => tenant.state === "CREATED").length };
-    });
-    void load("openTickets", can("SUPPORT_TICKET_MANAGE"), async () => {
-      const tickets: SupportTicketItem[] = await platformOpsService.listSupportTickets();
-      return { status: "ok", value: tickets.filter(ticket => ticket.status !== "CLOSED" && ticket.status !== "RESOLVED").length };
-    });
-    void load("backupAlerts", can("BACKUP_STATUS_VIEW"), async () => {
-      const response = await platformOpsService.getPlatformBackupStatus() as unknown as BackupResponse;
-      const rows = response.tenants;
-      if (!Array.isArray(rows) || rows.length === 0 || rows.some(row => typeof row.stale !== "boolean")) return { status: "not-measured" };
-      return { status: "ok", value: rows.filter(row => row.stale === true).length };
-    });
-    return () => { active = false; };
-  }, [can, canAny, retryKey]);
+  const items: WorkItem[] = [
+    ...failed.map((tenant): WorkItem => ({
+      key: `failed-${tenant.tenantId}`, icon: "alert", tone: "urgent", title: `${tenant.tenantName}: setup failed`,
+      detail: `${tenant.subdomain} · ${tenant.planName}`, to: `/platform/tenants/${tenant.tenantId}`, action: "Retry setup",
+    })),
+    ...stale.map((row): WorkItem => ({
+      key: `backup-${row.tenantId}`, icon: "archive", tone: "urgent", title: `${nameOf(row.tenantId)}: backup out of date`,
+      to: can("BACKUP_STATUS_VIEW") ? "/platform/backup-status" : undefined, action: "Check backup",
+    })),
+    ...oldestFirst(trials).map((tenant): WorkItem => ({
+      key: `trial-${tenant.tenantId}`, icon: "clock", tone: "warning", title: `${tenant.tenantName ?? "An institution"}: waiting for activation`,
+      detail: tenant.trialEndsAt ? `Trial ends ${formatDay(tenant.trialEndsAt)}` : "No trial end date set",
+      to: `/platform/tenants/${tenant.tenantId}`, action: "Open",
+    })),
+    ...[...escalated, ...open.filter((ticket) => !isEscalated(ticket))].map((ticket): WorkItem => ({
+      key: `ticket-${ticket.supportTicketId}`, icon: "users", tone: isEscalated(ticket) ? "warning" : "neutral", title: ticket.subject,
+      detail: `${ticket.ticketNumber} · raised ${formatDay(ticket.createdAt)}${isEscalated(ticket) ? " · escalated" : ""}`,
+      to: `/platform/tickets/${ticket.supportTicketId}`, action: "Open ticket",
+    })),
+  ];
+  const shown = items.slice(0, 6);
+  const list = listState([tenants, tickets, backups], items.length);
 
-  const tiles = [
-    ["Tenants pending activation", metrics.pendingActivation],
-    ["Failed setups", metrics.failedSetups],
-    ["Open tickets", metrics.openTickets],
-    ["Failed jobs", metrics.failedJobs],
-    ["Backup alerts", metrics.backupAlerts],
-  ] as const;
+  const hero: DashboardHeroProps = failed.length
+    ? { kicker: "Needs you first", title: `${plural(failed.length, "institution setup", "institution setups")} failed`, text: "The institution cannot sign in until setup is retried.", to: "/platform/tenants", action: "Retry setup" }
+    : stale.length
+      ? { kicker: "Needs you first", title: `${plural(stale.length, "backup is", "backups are")} out of date`, text: "No successful backup in the expected time.", to: "/platform/backup-status", action: "Check backups" }
+      : escalated.length
+        ? { kicker: "Needs you first", title: `${plural(escalated.length, "ticket is", "tickets are")} escalated`, text: "These need a senior reply.", to: "/platform/tickets", action: "Open tickets" }
+        : trials.length
+          ? { kicker: "Next step", title: `${plural(trials.length, "institution is", "institutions are")} waiting for activation`, text: "Check payment, then ask for activation before the trial ends.", to: "/platform/tenants", action: "Open institutions" }
+          : open.length
+            ? { kicker: "Next step", title: `${plural(open.length, "ticket is", "tickets are")} open`, text: "Start with the oldest one.", to: "/platform/tickets", action: "Open tickets" }
+            : list.loading
+              ? { kicker: "Today", title: "Checking what needs you…", text: "Reading institutions, tickets and backups." }
+              : list.failed
+                ? { kicker: "Today", title: "Some checks could not load", text: "Use Try again on the card that failed." }
+                : { kicker: "Today", title: "Nothing urgent right now", text: "No failed setups, overdue backups or open tickets." };
 
-  return <div className="app-page">
-    <PageHeader
+  return (
+    <DashboardShell
       title="Platform Admin dashboard"
-      description="Follow new institution setups, the support queue and the day-to-day running of the platform."
-      actions={
-        <Button
-          variant="tertiary"
-          size="sm"
-          onClick={refresh}
-          disabled={isRefreshing}
-          aria-label="Refresh dashboard"
-          title="Refresh"
-        >
-          <Icon name="refresh" size={16} spin={isRefreshing} />
-        </Button>
-      }
-    />
-    <div className="kpi-grid">{tiles.map(([title, metric]) => <MetricTile key={title} title={title} metric={metric} />)}</div>
-  </div>;
+      subtitle="Institution setup, support and daily running"
+      onRefresh={refresh}
+      refreshing={tenants.busy || tickets.busy || backups.busy}
+      updatedAt={updatedAt}
+    >
+      <DashboardHero {...hero} />
+      <KpiRow cards={cards} loading={loading} />
+      <p className="po-not-measured">Not measured yet: failed background jobs{backupsNotMeasured ? " · backups" : ""}.</p>
+      <WorkList
+        title="Work to follow up"
+        description={items.length > shown.length ? `Showing ${shown.length} of ${items.length}, most urgent first` : "Most urgent first"}
+        items={shown}
+        loading={list.loading}
+        error={list.error}
+        onRetry={list.onRetry}
+        link={tenantRead ? { label: "All institutions", to: "/platform/tenants" } : undefined}
+      />
+      <ShortcutGrid items={[
+        ...(tenantRead ? [{ label: "Institutions", description: "Set up and follow institutions", to: "/platform/tenants" }] : []),
+        ...(ticketRead ? [{ label: "Support tickets", description: "Assign and answer requests", to: "/platform/tickets" }] : []),
+        ...(backupRead ? [{ label: "Backup status", description: "Last backup of each institution", to: "/platform/backup-status" }] : []),
+        ...(can("RELEASE_MANAGE") ? [{ label: "Releases", description: "Versions and database updates", to: "/platform/releases" }] : []),
+      ]} />
+    </DashboardShell>
+  );
 }

@@ -25,6 +25,10 @@ import java.util.List;
  *
  * WHY pure: it holds no database or Spring state, so every row of the matrix is covered by a plain unit test and
  * the colleges and universities, which never call it, cannot be affected.
+ *
+ * The ladder is written once against a {@link Posts} record (which role code fills each post). The school calls
+ * keep the school posts ({@link #SCHOOL_POSTS}) and give exactly the same output as before; the standalone
+ * college ladder ({@link StandaloneCollegeApprovalChain}) reuses the same rules with the college posts.
  */
 public final class StandaloneSchoolApprovalChain {
 
@@ -35,63 +39,90 @@ public final class StandaloneSchoolApprovalChain {
 
     public enum Kind { MONEY, RECORDS, PRINCIPAL }
 
+    /** Which role code fills each approver post (school and standalone college use different codes). */
+    public record Posts(String principal, String vicePrincipal, String management, String governingBody) {}
+
+    /** The standalone-school posts; every school call uses these. */
+    public static final Posts SCHOOL_POSTS = new Posts(PRINCIPAL, VICE_PRINCIPAL, MANAGEMENT, GOVERNING_BODY);
+
     /** Which approver posts have an active holder at the institution. */
     public record Holders(boolean principal, boolean vicePrincipal, boolean management, boolean governingBody) {
+        /** School role codes. */
         public boolean has(String role) {
-            return switch (role) {
-                case PRINCIPAL -> principal;
-                case VICE_PRINCIPAL -> vicePrincipal;
-                case MANAGEMENT -> management;
-                case GOVERNING_BODY -> governingBody;
-                default -> false;
-            };
+            return has(SCHOOL_POSTS, role);
+        }
+
+        public boolean has(Posts posts, String role) {
+            if (role == null) return false;
+            if (role.equals(posts.principal())) return principal;
+            if (role.equals(posts.vicePrincipal())) return vicePrincipal;
+            if (role.equals(posts.management())) return management;
+            if (role.equals(posts.governingBody())) return governingBody;
+            return false;
         }
     }
 
     private StandaloneSchoolApprovalChain() {}
 
+    /** The standalone-school matrix (school posts). */
     public static List<String> steps(Kind kind, String requesterRole, Holders holders) {
+        return steps(SCHOOL_POSTS, kind, requesterRole, holders);
+    }
+
+    /** The same ladder for any set of posts. */
+    public static List<String> steps(Posts posts, Kind kind, String requesterRole, Holders holders) {
         String requester = requesterRole == null ? "" : requesterRole.trim().toUpperCase(java.util.Locale.ROOT);
+        String p = posts.principal();
+        String vp = posts.vicePrincipal();
+        String m = posts.management();
+        String gb = posts.governingBody();
         List<String> chain = new ArrayList<>();
         switch (kind) {
             case MONEY -> {
-                addFirstAvailable(chain, requester, holders, principalFirstOrder(requester));
+                addFirstAvailable(posts, chain, requester, holders, principalFirstOrder(posts, requester));
                 // The final money approval by Management (or the Governing Body Approver when there is no
                 // Management), unless that level already decided as the first approver.
-                if (!chain.contains(MANAGEMENT) && !chain.contains(GOVERNING_BODY)) {
-                    addFirstAvailable(chain, requester, holders, List.of(MANAGEMENT, GOVERNING_BODY));
+                if (!chain.contains(m) && !chain.contains(gb)) {
+                    addFirstAvailable(posts, chain, requester, holders, List.of(m, gb));
                 }
             }
             case RECORDS -> {
-                List<String> order = switch (requester) {
-                    case VICE_PRINCIPAL -> List.of(PRINCIPAL, MANAGEMENT, GOVERNING_BODY);
+                List<String> order;
+                if (requester.equals(vp)) {
+                    order = List.of(p, m, gb);
+                } else if (requester.equals(p)) {
                     // The Principal is the one asking: the level above decides, never the Vice Principal.
-                    case PRINCIPAL -> List.of(MANAGEMENT, GOVERNING_BODY);
-                    case MANAGEMENT -> List.of(VICE_PRINCIPAL, PRINCIPAL, GOVERNING_BODY);
-                    default -> List.of(VICE_PRINCIPAL, PRINCIPAL, MANAGEMENT, GOVERNING_BODY);
-                };
-                addFirstAvailable(chain, requester, holders, order);
+                    order = List.of(m, gb);
+                } else if (requester.equals(m)) {
+                    order = List.of(vp, p, gb);
+                } else {
+                    order = List.of(vp, p, m, gb);
+                }
+                addFirstAvailable(posts, chain, requester, holders, order);
             }
-            case PRINCIPAL -> addFirstAvailable(chain, requester, holders, principalFirstOrder(requester));
+            case PRINCIPAL -> addFirstAvailable(posts, chain, requester, holders, principalFirstOrder(posts, requester));
         }
         return List.copyOf(chain);
     }
 
     /** Principal first; the posts above take over when the Principal is the requester. */
-    private static List<String> principalFirstOrder(String requester) {
-        return switch (requester) {
-            case PRINCIPAL -> List.of(MANAGEMENT, GOVERNING_BODY);
-            case MANAGEMENT -> List.of(GOVERNING_BODY, PRINCIPAL);
-            default -> List.of(PRINCIPAL, MANAGEMENT, GOVERNING_BODY);
-        };
+    private static List<String> principalFirstOrder(Posts posts, String requester) {
+        if (requester.equals(posts.principal())) {
+            return List.of(posts.management(), posts.governingBody());
+        }
+        if (requester.equals(posts.management())) {
+            return List.of(posts.governingBody(), posts.principal());
+        }
+        return List.of(posts.principal(), posts.management(), posts.governingBody());
     }
 
-    private static void addFirstAvailable(List<String> chain, String requester, Holders holders, List<String> order) {
+    private static void addFirstAvailable(Posts posts, List<String> chain, String requester, Holders holders,
+            List<String> order) {
         for (String role : order) {
             if (role.equals(requester) || chain.contains(role)) {
                 continue;
             }
-            if (holders.has(role)) {
+            if (holders.has(posts, role)) {
                 chain.add(role);
                 return;
             }

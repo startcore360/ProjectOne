@@ -3,6 +3,7 @@ import { readErrorMessage } from "../common/types";
 import { Form, PageHeader, ErrorState,
   Button,
   CheckboxField,
+  ConfirmDialog,
   DataTable,
   MetricCard,
   Modal,
@@ -48,6 +49,8 @@ export function SecurityPolicyView() {
   const [idleSessionTimeoutMinutes, setIdleSessionTimeoutMinutes] = useState(30);
   const [mfaRequiredForPrivileged, setMfaRequiredForPrivileged] = useState(true);
   const [defaultBackupRetentionDays, setDefaultBackupRetentionDays] = useState(90);
+
+  const [confirmTwoStepOff, setConfirmTwoStepOff] = useState(false);
 
   // New incident modal
   const [showIncidentModal, setShowIncidentModal] = useState(false);
@@ -98,8 +101,17 @@ export function SecurityPolicyView() {
     void loadData();
   }, [loadData]);
 
-  const handleSavePolicy = async (e: FormEvent) => {
+  const handleSavePolicy = (e: FormEvent) => {
     e.preventDefault();
+    // Turning two-step login off affects every sign-in, so it is confirmed first.
+    if (policy?.mfaRequiredForPrivileged && !mfaRequiredForPrivileged) {
+      setConfirmTwoStepOff(true);
+      return;
+    }
+    void savePolicy();
+  };
+
+  const savePolicy = async () => {
     setSavingPolicy(true);
     setActionError("");
     setMessage("");
@@ -131,6 +143,7 @@ export function SecurityPolicyView() {
       setActionError(readErrorMessage(err, "Failed to save security policy"));
     } finally {
       setSavingPolicy(false);
+      setConfirmTwoStepOff(false);
     }
   };
 
@@ -243,9 +256,9 @@ export function SecurityPolicyView() {
 
       <div className="kpi-grid">
         <MetricCard
-          label="MFA Enforcement"
-          value={policy ? (policy.mfaRequiredForPrivileged ? "Active" : "Optional") : "—"}
-          note="Privileged staff accounts"
+          label="Two-step login"
+          value={policy ? (policy.mfaRequiredForPrivileged ? "On" : "Off") : "—"}
+          note={policy && !policy.mfaRequiredForPrivileged ? "Everyone signs in with only a password" : "Platform, admin, finance and HR roles"}
           mark="shield"
         />
         <MetricCard
@@ -418,7 +431,8 @@ export function SecurityPolicyView() {
                   />
                   <CheckboxField
                     id="sec-mfa-privileged"
-                    label="Enforce Multi-Factor Authentication (MFA) for privileged roles"
+                    label="Require two-step login (whole application)"
+                    hint="Applies to the platform and every school and college. When off, everyone signs in with only a password."
                     checked={mfaRequiredForPrivileged}
                     onChange={(e) => setMfaRequiredForPrivileged(e.target.checked)}
                     disabled={!canEditPolicy}
@@ -497,6 +511,17 @@ export function SecurityPolicyView() {
           )}
         </Panel>
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmTwoStepOff}
+        onClose={() => setConfirmTwoStepOff(false)}
+        onConfirm={() => void savePolicy()}
+        kicker="SECURITY"
+        title="Turn off two-step login?"
+        message="Everyone on the platform and in every school and college will sign in with only a password. A stolen password will be enough to get in. You can turn it on again here at any time."
+        confirmLabel="Turn off two-step login"
+        busy={savingPolicy}
+      />
 
       {/* New Incident Modal */}
       <Modal

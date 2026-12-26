@@ -3,6 +3,7 @@ package com.edu360.api.institution;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -71,6 +72,26 @@ public class StaffDirectoryService {
         this.jdbc = jdbc;
     }
 
+    /** DOC-6: the active role names of everyone on the list, read in one query. */
+    private Map<UUID, List<String>> roleNames(UUID tenantId, List<StaffProfile> profiles) {
+        List<Object> args = new java.util.ArrayList<>();
+        args.add(tenantId);
+        profiles.stream().map(StaffProfile::getUserAccountId).filter(Objects::nonNull).distinct().forEach(args::add);
+        Map<UUID, List<String>> names = new java.util.HashMap<>();
+        if (args.size() == 1) return names;
+        String marks = String.join(",", java.util.Collections.nCopies(args.size() - 1, "?"));
+        for (Map<String, Object> row : jdbc.queryForList("""
+                SELECT DISTINCT ura.user_account_id, rd.role_name
+                  FROM app.user_role_assignment ura
+                  JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                 WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND (ura.effective_to IS NULL OR ura.effective_to > now())
+                   AND ura.user_account_id IN (""" + marks + ") ORDER BY rd.role_name", args.toArray())) {
+            names.computeIfAbsent((UUID) row.get("user_account_id"), key -> new java.util.ArrayList<>())
+                    .add((String) row.get("role_name"));
+        }
+        return names;
+    }
+
     // read-write on purpose: sensitive views write an audit row in this transaction (JdbcTenantAuditStore)
     @Transactional
     public StaffListResponse list(RbacPrincipal actor, String query, int limit) {
@@ -90,8 +111,10 @@ public class StaffDirectoryService {
                     .toList();
             audit.recordAll(auditEntries);
         }
+        Map<UUID, List<String>> roles = roleNames(actor.tenantId(), profiles);
         List<StaffProfileResponse> items = profiles.stream()
-                .map(profile -> StaffProfileResponse.from(profile, includeSensitive)).toList();
+                .map(profile -> StaffProfileResponse.from(profile, includeSensitive)
+                        .withRoleNames(roles.getOrDefault(profile.getUserAccountId(), List.of()))).toList();
         return new StaffListResponse(items, new StaffListResponse.PageInfo(limit, null, false, null));
     }
 

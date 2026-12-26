@@ -171,7 +171,7 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
       await api.post("/tenants/" + tenantId + "/fee-heads", { institutionId, name: newHead.trim(), category: "ACADEMIC" });
       await onSetupChanged();
       setNewHead("");
-    } catch (e) { setProblem(plainError(e, "The fee item was not added. Only the Principal or Management can add fee items.")); }
+    } catch (e) { setProblem(plainError(e, "The fee item was not added. Only the School Admin, Principal or Management can add fee items.")); }
     finally { setBusy(false); }
   }
 
@@ -181,7 +181,7 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
       const result = await api.post("/tenants/" + tenantId + "/fee-policies/standard", { institutionId, effectiveFrom: null });
       setChosenPolicy(String(result.data.id));
       await onSetupChanged();
-    } catch (e) { setProblem(plainError(e, "The fee items could not be set up. Ask your Principal or Management to open this page and press this button once.")); }
+    } catch (e) { setProblem(plainError(e, "The fee items could not be set up. Ask your School Admin, Principal or Management to open this page and press this button once.")); }
     finally { setBusy(false); }
   }
 

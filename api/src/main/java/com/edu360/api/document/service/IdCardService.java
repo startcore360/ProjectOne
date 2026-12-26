@@ -12,17 +12,17 @@ import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.edu360.api.files.FileObject;
-import com.edu360.api.files.FileObjectId;
-import com.edu360.api.files.FileObjectRepository;
-import com.edu360.api.files.LocalFileStorage;
+import com.edu360.api.document.design.DesignData;
+import com.edu360.api.document.design.DesignImage;
+import com.edu360.api.document.design.DesignRules;
+import com.edu360.api.document.design.DocumentDataReader;
+import com.edu360.api.document.design.DocumentPrinter;
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
@@ -39,33 +39,31 @@ public class IdCardService {
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
     private final AuditLogService audit;
-    private final IdCardRenderer renderer;
-    private final ObjectMapper mapper;
+    private final DocumentPrinter printer;
+    private final DocumentDataReader reader;
     private final String signingSecret;
-    private final FileObjectRepository fileObjects;
-    private final LocalFileStorage fileStorage;
 
     public IdCardService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
-            AuditLogService audit, IdCardRenderer renderer, ObjectMapper mapper,
-            FileObjectRepository fileObjects, LocalFileStorage fileStorage,
+            AuditLogService audit, DocumentPrinter printer, DocumentDataReader reader,
             @Value("${edu360.documents.signing-secret:}") String signingSecret) {
         this.jdbc = jdbc;
         this.permissions = permissions;
         this.audit = audit;
-        this.renderer = renderer;
-        this.mapper = mapper;
-        this.fileObjects = fileObjects;
-        this.fileStorage = fileStorage;
+        this.printer = printer;
+        this.reader = reader;
         this.signingSecret = signingSecret;
     }
 
+    /** holderType: STUDENT or STAFF, whom the design is made for. It guides the choice when issuing; it does not block. */
     public record Template(UUID templateId, UUID institutionId, String name, String layout,
-            String backgroundImageRef, String fieldsConfigJson, String status, Integer rowVersion) { }
+            String backgroundImageRef, String fieldsConfigJson, String status, Integer rowVersion, String holderType) { }
     public record Card(UUID issuanceId, UUID institutionId, UUID userId, UUID profileId, String subjectType,
             String cardNumber, LocalDate issueDate, LocalDate expiryDate, String status, String qrToken,
             String fullName, String profileCode, String institutionName, String layout, String fieldsConfigJson) { }
     public record Replacement(UUID replacementId, UUID originalIssuanceId, String reason,
             String status, UUID replacementIssuanceId) { }
+    /** The page a person sees after scanning a card. Its secret code follows. */
+    public static final String VERIFY_PAGE = "/verify/id-card?code=";
     public record PublicVerification(boolean valid,String verificationStatus,String cardholderName,
             String institutionName,String cardNumber,LocalDate issueDate,LocalDate expiryDate) { }
     private record Profile(UUID userId, UUID institutionId, UUID studentProfileId,
@@ -81,74 +79,89 @@ public class IdCardService {
         }
         return jdbc.query("""
                 SELECT id_card_template_id,institution_id,name,layout,background_image_ref,
-                       fields_config_json::text,status,row_version
+                       fields_config_json::text,status,row_version,holder_type
                   FROM app.id_card_template
                  WHERE tenant_id=? AND institution_id=?
                  ORDER BY name
                 """, (rs, n) -> new Template(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
                 rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6),
-                rs.getString(7), rs.getInt(8)), principal.tenantId(), institutionId);
+                rs.getString(7), rs.getInt(8), rs.getString(9)), principal.tenantId(), institutionId);
     }
 
     @Transactional
     public Template createTemplate(TenantPrincipal principal, UUID institutionId, String name,
-            String layout, String backgroundImageRef, String fieldsConfigJson) {
+            String layout, String backgroundImageRef, String fieldsConfigJson, String holderType) {
         authorize(principal, institutionId, "ID_CARD_TEMPLATE_MANAGE", RbacTarget.NONE);
-        if (name == null || name.isBlank() || name.length() > 100
-                || !List.of("PORTRAIT", "LANDSCAPE").contains(layout)) {
-            throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Provide a template name and PORTRAIT or LANDSCAPE layout.");
-        }
-        JsonNode fields;
-        try { fields = mapper.readTree(fieldsConfigJson == null ? "{}" : fieldsConfigJson); }
-        catch (Exception ex) { throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Field configuration must be valid JSON."); }
-        if (fields == null || !fields.isObject()) {
-            throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Field configuration must be a JSON object.");
-        }
+        String holder = holderType == null ? "STUDENT" : holderType;
+        ObjectNode design = checkedDesign(principal, institutionId, name, layout, fieldsConfigJson, holder);
+        DesignRules.mustShowName(design);
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO app.id_card_template
                   (tenant_id,id_card_template_id,institution_id,name,layout,background_image_ref,
-                   fields_config_json,status,created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?::jsonb,'ACTIVE',?,?)
-                """, principal.tenantId(), id, institutionId, name.trim(), layout,
-                backgroundImageRef, fields.toString(), principal.userAccountId(), principal.userAccountId());
+                   fields_config_json,holder_type,status,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?::jsonb,?,'ACTIVE',?,?)
+                """, principal.tenantId(), id, institutionId, name.trim(), layoutOf(design, layout),
+                backgroundImageRef, design.toString(), holder, principal.userAccountId(), principal.userAccountId());
         audit.record(new AuditEntry(AuditEventType.CREATE, "ID_CARD_TEMPLATE_MANAGE",
-                "ID_CARD_TEMPLATE", id, institutionId, null, Map.of("layout", layout), 1, "P", "SUCCESS"));
-        return new Template(id, institutionId, name.trim(), layout, backgroundImageRef,
-                fields.toString(), "ACTIVE", 1);
+                "ID_CARD_TEMPLATE", id, institutionId, null, Map.of("layout", layoutOf(design, layout)), 1, "P", "SUCCESS"));
+        return new Template(id, institutionId, name.trim(), layoutOf(design, layout), backgroundImageRef,
+                design.toString(), "ACTIVE", 1, holder);
+    }
+
+    /** Every key of the design is kept, also unknown ones; known keys are checked (DesignRules). */
+    private ObjectNode checkedDesign(TenantPrincipal principal, UUID institutionId, String name, String layout,
+            String json, String holderType) {
+        if (name == null || name.isBlank() || name.length() > 100) {
+            throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Give the design a name of up to 100 letters.", "name");
+        }
+        if (!List.of("PORTRAIT", "LANDSCAPE").contains(layout) || !List.of("STUDENT", "STAFF").contains(holderType)) {
+            throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID",
+                    "Choose upright or wide, and whether the design is for students or staff.");
+        }
+        ObjectNode design = DesignRules.check(json, "ID_CARD");
+        reader.requirePictures(principal.tenantId(), institutionId, design);
+        return design;
+    }
+
+    /** A free design has its own page size, so its shape decides the layout. */
+    private static String layoutOf(ObjectNode design, String layout) {
+        if (!DesignRules.isFree(design)) return layout;
+        return design.path("page").path("width").asDouble() > design.path("page").path("height").asDouble()
+                ? "LANDSCAPE" : "PORTRAIT";
     }
 
     @Transactional
     public Template updateTemplate(TenantPrincipal principal, UUID templateId, String name,
-            String layout, String backgroundImageRef, String fieldsConfigJson, int expectedVersion) {
+            String layout, String backgroundImageRef, String fieldsConfigJson, String holderType, Boolean active,
+            int expectedVersion) {
         Template existing = template(principal.tenantId(), templateId);
         authorize(principal, existing.institutionId(), "ID_CARD_TEMPLATE_MANAGE", RbacTarget.NONE);
-        if (name == null || name.isBlank() || name.length() > 100
-                || !List.of("PORTRAIT", "LANDSCAPE").contains(layout)) {
-            throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Template name or layout is invalid.");
-        }
-        JsonNode fields;
-        try { fields = mapper.readTree(fieldsConfigJson == null ? "{}" : fieldsConfigJson); }
-        catch (Exception ex) { throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Field configuration must be valid JSON."); }
-        if (fields == null || !fields.isObject()) throw new BusinessRuleViolationException("ID_CARD_TEMPLATE_INVALID", "Field configuration must be a JSON object.");
+        String holder = holderType == null ? existing.holderType() : holderType;
+        ObjectNode design = checkedDesign(principal, existing.institutionId(), name, layout, fieldsConfigJson, holder);
+        String status = active == null ? existing.status() : active ? "ACTIVE" : "INACTIVE";
+        // A design without a name can still be switched off.
+        if ("ACTIVE".equals(status)) DesignRules.mustShowName(design);
         int changed = jdbc.update("""
                 UPDATE app.id_card_template SET name=?,layout=?,background_image_ref=?,fields_config_json=?::jsonb,
-                       updated_by=?,updated_at=now()
+                       holder_type=?,status=?,updated_by=?,updated_at=now()
                  WHERE tenant_id=? AND id_card_template_id=? AND row_version=?
-                """, name.trim(), layout, backgroundImageRef, fields.toString(), principal.userAccountId(),
-                principal.tenantId(), templateId, expectedVersion);
-        if (changed == 0) throw new BusinessRuleViolationException("VERSION_CONFLICT", "The template changed; reload before saving.");
+                """, name.trim(), layoutOf(design, layout), backgroundImageRef, design.toString(), holder, status,
+                principal.userAccountId(), principal.tenantId(), templateId, expectedVersion);
+        if (changed == 0) throw new BusinessRuleViolationException("VERSION_CONFLICT",
+                "Someone else changed this design. Reload the page and try again.");
         audit.record(new AuditEntry(AuditEventType.EDIT, "ID_CARD_TEMPLATE_MANAGE",
                 "ID_CARD_TEMPLATE", templateId, existing.institutionId(), Map.of("rowVersion", expectedVersion),
-                Map.of("layout", layout), 1, "P", "SUCCESS"));
+                Map.of("layout", layoutOf(design, layout), "status", status), 1, "P", "SUCCESS"));
         return template(principal.tenantId(), templateId);
     }
 
     @Transactional
     public Card issue(TenantPrincipal principal, UUID institutionId, String subjectType,
-            UUID profileId, UUID templateId, LocalDate expiryDate) {
+            UUID profileId, UUID templateId, LocalDate expiryDate, List<UUID> acceptedWithoutPhoto) {
         authorize(principal, institutionId, "ID_CARD_ISSUE", RbacTarget.NONE);
         Profile profile = profile(principal.tenantId(), institutionId, subjectType, profileId);
+        requirePhotosOrAccept(principal, institutionId, templateId, subjectType, List.of(profile), acceptedWithoutPhoto);
         return createIssuance(principal, institutionId, profile, templateId, expiryDate, "ID_CARD_ISSUE");
     }
 
@@ -165,10 +178,65 @@ public class IdCardService {
         return jdbc.queryForList(sql,principal.tenantId(),institutionId);
     }
 
+    /** One person who would get a card without a photo. */
+    public record NoPhoto(UUID profileId, String fullName, String profileCode) { }
+    /** What a batch would make. noPhoto is empty when the design does not show a photo. */
+    public record BatchCheck(int total, List<NoPhoto> noPhoto) { }
+
+    /** Approved 26 Dec 2026: before a batch is made, the office sees who has no photo and accepts it or stops. */
+    @Transactional(readOnly = true)
+    public BatchCheck checkBatch(TenantPrincipal principal, UUID institutionId, String scopeType, UUID scopeId, UUID templateId) {
+        authorize(principal, institutionId, "ID_CARD_ISSUE", RbacTarget.NONE);
+        List<Profile> people = batchPeople(principal, institutionId, scopeType, scopeId);
+        return new BatchCheck(people.size(), withoutPhoto(principal.tenantId(), institutionId, templateId, "STUDENT", people));
+    }
+
+    private List<NoPhoto> withoutPhoto(UUID tenantId, UUID institutionId, UUID templateId, String subjectType, List<Profile> people) {
+        Template template = template(tenantId, templateId);
+        if (!institutionId.equals(template.institutionId())) throw new ResourceNotFoundException("Active identity-card template not found.");
+        DesignRules.mustShowName(DesignRules.read(template.fieldsConfigJson()));
+        if (DocumentDataReader.photoDots(printer.open(template.fieldsConfigJson(), template.layout())) == 0) return List.of();
+        java.util.Set<UUID> ready = reader.withPhoto(tenantId, subjectType, people.stream().map(IdCardService::profileId).toList());
+        return people.stream().filter(person -> !ready.contains(profileId(person)))
+                .map(person -> new NoPhoto(profileId(person), person.fullName(), person.profileCode()))
+                .sorted(java.util.Comparator.comparing(NoPhoto::fullName, String.CASE_INSENSITIVE_ORDER)).toList();
+    }
+
+    private static UUID profileId(Profile person) {
+        return person.studentProfileId() != null ? person.studentProfileId() : person.staffProfileId();
+    }
+
+    /** Each person without a photo must be accepted by id, so nobody is added in silence after the list was shown. */
+    private void requirePhotosOrAccept(TenantPrincipal principal, UUID institutionId, UUID templateId, String subjectType,
+            List<Profile> people, List<UUID> accepted) {
+        List<NoPhoto> missing = withoutPhoto(principal.tenantId(), institutionId, templateId, subjectType, people);
+        if (missing.isEmpty()) return;
+        List<UUID> known = accepted == null ? List.of() : accepted;
+        List<NoPhoto> open = missing.stream().filter(person -> !known.contains(person.profileId())).toList();
+        if (!open.isEmpty()) {
+            String names = open.stream().limit(10).map(NoPhoto::fullName).collect(java.util.stream.Collectors.joining(", "));
+            throw new BusinessRuleViolationException("ID_CARD_PHOTO_MISSING", (open.size() == 1 ? "1 person has" : open.size() + " people have")
+                    + " no photo: " + names + (open.size() > 10 ? " and " + (open.size() - 10) + " more" : "")
+                    + ". Add the photos, or accept cards without them.");
+        }
+        audit.record(new AuditEntry(AuditEventType.EDIT, "ID_CARD_ISSUE", "ID_CARD_TEMPLATE", templateId, institutionId, null,
+                Map.of("acceptedWithoutPhoto", missing.size()), missing.size(), "P", "SUCCESS"));
+    }
+
     @Transactional
     public List<Card> issueBatch(TenantPrincipal principal,UUID institutionId,String scopeType,UUID scopeId,
-            UUID templateId,LocalDate expiryDate) {
+            UUID templateId,LocalDate expiryDate,List<UUID> acceptedWithoutPhoto) {
         authorize(principal,institutionId,"ID_CARD_ISSUE",RbacTarget.NONE);
+        List<Profile> people=batchPeople(principal,institutionId,scopeType,scopeId);
+        requirePhotosOrAccept(principal,institutionId,templateId,"STUDENT",people,acceptedWithoutPhoto);
+        List<Card> issued=people.stream().map(person->
+            createIssuance(principal,institutionId,person,templateId,expiryDate,"ID_CARD_ISSUE")).toList();
+        audit.record(new AuditEntry(AuditEventType.EXPORT,"ID_CARD_ISSUE","ID_CARD_ISSUANCE",
+            issued.getFirst().issuanceId(),institutionId,null,Map.of("batchCount",issued.size(),"scopeType",scopeType),issued.size(),"P","SUCCESS"));
+        return issued;
+    }
+
+    private List<Profile> batchPeople(TenantPrincipal principal,UUID institutionId,String scopeType,UUID scopeId) {
         if(scopeId==null||!List.of("CLASS","SECTION","PROGRAM","SEMESTER").contains(scopeType))
             throw new BusinessRuleViolationException("ID_CARD_BATCH_SCOPE_INVALID","Choose a class, section, program or semester.");
         String predicate=switch(scopeType) {
@@ -201,13 +269,7 @@ public class IdCardService {
             """,(rs,n)->rs.getObject(1,UUID.class),principal.tenantId(),institutionId,scopeId);
         if(profileIds.isEmpty()) throw new BusinessRuleViolationException("ID_CARD_BATCH_EMPTY","No eligible students without an active card were found in this academic group.");
         if(profileIds.size()>100) throw new BusinessRuleViolationException("ID_CARD_BATCH_LIMIT","This batch contains more than 100 eligible students. Choose a smaller Class, Section, Program or Semester group and submit the remaining group separately.");
-        List<Card> issued=profileIds.stream().map(id->{
-            Profile person=profile(principal.tenantId(),institutionId,"STUDENT",id);
-            return createIssuance(principal,institutionId,person,templateId,expiryDate,"ID_CARD_ISSUE");
-        }).toList();
-        audit.record(new AuditEntry(AuditEventType.EXPORT,"ID_CARD_ISSUE","ID_CARD_ISSUANCE",
-            issued.getFirst().issuanceId(),institutionId,null,Map.of("batchCount",issued.size(),"scopeType",scopeType),issued.size(),"P","SUCCESS"));
-        return issued;
+        return profileIds.stream().map(id->profile(principal.tenantId(),institutionId,"STUDENT",id)).toList();
     }
 
     @Transactional
@@ -430,7 +492,7 @@ public class IdCardService {
                 canExport ? "ID_CARD_EXPORT" : "ID_CARD_REPLACEMENT_REQUEST",
                 "ID_CARD_ISSUANCE", issuanceId, card.institutionId(), null,
                 Map.of("cardNumber", card.cardNumber()), 1, "P", "SUCCESS"));
-        return renderer.toSvg(cardData(principal.tenantId(),card), publicVerificationUrl(card.qrToken()));
+        return printer.toSvg(printJob(principal.tenantId(), card, reader.logo(principal.tenantId())), "Identity card");
     }
 
     @Transactional
@@ -457,8 +519,8 @@ public class IdCardService {
         audit.record(new AuditEntry(AuditEventType.EXPORT, "ID_CARD_EXPORT",
                 "ID_CARD_ISSUANCE", cards.getFirst().issuanceId(), institutionId, null,
                 Map.of("recordCount", cards.size()), cards.size(), "P", "SUCCESS"));
-        return renderer.toPdf(cards.stream().map(card -> cardData(principal.tenantId(),card)).toList(),
-                cards.stream().map(card -> publicVerificationUrl(card.qrToken())).toList());
+        DesignImage logo = reader.logo(principal.tenantId());
+        return printer.toPdf(cards.stream().map(card -> printJob(principal.tenantId(), card, logo)).toList());
     }
 
     @Transactional(readOnly=true)
@@ -467,6 +529,7 @@ public class IdCardService {
                 ||signingSecret==null||signingSecret.length()<32) return null;
         try {
             String[] parts=token.split("\\.",-1);
+            if(parts.length==1&&token.length()==43) return lookup(token);
             if(parts.length!=2) return null;
             byte[] payloadBytes=Base64.getUrlDecoder().decode(parts[0]);
             byte[] supplied=Base64.getUrlDecoder().decode(parts[1]);
@@ -475,16 +538,21 @@ public class IdCardService {
             if(!MessageDigest.isEqual(mac.doFinal(payloadBytes),supplied)) return null;
             String[] payload=new String(payloadBytes,StandardCharsets.UTF_8).split("\\|",-1);
             if(payload.length!=8) return null;
-            UUID.fromString(payload[0]); UUID.fromString(payload[1]); UUID.fromString(payload[3]); UUID.fromString(payload[4]);
-            return jdbc.query("""
+            UUID.fromString(payload[0]); UUID.fromString(payload[1]); UUID.fromString(payload[3]); if(!payload[4].isEmpty()) UUID.fromString(payload[4]);
+            return lookup(token);
+        } catch(Exception ignored) {
+            return null;
+        }
+    }
+
+
+    private PublicVerification lookup(String token) {
+        return jdbc.query("""
                 SELECT is_valid,verification_status,cardholder_name,institution_name,card_number,issue_date,expiry_date
                   FROM app.fn_public_id_card_verify(?::char(64))
                 """,rs->rs.next()?new PublicVerification(rs.getBoolean(1),rs.getString(2),rs.getString(3),
                     rs.getString(4),rs.getString(5),rs.getObject(6,LocalDate.class),rs.getObject(7,LocalDate.class)):null,
                 sha256(token));
-        } catch(Exception ignored) {
-            return null;
-        }
     }
 
     private void verifyReplacementFeeReceipt(UUID tenantId, UUID institutionId,
@@ -520,6 +588,7 @@ public class IdCardService {
         if (!institutionId.equals(template.institutionId()) || !"ACTIVE".equals(template.status())) {
             throw new ResourceNotFoundException("Active identity-card template not found.");
         }
+        DesignRules.mustShowName(DesignRules.read(template.fieldsConfigJson()));
         if (expiryDate != null && expiryDate.isBefore(LocalDate.now())) {
             throw new BusinessRuleViolationException("ID_CARD_EXPIRY_INVALID", "Expiry date must be today or later.");
         }
@@ -541,7 +610,7 @@ public class IdCardService {
         UUID profileId = profile.studentProfileId() != null ? profile.studentProfileId() : profile.staffProfileId();
         String subjectType = profile.studentProfileId() != null ? "STUDENT" : "STAFF";
         String token = qrToken(principal.tenantId(), institutionId, profileId, subjectType,
-                profile.userId(), cardNumber, issueDate, expiryDate);
+                profile.userId(), cardNumber, issueDate, expiryDate, null);
         String hash = sha256(token);
         jdbc.update("""
                 INSERT INTO app.id_card_issuance
@@ -563,7 +632,8 @@ public class IdCardService {
                 SELECT i.id_card_issuance_id,i.institution_id,i.user_id,i.card_number,i.issue_date,
                        i.expiry_date,i.status,COALESCE(sp.full_name,st.full_name) AS full_name,
                        COALESCE(sp.student_code,st.staff_code) AS profile_code,ins.institution_name,
-                       t.layout,i.student_profile_id,i.staff_profile_id,t.fields_config_json::text
+                       COALESCE(i.design_snapshot_json->>'layout',t.layout),i.student_profile_id,i.staff_profile_id,
+                       COALESCE(i.design_snapshot_json->'design',t.fields_config_json)::text,i.qr_hash
                   FROM app.id_card_issuance i
                   LEFT JOIN app.student_profile sp ON sp.tenant_id=i.tenant_id AND sp.student_profile_id=i.student_profile_id
                   LEFT JOIN app.staff_profile st ON st.tenant_id=i.tenant_id AND st.staff_profile_id=i.staff_profile_id
@@ -579,7 +649,8 @@ public class IdCardService {
                 qrToken(tenantId, rs.getObject(2, UUID.class),
                         rs.getObject(12, UUID.class) != null ? rs.getObject(12, UUID.class) : rs.getObject(13, UUID.class),
                         rs.getObject(12, UUID.class) != null ? "STUDENT" : "STAFF",
-                        rs.getObject(3, UUID.class), rs.getString(4), rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class)),
+                        rs.getObject(3, UUID.class), rs.getString(4), rs.getObject(5, LocalDate.class), rs.getObject(6, LocalDate.class),
+                        rs.getString(15)),
                 rs.getString(8), rs.getString(9), rs.getString(10), rs.getString(11), rs.getString(14)) : null,
                 tenantId, issuanceId);
         if (card == null) throw new ResourceNotFoundException("Identity card not found.");
@@ -620,11 +691,11 @@ public class IdCardService {
     private Template template(UUID tenantId, UUID templateId) {
         Template template = jdbc.query("""
                 SELECT id_card_template_id,institution_id,name,layout,background_image_ref,
-                       fields_config_json::text,status,row_version
+                       fields_config_json::text,status,row_version,holder_type
                   FROM app.id_card_template WHERE tenant_id=? AND id_card_template_id=?
                 """, rs -> rs.next() ? new Template(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getInt(8)) : null,
-                tenantId, templateId);
+                rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getString(7), rs.getInt(8),
+                rs.getString(9)) : null, tenantId, templateId);
         if (template == null) throw new ResourceNotFoundException("Identity-card template not found.");
         return template;
     }
@@ -634,35 +705,22 @@ public class IdCardService {
                 rs -> rs.next() ? rs.getString(1) : "", tenantId, institutionId);
     }
 
-    private IdCardRenderer.CardData cardData(UUID tenantId,Card card) {
-        return new IdCardRenderer.CardData(card.cardNumber(), card.fullName(), card.profileCode(),
-                card.institutionName(), card.issueDate().toString(),
-                card.expiryDate() == null ? null : card.expiryDate().toString(), card.layout(),
-                card.fieldsConfigJson(),photoDataUri(tenantId,card));
-    }
-
-    private String photoDataUri(UUID tenantId,Card card) {
-        UUID photoFileId=jdbc.query("""
-            SELECT photo_file_id FROM app.student_profile
-             WHERE ?='STUDENT' AND tenant_id=? AND institution_id=? AND student_profile_id=?
-            UNION ALL
-            SELECT photo_file_id FROM app.staff_profile
-             WHERE ?='STAFF' AND tenant_id=? AND staff_profile_id=?
-            LIMIT 1
-            """,rs->rs.next()?rs.getObject(1,UUID.class):null,
-            card.subjectType(),tenantId,card.institutionId(),card.profileId(),
-            card.subjectType(),tenantId,card.profileId());
-        FileObject photo=null;
-        if(photoFileId!=null) photo=fileObjects.findById(new FileObjectId(tenantId,photoFileId)).orElse(null);
-        // No sign-in account (sql/154): there is no "uploaded by" to fall back on, so only the profile photo is used.
-        if(photo==null && card.userId()!=null) photo=fileObjects.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
-                tenantId,card.userId(),"PROFILE_PHOTO","ACTIVE","CLEAN").orElse(null);
-        if(photo==null||!"ACTIVE".equals(photo.getStatus())||!"CLEAN".equals(photo.getScanStatus())
-                || !"PROFILE_PHOTO".equals(photo.getPurpose())
-                || (photo.getInstitutionId()!=null&&!card.institutionId().equals(photo.getInstitutionId()))
-                || !java.util.Set.of("image/jpeg","image/png").contains(photo.getContentType())) return null;
-        byte[] bytes=fileStorage.read(photo.getStorageKey());
-        return "data:"+photo.getContentType()+";base64,"+Base64.getEncoder().encodeToString(bytes);
+    /** The design kept with the card when it was issued, filled with the holder's present details. */
+    private DocumentPrinter.Job printJob(UUID tenantId, Card card, DesignImage logo) {
+        ObjectNode design = printer.open(card.fieldsConfigJson(), card.layout());
+        Map<String, String> fields = new java.util.HashMap<>("STUDENT".equals(card.subjectType())
+                ? reader.student(tenantId, card.profileId()) : reader.staff(tenantId, card.institutionId(), card.profileId()));
+        fields.put("fullName", card.fullName());
+        fields.put("profileCode", card.profileCode());
+        fields.put("institutionName", card.institutionName());
+        fields.put("cardNumber", card.cardNumber());
+        fields.put("issueDate", DocumentDataReader.date(card.issueDate()));
+        fields.put("expiryDate", card.expiryDate() == null ? "No expiry" : DocumentDataReader.date(card.expiryDate()));
+        return new DocumentPrinter.Job(design, new DesignData(fields,
+                reader.webAddress(tenantId, publicVerificationUrl(card.qrToken())), card.cardNumber(),
+                reader.photo(tenantId, card.institutionId(), card.subjectType(), card.profileId(), card.userId(),
+                        DocumentDataReader.photoDots(design)), logo,
+                reader.pictures(tenantId, card.institutionId(), design), false));
     }
 
     private void authorize(TenantPrincipal principal, UUID institutionId, String action, RbacTarget target) {
@@ -672,11 +730,16 @@ public class IdCardService {
     }
 
     private String publicVerificationUrl(String token) {
-        return "/api/public/id-cards/verify/" + token;
+        return VERIFY_PAGE + token;
     }
 
+    /**
+     * The secret part of the checking address. New cards (26 Dec 2026) use only the signature: 43 letters that cannot
+     * be guessed, looked up by their stored hash. The older form also carried the signed details, which made the QR code
+     * too fine to scan at the 13.5 mm size of the approved card. Cards issued with the older form keep it.
+     */
     private String qrToken(UUID tenantId, UUID institutionId, UUID profileId, String subjectType,
-            UUID userId, String cardNumber, LocalDate issueDate, LocalDate expiryDate) {
+            UUID userId, String cardNumber, LocalDate issueDate, LocalDate expiryDate, String savedHash) {
         if (signingSecret == null || signingSecret.length() < 32) {
             throw new BusinessRuleViolationException("DOCUMENT_SIGNING_NOT_CONFIGURED",
                     "The identity-card signing key is not configured with at least 32 characters.");
@@ -691,7 +754,8 @@ public class IdCardService {
             String encoded = Base64.getUrlEncoder().withoutPadding()
                     .encodeToString(payload.getBytes(StandardCharsets.UTF_8));
             String signature = Base64.getUrlEncoder().withoutPadding().encodeToString(mac.doFinal(payload.getBytes(StandardCharsets.UTF_8)));
-            return encoded + "." + signature;
+            String longForm = encoded + "." + signature;
+            return savedHash != null && savedHash.equals(sha256(longForm)) ? longForm : signature;
         } catch (Exception ex) {
             throw new IllegalStateException("Could not sign identity-card QR payload.", ex);
         }

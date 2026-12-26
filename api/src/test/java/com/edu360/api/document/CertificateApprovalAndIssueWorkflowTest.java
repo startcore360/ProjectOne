@@ -124,7 +124,7 @@ class CertificateApprovalAndIssueWorkflowTest {
                     studentId,institution,clear,clear?"CLEAR":"NO_DUES_PENDING",List.of());
             when(noDues.verifyClearance(studentId)).thenReturn(clearance);
             service=new CertificateService(jdbc,permissions,noDues,audit,new ObjectMapper(),
-                    "c16-certificate-workflow-signing-secret-at-least-32");
+                    new com.edu360.api.document.design.DocumentPrinter(), mock(com.edu360.api.document.design.DocumentDataReader.class), "c16-certificate-workflow-signing-secret-at-least-32");
         }
     }
 }

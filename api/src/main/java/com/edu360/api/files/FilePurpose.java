@@ -16,6 +16,8 @@ public enum FilePurpose {
     DISCIPLINARY_EVIDENCE("DISCIPLINARY_INCIDENT_MANAGE"),
     /** Fresh selfie for a staff self-attendance check-in (sql/76); JPEG/PNG only, at most 5 MiB. */
     STAFF_ATTENDANCE_SELFIE("STAFF_ATTENDANCE_CHECKIN_SUBMIT"),
+    /** Logo, signature, seal or background on an ID card or certificate design. The certificate action also allows it. */
+    BRANDING("ID_CARD_TEMPLATE_MANAGE"),
     /** Community photos/files use the shared scanner and require either direct-publish or submit authority. */
     COMMUNITY_MEDIA("COMMUNITY_POST_SUBMIT");
 

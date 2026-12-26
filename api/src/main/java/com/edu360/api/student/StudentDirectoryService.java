@@ -54,6 +54,34 @@ public class StudentDirectoryService {
 
     private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
 
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    /** Standalone school ladder, else standalone college ladder, else null (the existing path for every other tenant). */
+    private java.util.List<String> ladderStepRoles(UUID tenantId, UUID institutionId,
+            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind kind, String requesterRole) {
+        java.util.List<String> roles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        if (roles == null && collegeApprovals != null) {
+            roles = collegeApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        }
+        return roles;
+    }
+
+    private void insertLadderSteps(UUID tenantId, UUID approvalRequestId, java.util.List<String> roles, UUID actor,
+            java.time.OffsetDateTime now) {
+        if (standaloneApprovals != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        }
+    }
+
     /** Standalone-school approval chain (decision TPA-16). Optional so existing construction is unchanged. */
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) {
@@ -83,11 +111,19 @@ public class StudentDirectoryService {
                    COALESCE(s.admission_id, s.student_code) AS "admissionId", s.full_name AS "fullName", s.preferred_name AS "preferredName",
                    s.status AS "status", s.institution_id AS "institutionId", s.department_id AS "departmentId",
                    s.program_id AS "programId", s.batch_id AS "batchId", e.section_id AS "sectionId",
-                   e.roll_number AS "rollNumber", s.photo_file_id AS "photoFileId", s.updated_at AS "updatedAt"
+                   e.roll_number AS "rollNumber", s.photo_file_id AS "photoFileId", s.updated_at AS "updatedAt",
+                   -- BUG-04: sent with the row, so a role without the class list (Accountant) still sees the class.
+                   CASE WHEN sc.class_id IS NOT NULL THEN CONCAT_WS(' - ', sc.class_name, sec.section_name)
+                        ELSE NULLIF(CONCAT_WS(' · ', pr.program_name, sem.label, sec.section_name), '') END AS "classLabel"
               FROM app.student_profile s
               LEFT JOIN LATERAL (SELECT se.section_id, se.roll_number FROM app.student_enrollment se
                 WHERE se.tenant_id=s.tenant_id AND se.student_profile_id=s.student_profile_id
                 ORDER BY se.started_on DESC LIMIT 1) e ON true
+              LEFT JOIN app.section sec ON sec.tenant_id=s.tenant_id AND sec.section_id=e.section_id
+              LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
+              LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+              LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+              LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
              WHERE s.tenant_id=:tenantId
             """);
         MapSqlParameterSource p = new MapSqlParameterSource("tenantId", tenantId);
@@ -267,11 +303,10 @@ public class StudentDirectoryService {
                 .processCode("CERTIFICATE_REQUEST").subjectType("CERTIFICATE_REQUEST").subjectId(requestId)
                 .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
                 .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
-        java.util.List<String> standaloneRoles=standaloneApprovals==null?null
-                :standaloneApprovals.stepRoles(tenantId,institutionId,
+        java.util.List<String> standaloneRoles=ladderStepRoles(tenantId,institutionId,
                         com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS,role);
         if(standaloneRoles!=null) {
-            standaloneApprovals.insertSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
+            insertLadderSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
                     java.time.OffsetDateTime.ofInstant(now,java.time.ZoneOffset.UTC));
         } else {
         approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))

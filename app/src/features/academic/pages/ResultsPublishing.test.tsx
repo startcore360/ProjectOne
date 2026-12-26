@@ -84,6 +84,16 @@ describe("Publish exam results by class (BLK-09)", () => {
     expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
   });
 
+  it("EX-14: a class cannot be published before the last paper's day", async () => {
+    mockGets([cycle({ exams_held: false, last_exam_date: "2099-01-06" })]);
+    render(<MemoryRouter><ResultsAndMarksheetPage /></MemoryRouter>);
+    fireEvent.change(screen.getByLabelText(/School or college/), { target: { value: "inst-1" } });
+    const row = (await screen.findByText("Unit Test 2")).closest("tr")!;
+    expect(within(row).getByText("Opens on 6 Jan 2099")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Publish results" })).toBeDisabled();
+    expect(screen.getByText(/Some exams are not finished yet/)).toBeInTheDocument();
+  });
+
   it("keeps Publish disabled and says what is missing while marks are waiting", async () => {
     mockGets([cycle({ approved_marks: 2, missing_marks: 1, pending_marks: 1 })]);
     render(<MemoryRouter><ResultsAndMarksheetPage /></MemoryRouter>);
@@ -204,5 +214,25 @@ describe("Class report cards (yearly card)", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Withdraw report card" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/tenants/t-1/academic/report-cards/rc-9/withdraw", { reason: "Grade was missing" }));
     expect(await screen.findByText(/withdrawn and is a draft again/)).toBeInTheDocument();
+  });
+
+  it.each([["SCHOOL", false], ["COLLEGE", true]])("EX-18: a %s card shows its class and marks, credits only for colleges", async (type, credits) => {
+    const card = { report_card_id: "rc-9", full_name: "Aarav", student_code: "QA-ADM-001", admission_id: "ADM-7", institution_name: "QA School",
+      institution_type: type, class_section: "Grade 1 – A", academic_session_label: "2026-27", semester_label: null, sgpa: null, cgpa: null,
+      total_credits: 0, grade_letter: null, verification_hash: "h", status: "PUBLISHED", total_marks: 43, max_total_marks: 50, percentage: 86,
+      overall_outcome: "PASS", lines: [{ exam_name: "Mid-term", subject_name: "English", marks_obtained: 43, max_marks: 50, pass_marks: 20, is_absent: false, is_pass: true, grade_label: null }] };
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.endsWith("/report-cards")) return { data: [card] };
+      if (url.endsWith("/report-cards/rc-9")) return { data: card };
+      return { data: [] };
+    });
+    render(<MemoryRouter><ReportCardViewerPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Pick school" }));
+    fireEvent.change(await screen.findByLabelText("Report card"), { target: { value: "rc-9" } });
+    expect(await screen.findByText("ADM-7")).toBeInTheDocument();
+    expect(screen.getByText("Grade 1 – A", { selector: "dd" })).toBeInTheDocument();
+    expect(screen.getByText(/43 \/ 50 \(86%\)/)).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Marks by subject" })).getByText("English")).toBeInTheDocument();
+    expect(screen.queryAllByText(/^(SGPA|CGPA|Total credits)$/)).toHaveLength(credits ? 3 : 0);
   });
 });

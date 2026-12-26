@@ -69,7 +69,8 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM ref.standard_role_action
                 WHERE action_code = 'STAFF_ATTENDANCE_CHECKIN_REVIEW'
-                  AND role_code NOT IN ('PRINCIPAL_COLLEGE', 'SCHOOL_PRINCIPAL', 'HEAD_OF_DEPARTMENT', 'MANAGEMENT', 'GOVERNING_BODY_APPROVER')) THEN
+                  AND role_code NOT IN ('PRINCIPAL_COLLEGE', 'SCHOOL_PRINCIPAL', 'HEAD_OF_DEPARTMENT', 'MANAGEMENT', 'GOVERNING_BODY_APPROVER',
+                                        'SCHOOL_ADMIN', 'COLLEGE_ADMIN')) THEN  -- the two owner posts were added by 130
         RAISE EXCEPTION 'GRANT_LEAK: STAFF_ATTENDANCE_CHECKIN_REVIEW granted outside the routable approvers';
     END IF;
     IF EXISTS (SELECT 1 FROM ref.standard_role_action

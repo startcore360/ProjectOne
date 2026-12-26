@@ -43,6 +43,34 @@ public class StaffPayoutBankAccountService {
 
     private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
 
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    /** Standalone school ladder, else standalone college ladder, else null (the existing path for every other tenant). */
+    private java.util.List<String> ladderStepRoles(UUID tenantId, UUID institutionId,
+            com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind kind, String requesterRole) {
+        java.util.List<String> roles = standaloneApprovals == null ? null
+                : standaloneApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        if (roles == null && collegeApprovals != null) {
+            roles = collegeApprovals.stepRoles(tenantId, institutionId, kind, requesterRole);
+        }
+        return roles;
+    }
+
+    private void insertLadderSteps(UUID tenantId, UUID approvalRequestId, java.util.List<String> roles, UUID actor,
+            java.time.OffsetDateTime now) {
+        if (standaloneApprovals != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalRequestId, roles, actor, now);
+        }
+    }
+
     /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
     @Autowired(required=false)
     public void setStandaloneSchoolApprovals(com.edu360.api.approval.StandaloneSchoolApprovals approvals) { this.standaloneApprovals=approvals; }
@@ -141,8 +169,7 @@ public class StaffPayoutBankAccountService {
                 SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?
                 """,rs->rs.next()?rs.getString(1):null,tenantId,institutionId);
         if(institutionType==null) throw new ResourceNotFoundException("The selected institution could not be found.");
-        java.util.List<String> standaloneRoles=standaloneApprovals==null?null
-                :standaloneApprovals.stepRoles(tenantId,institutionId,
+        java.util.List<String> standaloneRoles=ladderStepRoles(tenantId,institutionId,
                         com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY,activeRole);
         String approverRole;
         if(standaloneRoles!=null) {
@@ -183,7 +210,7 @@ public class StaffPayoutBankAccountService {
                 revisionId,principal.userAccountId(),activeRole,"PENDING",1,now,
                 principal.userAccountId(),now,principal.userAccountId());
         if(standaloneRoles!=null) {
-            standaloneApprovals.insertSteps(tenantId,approvalId,standaloneRoles,principal.userAccountId(),now);
+            insertLadderSteps(tenantId,approvalId,standaloneRoles,principal.userAccountId(),now);
         } else {
         jdbc.update("""
                 INSERT INTO app.approval_step

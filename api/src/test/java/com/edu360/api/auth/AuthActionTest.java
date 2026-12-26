@@ -126,7 +126,8 @@ public class AuthActionTest {
                 fileObjectRepository,
                 sessionService,
                 new PasswordPolicyService(new com.edu360.api.platformops.security.SecurityPolicyService(null)),
-                new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository, userRoleAssignmentRepository, roleDefinitionRepository),
+                new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository, userRoleAssignmentRepository, roleDefinitionRepository,
+                        new com.edu360.api.platformops.security.SecurityPolicyService(null)),
                 realmSecurityService,
                 new com.edu360.api.platformops.security.SecurityPolicyService(null),
                 studentLoginLookup
@@ -137,7 +138,8 @@ public class AuthActionTest {
                 platformUserRepository,
                 fileObjectRepository,
                 fileStorage,
-                auditLogService
+                auditLogService,
+                new com.edu360.api.files.SafeUpload(content -> com.edu360.api.files.FileScanner.ScanResult.CLEAN)
         );
     }
 

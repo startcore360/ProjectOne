@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  PageHeader,
-  MetricCard,
   Notice,
   ErrorState,
-  Panel,
-  SkeletonMetricCard,
   SelectField,
   Button,
 } from "../../../design-system/components";
+import { DashboardShell, KpiRow, type DashCard } from "../../dashboard/components/kit";
+import type { IconName } from "../../../components/ui/Icon";
 import { useAppSelector } from "../../../store/hooks";
 import { feedback, useInstitutions } from "../../../hooks";
 import "./campusOperations.css";
@@ -17,6 +15,29 @@ import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveI
 
 type DashboardResult = { key: string; data: Record<string, unknown> };
 type DashboardFailure = { key: string; message: string };
+type Indicator = { metric: string; label: string; context: string; icon: IconName; money?: boolean };
+
+const rupees = (value: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(value);
+
+const ROWS: { title: string; items: Indicator[] }[] = [
+  {
+    title: "People and transport",
+    items: [
+      { metric: "activeStudents", label: "Students", context: "Active and enrolled", icon: "users" },
+      { metric: "activeStaff", label: "Staff and faculty", context: "Active now", icon: "users" },
+      { metric: "transportAllocations", label: "Transport seats", context: "Allocated now", icon: "calendar" },
+    ],
+  },
+  {
+    title: "Library and messages",
+    items: [
+      { metric: "openLibraryCirculations", label: "Books on loan", context: "Not yet returned", icon: "book" },
+      { metric: "libraryOutstandingFines", label: "Library fines", context: "Still to be paid", icon: "wallet", money: true },
+      { metric: "smsSent", label: "SMS sent", context: "In the last 30 days", icon: "bell" },
+    ],
+  },
+];
 
 export default function ExecutiveDashboardPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
@@ -27,6 +48,7 @@ export default function ExecutiveDashboardPage() {
   const [result, setResult] = useState<DashboardResult | null>(null);
   const [failure, setFailure] = useState<DashboardFailure | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   // Until the person picks one: their own institution, else the first one in the list.
   const effectiveInstitution = selectedInstitution || activeInstitution || institutions[0]?.institutionId || "";
@@ -45,6 +67,7 @@ export default function ExecutiveDashboardPage() {
       try {
         const metrics = await campusOperationsApi.dashboard(tenant, effectiveInstitution);
         setResult({ key, data: metrics });
+        setUpdatedAt(new Date());
         setFailure(null);
       } catch (err: unknown) {
         setFailure({ key, message: feedback.formError(err, "The indicators are not available right now. Try again in a moment, or contact your administrator if this keeps happening.") });
@@ -59,57 +82,32 @@ export default function ExecutiveDashboardPage() {
     void loadMetrics();
   }, [loadMetrics]);
 
-  const labels: Record<string, { label: string; unit?: string }> = {
-    activeStudents: { label: "Active enrolled students", unit: "students" },
-    activeStaff: { label: "Active staff & faculty", unit: "members" },
-    libraryOutstandingFines: { label: "Outstanding library fines", unit: "INR" },
-    openLibraryCirculations: { label: "Open book circulations", unit: "books" },
-    transportAllocations: { label: "Active transport allocations", unit: "seats" },
-    smsSent: { label: "SMS broadcasts sent", unit: "messages" },
-  };
+  const cardsFor = (items: Indicator[]): DashCard[] => items.map((item) => {
+    const raw = data[item.metric];
+    const value = raw == null ? "—" : item.money ? rupees(Number(raw)) : Number(raw).toLocaleString("en-IN");
+    return { key: item.metric, label: item.label, context: item.context, icon: item.icon, value, status: loading ? "loading" : "ready" };
+  });
 
   return (
-    <div className="app-page">
-      <PageHeader
-        title="Reports"
-        description="See the key indicators and governance figures for your institution. This page is for viewing only."
-        actions={
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void loadMetrics(true)}
-            disabled={loading || refreshing || !effectiveInstitution}
-            busy={refreshing}
-          >
-            Refresh indicators
-          </Button>
-        }
-      />
-
-      <Panel
-        title="Institution"
-        description="Select the institution branch to review real-time executive indicators."
-      >
-        <div className="exec-scope">
-          {institutions.length > 0 ? (
-            <SelectField autoSingle
-              id="exec-inst-select"
-              label="Institution"
-              value={effectiveInstitution}
-              onChange={(e) => setSelectedInstitution(e.target.value)}
-              options={institutions.map((i) => ({
-                value: i.institutionId,
-                label: i.institutionName,
-              }))}
-            />
-          ) : (
-            <p className="exec-scope__note">
-              Your institution is selected automatically.
-            </p>
-          )}
-        </div>
-      </Panel>
-
+    <DashboardShell
+      title="Reports"
+      subtitle="Key figures for your institution, view only"
+      updatedAt={result?.key === key ? updatedAt : null}
+      onRefresh={effectiveInstitution ? () => void loadMetrics(true) : undefined}
+      refreshing={loading || refreshing}
+      actions={institutions.length > 0 ? (
+        <SelectField autoSingle
+          id="exec-inst-select"
+          label="Institution"
+          value={effectiveInstitution}
+          onChange={(e) => setSelectedInstitution(e.target.value)}
+          options={institutions.map((i) => ({
+            value: i.institutionId,
+            label: i.institutionName,
+          }))}
+        />
+      ) : undefined}
+    >
       {!effectiveInstitution && (
         <Notice tone="info">
           No active institution scope is linked to your current role. Select an institution above to view executive indicators.
@@ -129,23 +127,12 @@ export default function ExecutiveDashboardPage() {
         />
       )}
 
-      <Panel
-        title="Institutional indicators"
-        description="Key performance metrics updated in near real-time from active registrations."
-      >
-        <div className="kpi-grid" role={loading ? "status" : undefined} aria-busy={loading || undefined} aria-label={loading ? "Loading indicators" : undefined}>
-          {Object.entries(labels).map(([metric, config]) => (
-            loading ? <SkeletonMetricCard key={metric} /> : (
-              <MetricCard
-                key={metric}
-                label={config.label}
-                value={data[metric] === undefined ? "—" : String(data[metric])}
-                unit={data[metric] !== undefined ? config.unit : undefined}
-              />
-            )
-          ))}
-        </div>
-      </Panel>
-    </div>
+      {!error && effectiveInstitution && ROWS.map((row) => (
+        <section key={row.title} aria-label={row.title}>
+          <h2 className="app-section-title">{row.title}</h2>
+          <KpiRow cards={cardsFor(row.items)} />
+        </section>
+      ))}
+    </DashboardShell>
   );
 }

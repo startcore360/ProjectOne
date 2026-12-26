@@ -332,4 +332,48 @@ describe("MarksEntrySheetPage (school, single tier)", () => {
       externalExaminerUserId: null,
     });
   });
+
+  it("EX-14: before the exam day it says when marks open and does not let them be entered", async () => {
+    vi.mocked(api.get).mockImplementation(((url: string) => {
+      if (url.endsWith("/exams/cycles")) return Promise.resolve({ data: [{ exam_cycle_id: "cycle-1", cycle_name: "Mid-term" }] });
+      if (url.endsWith("/schedules"))
+        return Promise.resolve({ data: [{ exam_schedule_id: "schedule-1", exam_date: "2099-01-05", course_offering_id: "offering-1", marks_open: false }] });
+      return Promise.resolve({ data: [] });
+    }) as never);
+    render(<MarksEntrySheetPage />);
+    await screen.findByRole("option", { name: "Mid-term" });
+    fireEvent.change(screen.getByLabelText(/Exam cycle/), { target: { value: "cycle-1" } });
+    await screen.findByRole("option", { name: /Maths - Grade 1/ });
+    fireEvent.change(screen.getByLabelText(/Exam paper/), { target: { value: "schedule-1" } });
+    expect(await screen.findByText(/This exam is on 5 Jan 2099/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
+    expect(screen.queryByText("Fill the whole class")).not.toBeInTheDocument();
+  });
+
+  it("EX-13: hides timetables that are not approved yet, where approval is needed", async () => {
+    vi.mocked(api.get).mockImplementation(((url: string) =>
+      Promise.resolve({
+        data: url.endsWith("/exams/cycles")
+          ? [
+              { exam_cycle_id: "a", cycle_name: "Approved one", status: "SCHEDULED", approval_required: true },
+              { exam_cycle_id: "b", cycle_name: "Draft one", status: "DRAFT", approval_required: true },
+            ]
+          : [],
+      })) as never);
+    render(<MarksEntrySheetPage />);
+    expect(await screen.findByRole("option", { name: "Approved one" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "Draft one" })).not.toBeInTheDocument();
+  });
+
+  it("EX-15 and EX-16: refuses three decimals, and forgets student and mark when the paper changes", async () => {
+    render(<MarksEntrySheetPage />);
+    await fillForm();
+    const marks = () => document.getElementById("marks-obtained") as HTMLInputElement;
+    fireEvent.change(marks(), { target: { value: "37.555" } });
+    expect(screen.getAllByText("Use at most two decimal places, for example 37.55.").length).toBeGreaterThan(0);
+    expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Exam paper/), { target: { value: "" } });
+    await waitFor(() => expect(marks().value).toBe(""));
+    expect((document.getElementById("marks-student") as HTMLSelectElement).value).toBe("");
+  });
 });

@@ -46,11 +46,35 @@ public class PayrollWorkflowService {
         this.standaloneApprovals = approvals;
     }
 
-    /** Approver roles for a standalone school, or null for every other tenant type (legacy path). */
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
+
+    /**
+     * Approver roles for a standalone school (MONEY chain) or a standalone college (HR Manager verifies, then the
+     * MONEY chain), or null for every other tenant type (legacy path).
+     */
     private java.util.List<String> standaloneRoles(UUID tenantId, UUID institutionId, String activeRole) {
-        return standaloneApprovals == null ? null
+        java.util.List<String> roles = standaloneApprovals == null ? null
                 : standaloneApprovals.stepRoles(tenantId, institutionId,
                         com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY, activeRole);
+        if (roles == null && collegeApprovals != null) {
+            roles = collegeApprovals.hrThenMoneyStepRoles(tenantId, institutionId, activeRole);
+        }
+        return roles;
+    }
+
+    private void insertStandaloneSteps(UUID tenantId, UUID approvalId, java.util.List<String> roles, UUID actor,
+            java.time.OffsetDateTime now) {
+        if (standaloneApprovals != null) {
+            standaloneApprovals.insertSteps(tenantId, approvalId, roles, actor, now);
+        } else {
+            collegeApprovals.insertSteps(tenantId, approvalId, roles, actor, now);
+        }
     }
 
     @Transactional
@@ -85,7 +109,7 @@ public class PayrollWorkflowService {
                 "PAYROLL_RUN", runId, principal.userAccountId(), activeRole, "PENDING", 1,
                 now, principal.userAccountId(), now, principal.userAccountId());
         if (standaloneRoles != null) {
-            standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+            insertStandaloneSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
         } else {
             jdbc.update("""
                 INSERT INTO app.approval_step
@@ -222,7 +246,7 @@ public class PayrollWorkflowService {
                 """, tenantId, unlockId, runId, institutionId, request.reason().trim(),
                 principal.userAccountId(), approvalId);
         if (standaloneRoles != null) {
-            standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+            insertStandaloneSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
         } else {
             jdbc.update("""
                 INSERT INTO app.approval_step

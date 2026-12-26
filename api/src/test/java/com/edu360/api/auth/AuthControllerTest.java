@@ -144,7 +144,7 @@ class AuthControllerTest {
         ChangePasswordRequest request = new ChangePasswordRequest();
         request.setCurrentPassword("old");
         request.setNewPassword("new");
-        AuthUserResponse expected = AuthUserResponse.fromPlatform(principal);
+        AuthUserResponse expected = AuthUserResponse.fromPlatform(principal, true);
         when(authService.changePlatformPassword(eq(principal), eq("kc-subject"), eq("old"), eq("new"), eq("10.0.0.5")))
                 .thenReturn(expected);
 
@@ -192,6 +192,7 @@ class AuthControllerTest {
                 "support@edu360-platform.local", false);
         Authentication authentication = new UsernamePasswordAuthenticationToken(principal, jwt, List.of());
 
+        when(authService.currentPlatformUser(principal)).thenReturn(AuthUserResponse.fromPlatform(principal, true));
         ResponseEntity<AuthUserResponse> response = controller.me(authentication);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);

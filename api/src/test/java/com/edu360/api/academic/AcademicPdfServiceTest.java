@@ -51,4 +51,59 @@ class AcademicPdfServiceTest {
         assertThat(new String(pdf,0,5,StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
         assertThat(pdf.length).isGreaterThan(500);
     }
+
+    private static String text(byte[] pdf) throws Exception {
+        try (org.apache.pdfbox.pdmodel.PDDocument document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            return new org.apache.pdfbox.text.PDFTextStripper().getText(document);
+        }
+    }
+
+    private static Map<String,Object> line(String subject,Object marks,boolean absent,boolean pass) {
+        Map<String,Object> line=new java.util.HashMap<>();
+        line.put("exam_name","Mid-term"); line.put("subject_name",subject); line.put("marks_obtained",marks);
+        line.put("max_marks",new java.math.BigDecimal("50.00")); line.put("pass_marks",new java.math.BigDecimal("20.00"));
+        line.put("is_absent",absent); line.put("is_pass",pass);
+        return line;
+    }
+
+    private static Map<String,Object> school() {
+        Map<String,Object> m=new java.util.HashMap<>();
+        m.put("institution_name","Green Valley School"); m.put("institution_type","SCHOOL"); m.put("full_name","Asha Rao");
+        m.put("student_code","GV-2026-0001"); m.put("class_section","LKG-A"); m.put("class_name","LKG"); m.put("section_name","A");
+        m.put("exam_name","Mid-term"); m.put("status","PUBLISHED");
+        m.put("published_at",java.sql.Timestamp.from(java.time.Instant.parse("2026-12-25T20:00:00Z")));
+        m.put("total_marks",new java.math.BigDecimal("44.50")); m.put("max_total_marks",new java.math.BigDecimal("100.00"));
+        m.put("percentage",new java.math.BigDecimal("44.50")); m.put("overall_outcome","FAIL"); m.put("total_credits",0);
+        m.put("lines",List.of(line("English",new java.math.BigDecimal("44.50"),false,true),line("Mathematics",null,true,false)));
+        return m;
+    }
+
+    @Test
+    void schoolReportCardShowsSubjectsTotalAndResultButNoCollegeFields() throws Exception {
+        String text=text(service.renderReportCard(school()));
+        assertThat(text).contains("Green Valley School","Report card","Asha Rao","GV-2026-0001","LKG-A","English","44.5",
+                "Mathematics","Absent","Total: 44.5 out of 100","Percentage: 44.5%","Result: Not passed","Published on: 26 December 2026");
+        assertThat(text).doesNotContain("SGPA","CGPA","credits","FAIL","2026-12-25");
+    }
+
+    @Test
+    void marksheetFallsBackToTheStudentCodeAndUsesTheScreenWords() throws Exception {
+        String text=text(service.renderMarksheet(school()));
+        assertThat(text).contains("Green Valley School","Marksheet","Admission number: GV-2026-0001","Class: LKG-A","Exam: Mid-term","Not passed");
+        assertThat(text).doesNotContain("Admission number: -","FAIL"," | ","Grade");
+    }
+
+    @Test
+    void aLongReportRunsOverSeveralPagesWithTheHeadingRepeated() throws Exception {
+        Map<String,Object> card=school();
+        List<Map<String,Object>> lines=new java.util.ArrayList<>();
+        for(int i=0;i<90;i++) lines.add(line("Subject "+i+" with a very long name that does not fit in the column",10,false,false));
+        card.put("lines",lines);
+        byte[] pdf=service.renderReportCard(card);
+        try (org.apache.pdfbox.pdmodel.PDDocument document=org.apache.pdfbox.Loader.loadPDF(pdf)) {
+            assertThat(document.getNumberOfPages()).isGreaterThan(2);
+        }
+        assertThat(text(pdf).split("Out of",-1).length-1).isEqualTo(3);
+        assertThat(text(pdf)).contains("Subject 89");
+    }
 }

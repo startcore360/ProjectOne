@@ -330,11 +330,21 @@ public class InstitutionIdFormatService {
         for (int attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
             Long sequence = jdbc.queryForObject("SELECT app.next_institution_code_value(?,?,?)",
                     Long.class, tenantId, institutionId, "STAFF");
-            String code = format.render(institution.getInstitutionCode(), joiningYear, sequence);
-            if (code.length() <= 30 && !staff.existsByIdTenantIdAndStaffCode(tenantId, code)) return code;
+            String code;
+            try {
+                code = format.renderWithin(institution.getInstitutionCode(), joiningYear, sequence, MAX_STAFF_CODE_LENGTH);
+            } catch (IllegalArgumentException tooLong) {
+                throw new BusinessRuleViolationException("STAFF_ID_FORMAT_TOO_LONG",
+                        "The Staff ID style makes IDs longer than " + MAX_STAFF_CODE_LENGTH
+                                + " characters. Choose a shorter Staff ID style on the Staff page, then try again.");
+            }
+            if (!staff.existsByIdTenantIdAndStaffCode(tenantId, code)) return code;
         }
         throw new DuplicateResourceException("The next staff ID is already in use. Enter a staff ID by hand, or raise the starting number of the Staff ID format in Institution settings, then try again.");
     }
+
+    /** Same limit as ck_staff_profile_staff_code. */
+    static final int MAX_STAFF_CODE_LENGTH = 30;
 
     /** The Staff ID style used when an institution has not chosen one, for example ABC-ST-26-0001. */
     static final String DEFAULT_STAFF_ID_FORMAT = "{INST}-ST-{YY}-{SEQ:4}";

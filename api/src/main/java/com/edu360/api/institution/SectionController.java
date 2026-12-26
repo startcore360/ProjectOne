@@ -66,6 +66,14 @@ public class SectionController {
         return ResponseEntity.ok().eTag(String.format("\"%d\"", response.rowVersion())).body(response);
     }
 
+    @org.springframework.web.bind.annotation.DeleteMapping("/class-teacher")
+    @Operation(summary = "Remove the Class Teacher of a school section (CLASS_TEACHER_ASSIGN)")
+    public ResponseEntity<Void> removeClassTeacher(@PathVariable UUID tenantId, @PathVariable UUID sectionId,
+            @RequestHeader("If-Match") String ifMatch, Authentication authentication) {
+        classTeacherAssignmentService.removeClassTeacher(tenantPrincipal(tenantId, authentication), sectionId, ifMatch);
+        return ResponseEntity.noContent().build();
+    }
+
     private RbacPrincipal tenantPrincipal(UUID tenantId, Authentication authentication) {
         if (!(authentication.getPrincipal() instanceof TenantPrincipal principal)) {
             throw new UnauthorizedException("This is a tenant-side action; no tenant principal on this request.");

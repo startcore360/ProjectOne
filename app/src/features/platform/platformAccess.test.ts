@@ -26,7 +26,7 @@ describe("platform navigation permissions", () => {
     ["PLATFORM_ADMIN", "/platform"],
     ["BILLING_MANAGER", "/platform"],
     ["SUPPORT_MANAGER", "/platform"],
-    ["RELEASE_MANAGER", "/platform/releases"],
+    ["RELEASE_MANAGER", "/platform"],
     ["DATA_PROTECTION_OFFICER", "/platform/data-protection"],
   ])("sends %s to its role landing page", (role, path) => {
     expect(platformLandingPath(role)).toBe(path);

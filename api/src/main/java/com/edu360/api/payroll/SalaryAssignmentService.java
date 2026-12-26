@@ -28,6 +28,13 @@ public class SalaryAssignmentService {
     private final PayrollOwnerAccessGuard access;
     private ApprovalCountPublisher approvalCounts;
     private com.edu360.api.approval.StandaloneSchoolApprovals standaloneApprovals;
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16). Optional so existing callers and tests are unchanged. */
+    @Autowired(required = false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) {
+        this.collegeApprovals = approvals;
+    }
 
     /** Standalone-school approval chain (decision TPA-16). Optional so existing callers and tests are unchanged. */
     @Autowired(required = false)
@@ -193,6 +200,10 @@ public class SalaryAssignmentService {
         java.util.List<String> standaloneRoles = standaloneApprovals == null ? null
                 : standaloneApprovals.stepRoles(tenantId, command.institutionId(),
                         com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.MONEY, activeRole);
+        if (standaloneRoles == null && collegeApprovals != null) {
+            // Standalone college (TPA-16): the HR Manager verifies first, then the MONEY chain.
+            standaloneRoles = collegeApprovals.hrThenMoneyStepRoles(tenantId, command.institutionId(), activeRole);
+        }
         String approverRole;
         if (standaloneRoles != null) {
             approverRole = standaloneRoles.get(0);
@@ -217,7 +228,11 @@ public class SalaryAssignmentService {
                 revisionId, principal.userAccountId(), activeRole, "PENDING", 1, now,
                 principal.userAccountId(), now, principal.userAccountId());
         if (standaloneRoles != null) {
-            standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+            if (standaloneApprovals != null) {
+                standaloneApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+            } else {
+                collegeApprovals.insertSteps(tenantId, approvalId, standaloneRoles, principal.userAccountId(), now);
+            }
         } else {
         jdbc.update("""
                 INSERT INTO app.approval_step

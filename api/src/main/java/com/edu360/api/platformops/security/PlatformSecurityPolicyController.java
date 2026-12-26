@@ -217,12 +217,8 @@ public class PlatformSecurityPolicyController {
         if (idleSessionTimeoutMinutes <= 0) {
             throw new BusinessRuleViolationException("INVALID_IDLE_TIMEOUT", "Idle session timeout must be at least 1 minute.");
         }
-        if (!mfaRequiredForPrivileged) {
-            // D1 Part II §11.0 / NF-09 and PD-8: two-step login is mandatory for the listed
-            // roles; the policy cannot switch it off.
-            throw new BusinessRuleViolationException("MFA_MANDATORY",
-                    "Two-step login is mandatory for platform roles, Admins, Principals, Accountants, HR and Payroll (D1 NF-09, PD-8).");
-        }
+        // mfaRequiredForPrivileged may be switched off here, for the whole application (TPA-26,
+        // which overrides D1 NF-09 / PD-8). Sign-in reads it on every login.
         if (passwordRotationDays < 1 || passwordRotationDays > SecurityPolicyService.MAX_ROTATION_DAYS) {
             throw new BusinessRuleViolationException("INVALID_ROTATION_DAYS",
                     "Password rotation must be between 1 and " + SecurityPolicyService.MAX_ROTATION_DAYS + " days (platform security floor).");

@@ -127,4 +127,15 @@ class ReportCardClassPublishTest {
         when(jdbc.queryForMap(contains("FROM app.report_card rc"), any(Object[].class))).thenReturn(card("PUBLISHED", own));
         assertThat(service.get(tenant, principal, UUID.randomUUID())).containsEntry("status", "PUBLISHED").containsKey("lines");
     }
+
+    @Test
+    @DisplayName("EX-14: a class's report cards wait for the last exam of the year")
+    void refusedBeforeTheLastExam() {
+        when(jdbc.queryForMap(contains("FROM app.section s"), any(Object[].class))).thenReturn(Map.of(
+                "section_id", section, "academic_session_id", session, "institution_type", "SCHOOL"));
+        when(jdbc.queryForObject(contains("max(es.exam_date)"), eq(java.time.LocalDate.class), any(Object[].class)))
+                .thenReturn(java.time.LocalDate.now(com.edu360.api.time.TenantClock.DEFAULT_ZONE).plusDays(1));
+        assertThatThrownBy(() -> new ReportCardService(jdbc, permissions).publishClass(tenant, principal, institution, section))
+                .hasMessageContaining("last exam for this class is on");
+    }
 }

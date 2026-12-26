@@ -1,5 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import NoticeBulletinPage from "./NoticeBulletinPage";
 import { campusOperationsApi } from "../api/campusOperationsApi";
 import { clearInstitutionsCache } from "../../../hooks";
@@ -13,6 +14,8 @@ vi.mock("../../institution-admin/api/institutionService", () => ({ institutionSe
 
 const notice = (over: Record<string, unknown>) => ({ notice_id: "n1", title: "Holiday on Friday", body: "School is closed.", status: "PUBLISHED", is_urgent: false,
   published_at: "2026-12-01T10:00:00Z", read_receipt_count: 4, requires_acknowledgment: false, acknowledged: false, created_by: "other", ...over });
+
+const renderPage = (path = "/notices") => render(<MemoryRouter initialEntries={[path]}><NoticeBulletinPage /></MemoryRouter>);
 
 // The header button and the empty list both offer it; use the header one.
 const openCompose = async () => { fireEvent.click((await screen.findAllByRole("button", { name: "New notice" }))[0]); return screen.getByRole("dialog"); };
@@ -31,7 +34,7 @@ describe("NoticeBulletinPage", () => {
   });
 
   it("lists notices first, with a clear empty state and a New notice button for publishers", async () => {
-    render(<NoticeBulletinPage />);
+    renderPage();
     expect(screen.getByText("Notices")).toBeInTheDocument();
     expect(await screen.findByText("No notices yet")).toBeInTheDocument();
     // The long form is not on the page until it is asked for.
@@ -39,9 +42,19 @@ describe("NoticeBulletinPage", () => {
     expect(screen.getAllByRole("button", { name: "New notice" }).length).toBeGreaterThan(0);
   });
 
+  it("moves to the notice a notification links to, and says so when it is not there", async () => {
+    vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({}), notice({ notice_id: "n2", title: "Sports day" })] as never);
+    const { unmount } = renderPage("/notices?notice=n2");
+    const card = (await screen.findByRole("heading", { name: "Sports day" })).closest("li");
+    await waitFor(() => expect(card).toHaveFocus());
+    unmount();
+    renderPage("/notices?notice=gone");
+    expect(await screen.findByText(/The notice from your notification is not in this list/)).toBeInTheDocument();
+  });
+
   it("keeps an error with Retry (not the empty state) when notices fail to load", async () => {
     vi.mocked(campusOperationsApi.notices).mockRejectedValueOnce(new Error("500"));
-    render(<NoticeBulletinPage />);
+    renderPage();
     expect(await screen.findByText("Notices did not load")).toBeInTheDocument();
     expect(screen.queryByText("No notices yet")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -49,14 +62,14 @@ describe("NoticeBulletinPage", () => {
   });
 
   it("offers institution-scoped class audience choices in the new-notice window", async () => {
-    render(<NoticeBulletinPage />);
+    renderPage();
     const dialog = await openCompose();
     fireEvent.change(within(dialog).getByLabelText("Audience"), { target: { value: "CLASS" } });
     expect(await within(dialog).findByText("Year 8")).toBeInTheDocument();
   });
 
   it("uses Class and Section notice audiences for a school", async () => {
-    render(<NoticeBulletinPage />);
+    renderPage();
     const dialog = await openCompose();
     expect(await within(dialog).findByRole("option", { name: "A class" })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "A section" })).toBeInTheDocument();
@@ -65,7 +78,7 @@ describe("NoticeBulletinPage", () => {
 
   it("uses Program and Semester notice audiences for a college", async () => {
     mockState.institutionType = "COLLEGE";
-    render(<NoticeBulletinPage />);
+    renderPage();
     const dialog = await openCompose();
     expect(await within(dialog).findByRole("option", { name: "A program" })).toBeInTheDocument();
     expect(within(dialog).getByRole("option", { name: "A semester" })).toBeInTheDocument();
@@ -73,7 +86,7 @@ describe("NoticeBulletinPage", () => {
   });
 
   it("publishes from the window and closes it", async () => {
-    render(<NoticeBulletinPage />);
+    renderPage();
     const dialog = await openCompose();
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
     fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
@@ -88,7 +101,7 @@ describe("NoticeBulletinPage", () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([
       notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" }),
     ] as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     expect(await screen.findByText("Fee reminder")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve and publish" })).not.toBeInTheDocument();
     const dialog = await openCompose();
@@ -107,7 +120,7 @@ describe("NoticeBulletinPage", () => {
       notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" }),
       notice({ notice_id: "n3", title: "Draft circular", status: "DRAFT", created_by: "me" }),
     ] as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     expect(await screen.findByText("Holiday on Friday")).toBeInTheDocument();
     expect(screen.getByText(/1 notice is waiting for your approval/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: /^Drafts/ }));
@@ -121,7 +134,7 @@ describe("NoticeBulletinPage", () => {
 
   it("PDF-SA-4: shows a submit error inside the window, not only behind it", async () => {
     vi.mocked(campusOperationsApi.saveNoticeDraft).mockRejectedValue({ response: { status: 422, data: { error: "Choose the target audience before publishing." } } });
-    render(<NoticeBulletinPage />);
+    renderPage();
     const dialog = await openCompose();
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
     fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
@@ -134,7 +147,7 @@ describe("NoticeBulletinPage", () => {
   it("asks for the approval reason in a dialog, not a browser pop-up", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" })] as never);
     const prompt = vi.spyOn(window, "prompt");
-    render(<NoticeBulletinPage />);
+    renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Approve and publish" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Approve and publish" })).toBeDisabled();
@@ -147,7 +160,7 @@ describe("NoticeBulletinPage", () => {
   it("TC-23: an approver rejects a waiting notice with a required reason", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n2", title: "Fee reminder", status: "PENDING_APPROVAL", created_by: "someone-else" })] as never);
     vi.mocked(campusOperationsApi.rejectNotice).mockResolvedValue({ status: "REJECTED" } as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Reject" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Reject notice" })).toBeDisabled();
@@ -161,7 +174,7 @@ describe("NoticeBulletinPage", () => {
     mockState.tenantPermissions.current.allowedActions = ["NOTICE_SUBMIT"];
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n3", status: "PENDING_APPROVAL", created_by: "me" })] as never);
     vi.mocked(campusOperationsApi.withdrawNotice).mockResolvedValue({ status: "DRAFT" } as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Withdraw" }));
     expect(screen.queryByRole("button", { name: "Reject" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve and publish" })).not.toBeInTheDocument();
@@ -171,7 +184,7 @@ describe("NoticeBulletinPage", () => {
   it("TC-23: the author sees why their notice was rejected", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "n4", status: "REJECTED", created_by: "me", published_at: null,
       rejected_reason: "Wrong date", rejected_at: "2026-12-22T10:00:00Z" })] as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     expect(await screen.findByText(/Reason: Wrong date/)).toBeInTheDocument();
     expect(screen.getAllByText("Rejected").length).toBeGreaterThan(0);
   });
@@ -179,7 +192,7 @@ describe("NoticeBulletinPage", () => {
   it("FN-45: the author edits a draft's title and message", async () => {
     vi.mocked(campusOperationsApi.notices).mockResolvedValue([notice({ notice_id: "d1", title: "Old title", status: "DRAFT", created_by: "me", published_at: null })] as never);
     vi.mocked(campusOperationsApi.updateNoticeDraft).mockResolvedValue({ status: "DRAFT" } as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
     const dialog = screen.getByRole("dialog");
     fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: "New title" } });
@@ -194,7 +207,7 @@ describe("NoticeBulletinPage", () => {
       notice({ notice_id: "d2", title: "Mine", status: "DRAFT", created_by: "me", published_at: null }),
     ] as never);
     vi.mocked(campusOperationsApi.discardNoticeDraft).mockResolvedValue({ status: "ARCHIVED" } as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
     fireEvent.click(await screen.findByRole("button", { name: "Discard draft" }));
     await waitFor(() => expect(campusOperationsApi.discardNoticeDraft).toHaveBeenCalledWith("tenant-1", "inst-1", "d2"));
@@ -205,7 +218,7 @@ describe("NoticeBulletinPage", () => {
       notice({ notice_id: "n1", title: "Staff meeting", audience_kind: "STAFF", requires_acknowledgment: true, read_receipt_count: 2 }),
       notice({ notice_id: "n2", title: "Grade 1 trip", audience_kind: "SECTION", audience_label: "Grade 1 A" }),
     ] as never);
-    render(<NoticeBulletinPage />);
+    renderPage();
     const staff = (await screen.findByText("Staff meeting")).closest("li")!;
     expect(staff).toHaveTextContent("Audience: Staff only");
     expect(staff).toHaveTextContent("Acknowledged by 2");

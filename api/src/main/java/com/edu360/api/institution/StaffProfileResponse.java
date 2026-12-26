@@ -10,8 +10,27 @@ public record StaffProfileResponse(
         String nationalIdLast4, UUID photoFileId, String employmentStatus,
         LocalDate joinedOn, LocalDate leftOn, String employmentType, String staffCategory, String qualification, java.math.BigDecimal experienceYears,
         Instant createdAt, UUID createdBy,
-        Instant updatedAt, UUID updatedBy, Integer version
+        Instant updatedAt, UUID updatedBy, Integer version,
+        /** DOC-6: names of the roles held now. Filled only on the staff list. */
+        java.util.List<String> roleNames
 ) {
+    public StaffProfileResponse(UUID id, UUID userAccountId, String staffCode, String fullName,
+            LocalDate dateOfBirth, String personalEmail, String personalMobile,
+            String nationalIdLast4, UUID photoFileId, String employmentStatus,
+            LocalDate joinedOn, LocalDate leftOn, String employmentType, String staffCategory, String qualification,
+            java.math.BigDecimal experienceYears, Instant createdAt, UUID createdBy,
+            Instant updatedAt, UUID updatedBy, Integer version) {
+        this(id, userAccountId, staffCode, fullName, dateOfBirth, personalEmail, personalMobile, nationalIdLast4,
+                photoFileId, employmentStatus, joinedOn, leftOn, employmentType, staffCategory, qualification,
+                experienceYears, createdAt, createdBy, updatedAt, updatedBy, version, null);
+    }
+
+    public StaffProfileResponse withRoleNames(java.util.List<String> names) {
+        return new StaffProfileResponse(id, userAccountId, staffCode, fullName, dateOfBirth, personalEmail,
+                personalMobile, nationalIdLast4, photoFileId, employmentStatus, joinedOn, leftOn, employmentType,
+                staffCategory, qualification, experienceYears, createdAt, createdBy, updatedAt, updatedBy, version, names);
+    }
+
     /**
      * Safe default for read-only callers: personal contact and identity fields are withheld.
      * Callers must explicitly establish STAFF_RECORD_MANAGE before requesting the full view.

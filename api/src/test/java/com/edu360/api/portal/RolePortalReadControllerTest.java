@@ -2,6 +2,9 @@ package com.edu360.api.portal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
@@ -275,5 +278,112 @@ class RolePortalReadControllerTest {
         assertThrows(com.edu360.api.exception.UnauthorizedException.class,
                 () -> controller.studentResults(tenant,wrongAuth));
         verify(students,never()).findByTenantIdAndUserAccountId(eq(tenant),eq(user));
+    }
+
+    private Authentication guardian() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child)).thenReturn(profile);
+        return new UsernamePasswordAuthenticationToken(guardian,null);
+    }
+
+    @Test
+    void examFeedsReturnOnlyApprovedUpcomingPapersOfTheStudentsOwnClass() {
+        List<Map<String,Object>> paper = List.of(Map.of("exam_name","Mid Term","subject_name","Maths"));
+        when(jdbc.queryForList(contains("app.exam_schedule es"),eq(tenant),eq(institution),eq(child))).thenReturn(paper);
+
+        assertEquals(paper,controller.studentExams(tenant,authentication).getBody());
+        assertEquals(paper,controller.guardianExams(tenant,child,guardian()).getBody());
+
+        org.mockito.ArgumentCaptor<String> sql = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc,org.mockito.Mockito.times(2)).queryForList(sql.capture(),eq(tenant),eq(institution),eq(child));
+        String query = sql.getValue();
+        assertTrue(query.contains("ec.status IN ('SCHEDULED','IN_PROGRESS')"));
+        assertTrue(query.contains("x.status='SCHEDULED'"));
+        assertFalse(query.contains("DRAFT") || query.contains("PENDING"));
+        assertTrue(query.contains("co.class_id=m.class_id OR co.semester_id=m.semester_id"));
+        assertTrue(query.contains("e.ended_on IS NULL"));
+        assertTrue(query.contains("exam_date>=CURRENT_DATE"));
+        assertTrue(query.contains("LIMIT 10"));
+        verify(permissions,org.mockito.Mockito.times(2)).authorize(any(),eq("EXAM_SCHEDULE_VIEW_OWN"),any(),any());
+    }
+
+    @Test
+    void studentExamsAreRefusedForNonStudentsAndWhenStudentLoginIsOff() {
+        assertThrows(UnauthorizedException.class, () -> controller.studentExams(tenant,guardian()));
+        when(jdbc.queryForObject(contains("student_login_enabled"),eq(Boolean.class),eq(tenant),eq(institution),eq(child))).thenReturn(false);
+        assertThrows(UnauthorizedException.class, () -> controller.studentExams(tenant,authentication));
+        verify(jdbc,never()).queryForList(any(String.class),any(Object[].class));
+    }
+
+    @Test
+    void unlinkedChildExamRiskAndLeaveAreRefusedBeforeAnyQuery() {
+        TenantPrincipal guardian = new TenantPrincipal(tenant,user,UserType.GUARDIAN,"Guardian",false);
+        Authentication guardianAuth = new UsernamePasswordAuthenticationToken(guardian,null);
+        when(guardianGuard.requireActiveGuardianChild(tenant,guardian,child))
+                .thenThrow(new ResourceNotFoundException("Linked child not found."));
+
+        assertThrows(ResourceNotFoundException.class, () -> controller.guardianExams(tenant,child,guardianAuth));
+        assertThrows(ResourceNotFoundException.class, () -> controller.guardianRisk(tenant,child,guardianAuth));
+        assertThrows(ResourceNotFoundException.class, () -> controller.guardianLeave(tenant,child,guardianAuth));
+
+        org.mockito.Mockito.verifyNoInteractions(jdbc,permissions);
+    }
+
+    @Test
+    void guardianRiskAndLeaveAreRefusedWithoutThePermission() {
+        Authentication guardianAuth = guardian();
+        org.mockito.Mockito.doThrow(new UnauthorizedException("Not permitted."))
+                .when(permissions).authorize(any(),any(),any(),any());
+
+        assertThrows(UnauthorizedException.class, () -> controller.guardianRisk(tenant,child,guardianAuth));
+        assertThrows(UnauthorizedException.class, () -> controller.guardianLeave(tenant,child,guardianAuth));
+        assertThrows(UnauthorizedException.class, () -> controller.guardianExams(tenant,child,guardianAuth));
+
+        org.mockito.Mockito.verifyNoInteractions(jdbc);
+    }
+
+    @Test
+    void guardianRiskReturnsTheLatestFlagOrNulls() {
+        Authentication guardianAuth = guardian();
+        when(jdbc.queryForList(contains("app.risk_flag"),eq(tenant),eq(institution),eq(child)))
+                .thenReturn(List.of(Map.of("attendance_level","WARNING","academic_risk",true)))
+                .thenReturn(List.of());
+
+        assertEquals(Map.of("attendance_level","WARNING","academic_risk",true),
+                controller.guardianRisk(tenant,child,guardianAuth).getBody());
+        Map<String,Object> empty = controller.guardianRisk(tenant,child,guardianAuth).getBody();
+        assertEquals(java.util.Set.of("attendance_level","academic_risk"),empty.keySet());
+        assertNull(empty.get("attendance_level"));
+        assertNull(empty.get("academic_risk"));
+        verify(permissions,org.mockito.Mockito.times(2)).authorize(any(),eq("RISK_VIEW_OWN"),any(),any());
+    }
+
+    @Test
+    void guardianLeaveCountsOnlyPendingRequestsOfTheCurrentEnrolment() {
+        when(jdbc.queryForObject(contains("lr.status='PENDING'"),eq(Long.class),eq(tenant),eq(institution),eq(child))).thenReturn(2L);
+
+        assertEquals(Map.of("pending",2L),controller.guardianLeave(tenant,child,guardian()).getBody());
+
+        verify(jdbc).queryForObject(contains("e.ended_on IS NULL"),eq(Long.class),eq(tenant),eq(institution),eq(child));
+        verify(permissions).authorize(any(),eq("STUDENT_LEAVE_APPLY"),any(),any());
+    }
+
+    @Test
+    void aParentDownloadsAResultOfTheirLinkedChildOnly() {
+        var pdf = mock(com.edu360.api.academic.StudentResultPdfService.class);
+        controller.setResultPdf(pdf);
+        UUID item = UUID.randomUUID();
+        when(pdf.render(tenant,profile,item)).thenReturn(new byte[] {7});
+        Authentication auth = guardian();
+        assertEquals(7,controller.guardianResultPdf(tenant,child,item,auth).getBody()[0]);
+        verify(permissions).authorize(any(),eq("RESULT_VIEW_OWN"),any(),any());
+
+        UUID stranger = UUID.randomUUID();
+        when(guardianGuard.requireActiveGuardianChild(eq(tenant),any(),eq(stranger)))
+                .thenThrow(new ResourceNotFoundException("Linked child not found."));
+        assertThrows(ResourceNotFoundException.class,() -> controller.guardianResultPdf(tenant,stranger,item,auth));
+        when(permissions.ownScope(any())).thenReturn(RbacScope.institution(UUID.randomUUID()));
+        assertThrows(com.edu360.api.exception.UnauthorizedException.class,() -> controller.guardianResultPdf(tenant,child,item,auth));
+        verify(pdf,org.mockito.Mockito.times(1)).render(any(),any(),any());
     }
 }

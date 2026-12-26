@@ -98,14 +98,15 @@ public class StaffBulkImportRowService {
                 normalizeMobile(row.mobile()), actor.tenantId(), created.login().userAccountId());
         BigDecimal experience = row.experienceYears()==null || row.experienceYears().isBlank()
                 ? null : new BigDecimal(row.experienceYears().trim());
-        // The sheet has no category column. Without one, the Setup Guide step "Staff categories" went back to
+        // The category column is optional (DOC-6). Without a value, the Setup Guide step "Staff categories" went back to
         // "Not done yet" for every imported person. A teaching post is Teaching; any other post is Non-teaching.
         // The admin can still change it on the staff page (for example to Contract).
         String category = TEACHING_ROLES.contains(row.roleCode()) ? "TEACHING" : "NON_TEACHING";
-        jdbc.update("update app.staff_profile set employment_type=?,qualification=?,experience_years=?,staff_category=coalesce(staff_category,?),updated_by=? where tenant_id=? and staff_profile_id=?",
+        String chosenCategory = row.details() == null ? null : row.details().categoryCode();
+        jdbc.update("update app.staff_profile set employment_type=?,qualification=?,experience_years=?,staff_category=coalesce(?,staff_category,?),updated_by=? where tenant_id=? and staff_profile_id=?",
                 row.employmentType().trim().toUpperCase(java.util.Locale.ROOT),
                 row.qualification()==null || row.qualification().isBlank()?null:row.qualification().trim(),
-                experience, category, actor.userAccountId(), actor.tenantId(), staffId);
+                experience, chosenCategory, category, actor.userAccountId(), actor.tenantId(), staffId);
         if (row.details() != null) row.details().save(jdbc, actor.tenantId(), staffId, actor.userAccountId());
         if (hod) {
             roleAssignments.assignRole(actor, created.login().userAccountId(),

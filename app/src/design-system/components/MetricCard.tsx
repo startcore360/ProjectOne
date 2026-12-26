@@ -1,4 +1,3 @@
-/* eslint-disable react-refresh/only-export-components */
 import { memo } from "react";
 import { Icon, type IconName } from "../../components/ui/Icon";
 
@@ -15,26 +14,6 @@ export interface MetricCardProps {
   showSparkline?: boolean;
   trend?: { text: string; tone?: "up" | "down" | "neutral" };
   className?: string;
-}
-
-export function getDeterministicSeries(label: string, finalVal: number): number[] {
-  if (!Number.isFinite(finalVal) || finalVal <= 0) {
-    return [0, 0, 0, 0, 0, 0, 0, 0, 0];
-  }
-  // Stable pseudo-random seed from label string
-  let seed = label.split("").reduce((acc, c) => acc + c.charCodeAt(0), 23);
-  const random = () => {
-    seed = (seed * 9301 + 49297) % 233280;
-    return seed / 233280;
-  };
-  const val = finalVal;
-  // Natural SaaS momentum factors: early dip, strong rally, brief pullback, surge to peak
-  const factors = [0.62, 0.76, 0.70, 0.84, 0.79, 0.92, 0.88, 0.97, 1.0];
-  return factors.map((factor) => {
-    const jitter = (random() - 0.5) * 0.05;
-    const computed = val * (factor + jitter);
-    return Math.max(0.5, Math.round(computed * 10) / 10);
-  });
 }
 
 function getSplinePath(points: { x: number; y: number }[]): string {

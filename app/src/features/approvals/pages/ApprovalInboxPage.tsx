@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { Icon } from "../../../components/ui/Icon";
 import {
   Button,
+  DataTable,
   ErrorState,
   Notice,
   PageHeader,
@@ -15,13 +16,16 @@ import {
 import { useConfirm, useFeedback } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
-import { formatDateTime } from "../../../utils/dateUtils";
-import { campusOperationsApi } from "../../campus-operations/api/campusOperationsApi";
+import { formatDay, formatDateTime } from "../../../utils/dateUtils";
+import { campusOperationsApi, type Notice as NoticeItem } from "../../campus-operations/api/campusOperationsApi";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import {
   approvalDelegationService,
   type ApprovalInboxItem,
   type ApprovalRequestSummary,
+  type ExamMarksDetail,
+  type ExamTimetableDetail,
+  type FeeStructureDetail,
 } from "../../institution-admin/api/approvalDelegationService";
 
 type Decision = "APPROVED" | "REJECTED";
@@ -46,6 +50,115 @@ function mineProgress(status: string | undefined, role: string | undefined, step
   return `Waiting for ${readable(role ?? "")} (step ${step})`;
 }
 
+const rupees = (value: number) =>
+  new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(value);
+
+/** BUG-05: the charges behind a fee request, so nobody approves fees they have not seen. */
+function FeeStructureCharges({ fees }: { fees: FeeStructureDetail }) {
+  return (
+    <>
+      <h3>Fee items</h3>
+      <dl className="app-approval-amounts" aria-label="Fee items">
+        {fees.items.map((item, index) => (
+          <div key={`${item.name}-${index}`}>
+            <dt>{item.name}</dt>
+            <dd>{rupees(item.amount)}</dd>
+          </div>
+        ))}
+        <div className="app-approval-amounts__total">
+          <dt>Total</dt>
+          <dd>{rupees(fees.totalAmount)}</dd>
+        </div>
+      </dl>
+      <h3>Instalments</h3>
+      <dl className="app-approval-amounts" aria-label="Instalments">
+        {fees.instalments.map((instalment) => (
+          <div key={instalment.number}>
+            <dt>
+              {instalment.number} · Due {formatDay(instalment.dueDate)}
+            </dt>
+            <dd>{rupees(instalment.amount)}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+/** EX-11: every paper behind a timetable request, so nobody approves a timetable they have not seen. */
+function ExamTimetablePapers({ timetable }: { timetable: ExamTimetableDetail }) {
+  return (
+    <>
+      <h3>
+        {timetable.papers.length === 1 ? "1 paper" : `${timetable.papers.length} papers`},{" "}
+        {formatDay(timetable.startDate)} to {formatDay(timetable.endDate)}
+      </h3>
+      <dl className="app-approval-amounts" aria-label="Exam papers">
+        {timetable.papers.map((paper, index) => (
+          <div key={`${paper.subject}-${paper.className}-${index}`}>
+            <dt>
+              <strong>{[paper.subject, paper.className].filter(Boolean).join(" · ")}</strong>
+              <br />
+              {formatDay(paper.examDate)}, {paper.startTime.slice(0, 5)}–{paper.endTime.slice(0, 5)}
+              <br />
+              {paper.room ? `Room ${paper.room}` : "No room"} ·{" "}
+              {paper.invigilators.length > 0
+                ? `Invigilator: ${paper.invigilators.join(", ")}`
+                : "No invigilator"}
+            </dt>
+            <dd>
+              Max {paper.maxMarks}
+              <br />
+              Pass {paper.passMarks}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
+}
+
+/** EX-17: every student's mark behind a marks request. */
+function ExamMarksList({ marks }: { marks: ExamMarksDetail }) {
+  return (
+    <>
+      <h3>
+        Marks of {marks.students.length === 1 ? "1 student" : `${marks.students.length} students`}
+      </h3>
+      <dl className="app-approval-amounts" aria-label="Student marks">
+        {marks.students.map((student, index) => {
+          const failed =
+            !student.absent && student.marks != null && Number(student.marks) < Number(marks.passMarks);
+          return (
+            <div key={`${student.studentCode}-${index}`}>
+              <dt>{[student.studentName, student.studentCode].filter(Boolean).join(" · ")}</dt>
+              <dd>
+                {student.absent
+                  ? "Absent"
+                  : student.marks == null
+                    ? "No mark"
+                    : `${student.marks} / ${marks.maxMarks}`}
+                {failed ? " · below pass" : ""}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </>
+  );
+}
+
+const DECIDED_NOTICES_SHOWN = 5;
+
+/** Newest first: notices that were approved (published) or rejected. */
+function recentlyDecided(notices: NoticeItem[]): NoticeItem[] {
+  const when = (notice: NoticeItem) => (notice.status === "REJECTED" ? notice.rejected_at : notice.published_at) ?? "";
+  return notices
+    .filter((notice) => notice.status === "PUBLISHED" || notice.status === "REJECTED")
+    .sort((a, b) => when(b).localeCompare(when(a)))
+    .slice(0, DECIDED_NOTICES_SHOWN);
+}
+
 export default function ApprovalInboxPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const [items, setItems] = useState<ApprovalInboxItem[]>([]);
@@ -61,7 +174,14 @@ export default function ApprovalInboxPage() {
   const [remark, setRemark] = useState("");
   const [search, setSearch] = useState("");
   const [decisionError, setDecisionError] = useState("");
-  const [view, setView] = useState<"waiting" | "mine">("waiting");
+  // A notification links here with ?request=<id>, and &view=mine when it is about the reader's own request.
+  const [params, setParams] = useSearchParams();
+  const linkedId = params.get("request") ?? "";
+  const linkedView = params.get("view") === "mine" ? "mine" : "waiting";
+  const { key: locationKey } = useLocation();
+  // Changes on every click of such a link, also when the same one is clicked again.
+  const linkKey = linkedId ? locationKey : "";
+  const [view, setView] = useState<"waiting" | "mine">(linkedView);
   // TC-01 (flow report 22 Dec): notices are approved on the Notices page, so they never reached this inbox.
   // Same rule as the Notices page banner: a publisher sees notices waiting that someone else wrote and the
   // server says they may approve. The server still enforces author-cannot-approve.
@@ -73,10 +193,13 @@ export default function ApprovalInboxPage() {
     );
   });
   const activeInstitutionId = useActiveInstitutionId();
-  const [noticesWaiting, setNoticesWaiting] = useState(0);
+  const [waitingNotices, setWaitingNotices] = useState<NoticeItem[]>([]);
+  const [decidedNotices, setDecidedNotices] = useState<NoticeItem[]>([]);
+  const noticesWaiting = waitingNotices.length;
   useEffect(() => {
     if (!tenantId || !activeInstitutionId || !canApproveNotices) {
-      setNoticesWaiting(0);
+      setWaitingNotices([]);
+      setDecidedNotices([]);
       return;
     }
     let active = true;
@@ -84,17 +207,21 @@ export default function ApprovalInboxPage() {
       .notices(tenantId, activeInstitutionId)
       .then((notices) => {
         if (!active) return;
-        setNoticesWaiting(
+        setDecidedNotices(recentlyDecided(notices));
+        setWaitingNotices(
           notices.filter(
             (notice) =>
               notice.status === "PENDING_APPROVAL" &&
               notice.created_by !== currentUserId &&
               notice.can_approve !== false,
-          ).length,
+          ),
         );
       })
       .catch(() => {
-        if (active) setNoticesWaiting(0);
+        if (active) {
+          setWaitingNotices([]);
+          setDecidedNotices([]);
+        }
       });
     return () => {
       active = false;
@@ -120,7 +247,9 @@ export default function ApprovalInboxPage() {
             : await approvalDelegationService.listInbox(tenantId);
         setItems(nextItems);
         setSelectedId((current) => {
-          const target = preferredId || current;
+          const target = preferredId || current || linkedId;
+          // Never open another request in place of the one that was asked for.
+          if (!current && linkedId && !nextItems.some((item) => item.approvalRequestId === target)) return "";
           return nextItems.some((item) => item.approvalRequestId === target)
             ? target
             : (nextItems[0]?.approvalRequestId ?? "");
@@ -133,12 +262,19 @@ export default function ApprovalInboxPage() {
         setLoading(false);
       }
     },
-    [tenantId, view],
+    [tenantId, view, linkedId],
   );
 
   useEffect(() => {
+    if (!linkKey) return;
+    setSearch("");
+    setSelectedId("");
+    setView(linkedView);
+  }, [linkKey, linkedView]);
+
+  useEffect(() => {
     void loadInbox();
-  }, [loadInbox]);
+  }, [loadInbox, linkKey]);
 
   useEffect(() => {
     let active = true;
@@ -254,6 +390,16 @@ export default function ApprovalInboxPage() {
     request?.status === "PENDING" &&
     request.steps.every((step) => step.decision === "PENDING");
 
+  const isFeeRequest = request?.subject.type === "FEE_STRUCTURE";
+  const fees = isFeeRequest ? request?.subject.feeStructure : null;
+  const feesMissing = isFeeRequest && !fees;
+  const timetable = request?.subject.type === "EXAM_CYCLE" ? request.subject.examTimetable : null;
+  const marks =
+    request?.subject.type === "EXAM_PAPER_SUBMISSION" ? request.subject.examMarks : null;
+  const examMissing =
+    (request?.subject.type === "EXAM_CYCLE" && !timetable) ||
+    (request?.subject.type === "EXAM_PAPER_SUBMISSION" && !marks);
+
   return (
     <div className="app-page app-approval-page">
       <PageHeader
@@ -267,7 +413,7 @@ export default function ApprovalInboxPage() {
             type="button"
             className={`app-filter-tab${view === id ? " app-filter-tab--active" : ""}`}
             aria-pressed={view === id}
-            onClick={() => { setSelectedId(""); setView(id); }}
+            onClick={() => { setSelectedId(""); setView(id); if (linkedId) setParams({}, { replace: true }); }}
           >
             {label}
           </button>
@@ -277,7 +423,11 @@ export default function ApprovalInboxPage() {
         <div>
           <span className="app-eyebrow">{view === "mine" ? "Raised by you" : "Pending with you"}</span>
           <strong>{loading ? "…" : items.length}</strong>
-          <span>Current approval steps assigned to your account</span>
+          <span>
+            {view === "mine"
+              ? "Requests you have raised"
+              : "Current approval steps assigned to your account"}
+          </span>
         </div>
         <Button
           type="button"
@@ -299,6 +449,13 @@ export default function ApprovalInboxPage() {
             </Button>
           }
         />
+      )}
+      {linkedId && !loading && !error && !selectedId && !items.some((item) => item.approvalRequestId === linkedId) && (
+        <Notice tone="info">
+          {view === "mine"
+            ? "The request from your notification is not in your list any more."
+            : "The request from your notification is no longer waiting for you. It may already be decided or cancelled."}
+        </Notice>
       )}
       {view === "waiting" && noticesWaiting > 0 && (
         <Notice tone="info">
@@ -342,12 +499,18 @@ export default function ApprovalInboxPage() {
             <div className="app-approval-empty">
               <Icon name="check-circle" size={26} />
               <strong>
-                {items.length === 0 ? "You’re all caught up" : "No matching requests"}
+                {items.length > 0
+                  ? "No matching requests"
+                  : view === "mine"
+                    ? "No requests yet"
+                    : "You’re all caught up"}
               </strong>
               <span>
-                {items.length === 0
-                  ? "There are no pending approval steps assigned to your active role."
-                  : "Try a different search term."}
+                {items.length > 0
+                  ? "Try a different search term."
+                  : view === "mine"
+                    ? "You have not raised any requests. Requests you send for approval appear here."
+                    : "There are no pending approval steps assigned to your active role."}
               </span>
             </div>
           ) : (
@@ -430,7 +593,54 @@ export default function ApprovalInboxPage() {
                     </dd>
                   </div>
                 )}
+                {fees && (
+                  <>
+                    <div>
+                      <dt>{fees.college ? "Program" : "Class"}</dt>
+                      <dd>{fees.appliesTo || "Not recorded"}</dd>
+                    </div>
+                    <div>
+                      <dt>Academic year</dt>
+                      <dd>{fees.academicYear || "Not recorded"}</dd>
+                    </div>
+                  </>
+                )}
+                {marks && (
+                  <>
+                    <div>
+                      <dt>Sent by</dt>
+                      <dd>{marks.submittedBy || "Not recorded"}</dd>
+                    </div>
+                    <div>
+                      <dt>Exam date</dt>
+                      <dd>{formatDay(marks.examDate)}</dd>
+                    </div>
+                    <div>
+                      <dt>Maximum / pass marks</dt>
+                      <dd>
+                        {marks.maxMarks} / {marks.passMarks}
+                      </dd>
+                    </div>
+                  </>
+                )}
               </dl>
+              {fees && <FeeStructureCharges fees={fees} />}
+              {timetable && <ExamTimetablePapers timetable={timetable} />}
+              {marks && <ExamMarksList marks={marks} />}
+              {examMissing && (
+                <Notice tone="warning" inline>
+                  The {request.subject.type === "EXAM_CYCLE" ? "exam papers" : "student marks"} could
+                  not be loaded, so this request cannot be approved now. Refresh the inbox and try
+                  again; contact your institution administrator if this continues.
+                </Notice>
+              )}
+              {feesMissing && (
+                <Notice tone="warning" inline>
+                  The fee items and instalments could not be loaded, so this request cannot be
+                  approved now. Refresh the inbox and try again; contact your institution
+                  administrator if this continues.
+                </Notice>
+              )}
               {request.processCode === "STAFF_ATTENDANCE_REVIEW" && (
                 <p className="app-approval-muted">
                   This is a staff check-in.{" "}
@@ -507,7 +717,7 @@ export default function ApprovalInboxPage() {
                       type="button"
                       variant="primary"
                       busy={busy === "APPROVED"}
-                      disabled={Boolean(busy)}
+                      disabled={Boolean(busy) || feesMissing || examMissing}
                       onClick={() => void decide("APPROVED")}
                     >
                       Approve
@@ -530,6 +740,41 @@ export default function ApprovalInboxPage() {
           )}
         </Panel>
       </div>
+      {canApproveNotices && (waitingNotices.length > 0 || decidedNotices.length > 0) && (
+        <Panel
+          title="Notices"
+          description="Notices waiting for you, and the ones approved or rejected most recently. Open the Notices page to read or approve one."
+          action={
+            <Link className="app-link" to="/notices">
+              Go to Notices
+            </Link>
+          }
+        >
+          <DataTable headers={["Notice", "Audience", "Status", "Date"]} ariaLabel="Notices" pagination={false}>
+            {[...waitingNotices, ...decidedNotices].map((notice) => (
+              <tr key={notice.notice_id}>
+                <td>
+                  <Link className="app-link" to="/notices">
+                    {notice.title}
+                  </Link>
+                  {notice.status === "REJECTED" && notice.rejected_reason && (
+                    <p className="app-hint">Reason: {notice.rejected_reason}</p>
+                  )}
+                </td>
+                <td>{notice.audience_label || readable(notice.audience_kind ?? "")}</td>
+                <td>
+                  <StatusBadge status={notice.status} />
+                </td>
+                <td>
+                  {notice.status === "PENDING_APPROVAL"
+                    ? "Waiting for you"
+                    : formatDay(notice.status === "REJECTED" ? notice.rejected_at : notice.published_at)}
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
       {dialog}
     </div>
   );

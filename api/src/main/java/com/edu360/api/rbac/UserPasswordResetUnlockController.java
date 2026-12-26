@@ -200,7 +200,7 @@ public class UserPasswordResetUnlockController {
 
     private static String remoteAddress() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
-            return attributes.getRequest().getRemoteAddr();
+            return com.edu360.api.security.ApiRateLimitFilter.clientIp(attributes.getRequest());
         }
         return "UNKNOWN";
     }

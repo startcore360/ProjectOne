@@ -419,6 +419,160 @@ class StructureControllerTest {
     }
 
     @Test
+    void updateSection_acceptsAYearSharedByTheWholeTenant() {
+        mockPrincipal(TENANT_ID);
+        UUID sectionId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        Section current = Section.builder().sectionId(sectionId).tenantId(TENANT_ID)
+                .institutionId(SCHOOL_ID).academicSessionId(sessionId).classId(classId)
+                .sectionName("A").capacity(45).status("ACTIVE").rowVersion(2).build();
+        Section updated = Section.builder().sectionId(sectionId).tenantId(TENANT_ID)
+                .institutionId(SCHOOL_ID).academicSessionId(sessionId).classId(classId)
+                .sectionName("B").capacity(60).status("ACTIVE").rowVersion(3).build();
+        AcademicSession session = new AcademicSession();
+        session.setAcademicSessionId(sessionId);
+        session.setTenantId(TENANT_ID);
+        session.setInstitutionId(null);
+        SchoolClass schoolClass = SchoolClass.builder().classId(classId).tenantId(TENANT_ID)
+                .institutionId(SCHOOL_ID).className("Grade 8").status("ACTIVE").build();
+        Institution school = Institution.builder()
+                .id(new InstitutionId(TENANT_ID, SCHOOL_ID)).institutionType("SCHOOL")
+                .institutionName("Northbridge School").status("ACTIVE").build();
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, sectionId))
+                .thenReturn(Optional.of(current), Optional.of(updated));
+        when(academicSessionRepository.findByTenantIdAndAcademicSessionId(TENANT_ID, sessionId))
+                .thenReturn(Optional.of(session));
+        when(schoolClassRepository.findByTenantIdAndClassId(TENANT_ID, classId)).thenReturn(Optional.of(schoolClass));
+        when(institutionRepository.findById(new InstitutionId(TENANT_ID, SCHOOL_ID))).thenReturn(Optional.of(school));
+        when(sectionRepository.existsByTenantIdAndAcademicSessionIdAndClassIdAndSectionNameAndSectionIdNot(
+                TENANT_ID, sessionId, classId, "B", sectionId)).thenReturn(false);
+        when(sectionRepository.updateProfile(TENANT_ID, sectionId, 2, sessionId, null, classId, "B", 60, USER_ID))
+                .thenReturn(1);
+
+        ResponseEntity<SectionResponse> response = structureController.updateSection(
+                TENANT_ID, SCHOOL_ID, sectionId, "\"2\"",
+                new UpdateSectionRequest(sessionId, null, classId, "B", 60), authentication);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getHeaders().getETag()).isEqualTo("\"3\"");
+        assertThat(response.getBody().sectionName()).isEqualTo("B");
+        assertThat(response.getBody().capacity()).isEqualTo(60);
+        assertThat(response.getBody().rowVersion()).isEqualTo(3);
+    }
+
+    @Test
+    void updateSection_refusesAnotherInstitutionsYear() {
+        mockPrincipal(TENANT_ID);
+        UUID sectionId = UUID.randomUUID();
+        UUID classId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+        AcademicSession session = new AcademicSession();
+        session.setAcademicSessionId(sessionId);
+        session.setTenantId(TENANT_ID);
+        session.setInstitutionId(UUID.randomUUID());
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, sectionId)).thenReturn(Optional.of(
+                Section.builder().sectionId(sectionId).tenantId(TENANT_ID).institutionId(SCHOOL_ID)
+                        .classId(classId).sectionName("A").status("ACTIVE").rowVersion(2).build()));
+        when(academicSessionRepository.findByTenantIdAndAcademicSessionId(TENANT_ID, sessionId))
+                .thenReturn(Optional.of(session));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> structureController.updateSection(
+                        TENANT_ID, SCHOOL_ID, sectionId, "\"2\"",
+                        new UpdateSectionRequest(sessionId, null, classId, "B", 60), authentication))
+                .isInstanceOfSatisfying(com.edu360.api.exception.ApiException.class,
+                        ex -> assertThat(ex.getErrorCode()).isEqualTo("REFERENCE_NOT_FOUND"));
+    }
+
+    @Test
+    void setCurrentAcademicSession_needsTenantRightForASharedYear() {
+        mockPrincipal(TENANT_ID);
+        UUID sessionId = UUID.randomUUID();
+        AcademicSession session = new AcademicSession();
+        session.setAcademicSessionId(sessionId);
+        session.setTenantId(TENANT_ID);
+        when(academicSessionRepository.findByTenantIdAndAcademicSessionId(TENANT_ID, sessionId))
+                .thenReturn(Optional.of(session));
+        org.mockito.Mockito.lenient().doThrow(new com.edu360.api.exception.UnauthorizedException("no tenant right"))
+                .when(permissionEvaluatorService).authorize(org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.eq("CALENDAR_MASTER_SET"),
+                        org.mockito.ArgumentMatchers.eq(com.edu360.api.rbac.RbacScope.tenant()),
+                        org.mockito.ArgumentMatchers.any());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> structureController.setCurrentAcademicSession(
+                        TENANT_ID, SCHOOL_ID, sessionId, authentication))
+                .isInstanceOf(com.edu360.api.exception.UnauthorizedException.class);
+        org.mockito.Mockito.verify(academicSessionRepository, org.mockito.Mockito.never())
+                .setCurrentById(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    /** Stubs the next JdbcTemplate name lookup to return one row. */
+    private org.springframework.jdbc.core.JdbcTemplate jdbcReturning(String idColumn, UUID id,
+            UUID staffAssignmentId, String fullName) throws java.sql.SQLException {
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var rs = org.mockito.Mockito.mock(java.sql.ResultSet.class);
+        when(rs.getObject(idColumn, UUID.class)).thenReturn(id);
+        if (!idColumn.equals("staff_assignment_id")) {
+            when(rs.getObject("staff_assignment_id", UUID.class)).thenReturn(staffAssignmentId);
+        }
+        when(rs.getString("full_name")).thenReturn(fullName);
+        org.mockito.Mockito.doAnswer(invocation -> {
+            invocation.<org.springframework.jdbc.core.RowCallbackHandler>getArgument(1).processRow(rs);
+            return null;
+        }).when(jdbc).query(org.mockito.ArgumentMatchers.anyString(),
+                any(org.springframework.jdbc.core.RowCallbackHandler.class), any(Object[].class));
+        structureService.setJdbc(jdbc);
+        return jdbc;
+    }
+
+    @Test
+    void listDepartments_returnsTheHodName() throws java.sql.SQLException {
+        mockPrincipal(TENANT_ID);
+        UUID hod = UUID.randomUUID();
+        Department dept = Department.builder().departmentId(DEPT_ID).tenantId(TENANT_ID).institutionId(COLLEGE_ID)
+                .departmentCode("CSE").departmentName("Computer Science").status("ACTIVE").hodStaffAssignmentId(hod).build();
+        when(departmentRepository.findByTenantIdAndInstitutionId(TENANT_ID, COLLEGE_ID)).thenReturn(List.of(dept));
+        jdbcReturning("staff_assignment_id", hod, hod, "Asha Rao");
+
+        var body = structureController.listDepartments(TENANT_ID, COLLEGE_ID, authentication).getBody();
+
+        assertThat(body).singleElement().satisfies(d -> assertThat(d.hodName()).isEqualTo("Asha Rao"));
+    }
+
+    @Test
+    void getSection_returnsTheCurrentMentorOfACollegeSection() throws java.sql.SQLException {
+        mockPrincipal(TENANT_ID);
+        UUID sectionId = UUID.randomUUID();
+        UUID mentor = UUID.randomUUID();
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, sectionId)).thenReturn(Optional.of(
+                Section.builder().sectionId(sectionId).tenantId(TENANT_ID).institutionId(COLLEGE_ID)
+                        .semesterId(UUID.randomUUID()).sectionName("A").status("ACTIVE").rowVersion(1).build()));
+        jdbcReturning("section_id", sectionId, mentor, "Ravi Kumar");
+
+        var body = structureController.getSection(TENANT_ID, COLLEGE_ID, sectionId, authentication).getBody();
+
+        assertThat(body.mentorStaffAssignmentId()).isEqualTo(mentor);
+        assertThat(body.mentorName()).isEqualTo("Ravi Kumar");
+    }
+
+    @Test
+    void getSection_neverLooksUpAMentorForASchoolSection() {
+        mockPrincipal(TENANT_ID);
+        UUID sectionId = UUID.randomUUID();
+        var jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        structureService.setJdbc(jdbc);
+        when(sectionRepository.findByTenantIdAndSectionId(TENANT_ID, sectionId)).thenReturn(Optional.of(
+                Section.builder().sectionId(sectionId).tenantId(TENANT_ID).institutionId(SCHOOL_ID)
+                        .classId(UUID.randomUUID()).sectionName("A").status("ACTIVE").rowVersion(1).build()));
+
+        var body = structureController.getSection(TENANT_ID, SCHOOL_ID, sectionId, authentication).getBody();
+
+        assertThat(body.mentorStaffAssignmentId()).isNull();
+        assertThat(body.mentorName()).isNull();
+        org.mockito.Mockito.verifyNoInteractions(jdbc);
+    }
+
+    @Test
     void listDepartments_and_listPrograms_returnExistingEntities() {
         mockPrincipal(TENANT_ID);
 

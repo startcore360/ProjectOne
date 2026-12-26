@@ -57,20 +57,29 @@ public class OwnerSummaryService {
     private final PrincipalAttendanceDashboardReadPort staffAttendance;
     private final SubstitutePlanningAttendanceReadPort substitutes;
     private final ApprovalInboxService approvals;
+    private final RoleMetricsService roleMetrics;
 
     public OwnerSummaryService(NamedParameterJdbcTemplate jdbc, PermissionEvaluatorService permissions) {
         this(jdbc, permissions, null, null, null);
     }
 
-    @Autowired
     public OwnerSummaryService(NamedParameterJdbcTemplate jdbc, PermissionEvaluatorService permissions,
             PrincipalAttendanceDashboardReadPort staffAttendance,
             SubstitutePlanningAttendanceReadPort substitutes, ApprovalInboxService approvals) {
+        this(jdbc, permissions, staffAttendance, substitutes, approvals, new RoleMetricsService(jdbc, permissions));
+    }
+
+    @Autowired
+    public OwnerSummaryService(NamedParameterJdbcTemplate jdbc, PermissionEvaluatorService permissions,
+            PrincipalAttendanceDashboardReadPort staffAttendance,
+            SubstitutePlanningAttendanceReadPort substitutes, ApprovalInboxService approvals,
+            RoleMetricsService roleMetrics) {
         this.jdbc = jdbc;
         this.permissions = permissions;
         this.staffAttendance = staffAttendance;
         this.substitutes = substitutes;
         this.approvals = approvals;
+        this.roleMetrics = roleMetrics;
     }
 
     public UUID scopedInstitutionId(UUID tenantId) { return dashboardInstitution(tenantId); }
@@ -120,6 +129,7 @@ public class OwnerSummaryService {
             metrics.put("overdueFees", metric("overdueFees", () -> overdueFees(p)));
             metrics.put("revenueTrend", metric("revenueTrend", () -> revenueTrend(p)));
         }
+        metrics.putAll(roleMetrics.compute(tenantId, caller, institutionId));
         return new Extras(students, staff, money, setup, Map.copyOf(metrics));
     }
 
@@ -145,7 +155,10 @@ public class OwnerSummaryService {
             case "feesDueToday" -> feeGated(rbac, institutionId, () -> feesDueToday(p));
             case "overdueFees" -> feeGated(rbac, institutionId, () -> overdueFees(p));
             case "revenueTrend" -> feeGated(rbac, institutionId, () -> revenueTrend(p));
-            default -> MetricResult.error();
+            default -> {
+                MetricResult roleMetric = roleMetrics.computeMetric(tenantId, caller, institutionId, key);
+                yield roleMetric == null ? MetricResult.error() : roleMetric;
+            }
         };
     }
 
@@ -177,7 +190,7 @@ public class OwnerSummaryService {
         return metric("fee", query);
     }
 
-    private MetricResult metric(String name, Supplier<Object> query) {
+    static MetricResult metric(String name, Supplier<Object> query) {
         try {
             Object value = query.get();
             return value == null ? MetricResult.error() : MetricResult.success(value);
@@ -188,6 +201,11 @@ public class OwnerSummaryService {
     }
 
     private boolean allowed(RbacPrincipal actor, String action, UUID institutionId) {
+        return allowed(permissions, actor, action, institutionId);
+    }
+
+    /** Exact TENANT or INSTITUTION scope check of the active role; shared with RoleMetricsService. */
+    static boolean allowed(PermissionEvaluatorService permissions, RbacPrincipal actor, String action, UUID institutionId) {
         try {
             String scope = TenantContext.currentInstitutionScope();
             if ("LIST".equals(scope)) {
@@ -233,7 +251,7 @@ public class OwnerSummaryService {
         }
     }
 
-    private String institutionFilter(String column, UUID institutionId, MapSqlParameterSource parameters) {
+    static String institutionFilter(String column, UUID institutionId, MapSqlParameterSource parameters) {
         if (institutionId != null) return " AND " + column + "=:institutionId";
         if ("LIST".equals(TenantContext.currentInstitutionScope())) {
             Set<UUID> assigned = TenantContext.currentInstitutionIds();

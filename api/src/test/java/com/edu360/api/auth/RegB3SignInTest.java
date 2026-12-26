@@ -59,6 +59,8 @@ import com.edu360.api.identity.UserIdentityLinkRepository;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.identity.UsernameKind;
 import com.edu360.api.platform.PlatformUserRepository;
+import com.edu360.api.platformops.security.PlatformSettingValue;
+import com.edu360.api.platformops.security.PlatformSettingValueRepository;
 import com.edu360.api.platformops.security.SecurityPolicyService;
 import com.edu360.api.rbac.AssignmentStatus;
 import com.edu360.api.rbac.RoleDefinition;
@@ -111,6 +113,8 @@ class RegB3SignInTest {
     @Mock private KeycloakRealmSecurityService realmSecurityService;
     @Mock private StudentLoginLookup studentLoginLookup;
 
+    @Mock private PlatformSettingValueRepository settingValues;
+
     private AuthService authService;
     private MfaRequirementService mfaService;
     private Tenant tenant;
@@ -120,9 +124,9 @@ class RegB3SignInTest {
         KeycloakProperties props = new KeycloakProperties();
         props.setPlatformRealm("edu360-platform");
         props.setPublicBaseUrl("https://keycloak.test");
-        SecurityPolicyService policy = new SecurityPolicyService(null);
+        SecurityPolicyService policy = new SecurityPolicyService(settingValues);
         mfaService = new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository,
-                userRoleAssignmentRepository, roleDefinitionRepository);
+                userRoleAssignmentRepository, roleDefinitionRepository, policy);
         authService = new AuthService(loginTenantResolver, tenantRepository, platformUserRepository,
                 userAccountRepository, userIdentityLinkRepository, studentProfileRepository, tenantUserLookup,
                 keycloakAdminClient, keycloakAuthClient, props, auditLogService, userRoleAssignmentRepository,
@@ -212,6 +216,87 @@ class RegB3SignInTest {
     private AuthChallengeException challenge(Throwable t) {
         assertThat(t).isInstanceOf(AuthChallengeException.class);
         return (AuthChallengeException) t;
+    }
+
+    // ------------------------------------------------------------------ TPA-26 application-wide switch
+
+    private void savedPolicy(String json) {
+        lenient().when(settingValues.findBySettingKeyAndStatus("security.policy", "ACTIVE"))
+                .thenReturn(Optional.of(PlatformSettingValue.builder().settingKey("security.policy").value(json).build()));
+    }
+
+    private static String policyJson(String twoStepPart) {
+        return "{\"minPasswordLength\":12,\"requireSpecialChar\":true,\"requireDigit\":true,\"maxFailedLogins\":5,"
+                + "\"lockoutMinutes\":30,\"idleSessionTimeoutMinutes\":30," + twoStepPart
+                + "\"defaultBackupRetentionDays\":90,\"passwordRotationDays\":90}";
+    }
+
+    @Test
+    @DisplayName("TPA-26-1: switch off - a tenant admin signs in with the password only and the Keycloak flag is cleared")
+    void tpa26_tenantAdminWithoutCodeWhenOff() {
+        savedPolicy(policyJson("\"mfaRequiredForPrivileged\":false,"));
+        holdsRole("UNIVERSITY_ADMIN");
+        accountResolves(account(UserType.STAFF, null));
+        passwordVerified("admin@abc.test", passwordAndOtp());
+        when(keycloakAdminClient.findUser(REALM, "admin@abc.test")).thenReturn(Optional.of(kcUser("admin@abc.test", true)));
+        when(keycloakAuthClient.login(REALM, "admin@abc.test", "pw")).thenReturn(tokens(false));
+
+        assertThat(authService.login(httpRequest, "admin@abc.test", "pw", "127.0.0.1")).isNotNull();
+
+        verify(keycloakAdminClient).setUserAttribute(REALM, "kc-subject", "mfa_required", null);
+        verify(keycloakAdminClient).setRequiredAction(REALM, "kc-subject", "CONFIGURE_TOTP", false);
+        verify(keycloakAdminClient, never()).removeOtpCredentials(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("TPA-26-2: switch off - a leftover authenticator set-up step is cleared so login is not blocked")
+    void tpa26_leftoverSetupStepIsCleared() {
+        savedPolicy(policyJson("\"mfaRequiredForPrivileged\":false,"));
+        holdsRole("UNIVERSITY_ADMIN");
+        accountResolves(account(UserType.STAFF, null));
+        passwordVerified("admin@abc.test", passwordOnly());
+        when(keycloakAdminClient.findUser(REALM, "admin@abc.test")).thenReturn(Optional.of(
+                new KeycloakUser("kc-subject", "admin@abc.test", true, Map.of(), List.of("CONFIGURE_TOTP"))));
+        when(keycloakAuthClient.login(REALM, "admin@abc.test", "pw")).thenReturn(tokens(false));
+
+        assertThat(authService.login(httpRequest, "admin@abc.test", "pw", "127.0.0.1")).isNotNull();
+
+        verify(keycloakAdminClient).setRequiredAction(REALM, "kc-subject", "CONFIGURE_TOTP", false);
+    }
+
+    @Test
+    @DisplayName("TPA-26-3: a platform owner needs a code only while the switch is on")
+    void tpa26_platformOwnerFollowsSwitch() {
+        when(loginTenantResolver.resolve(httpRequest)).thenReturn(new LoginTenantResolver.PlatformLogin("edu360-platform"));
+        when(keycloakAuthClient.verifyPassword(eq("edu360-platform"), eq("owner@p.test"), anyString(), any()))
+                .thenReturn(PasswordCheck.VERIFIED);
+        when(keycloakAdminClient.findUser("edu360-platform", "owner@p.test"))
+                .thenReturn(Optional.of(kcUser("owner@p.test", true)));
+        when(keycloakAdminClient.listCredentials("edu360-platform", "kc-subject")).thenReturn(passwordAndOtp());
+        when(platformUserRepository.findByIdentitySubject("kc-subject")).thenReturn(Optional.of(
+                com.edu360.api.platform.PlatformUser.builder().platformUserId(UUID.randomUUID()).email("owner@p.test")
+                        .platformRole(com.edu360.api.platform.PlatformRole.PRODUCT_OWNER)
+                        .status(com.edu360.api.platform.PlatformUserStatus.ACTIVE).build()));
+        when(keycloakAuthClient.login("edu360-platform", "owner@p.test", "pw")).thenReturn(tokens(false));
+
+        savedPolicy(policyJson("\"mfaRequiredForPrivileged\":true,"));
+        assertThat(challenge(catchThrowable(() -> authService.login(httpRequest, "owner@p.test", "pw", "127.0.0.1")))
+                .getCode()).isEqualTo("MFA_REQUIRED");
+
+        savedPolicy(policyJson("\"mfaRequiredForPrivileged\":false,"));
+        assertThat(authService.login(httpRequest, "owner@p.test", "pw", "127.0.0.1").user().mfaRequired()).isFalse();
+    }
+
+    @Test
+    @DisplayName("TPA-26-4: two-step stays on when the value is missing or the policy cannot be read")
+    void tpa26_failsSafe() {
+        SecurityPolicyService policy = new SecurityPolicyService(settingValues);
+        savedPolicy(policyJson(""));
+        assertThat(policy.twoStepLoginEnabled()).isTrue();
+        savedPolicy("not json");
+        assertThat(policy.twoStepLoginEnabled()).isTrue();
+        when(settingValues.findBySettingKeyAndStatus("security.policy", "ACTIVE")).thenThrow(new RuntimeException("db down"));
+        assertThat(policy.twoStepLoginEnabled()).isTrue();
     }
 
     // ------------------------------------------------------------------ I-01 two-step login

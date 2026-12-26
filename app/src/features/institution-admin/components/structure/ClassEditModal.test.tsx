@@ -89,10 +89,29 @@ describe("ClassEditModal", () => {
     expect(onChanged).toHaveBeenCalled();
   });
 
-  it("adds the next letter as a new section", async () => {
+  it("keeps the typed value and shows the server's reason when a save fails", async () => {
+    vi.spyOn(institutionService, "updateSection").mockRejectedValue({
+      isAxiosError: true,
+      response: { status: 404, data: { code: "REFERENCE_NOT_FOUND", message: "This academic year does not belong to this institution. Choose another academic year." } },
+    });
+    const { onClose } = setup();
+    fireEvent.change(screen.getByLabelText("Students in section B"), { target: { value: "35" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, save" }));
+    expect(await screen.findByText(/does not belong to this institution/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Students in section B")).toHaveValue(35);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("asks first, then adds the next letter as a new section", async () => {
     const create = vi.spyOn(institutionService, "createSection").mockResolvedValue(sec("s3", "C"));
     setup();
     fireEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    expect(screen.getByText(/Add section C to Grade 1\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "No, go back" }));
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Add a section" }));
+    fireEvent.click(screen.getByRole("button", { name: "Yes, add" }));
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith("t1", "i1", {
         academicSessionId: "y1",

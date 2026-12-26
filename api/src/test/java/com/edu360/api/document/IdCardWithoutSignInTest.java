@@ -22,15 +22,13 @@ import org.springframework.jdbc.core.ResultSetExtractor;
 
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
-import com.edu360.api.document.service.IdCardRenderer;
+import com.edu360.api.document.design.DocumentDataReader;
+import com.edu360.api.document.design.DocumentPrinter;
 import com.edu360.api.document.service.IdCardService;
 import com.edu360.api.exception.BusinessRuleViolationException;
-import com.edu360.api.files.FileObjectRepository;
-import com.edu360.api.files.LocalFileStorage;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacScope;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * User request 22 Dec 2026 (sql/154): an identity card identifies a person, so a student with no sign-in
@@ -83,8 +81,8 @@ class IdCardWithoutSignInTest {
     private IdCardService service(JdbcTemplate jdbc) {
         PermissionEvaluatorService permissions = mock(PermissionEvaluatorService.class);
         when(permissions.targetScope(any(), eq(institution), isNull())).thenReturn(RbacScope.institution(institution));
-        return new IdCardService(jdbc, permissions, mock(AuditLogService.class), mock(IdCardRenderer.class),
-                new ObjectMapper(), mock(FileObjectRepository.class), mock(LocalFileStorage.class), "a".repeat(40));
+        return new IdCardService(jdbc, permissions, mock(AuditLogService.class), new DocumentPrinter(),
+                mock(DocumentDataReader.class), "a".repeat(40));
     }
 
     private final TenantPrincipal admin = new TenantPrincipal(tenant, actor, UserType.STAFF, "Admin", false);
@@ -93,7 +91,7 @@ class IdCardWithoutSignInTest {
     void studentWithoutSignInAccountGetsACard() {
         JdbcTemplate jdbc = jdbc(0);
 
-        IdCardService.Card card = service(jdbc).issue(admin, institution, "STUDENT", student, template, null);
+        IdCardService.Card card = service(jdbc).issue(admin, institution, "STUDENT", student, template, null, java.util.List.of(student));
 
         assertThat(card.userId()).isNull();
         assertThat(card.status()).isEqualTo("ACTIVE");
@@ -105,10 +103,20 @@ class IdCardWithoutSignInTest {
     }
 
     @Test
+    void aCardWithoutAPhotoNeedsAYes() {
+        JdbcTemplate jdbc = jdbc(0);
+        for (java.util.List<UUID> accepted : java.util.Arrays.asList(null, java.util.List.<UUID>of(), java.util.List.of(UUID.randomUUID()))) {
+            assertThatThrownBy(() -> service(jdbc).issue(admin, institution, "STUDENT", student, template, null, accepted))
+                    .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("1 person has no photo: Aarav");
+        }
+        verify(jdbc, never()).update(contains("INSERT INTO app.id_card_issuance"), any(Object[].class));
+    }
+
+    @Test
     void secondActiveCardForTheSameStudentIsRefused() {
         JdbcTemplate jdbc = jdbc(1);
 
-        assertThatThrownBy(() -> service(jdbc).issue(admin, institution, "STUDENT", student, template, null))
+        assertThatThrownBy(() -> service(jdbc).issue(admin, institution, "STUDENT", student, template, null, java.util.List.of(student)))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("already has an active identity card");
         verify(jdbc, never()).update(contains("INSERT INTO app.id_card_issuance"), any(Object[].class));

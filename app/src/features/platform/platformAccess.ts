@@ -69,7 +69,6 @@ export function filterPlatformNavigation<T extends { anyOf: string[] | null }>(i
 }
 
 export function platformLandingPath(platformRole: string | null | undefined): string {
-  if (platformRole === "RELEASE_MANAGER") return "/platform/releases";
   if (platformRole === "DATA_PROTECTION_OFFICER") return "/platform/data-protection";
   return "/platform";
 }

@@ -36,11 +36,36 @@ describe("ApplicantPortalPage", () => {
 
   it("restores the applicant's latest application and seat status on return", async () => {
     render(<ApplicantPortalPage />);
-    expect(await screen.findByText(/ADM-2026-001/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/ADM-2026-001/)).length).toBeGreaterThan(0);
     expect(screen.getByText(/Verification:/)).toHaveTextContent(
       "Verification: Pending · Application fee: Confirmed",
     );
     expect(api.get).toHaveBeenCalledWith("/tenants/tenant-1/admissions/applications/mine");
+  });
+
+  it("shows four cards about the application, and four before one exists", async () => {
+    const { container, unmount } = render(<ApplicantPortalPage />);
+    expect(await screen.findByText("Being checked")).toBeInTheDocument();
+    expect(screen.getByText("Paid")).toBeInTheDocument();
+    expect(screen.getByText("No offer waiting")).toBeInTheDocument();
+    expect(container.querySelectorAll(".kpi")).toHaveLength(4);
+    unmount();
+
+    vi.mocked(api.get).mockResolvedValue({ data: [] } as never);
+    const empty = render(<ApplicantPortalPage />);
+    expect((await screen.findAllByText("Not started")).length).toBe(2);
+    expect(empty.container.querySelectorAll(".kpi")).toHaveLength(4);
+  });
+
+  it("does not say 'Not started' when the application could not be read, and can try again", async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error("down"));
+    render(<ApplicantPortalPage />);
+    expect(await screen.findAllByText("Could not load this.")).toHaveLength(4);
+    expect(screen.queryByText("Not started")).not.toBeInTheDocument();
+
+    vi.mocked(api.get).mockResolvedValue({ data: [] } as never);
+    fireEvent.click(screen.getByRole("button", { name: "Try again: My application" }));
+    expect((await screen.findAllByText("Not started")).length).toBe(2);
   });
 
   it("fires blur-triggered format validation when an invalid mobile number is entered and blurred", async () => {

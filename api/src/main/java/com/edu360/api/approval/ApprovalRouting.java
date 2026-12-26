@@ -73,6 +73,18 @@ public class ApprovalRouting {
         return standaloneSchoolPolicy != null && standaloneSchoolPolicy.isStandaloneSchool(tenantId);
     }
 
+    private com.edu360.api.tenant.StandaloneCollegePolicy standaloneCollegePolicy;
+
+    /** Optional: lets a standalone college use its own ladder (TPA-16); every other tenant type is unaffected. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegePolicy(com.edu360.api.tenant.StandaloneCollegePolicy policy) {
+        this.standaloneCollegePolicy = policy;
+    }
+
+    private boolean standaloneCollege(UUID tenantId) {
+        return standaloneCollegePolicy != null && standaloneCollegePolicy.isStandaloneCollege(tenantId);
+    }
+
     public ApprovalRouting(
             DelegationRepository delegationRepository,
             PermissionEvaluatorService permissionEvaluatorService,
@@ -90,9 +102,15 @@ public class ApprovalRouting {
         this.institutionRepository = institutionRepository;
     }
 
+    /**
+     * A step that names one person and only that person (or their delegate) may decide: the class teacher step of
+     * school marks, and every named step of student leave (mentor, HOD, class teacher - migration 164). Holding the
+     * same role elsewhere (another section's mentor, another department's HOD) is not enough.
+     */
     private static boolean namedSchoolMarksReview(ApprovalRequest request, ApprovalStep step) {
         return request != null && step != null && step.getApproverUserId() != null
-                && ApprovalInboxService.SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode());
+                && (ApprovalInboxService.SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode())
+                    || com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode()));
     }
 
     /** The caller's route to this step, or empty when the caller is not an approver of it. */
@@ -133,6 +151,12 @@ public class ApprovalRouting {
         // A standalone school's concession and scholarship steps are written explicitly (Principal, then
         // Management, decision TPA-16), so the PO-T04 "Management first" rewrite must not apply there.
         if (standaloneSchool(tenantId)) {
+            return step.getApproverRoleCode();
+        }
+        // A standalone college's concession steps are written explicitly by the college MONEY ladder
+        // (StandaloneCollegeApprovals), so they are not rewritten either. Scholarship lists are not raised
+        // through the ladder anywhere in code yet, so they keep the PO-T04 rewrite.
+        if ("CONCESSION".equalsIgnoreCase(process) && standaloneCollege(tenantId)) {
             return step.getApproverRoleCode();
         }
         if (!"CONCESSION".equalsIgnoreCase(process) && !"SCHOLARSHIP_LIST".equalsIgnoreCase(process)) {
@@ -250,6 +274,8 @@ public class ApprovalRouting {
         }
         if (standaloneSchool(tenantId)) {
             context = "STANDALONE_SCHOOL";
+        } else if (standaloneCollege(tenantId)) {
+            context = "STANDALONE_COLLEGE";
         }
         return defaultRepository.findByContextOrderByMissingRoleCodeAscPreferenceAsc(context).stream()
                 .filter(d -> missingRole.equalsIgnoreCase(d.getMissingRoleCode()) && "APPROVE".equalsIgnoreCase(d.getPermissionKind()))

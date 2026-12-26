@@ -37,7 +37,7 @@ public class ExecutiveAnalyticsService {
     }
     public Map<String,Object> dashboard(UUID tenant,TenantPrincipal p,UUID institution,LocalDate from,LocalDate to) {
         ScopeType active=TenantContext.currentActiveScopeType();
-        permissions.authorize(new RbacPrincipal(tenant,p.userAccountId()),"REPORTS_VIEW",
+        permissions.authorize(new RbacPrincipal(tenant,p.userAccountId()),"USAGE_ANALYTICS_VIEW",
                 active==ScopeType.TENANT?RbacScope.tenant():RbacScope.institution(institution),RbacTarget.NONE);
         DataSource reportDs=reportDataSource.getIfAvailable();
         JdbcTemplate db=reportDs==null?null:new JdbcTemplate(reportDs);

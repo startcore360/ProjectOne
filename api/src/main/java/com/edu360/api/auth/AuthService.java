@@ -433,7 +433,7 @@ public class AuthService {
                 PlatformUser user = platformUserRepository.findByIdentitySubject(kcUser.id())
                         .filter(u -> u.getStatus() == PlatformUserStatus.ACTIVE)
                         .orElseThrow(() -> new InvalidCredentialsException("No active platform account for this identity"));
-                mfaRequired = MfaRequirementService.requiresMfa(List.of(user.getPlatformRole().name()));
+                mfaRequired = mfaRequirementService.platformRoleRequiresMfa(user.getPlatformRole());
             }
         }
 
@@ -442,7 +442,10 @@ public class AuthService {
         boolean attributeSet = kcUser.attributeTrue(KeycloakAdminClient.MFA_REQUIRED_ATTRIBUTE);
         boolean setupActionMissing = mfaRequired && !hasOtp
                 && !kcUser.requiredActions().contains(KeycloakAdminClient.CONFIGURE_TOTP_ACTION);
-        if (mfaRequired != attributeSet || setupActionMissing) {
+        // A leftover set-up step would make Keycloak refuse the login although no code is needed.
+        boolean setupActionLeftOver = !mfaRequired
+                && kcUser.requiredActions().contains(KeycloakAdminClient.CONFIGURE_TOTP_ACTION);
+        if (mfaRequired != attributeSet || setupActionMissing || setupActionLeftOver) {
             mfaRequirementService.applyToKeycloak(realm, kcUser.id(), mfaRequired);
         }
 
@@ -633,6 +636,11 @@ public class AuthService {
      * Builds the /api/auth/me response for an already-authenticated tenant principal, including
      * their resolved role (see {@link #resolveRole}).
      */
+    public AuthUserResponse currentPlatformUser(PlatformPrincipal principal) {
+        return AuthUserResponse.fromPlatform(principal,
+                mfaRequirementService.platformRoleRequiresMfa(principal.platformRole()));
+    }
+
     public AuthUserResponse currentTenantUser(TenantPrincipal principal) {
         RoleInfo role = resolveRole(principal.tenantId(), principal.userAccountId());
         String photoUrl = resolvePhotoUrl(principal.tenantId(), principal.userAccountId());
@@ -714,7 +722,7 @@ public class AuthService {
         auditLogService.record(AuditEventType.PASSWORD_CHANGED, null, principal.email(), ipAddress, null);
         PlatformPrincipal updated = new PlatformPrincipal(
                 principal.platformUserId(), principal.platformRole(), principal.email(), false);
-        return AuthUserResponse.fromPlatform(updated, true);
+        return AuthUserResponse.fromPlatform(updated, mfaRequirementService.platformRoleRequiresMfa(updated.platformRole()));
     }
 
     private void verifyCurrentPassword(String realm, String keycloakSubject, String identifier, String currentPassword,
@@ -807,7 +815,7 @@ public class AuthService {
      *  profile screen all agree on exactly which stored file counts as "the current photo". */
     private String resolvePhotoUrl(UUID tenantId, UUID userAccountId) {
         boolean hasPhoto = fileObjectRepository
-                .findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+                .findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                         tenantId, userAccountId, PHOTO_PURPOSE, STATUS_ACTIVE, SCAN_CLEAN)
                 .isPresent();
         return hasPhoto ? "/me/profile/photo" : null;
@@ -848,6 +856,6 @@ public class AuthService {
                 .orElseThrow(() -> new InvalidCredentialsException("No active platform account for this identity"));
         PlatformPrincipal principal = new PlatformPrincipal(user.getPlatformUserId(), user.getPlatformRole(),
                 user.getEmail(), tokens.mustChangePassword());
-        return AuthUserResponse.fromPlatform(principal, true);
+        return AuthUserResponse.fromPlatform(principal, mfaRequirementService.platformRoleRequiresMfa(principal.platformRole()));
     }
 }

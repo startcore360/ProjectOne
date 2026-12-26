@@ -80,7 +80,7 @@ export function validatePhoneNumber(value: string, required = false, iso?: strin
     return generic ? null : "Enter a valid mobile number with its country code.";
   }
   const country = countryByIso(split.iso);
-  if (!split.national) return `Enter the ${country.name} mobile number.`;
+  if (!split.national) return required ? `Enter the ${country.name} mobile number.` : null; // only "+91" typed: an optional number is empty
   if (split.national.length < country.min || split.national.length > country.max) {
     const length = country.min === country.max ? `${country.min} digits` : `${country.min} to ${country.max} digits`;
     return `A mobile number for ${country.name} has ${length}, for example ${country.example}.`;

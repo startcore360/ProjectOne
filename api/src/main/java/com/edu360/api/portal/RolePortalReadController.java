@@ -5,6 +5,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.edu360.api.academic.StudentResultPdfService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.exception.UnauthorizedException;
@@ -36,6 +40,11 @@ public class RolePortalReadController {
     private final PermissionEvaluatorService permissions;
     private final StudentProfileRepository students;
     private final GuardianChildReadGuard guardianGuard;
+    private StudentResultPdfService resultPdf;
+
+    /** A setter, so tests that never download can build the controller without it. */
+    @Autowired
+    public void setResultPdf(StudentResultPdfService resultPdf) { this.resultPdf = resultPdf; }
 
     public RolePortalReadController(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             StudentProfileRepository students, GuardianChildReadGuard guardianGuard) {
@@ -123,9 +132,9 @@ public class RolePortalReadController {
         return ResponseEntity.ok(jdbc.queryForMap("""
             SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS marked_sessions,
                    COUNT(*) FILTER (WHERE ae.status='PRESENT') AS present_sessions,
-                   CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT'))=0 THEN NULL
+                   CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))=0 THEN NULL
                         ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT') /
-                          COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
+                          COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')),2) END AS attendance_percentage
               FROM app.student_enrollment e
               JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.institution_id=e.institution_id AND ae.enrollment_id=e.enrollment_id
               JOIN app.attendance_session ses ON ses.tenant_id=ae.tenant_id
@@ -140,6 +149,15 @@ public class RolePortalReadController {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
         authorizeOwn(tenantId,p,"RESULT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
         return ResponseEntity.ok(publishedResults(tenantId,s));
+    }
+
+    /** EX-27: the student downloads their own published marksheet or report card. itemKey is the row's item_key. */
+    @GetMapping(value = "/student/results/{itemKey}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> studentResultPdf(@PathVariable UUID tenantId, @PathVariable UUID itemKey, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorizeOwn(tenantId,p,"RESULT_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=result.pdf")
+                .contentType(MediaType.APPLICATION_PDF).body(resultPdf.render(tenantId,s,itemKey));
     }
 
     @GetMapping("/student/fees")
@@ -378,11 +396,11 @@ public class RolePortalReadController {
     public ResponseEntity<Map<String,Object>> guardianAttendance(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"ATTENDANCE_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(jdbc.queryForMap("""
-            SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')) AS marked_sessions,
+            SELECT COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')) AS marked_sessions,
                    COUNT(*) FILTER (WHERE ae.status='PRESENT') AS present_sessions,
-                   CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT'))=0 THEN NULL
+                   CASE WHEN COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE'))=0 THEN NULL
                         ELSE ROUND(100.0*COUNT(*) FILTER (WHERE ae.status='PRESENT')/
-                          COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT')),2) END AS attendance_percentage
+                          COUNT(*) FILTER (WHERE ae.status IN ('PRESENT','ABSENT','ON_APPROVED_LEAVE')),2) END AS attendance_percentage
               FROM app.student_enrollment e JOIN app.attendance_entry ae ON ae.tenant_id=e.tenant_id AND ae.institution_id=e.institution_id AND ae.enrollment_id=e.enrollment_id
               JOIN app.attendance_session ses ON ses.tenant_id=ae.tenant_id AND ses.institution_id=e.institution_id AND ses.attendance_session_id=ae.attendance_session_id AND ses.held_status='HELD'
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
@@ -393,6 +411,15 @@ public class RolePortalReadController {
     public ResponseEntity<List<Map<String,Object>>> guardianResults(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"RESULT_VIEW_OWN",s.getInstitutionId());
         return ResponseEntity.ok(publishedResults(tenantId,s));
+    }
+
+    /** TPA-25: a parent downloads a linked child's published marksheet or report card. Same checks as the list above. */
+    @GetMapping(value = "/guardian/children/{studentId}/results/{itemKey}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> guardianResultPdf(@PathVariable UUID tenantId,@PathVariable UUID studentId,
+            @PathVariable UUID itemKey,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"RESULT_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=result.pdf")
+                .contentType(MediaType.APPLICATION_PDF).body(resultPdf.render(tenantId,s,itemKey));
     }
 
     @GetMapping("/guardian/children/{studentId}/fees")
@@ -413,6 +440,91 @@ public class RolePortalReadController {
              WHERE fa.tenant_id=? AND fa.student_profile_id=? AND p.status='PAID' AND r.status='ISSUED'
              ORDER BY r.issued_at DESC
             """,s.getInstitutionId(),tenantId,s.getStudentProfileId()));
+    }
+
+    @GetMapping("/student/exams")
+    public ResponseEntity<List<Map<String,Object>>> studentExams(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorizeOwn(tenantId,p,"EXAM_SCHEDULE_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return ResponseEntity.ok(upcomingExams(tenantId,s));
+    }
+
+    @GetMapping("/guardian/children/{studentId}/exams")
+    public ResponseEntity<List<Map<String,Object>>> guardianExams(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"EXAM_SCHEDULE_VIEW_OWN",s.getInstitutionId());
+        return ResponseEntity.ok(upcomingExams(tenantId,s));
+    }
+
+    /** The latest risk flag of the child's current enrolment; both values are null when none was computed. */
+    @GetMapping("/guardian/children/{studentId}/risk")
+    public ResponseEntity<Map<String,Object>> guardianRisk(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"RISK_VIEW_OWN",s.getInstitutionId());
+        List<Map<String,Object>> flags=jdbc.queryForList("""
+            SELECT rf.attendance_level,rf.academic_risk
+              FROM app.student_enrollment e
+              JOIN app.risk_flag rf ON rf.tenant_id=e.tenant_id AND rf.institution_id=e.institution_id AND rf.enrollment_id=e.enrollment_id
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
+               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+             ORDER BY rf.computed_at DESC LIMIT 1
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+        Map<String,Object> body=new java.util.LinkedHashMap<>();
+        body.put("attendance_level",flags.isEmpty()?null:flags.get(0).get("attendance_level"));
+        body.put("academic_risk",flags.isEmpty()?null:flags.get(0).get("academic_risk"));
+        return ResponseEntity.ok(body);
+    }
+
+    @GetMapping("/guardian/children/{studentId}/leave")
+    public ResponseEntity<Map<String,Object>> guardianLeave(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"STUDENT_LEAVE_APPLY",s.getInstitutionId());
+        Long pending=jdbc.queryForObject("""
+            SELECT COUNT(*)
+              FROM app.student_enrollment e
+              JOIN app.leave_request lr ON lr.tenant_id=e.tenant_id AND lr.institution_id=e.institution_id AND lr.for_enrollment_id=e.enrollment_id
+             WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
+               AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+               AND lr.status='PENDING'
+            """,Long.class,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+        return ResponseEntity.ok(Map.of("pending",pending==null?0L:pending));
+    }
+
+    /**
+     * Next papers of the student's current class (school) or semester (college), from both timetable sources.
+     * Only approved timetables are listed: DRAFT and pending-approval ones are never returned.
+     */
+    private List<Map<String,Object>> upcomingExams(UUID tenantId,StudentProfile s) {
+        return jdbc.queryForList("""
+            WITH mine AS (
+                SELECT e.tenant_id,e.institution_id,e.academic_session_id,sec.class_id,sec.semester_id
+                  FROM app.student_enrollment e
+                  JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.institution_id=e.institution_id AND sec.section_id=e.section_id
+                 WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
+                   AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
+            ), papers AS (
+                SELECT es.exam_schedule_id AS item_key,ec.cycle_name AS exam_name,subj.subject_name,es.exam_date,es.start_time,es.end_time
+                  FROM mine m
+                  JOIN app.exam_cycle ec ON ec.tenant_id=m.tenant_id AND ec.institution_id=m.institution_id
+                       AND ec.academic_session_id=m.academic_session_id AND ec.status IN ('SCHEDULED','IN_PROGRESS')
+                  JOIN app.exam_schedule es ON es.tenant_id=ec.tenant_id AND es.exam_cycle_id=ec.exam_cycle_id
+                  JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.institution_id=m.institution_id
+                       AND co.course_offering_id=es.course_offering_id AND (co.class_id=m.class_id OR co.semester_id=m.semester_id)
+                  JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.institution_id=co.institution_id AND subj.subject_id=co.subject_id
+                UNION ALL
+                SELECT it.exam_schedule_item_id,x.exam_name,subj.subject_name,it.exam_date,it.start_time,it.end_time
+                  FROM mine m
+                  JOIN app.exam x ON x.tenant_id=m.tenant_id AND x.institution_id=m.institution_id
+                       AND x.academic_session_id=m.academic_session_id AND x.status='SCHEDULED'
+                       AND (x.class_id=m.class_id OR x.semester_id=m.semester_id)
+                  JOIN app.exam_schedule_item it ON it.tenant_id=x.tenant_id AND it.institution_id=x.institution_id AND it.exam_id=x.exam_id
+                  JOIN app.course_offering co ON co.tenant_id=it.tenant_id AND co.institution_id=it.institution_id
+                       AND co.course_offering_id=it.course_offering_id AND (co.class_id=m.class_id OR co.semester_id=m.semester_id)
+                  JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.institution_id=co.institution_id AND subj.subject_id=co.subject_id
+            )
+            SELECT item_key,exam_name,subject_name,exam_date,start_time,end_time
+              FROM papers
+             WHERE exam_date>=CURRENT_DATE
+             ORDER BY exam_date,start_time,subject_name
+             LIMIT 10
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
     }
 
     private void requirePrimaryGuardianFeeLink(UUID tenantId,TenantPrincipal guardian,StudentProfile child) {

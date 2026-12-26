@@ -23,6 +23,11 @@ import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.document.design.DesignData;
+import com.edu360.api.document.design.DesignRules;
+import com.edu360.api.document.design.DocumentDataReader;
+import com.edu360.api.document.design.DocumentDesignService;
+import com.edu360.api.document.design.DocumentPrinter;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
@@ -44,6 +49,10 @@ public class CertificateService {
     private final AuditLogService audit;
     private final ObjectMapper mapper;
     private final String signingSecret;
+    private final DocumentPrinter printer;
+    private final DocumentDataReader reader;
+    /** Kept in template_html (which may not be empty) when the certificate is a placed design. */
+    private static final String DESIGN_MARKER = "<!-- placed design -->";
     /** Optional: tells the Principal a request is waiting (FN-57). Absent in unit tests. */
     private ApprovalNotifier approvalNotifier;
 
@@ -52,17 +61,20 @@ public class CertificateService {
 
     public CertificateService(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             NoDuesVerificationService noDues, AuditLogService audit, ObjectMapper mapper,
+            DocumentPrinter printer, DocumentDataReader reader,
             @Value("${edu360.documents.signing-secret:}") String signingSecret) {
         this.jdbc = jdbc;
         this.permissions = permissions;
         this.noDues = noDues;
         this.audit = audit;
         this.mapper = mapper;
+        this.printer = printer;
+        this.reader = reader;
         this.signingSecret = signingSecret;
     }
 
     public record Template(UUID certificateTemplateId, UUID institutionId, String type,
-            String name, String templateHtml, String status, Integer rowVersion) { }
+            String name, String templateHtml, String status, Integer rowVersion, String designJson) { }
     /**
      * noDuesOverrideAt / noDuesOverrideReason: set when an authorised person recorded a No-Dues override.
      * NEW-05 (flow report 22 Dec): without them the list still showed the fee blocker on an issued
@@ -155,22 +167,98 @@ public class CertificateService {
                 && !permissions.can(caller, "CERTIFICATE_TEMPLATE_MANAGE", scope, RbacTarget.NONE).allowed()) {
             throw new com.edu360.api.exception.UnauthorizedException("Certificate template access is not granted.");
         }
+        // Switched-off designs are shown only to the people who can switch them on again.
+        boolean manager = permissions.can(caller, "CERTIFICATE_TEMPLATE_MANAGE", scope, RbacTarget.NONE).allowed();
         return jdbc.query("""
-                SELECT certificate_template_id,institution_id,type,name,template_html,status,row_version
+                SELECT certificate_template_id,institution_id,type,name,template_html,status,row_version,design_json::text
                   FROM app.certificate_template
-                 WHERE tenant_id=? AND institution_id=? AND status='ACTIVE'
+                 WHERE tenant_id=? AND institution_id=? AND (status='ACTIVE' OR ?)
                  ORDER BY type,name
-                """, (rs, n) -> new Template(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class),
-                rs.getString(3), rs.getString(4), rs.getString(5), rs.getString(6), rs.getInt(7)),
-                principal.tenantId(), institutionId);
+                """, (rs, n) -> templateRow(rs), principal.tenantId(), institutionId, manager);
     }
 
     @Transactional
     public Template createTemplate(TenantPrincipal principal, UUID institutionId,
-            String type, String name, String templateHtml) {
+            String type, String name, String templateHtml, String designJson) {
         authorize(principal, institutionId, "CERTIFICATE_TEMPLATE_MANAGE", RbacTarget.NONE);
-        if (!List.of("TRANSFER_CERTIFICATE", "BONAFIDE", "CONDUCT", "DEGREE").contains(type)) {
+        requireType(type);
+        // Approved 26 Dec 2026: HTML is no longer saved here. The design screen turns an HTML file into a normal design.
+        if (designJson == null || designJson.isBlank()) throw htmlNotSaved();
+        Content content = checkedContent(principal, institutionId, name, templateHtml, designJson);
+        DesignRules.mustShowName(DesignRules.read(content.design()));
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO app.certificate_template
+                  (tenant_id,certificate_template_id,institution_id,type,name,template_html,design_json,
+                   status,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?::jsonb,'ACTIVE',?,?)
+                """, principal.tenantId(), id, institutionId, type, name.trim(),
+                content.html(), content.design(), principal.userAccountId(), principal.userAccountId());
+        audit.record(new AuditEntry(AuditEventType.CREATE, "CERTIFICATE_TEMPLATE_MANAGE",
+                "CERTIFICATE_TEMPLATE", id, institutionId, null, Map.of("type", type), 1, "P", "SUCCESS"));
+        return new Template(id, institutionId, type, name.trim(), content.design() == null ? content.html() : "",
+                "ACTIVE", 1, content.design());
+    }
+
+    /** Changes a design. Certificates already issued keep the design they were issued with (sql/165). */
+    @Transactional
+    public Template updateTemplate(TenantPrincipal principal, UUID templateId, String type, String name,
+            String templateHtml, String designJson, Boolean active, int expectedVersion) {
+        Template existing = jdbc.query("""
+                SELECT certificate_template_id,institution_id,type,name,template_html,status,row_version,design_json::text
+                  FROM app.certificate_template WHERE tenant_id=? AND certificate_template_id=?
+                """, rs -> rs.next() ? templateRow(rs) : null, principal.tenantId(), templateId);
+        if (existing == null) throw new ResourceNotFoundException("Certificate design not found.");
+        authorize(principal, existing.institutionId(), "CERTIFICATE_TEMPLATE_MANAGE", RbacTarget.NONE);
+        requireType(type);
+        // An older HTML certificate can be renamed or switched off, but its HTML stays as it is.
+        if ((designJson == null || designJson.isBlank()) && !existing.templateHtml().equals(templateHtml)) throw htmlNotSaved();
+        Content content = checkedContent(principal, existing.institutionId(), name, templateHtml, designJson);
+        String status = active == null ? existing.status() : active ? "ACTIVE" : "INACTIVE";
+        if ("ACTIVE".equals(status) && content.design() != null) DesignRules.mustShowName(DesignRules.read(content.design()));
+        int changed = jdbc.update("""
+                UPDATE app.certificate_template SET type=?,name=?,template_html=?,design_json=?::jsonb,status=?,
+                       updated_by=?,updated_at=now()
+                 WHERE tenant_id=? AND certificate_template_id=? AND row_version=?
+                """, type, name.trim(), content.html(), content.design(), status, principal.userAccountId(),
+                principal.tenantId(), templateId, expectedVersion);
+        if (changed == 0) throw new BusinessRuleViolationException("VERSION_CONFLICT",
+                "Someone else changed this design. Reload the page and try again.");
+        audit.record(new AuditEntry(AuditEventType.EDIT, "CERTIFICATE_TEMPLATE_MANAGE",
+                "CERTIFICATE_TEMPLATE", templateId, existing.institutionId(), Map.of("rowVersion", expectedVersion),
+                Map.of("type", type, "status", status), 1, "P", "SUCCESS"));
+        return new Template(templateId, existing.institutionId(), type, name.trim(),
+                content.design() == null ? content.html() : "", status, expectedVersion + 1, content.design());
+    }
+
+    private record Content(String html, String design) { }
+
+    private static BusinessRuleViolationException htmlNotSaved() {
+        return new BusinessRuleViolationException("CERTIFICATE_HTML_NOT_ACCEPTED",
+                "HTML cannot be saved here. Open the design screen and choose \"Use my own HTML\"; it becomes a design you can change.");
+    }
+
+    private static Template templateRow(java.sql.ResultSet rs) throws java.sql.SQLException {
+        String design = rs.getString(8);
+        return new Template(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getString(4),
+                design == null ? rs.getString(5) : "", rs.getString(6), rs.getInt(7), design);
+    }
+
+    private static void requireType(String type) {
+        if (type == null || !List.of("TRANSFER_CERTIFICATE", "BONAFIDE", "CONDUCT", "DEGREE").contains(type)) {
             throw new BusinessRuleViolationException("CERTIFICATE_TYPE_INVALID", "Unsupported certificate type.");
+        }
+    }
+
+    /** Either a placed design from the design screen, or the older HTML form. */
+    private Content checkedContent(TenantPrincipal principal, UUID institutionId, String name, String templateHtml, String designJson) {
+        if (name == null || name.isBlank() || name.length() > 100) {
+            throw new BusinessRuleViolationException("CERTIFICATE_TEMPLATE_INVALID", "Give the design a name of up to 100 letters.", "name");
+        }
+        if (designJson != null && !designJson.isBlank()) {
+            var design = DesignRules.check(designJson, "CERTIFICATE");
+            reader.requirePictures(principal.tenantId(), institutionId, design);
+            return new Content(DESIGN_MARKER, design.toString());
         }
         if (name == null || name.isBlank() || name.length() > 100
                 || templateHtml == null || templateHtml.isBlank() || templateHtml.length() > 50000
@@ -190,17 +278,7 @@ public class CertificateService {
             throw new BusinessRuleViolationException("CERTIFICATE_TEMPLATE_INVALID",
                     "Template name or HTML is invalid. Script, event-handler and javascript content is not permitted.");
         }
-        UUID id = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO app.certificate_template
-                  (tenant_id,certificate_template_id,institution_id,type,name,template_html,
-                   status,created_by,updated_by)
-                VALUES (?,?,?,?,?,?,'ACTIVE',?,?)
-                """, principal.tenantId(), id, institutionId, type, name.trim(),
-                templateHtml, principal.userAccountId(), principal.userAccountId());
-        audit.record(new AuditEntry(AuditEventType.CREATE, "CERTIFICATE_TEMPLATE_MANAGE",
-                "CERTIFICATE_TEMPLATE", id, institutionId, null, Map.of("type", type), 1, "P", "SUCCESS"));
-        return new Template(id, institutionId, type, name.trim(), templateHtml, "ACTIVE", 1);
+        return new Content(templateHtml, null);
     }
 
     @Transactional
@@ -369,6 +447,9 @@ public class CertificateService {
             updateDues(principal, requestId, clearance, "NO_DUES_PENDING");
             throw new BusinessRuleViolationException("NO_DUES_PENDING", "No-Dues clearance must be revalidated or explicitly overridden before issuance.");
         }
+        String saved = jdbc.query("SELECT design_json::text FROM app.certificate_template WHERE tenant_id=? AND certificate_template_id=?",
+                rs -> rs.next() ? rs.getString(1) : null, principal.tenantId(), row.templateId());
+        if (saved != null) DesignRules.mustShowName(DesignRules.read(saved));
         String number = "CERT-" + LocalDate.now() + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         UUID issuanceId = UUID.randomUUID();
         String code = certificateCode(principal.tenantId(), issuanceId, number);
@@ -433,17 +514,18 @@ public class CertificateService {
         return result;
     }
 
-    @Transactional
-    public String renderIssuance(TenantPrincipal principal, UUID issuanceId) {
+    private Map<String, Object> printableRow(TenantPrincipal principal, UUID issuanceId) {
         Map<String, Object> row = jdbc.query("""
                 SELECT ci.institution_id,ci.certificate_number,ci.issued_at,ci.revoked_at,
-                       cr.student_id,ct.template_html,ct.type,sp.full_name,
+                       cr.student_id,COALESCE(ci.design_snapshot_json->>'html',ct.template_html),ct.type,sp.full_name,
                        inst.institution_name,inst.institution_type,
                        CASE WHEN inst.institution_type='SCHOOL'
                             THEN COALESCE(NULLIF(concat_ws(' / ',sc.class_name,sec.section_name),''),'Not recorded')
                             ELSE COALESCE(NULLIF(concat_ws(' / ',p.program_name,sem.label),''),'Not recorded') END AS academic_group,
                        CASE WHEN inst.institution_type='SCHOOL' THEN 'Class / Section'
-                            ELSE 'Program / Semester' END AS academic_group_label
+                            ELSE 'Program / Semester' END AS academic_group_label,
+                       CASE WHEN ci.design_snapshot_json IS NOT NULL THEN ci.design_snapshot_json->>'design'
+                            ELSE ct.design_json::text END AS design
                   FROM app.certificate_issuance ci
                   JOIN app.certificate_request cr ON cr.tenant_id=ci.tenant_id
                    AND cr.certificate_request_id=ci.certificate_request_id
@@ -479,7 +561,8 @@ public class CertificateService {
                 Map.entry("institutionType", rs.getString(10)),
                 Map.entry("programName", rs.getString(11)),
                 Map.entry("academicGroup", rs.getString(11)),
-                Map.entry("academicGroupLabel", rs.getString(12))) : null,
+                Map.entry("academicGroupLabel", rs.getString(12)),
+                Map.entry("design", rs.getString(13) == null ? "" : rs.getString(13))) : null,
                 principal.tenantId(), issuanceId);
         if (row == null) throw new ResourceNotFoundException("Certificate issuance not found.");
         UUID printInstitution = (UUID) row.get("institutionId");
@@ -492,6 +575,53 @@ public class CertificateService {
                 authorize(principal, printInstitution, "CERTIFICATE_PREPARE", RbacTarget.NONE);
             }
         }
+        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "CERTIFICATE_PREPARE",
+                "CERTIFICATE_ISSUANCE", issuanceId, (UUID) row.get("institutionId"), null,
+                Map.of("print", true, "revoked", row.get("revoked")), 1, "P", "SUCCESS"));
+        return row;
+    }
+
+    /** The placed design with real values; null for an older HTML certificate. */
+    private DocumentPrinter.Job printJob(TenantPrincipal principal, UUID issuanceId, Map<String, Object> row) {
+        String saved = (String) row.getOrDefault("design", "");
+        if (saved.isBlank()) return null;
+        UUID tenantId = principal.tenantId(), institutionId = (UUID) row.get("institutionId"), studentId = (UUID) row.get("studentId");
+        var design = printer.open(saved, null);
+        String number = (String) row.get("certificateNumber");
+        String address = reader.webAddress(tenantId, "/verify/certificate?code=" + certificateCode(tenantId, issuanceId, number));
+        Map<String, String> fields = new java.util.HashMap<>(reader.student(tenantId, studentId));
+        fields.put("fullName", (String) row.get("studentName"));
+        fields.put("institutionName", (String) row.get("institutionName"));
+        fields.put("certificateNumber", number);
+        fields.put("certificateType", DocumentDesignService.typeName((String) row.get("type")));
+        fields.put("issueDate", issueDate(row));
+        fields.put("programName", (String) row.get("programName"));
+        fields.put("academicGroup", (String) row.get("academicGroup"));
+        fields.put("academicGroupLabel", (String) row.get("academicGroupLabel"));
+        fields.put("verificationUrl", address);
+        DesignData data = new DesignData(fields, address, number, reader.photo(tenantId, institutionId, "STUDENT", studentId, null, DocumentDataReader.photoDots(design)),
+                reader.logo(tenantId), reader.pictures(tenantId, institutionId, design), false);
+        return new DocumentPrinter.Job(Boolean.TRUE.equals(row.get("revoked")) ? printer.markRevoked(design) : design, data);
+    }
+
+    private static String issueDate(Map<String, Object> row) {
+        return DocumentDataReader.date(((OffsetDateTime) row.get("issuedAt"))
+                .atZoneSameInstant(java.time.ZoneId.of("Asia/Kolkata")).toLocalDate());
+    }
+
+    @Transactional
+    public byte[] pdf(TenantPrincipal principal, UUID issuanceId) {
+        DocumentPrinter.Job job = printJob(principal, issuanceId, printableRow(principal, issuanceId));
+        if (job == null) throw new BusinessRuleViolationException("CERTIFICATE_PDF_NOT_AVAILABLE",
+                "This certificate uses the older HTML form, which has no PDF. Open it and use Print instead.");
+        return printer.toPdf(List.of(job));
+    }
+
+    @Transactional
+    public String renderIssuance(TenantPrincipal principal, UUID issuanceId) {
+        Map<String, Object> row = printableRow(principal, issuanceId);
+        DocumentPrinter.Job job = printJob(principal, issuanceId, row);
+        if (job != null) return printer.toPrintPage(job, "Certificate " + row.get("certificateNumber"));
         String code = certificateCode(principal.tenantId(), issuanceId, (String) row.get("certificateNumber"));
         String html = (String) row.get("templateHtml");
         html = html.replace("{{studentName}}", html((String) row.get("studentName")))
@@ -499,17 +629,14 @@ public class CertificateService {
                 .replace("{{academicGroup}}", html((String) row.get("academicGroup")))
                 .replace("{{academicGroupLabel}}", html((String) row.get("academicGroupLabel")))
                 .replace("{{certificateNumber}}", html((String) row.get("certificateNumber")))
-                .replace("{{certificateType}}", html((String) row.get("type")))
+                .replace("{{certificateType}}", html(DocumentDesignService.typeName((String) row.get("type"))))
                 .replace("{{institutionName}}", html((String) row.get("institutionName")))
-                .replace("{{issueDate}}", html(row.get("issuedAt").toString()))
-                .replace("{{verificationUrl}}", html("/verify/certificate?code=" + code))
+                .replace("{{issueDate}}", html(issueDate(row)))
+                .replace("{{verificationUrl}}", html(reader.webAddress(principal.tenantId(), "/verify/certificate?code=" + code)))
                 .replace("{{verificationCode}}", html(code));
         if (Boolean.TRUE.equals(row.get("revoked"))) {
             html = "<div role='alert'>REVOKED CERTIFICATE</div>" + html;
         }
-        audit.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "CERTIFICATE_PREPARE",
-                "CERTIFICATE_ISSUANCE", issuanceId, (UUID) row.get("institutionId"), null,
-                Map.of("print", true, "revoked", row.get("revoked")), 1, "P", "SUCCESS"));
         return """
                 <!doctype html><html><head><meta charset="utf-8">
                 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">

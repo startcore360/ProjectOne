@@ -197,14 +197,16 @@ COMMENT ON TABLE platform.landing_testimonial IS 'Published text and video testi
 COMMENT ON TABLE platform.landing_enquiry IS 'Public quotation and demo requests submitted from the landing page with internal server-computed quote snapshot.';
 
 -- The landing CMS is a platform-scoped capability, restricted to Product Owner and Platform Admin.
+-- The numbers are not fixed: on an empty database 71/72 run first and already use 290, 9233 and 9234, which stopped
+-- the whole set-up here. Keep the original numbers as a floor and move past whatever is already taken.
 INSERT INTO ref.action_catalog (action_code, action_no, module_name, phase, description, is_approval_action, sensitive_class, changed_in) VALUES (
-    'LANDING_CMS_MANAGE', 290, 'Platform', 1,
+    'LANDING_CMS_MANAGE', (SELECT GREATEST(290, max(action_no) + 1) FROM ref.action_catalog), 'Platform', 1,
     'Manage public landing page content, testimonials, media and inbound enquiries',
     false, NULL, 'V4.1'
 ) ON CONFLICT (action_code) DO NOTHING;
 INSERT INTO ref.standard_role_action (standard_role_action_id, role_code, action_code) VALUES
-    (9233, 'PRODUCT_OWNER', 'LANDING_CMS_MANAGE'),
-    (9234, 'PLATFORM_ADMIN', 'LANDING_CMS_MANAGE')
+    ((SELECT GREATEST(9233, max(standard_role_action_id) + 1) FROM ref.standard_role_action), 'PRODUCT_OWNER', 'LANDING_CMS_MANAGE'),
+    ((SELECT GREATEST(9234, max(standard_role_action_id) + 2) FROM ref.standard_role_action), 'PLATFORM_ADMIN', 'LANDING_CMS_MANAGE')
 ON CONFLICT (role_code, action_code) DO NOTHING;
 
 COMMIT;

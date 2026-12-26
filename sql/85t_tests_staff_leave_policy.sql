@@ -159,6 +159,9 @@ BEGIN
             false,false,'ACTIVE',v_actor,v_actor);
 
     EXECUTE 'DROP INDEX app.uq_leave_balance_staff_type_year_active';
+    -- The schema already refuses duplicates; step those indexes aside too (rolled back below) to test old duplicate data.
+    EXECUTE 'DROP INDEX app.ux_leave_balance_1';
+    EXECUTE 'DROP INDEX IF EXISTS app.uq_leave_balance_staff_type_year';  -- the same rule again, from 59
 
     INSERT INTO app.leave_balance
       (tenant_id,leave_balance_id,institution_id,staff_profile_id,leave_type_id,leave_year,

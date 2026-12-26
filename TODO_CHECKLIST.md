@@ -3,16 +3,122 @@
 Source: `EDU360_MASTER_QA_Report.md` + Shalzzz School PDF. Plan approved 2026-12-15.
 Branch: `manoj_feature` (continuing existing in-progress work; do not push).
 
+## NOTIFICATIONS: click, count, desktop alerts (26 Dec) - APPROVED and BUILT 26 Dec, frontend only, not yet tried live
+- DECIDED 26 Dec (user): the count goes down when a message is clicked; the top bar bell and the panel icon move while desktop alerts are off; desktop now, mobile next.
+- [ ] NOTIF-1 live check: click opens the right item, count goes down, desktop pop-up click works, icon turns alerts on and off
+- [ ] NOTIF-2 phone push alerts (installable app, D1 OB-13): needs its own plan and approval
+
+## TWO-STEP LOGIN SWITCH (26 Dec) - APPROVED 26 Dec (TPA-26)
+- [x] MFA-SW-1 the switch on the platform Security screen turns two-step login on or off for the whole application
+- [ ] MFA-SW-2 live check after a backend restart: turn it off, then sign in to the platform and to one school with only a password
+- [ ] MFA-SW-3 decide before go-live whether to turn it on again (D1 NF-09 says it is mandatory)
+
+## NEW-MACHINE SETUP AND DATABASE TEST BUNDLE (26 Dec) - APPROVED and BUILT 26 Dec; SQL 166 is on the dev database since 26 Dec
+- DECIDED 26 Dec (user): sign-in limit 20 per account and 300 per network in 15 minutes; bulk import 30 per person an hour.
+- [x] SETUP-1 first set-up on an empty database no longer stops at SQL 75; dev-up.ps1 key line; LOCAL_DEV.md first-time guide
+- [x] SETUP-2 SQL 166: request limits really block; exam days and community events can both be saved
+- [x] SETUP-3 sql/run_all.sh passes, and now also builds one database in the real set-up order
+- [ ] SETUP-4 live check after dev-up.ps1: sign in several times, nothing may be blocked
+- [ ] SETUP-5 (found 26 Dec, waiting for user) a community event can be changed from the school calendar. That turns it into a normal event, and the community event can then no longer be marked complete. Fix: make it read-only there.
+- [ ] SETUP-6 (found 26 Dec, waiting for user) changing a staff bank approval record is refused, but with a wrong technical message (SQL 98). No data risk; needs a small new SQL file.
+
+## EXAMS BUG LOG + "Issues in EDU 1.1" (25 Dec evening) - analysed and APPROVED 25 Dec, BUILT 26 Dec, waiting for restart and retest
+Source: Downloads/WhatsApp Unknown 2026-12-25 at 10.50.03 PM (Exams Bug Log (7) + Issues in EDU 1.1.docx).
+- DECIDED 25 Dec (user): EX-14 = block marks before the exam date AND block publishing before the last paper date, and show a warning. EX-28 = being the assigned class teacher is enough to review marks of that section (no role change). FEE_POLICY_SET = any School Admin for their own school (record in decision log). Notices = Approvals page lists waiting and recently decided notices, approving stays on Notices.
+- EX-24 not a bug: decided 23 Dec (FN-46), report card stays as published when an exam is withdrawn.
+- BUILT and tested 26 Dec (backend 2543 tests 0 fail, frontend 1631 pass, lint 0, types and build OK, new SQL run on a copy of the dev database, screens viewed in Chrome with made-up data). NOT live yet: needs migrations 161 + 162 on the dev database and a backend restart, then tester retest.
+- [x] High: EX-01, 02, 03, 11, 14, 17, 18, 23, 26, 28. Built, waiting for retest.
+- [x] Medium: EX-04, 05, 06, 07, 12, 15, 21, 25. Built, waiting for retest.
+- [x] Low: EX-08, 09, 10, 13, 16, 19, 20, 22, 27. Built, waiting for retest.
+- [x] DOC-1 heading, DOC-2, DOC-3, DOC-4, DOC-5, DOC-6, DOC-7. Built, waiting for retest.
+- [x] Empty optional mobile on Create user; long names in the allocation grid (grid not viewed in a browser).
+- [ ] EX-LIVE apply 161 + 162 and restart the backend (ask user first). Marks and publishing only work from the exam date, so the 2027 test exams need dates of today or earlier.
+- [x] Exams log "to recheck": calendar popup follows a typed date, and Escape closes it from the field. Built 26 Dec, waiting for retest.
+- [x] EX-27b students download the PDF of their own published marksheets and report cards. Built 26 Dec (TPA-24), waiting for retest.
+- [x] DOC-1b the owner Admin can deactivate governance members; permanent, no delete, stays on the list. Built 26 Dec (TPA-24), waiting for retest.
+- [x] EX-Q1 no paper can be added to an approved exam timetable (standalone schools and colleges). Built 26 Dec (TPA-25), waiting for retest.
+- [x] EX-27c parents download the PDF of a linked child's published marksheets and report cards. Built 26 Dec (TPA-25), waiting for retest.
+- [x] Staff ID clash on Create user: cause was a long institution code (staff ID over 30 characters). The code part is now cut to fit. Built 26 Dec, waiting for retest.
+
+## ID CARD AND CERTIFICATE DESIGNER (25-26 Dec) - APPROVED and BUILT 26 Dec; database (SQL 165) and backend are live since 26 Dec 11:54
+- DECIDED (user): cards and certificates already issued keep their old design.
+- [x] CARD-1 the reference id-card.html look, every setting read from the saved design; same drawing for preview, print and PDF
+- [x] CARD-2 real person, photo and QR code; all design settings kept when saving; user data escaped
+- [x] CARD-3 "Create your own design" is the first choice: empty page or upload own picture; move, resize, colours, words, logo, signature, seal, back side; guide on the page (three steps)
+- [x] CARD-4 the same for certificates, plus Download PDF
+- [x] CARD-5 tested with a long name, no photo and fields switched off; Kannada and Hindi names
+- [ ] CARD-6 live check with a real login: make a design, issue a card and a certificate, print at 100%, scan the QR code
+- [x] CARD-7 scanning an ID card opens a simple "This card is valid" page, also for cards already printed (needs a backend restart)
+- [x] CARD-10 school logo can be uploaded on the design screen itself (click the logo, Upload your logo)
+- [x] CARD-11 student and staff photos: done by TPL-4 below
+
+### Upload a card and get a live template (plan APPROVED 26 Dec)
+- [x] TPL-1 a design that does not show the person's name cannot be saved or issued
+- [x] TPL-2 every upload is checked for viruses first, also profile photos and the school logo; no answer means not safe; scanner on in production
+- [x] TPL-3 choose QR code, barcode, both or none
+- [x] TPL-4 photos in the student and staff profile and while making a card; bulk shows who has no photo, and the user accepts or cancels
+- [x] TPL-5 HTML: show the details people can use, starter file, upload becomes a live template; scripts never run
+- [x] TPL-6 picture: a similar design is recreated with live details
+- [x] TPL-7 try a design with a real student before saving
+- [x] TPL-8 sharper prints on A4
+- [x] TPL-9 changing student/staff or the certificate type changes the designs and details to match, also after a design is chosen
+- [ ] TPL-10 live check with a real login after a backend restart: upload the picture, save, issue two cards, print at 100%, scan both codes
+- [ ] TPL-11 user to compare the original and the recreated Sunrise card, and say if it is close enough
+- [ ] TPL-12 children's photos: school or legal owner decides the parents' permission rule before go-live
+
+- [x] CARD-9 the screenshot guide for HTML files was wrong; replaced by TPL-5 below
+- [x] CARD-8 old HTML certificate designs still print and can be switched off; new or changed ones are refused (part of TPL-5)
+
+## ROLE DASHBOARDS (25 Dec) - BUILT and tested 25 Dec with made-up data; live check still open
+- DECIDED 25 Dec (user): every role's dashboard shows its own data, most important first, in the School Admin look. Product Owner, Platform Admin, School/College Admin keep their content; made-up trend lines removed. Student dashboard gets a slight Gen Z look. All roles must feel like one app.
+- [x] DASH-1 shared parts (features/dashboard/components/kit)
+- [x] DASH-2 server figures per role (RoleMetricsService) + student/parent exam, risk and leave reads
+- [x] DASH-3 all staff roles; fix: numbers ending in 0 were treated as zero
+- [x] DASH-4 student dashboard
+- [x] DASH-5 parent dashboard, Reports, support session, role previews
+- [x] DASH-6 platform roles; no invented trends
+- DECIDED 25 Dec (user): every role has exactly 4 KPI cards. Checked in Chrome with made-up data for 63 tenant roles and 6 platform roles.
+- [x] DASH-10 (user, 26 Dec) menu items missing: "Campus", "Setup", "Governance", "Reports & help" started folded on laptops, so Library/Transport were hidden for the people who work there. Short menus (20 links or fewer) now start fully open.
+- [x] DASH-11 (user, 26 Dec) Class Teacher seeing the setup guide: only in test pictures with all permissions; no Class Teacher role in the database holds STRUCTURE_MANAGE.
+- [ ] DASH-12 office staff (3 roles) have no permission for certificates or ID card issue, so only "Students" is their own figure. User to decide.
+- [ ] DASH-7 backend restart (after the college approval work in api/ is finished and tested), then live check per role with real logins
+- [ ] DASH-8 (old bug, found 25 Dec) Principals see no grievance cases: app.fn_complaint_guard needs a saved active role, which people with one role never have. Not fixed; waiting for user.
+- [ ] DASH-9 no real data yet: HOD "marks to approve" (no such step), driver routes (no driver linked), students at risk (never calculated), audit/compliance/governance/evidence/data request figures (always 0, no screen creates them).
+- Not possible yet: placement, hostel, research, alumni have no server module, so those roles show approvals, leave and notices.
+
+## QA SCHOOL 25 DEC bug chart (25 Dec) - APPROVED and BUILT 25 Dec, backend restarted 25 Dec 14:05, waiting for tester retest
+- [x] BUG-01 P1 section edit 404. Cause: StructureService.updateSection refuses tenant-wide academic years (institution_id NULL). Same filter in setCurrentAcademicSession + getAcademicSession.
+- [x] BUG-02 P2 bell schedule saves while quick answers show errors. Cause: save() never checks validateAnswers; valid changed answers are also ignored when editing.
+- [x] UX-01 P3 create tenant: subdomain + retention errors one at a time (TenantsView.submit). Also text says 2 characters, rule needs 3.
+- [x] UX-02 P3 If-Match wording in Edit section (shared by department, program, class).
+- [x] UX-03 P3 + Section adds on one click (user chose: ask first).
+- [x] BUG-03 P2 Class Teacher can open school-wide Reports. Cause: ExecutiveAnalyticsService checks REPORTS_VIEW, which 39 roles hold. Plan: check USAGE_ANALYTICS_VIEW (leadership). APPROVED (leadership only) and BUILT 25 Dec, backend restarted 14:27, waiting for tester retest.
+- [x] UX-04 P3 Add staff Cancel keeps old values.
+- [x] BUG-05 P1 Fee approval shows no class, amount or due dates (subjectDisplay null for FEE_STRUCTURE; no detail panel). BUILT and tested 25 Dec, waiting for tester retest.
+- [x] BUG-04 P2 Accountant sees no class on Students: reading /classes and /sections needs STRUCTURE_MANAGE. BUILT and tested 25 Dec, waiting for tester retest.
+- [x] UX-05 P3 Parent Pay fees does not preselect child/instalment; dates show 2027-01-10. BUILT and tested 25 Dec, waiting for tester retest.
+- [x] UX-06 P3 Approvals > My requests has the wrong caption (ApprovalInboxPage line 280). BUILT and tested 25 Dec, waiting for tester retest.
+- [x] Accountant sees Users & roles with a Create user button. User approved: create options show only by permission. BUILT and tested 25 Dec, waiting for tester retest.
+- Tester closed on retest 25 Dec: BUG-01, BUG-02, UX-02, UX-03, UX-04. Still to retest: BUG-03, BUG-04, BUG-05, UX-01, UX-05, UX-06, Accountant Create user.
+- [ ] MIGRATIONS (25 Dec): new computer stops at sql/75; 67 and 70 skipped; 30 and 110 undo each other. Fix plan offered, waiting for user.
+
 ## STANDALONE COLLEGE (23 Dec) — plan approved; schools untouched (every college path behind institution_type='COLLEGE')
 Plan: ~/.claude/plans/ok-start-working-on-abstract-wolf-*.md (research, school vs college table, college ladder + flows).
 - [x] COL-S1a setup-status college counts (SetupStatusService, 11 new fields, 0 for schools) + OwnerSummary college step links. verify: 2182 tests, 0 fail.
 - [x] COL-S1b college setup guide: collegeSetupSteps.ts, CollegeSetupGuidePage, SetupGuideRoute (/admin/setup/guide picks by type), SetupGuideCard college summary. lint 0, build OK, vitest 1370 pass + 1 AppLayout load timeout (passes alone).
 - [ ] COL-S1c live walkthrough on tenant `test-college-stand-alone` (College Admin Suraj) via Postman CLI: `postman/college-setup-walkthrough.postman_collection.json` (27 requests, year → dept → program → year/semester → section → course → offering → professor → HOD → faculty → mentor → weekly off → period timings → setup-status checks). Collection dry-run OK; WAITING for a fresh 5-min token from the user to run. (Running backend already serves the 11 new fields; all 0 before.) Note: owner@edu360-platform.local password was reset 23 Dec; platform login needs MFA.
 - [ ] COL-S1d UI/UX pass of the college guide (laptop height, light/dark, focus states) — needs a college login.
-- [ ] COL-UX1 no dedicated college Sections, HOD-assign or Period-timings tab; guide links to semesters/departments tab for now.
-- [ ] COL-S2 college approval ladder (copy TPA-16): decision entry + docs/STANDALONE_COLLEGE_HIERARCHY.md + migration 161 + 15 services.
+- [x] COL-UX1 college Sections-per-semester (SemesterSections.tsx: add/edit/archive, mentor assign/change), HOD name + Change HOD + "no faculty" help; backend hodName, mentorName. Built 25 Dec: verify 2235 tests 0 fail; lint 0, build OK, vitest 1394 pass + 1 load timeout (passes alone). Not yet viewed in a browser. Period timings tab still open.
+- [x] COL-UX2 college Period timings tab (CollegePeriodTimings.tsx) built 25 Dec: 17 + 42 tests pass, eslint clean. tsc error in untouched PlatformAdminDashboard.test.tsx (unused waitFor, others' edit) blocks build. No If-Match on replace (last save wins). Not viewed in browser.
+- [ ] COL-S2 college approval ladder — APPROVED 25 Dec ("go ahead"), building. DECIDED: money = Principal then final Management (else GBA) (user chose "copy school ladder"; conflicts with D1 §7.1 one-approver, recorded as open in decision entry); records = Principal (VP only exam timetable, D1 §13.3); keep HOD (attendance correction) + HR Manager (payroll/salary). Migration 163 (162 is latest).
+  - 26 Dec: CODE BUILT + tested (backend 2578 pass, frontend 1631 pass, 163 passes on throwaway DBs). NOT applied to live DB yet (dev-up applies it). Left open: live check in the browser; provision script now skips 56 once resolver is patched (reviewed OK).
+- DECIDED 25 Dec (user): OK for Principal and Management to see one staff member's salary when approving a salary/bank change in a standalone college (same as schools). Close TPA-23 open point on C11.
 - [ ] COL-S3 MARKS_COLLEGE chain (Faculty → HOD → Principal → College Admin publishes; examiner optional).
-- [ ] COL-S4 college student leave (Mentor ≤2d → HOD 3–7d → Principal >7d).
+- [ ] COL-S4 student leave (college + school) — APPROVED 25 Dec. DECIDED: college Mentor ≤2d final → HOD ≤7d → Principal >7d (no mentor → HOD, no HOD → Principal); school Parent → Class Teacher ≤3d → Principal; approved days show "On approved leave" but still count ABSENT for 75%. Not built anywhere before (only ref rows + grants). Migration 164. Frontend building; backend after ladder agent (shared approval files).
+  - 26 Dec: CODE BUILT + tested (164 passes on throwaway DB). NOT applied to live DB yet. DECIDED 26 Dec (user "keep it for schools too"): portal attendance % counts On approved leave as absent for schools and colleges. Open: half-day part defaults to first half; mentor/class teacher approve without role grant (extends EX-28, needs decision entry); mentor can still reject past 2 days; no-Principal stand-in may lack the approve right; student not told when parent applies; full run_all.sh stops early at 109t/110t/111/126 (not 163/164, check separately).
+- [ ] SCHOOL-SAFE CHECK (user 26 Dec): make sure no School Admin feature broke from the college/student-leave changes; check them.
+  - 26 Dec: code review DONE (backend + DB + screens): college/leave work does not change school approvals. 688 school tests pass. Earlier uncommitted QA fixes change some school behaviour (EX-28, stricter exam rules, publish after last exam, class teacher change, inbox details block Approve if unreadable, Reports menu hidden for staff without the right). Small risks found: (a) dev-up skipping 56 loses GBA stand-in catch-up for future-dated Management; (b) Present->Absent re-save on leave day keeps recorded_via MANUAL, no leave link; (c) staff who is also a parent sees child leave in own "My leave". FIXED 26 Dec (user "fix all three"): (a) dev-up runs 56 again and re-applies 163 after the loop if the resolver lost its lines; (b) both attendance upserts keep EXCLUDED leave link (164t re-save test added, passes); (c) "My leave" shows staff leave only. 163t/164t pass on a throwaway copy; 163+164 now applied to local edu360db (user approved). Still open: live check in the browser. Backend cannot start now: another session is mid-edit (JdbcFileAccessPolicy.java:219 compile error).
+- [x] END OF ROUND (user 26 Dec, DONE: no agents running, dev-down ran, no containers left): after all agents finish and checks pass, make sure no agent is running, then stop all Docker services (.\dev-down.ps1, Postgres volume kept).
 - [ ] COL-S5 75% per-subject exam eligibility, backlogs/supplementary, mentor portal mapping (C17), college report-card withdraw.
 
 ## ROUND 7 bug chart (23 Dec, RT-60..RT-80) — APPROVED 23 Dec, building

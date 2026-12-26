@@ -18,9 +18,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--space-4);
-  margin-top: var(--space-4);
 }
-.support-kpis { margin-top: var(--space-4); }
 .support-counts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
@@ -49,7 +47,6 @@
 .support-link-row__text { min-width: 0; flex: 1 1 14rem; }
 .support-link-row__hint { margin: var(--space-1) 0 0; font-size: var(--fs-caption); }
 .support-footer {
-  margin-top: var(--space-5);
   padding: var(--space-4);
   background: var(--color-bg-surface);
   border-radius: var(--radius-lg);

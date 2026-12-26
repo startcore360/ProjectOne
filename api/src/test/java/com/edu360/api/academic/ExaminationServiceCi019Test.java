@@ -14,7 +14,6 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.core.ResultSetExtractor;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
@@ -34,13 +33,12 @@ class ExaminationServiceCi019Test {
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void refusesAnOverlappingPaperForTheSameClass() {
         JdbcTemplate jdbc = mock(JdbcTemplate.class);
         PermissionEvaluatorService perms = mock(PermissionEvaluatorService.class);
-        when(jdbc.query(contains("institution_id FROM app.exam_cycle"), any(ResultSetExtractor.class), any(Object[].class)))
-                .thenReturn(institution);
-        when(jdbc.queryForObject(contains("count(*)"), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        when(jdbc.queryForList(contains("FROM app.exam_cycle"), any(Object[].class)))
+                .thenReturn(java.util.List.of(java.util.Map.of("institution_id", institution, "status", "DRAFT")));
+        when(jdbc.queryForObject(contains("es.start_time <"), eq(Integer.class), any(Object[].class))).thenReturn(1);
 
         assertThatThrownBy(() -> new ExaminationService(jdbc, perms).schedule(tenant, actor, request()))
                 .isInstanceOf(BusinessRuleViolationException.class)

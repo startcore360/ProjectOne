@@ -81,6 +81,10 @@ public class StandaloneSchoolApprovals {
             case StandaloneSchoolApprovalChain.VICE_PRINCIPAL -> "the Vice Principal";
             case StandaloneSchoolApprovalChain.MANAGEMENT -> "Management";
             case StandaloneSchoolApprovalChain.GOVERNING_BODY -> "the Governing Body Approver";
+            // Standalone-college posts (StandaloneCollegeApprovalChain); schools never produce these codes.
+            case StandaloneCollegeApprovalChain.PRINCIPAL -> "the Principal";
+            case StandaloneCollegeApprovalChain.VICE_PRINCIPAL -> "the Vice Principal";
+            case StandaloneCollegeApprovalChain.HR_MANAGER -> "the HR Manager";
             default -> role == null ? "an approver" : role.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
         };
     }
@@ -90,7 +94,10 @@ public class StandaloneSchoolApprovals {
         return String.join(", then ", roles.stream().map(StandaloneSchoolApprovals::roleWords).toList());
     }
 
-    /** Writes one pending step per approver role, in order (step 1 first). */
+    /**
+     * Writes one pending step per approver role, in order (step 1 first). Tenant-type neutral: the standalone
+     * college facade ({@link StandaloneCollegeApprovals}) writes its steps through here too.
+     */
     public void insertSteps(UUID tenantId, UUID approvalRequestId, List<String> roles, UUID actor, OffsetDateTime now) {
         short stepNo = 1;
         for (String role : roles) {

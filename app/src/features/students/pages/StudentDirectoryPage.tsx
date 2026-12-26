@@ -46,6 +46,7 @@ import { AddStudentModal } from "../components/AddStudentModal";
 import { StudentAttendanceTab, StudentResultsTab } from "../components/StudentAcademicTabs";
 import { PersonRolesCard } from "../../../components/common/PersonRolesCard";
 import { SignInAccountCard } from "../../../components/common/SignInAccountCard";
+import { PersonPhoto } from "../../../components/common/PersonPhoto";
 import { EmergencyContactPanel } from "../../../components/common/EmergencyContactPanel";
 import { StudentFeesTab } from "../components/StudentFeesTab";
 import { StudentOverviewTab } from "../components/StudentOverviewTab";
@@ -225,7 +226,9 @@ export function StudentDirectoryPage() {
     () => new Map(sections.map((item) => [item.sectionId, sectionDisplayLabel(item, classes)])),
     [sections, classes],
   );
-  const classOf = (row: StudentRow) => classLabelBySection.get(row.sectionId ?? "") ?? "—";
+  // BUG-04: the row carries its class, so a role that may not read the class list still sees it.
+  const classOf = (row: StudentRow) =>
+    row.classLabel || classLabelBySection.get(row.sectionId ?? "") || "—";
   const open = (id: string) => navigate(`/admin/students/${id}`);
 
   const startRollEdit = (row: StudentRow) => {
@@ -746,6 +749,13 @@ export function StudentDetailPage() {
         ]}
       />
 
+      {tab === "profile" && (
+        <Panel title="Photo">
+          <div className="app-panel__body">
+            <PersonPhoto tenantId={tenantId!} person="students" profileId={studentId!} name={name} canEdit={can("STUDENT_RECORD_EDIT")} />
+          </div>
+        </Panel>
+      )}
       {tab === "profile" &&
         PROFILE_SECTIONS.map((section) => (
           <Panel key={section.title} title={section.title}>

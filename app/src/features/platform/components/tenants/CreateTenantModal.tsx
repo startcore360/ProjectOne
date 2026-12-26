@@ -31,6 +31,23 @@ export function planForType(plans: PlanItem[], tenantType: TenantType): PlanItem
   return undefined;
 }
 
+/** Same rule as the server (TenantCreateRequest.subdomain): 3 to 63 characters. */
+export function validateSubdomain(value: string): string | null {
+  return /^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(value.trim())
+    ? null
+    : "Use 3 to 63 lowercase letters, numbers or hyphens. It cannot start or end with a hyphen.";
+}
+
+export const RETENTION_MONTHS_MESSAGE = "Enter data retention between 1 and 240 months.";
+export const BACKUP_RETENTION_MESSAGE = "Enter backup retention between 7 and 3650 days.";
+
+const wholeNumberBetween = (min: number, max: number, message: string) => (value: string): string | null => {
+  const n = Number(value);
+  return Number.isInteger(n) && n >= min && n <= max ? null : message;
+};
+export const validateRetentionMonths = wholeNumberBetween(1, 240, RETENTION_MONTHS_MESSAGE);
+export const validateBackupRetentionDays = wholeNumberBetween(7, 3650, BACKUP_RETENTION_MESSAGE);
+
 export interface CreateTenantModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -87,6 +104,7 @@ export function CreateTenantModal({
           placeholder="e.g. lakeside"
           fieldName="subdomain"
           error={fieldErrors.subdomain}
+          validator={validateSubdomain}
           setFieldError={setFieldError}
           clearFieldError={clearFieldError}
         />
@@ -131,6 +149,7 @@ export function CreateTenantModal({
             required
             value={String(draft.retentionMonths)}
             onChange={(e) => setDraft({ ...draft, retentionMonths: e.target.value === "" ? "" : Number(e.target.value) })}
+            validator={validateRetentionMonths}
           />
           <TextField
             id="tenant-backup-retention-days"
@@ -139,6 +158,7 @@ export function CreateTenantModal({
             required
             value={String(draft.backupRetentionDays)}
             onChange={(e) => setDraft({ ...draft, backupRetentionDays: e.target.value === "" ? "" : Number(e.target.value) })}
+            validator={validateBackupRetentionDays}
           />
         </div>
         <small className="app-field-hint">

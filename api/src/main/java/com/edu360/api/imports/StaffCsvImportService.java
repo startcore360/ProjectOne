@@ -117,7 +117,7 @@ public class StaffCsvImportService {
                 "role".equals(h)?roles:"employmentType".equals(h)?EMPLOYMENT_TYPES:List.of()));
         for(var entry:StaffImportDetails.COLUMNS) columns.add(new XlsxSheets.Column(entry.getKey(),false,entry.getValue(),
                 switch(entry.getKey()){case "gender"->StaffImportDetails.GENDERS;case "bloodGroup"->StaffImportDetails.BLOOD_GROUPS;
-                    case "maritalStatus"->StaffImportDetails.MARITAL;default->List.of();}));
+                    case "maritalStatus"->StaffImportDetails.MARITAL;case "staffCategory"->StaffImportDetails.CATEGORIES;default->List.of();}));
         return List.copyOf(columns);
     }
 

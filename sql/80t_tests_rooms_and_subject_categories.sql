@@ -36,7 +36,9 @@ BEGIN
      OR NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_type') THEN
    RAISE EXCEPTION 'C2_80_65_COMPAT: legacy room_number/building/room_type columns were not preserved';
   END IF;
-  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='capacity' AND is_nullable='NO') THEN
+  -- 118 later makes the legacy room columns optional together; until then capacity must stay mandatory.
+  IF EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='room_number' AND is_nullable='NO')
+     AND NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='app' AND table_name='room' AND column_name='capacity' AND is_nullable='NO') THEN
    RAISE EXCEPTION 'C2_80_65_COMPAT: migration 65 positive mandatory capacity semantics were changed';
   END IF;
   IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conrelid='app.room'::regclass AND conname='uq_room_number') THEN

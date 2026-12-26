@@ -102,6 +102,36 @@ describe("SecurityPolicyView", () => {
     expect(screen.queryByText(/being applied to every school/i)).not.toBeInTheDocument();
   });
 
+  it("asks before turning two-step login off, and saves only after confirming", async () => {
+    const user = userEvent.setup();
+    const policy = {
+      minPasswordLength: 12,
+      requireSpecialChar: true,
+      requireDigit: true,
+      maxFailedLogins: 10,
+      lockoutMinutes: 30,
+      idleSessionTimeoutMinutes: 30,
+      mfaRequiredForPrivileged: true,
+      defaultBackupRetentionDays: 90,
+    };
+    const off = { ...policy, mfaRequiredForPrivileged: false };
+    vi.mocked(platformOpsService.getSecurityPolicy).mockResolvedValueOnce(policy).mockResolvedValue(off);
+    vi.mocked(platformOpsService.listSecurityIncidents).mockResolvedValueOnce([]);
+    vi.mocked(platformOpsService.updateSecurityPolicy).mockResolvedValueOnce(off);
+
+    render(<SecurityPolicyView />);
+    await user.click(await screen.findByLabelText(/Require two-step login/i));
+    await user.click(screen.getByRole("button", { name: "Update Security Policy" }));
+    expect(screen.getByText("Turn off two-step login?")).toBeInTheDocument();
+    expect(platformOpsService.updateSecurityPolicy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Turn off two-step login" }));
+    expect(platformOpsService.updateSecurityPolicy).toHaveBeenCalledWith(
+      expect.objectContaining({ mfaRequiredForPrivileged: false }),
+    );
+    expect(await screen.findByText("Everyone signs in with only a password")).toBeInTheDocument();
+  });
+
   it("says the policy was applied only when every realm accepted it", async () => {
     const user = userEvent.setup();
     const policy = {

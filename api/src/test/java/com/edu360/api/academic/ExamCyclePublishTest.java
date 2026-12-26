@@ -141,4 +141,20 @@ class ExamCyclePublishTest {
         assertThat(row.get("overall_outcome")).isEqualTo("FAIL");
         assertThat((List<?>) row.get("lines")).hasSize(2);
     }
+
+    @Test
+    @DisplayName("EX-14: results wait for the day of the last paper, for a first publish and for a republish")
+    void refusedBeforeTheLastPaper() {
+        ResultPublicationService service = service("SCHOOL_PRINCIPAL");
+        java.time.LocalDate last = java.time.LocalDate.now(com.edu360.api.time.TenantClock.DEFAULT_ZONE).plusDays(2);
+        when(jdbc.queryForObject(contains("max(es.exam_date)"), eq(java.time.LocalDate.class), any(Object[].class))).thenReturn(last);
+        when(jdbc.queryForMap(contains("FROM app.result_publication"), any(Object[].class))).thenReturn(Map.of(
+                "institution_id", institution, "status", "WITHDRAWN", "exam_cycle_id", cycle, "section_id", section));
+
+        assertThatThrownBy(() -> service.publishExamCycle(tenant, principal, institution, cycle, section))
+                .hasMessageContaining("last paper of this exam is on");
+        assertThatThrownBy(() -> service.republish(tenant, principal, UUID.randomUUID()))
+                .hasMessageContaining("last paper of this exam is on");
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
 }
