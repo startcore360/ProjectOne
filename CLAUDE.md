@@ -158,10 +158,9 @@ covers the rule (D4 + `sql/`), the approval chain and business rules (D1), and t
 (D6). Keep the feature-package layout and `GlobalExceptionHandler` conventions. Do not add a second
 migration mechanism (see "Database migrations" below).
 
-**`docs/KEYCLOAK_MIGRATION_PLAN.md`** records the move from local cookie-session JWT auth to
-Keycloak OIDC. Phases 0–2 are implemented, and its realm-per-tenant + identity-link design was
-ratified by OD-10/OD-80 (`docs/GOVERNANCE_DECISION_LOG.md`, 2026-11-04). Read both before touching
-auth architecture.
+**`docs/ENGINEERING_RULES.md`** holds the rules for CI, database changes, releases, sign-in and
+on-screen messages. The realm-per-tenant + identity-link design was ratified by OD-10/OD-80
+(`docs/GOVERNANCE_DECISION_LOG.md`, 2026-11-04). Read both before touching auth architecture.
 
 ### Required workflow for every implementation request
 
@@ -432,8 +431,7 @@ Frontend gotchas:
   B standalone school hierarchy, C standalone college hierarchy, D the "Addendum rule N" cited in
   code comments, E the 4 Nov traceability update. Decisions still needed are in
   `PROJECT_TRACKER.md` section 6.
-- **Partly stale, so check against the code**: `api/README.md` (H2 in dev, old feature packages)
-  and `docs/CI_CD_ENGINEERING_STANDARD.md` §3 (says the SQL bundle isn't committed).
+- **Partly stale, so check against the code**: `api/README.md` (H2 in dev, old feature packages).
 - **Progress and everything still open** (decisions, missing features, testing, audit findings):
   `PROJECT_TRACKER.md`.
 - Source files carry long WHAT/HOW/WHY class comments that record real decisions. Read them before

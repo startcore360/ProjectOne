@@ -593,7 +593,9 @@ Reporting a community post is already built early (section 11.1).
 - [ ] COL-S3 college marks approval: Faculty, HOD, Principal, then College Admin publishes. Examiner optional. Today "send for approval" refuses colleges.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
-- [ ] Features marked "Partly" or "Not built" in section 2.
+- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec. Starts after the current bug fixes are committed.
+- [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
+- [ ] Features marked "Not built" in section 2.
 
 ### 3.2 Bugs found, not fixed
 Status on 29 December. **Confirmed** means the fault was read in the code twice. None was tried on a live system. Each fix needs approval first.
@@ -817,6 +819,8 @@ When a decision from section 6 is taken, add it to that file and remove it from 
 - [ ] Object storage for files. Local disk is a temporary stand-in.
 - [ ] Shared counters (Redis) and sticky routing if more than one API server runs.
 - [ ] Remove test-only accounts.
+- [ ] GitHub settings and release controls: branch protection, Dependabot, a test coverage baseline, SBOM. Rules in `docs/ENGINEERING_RULES.md`.
+- [ ] Change any real password written in `docs/EDU360_Master_Collection.postman_collection.json`, then replace it there with a variable.
 
 ### 8.2 Not connected or not finished
 - [ ] Email and SMS provider. Reset emails, invitations, fee reminders and parent notices do not go out. The Product Owner put this on hold.
@@ -1103,4 +1107,5 @@ A design exists only in git history (`E5-S4_PURGE_DESIGN.md`). It is not approve
 | `docs/GOVERNANCE_DECISION_LOG.md` | All decisions already made |
 | `docs/PLATFORM_COMPLETION_PLAN.md`, `docs/TENANT_COMPLETION_PLAN.md` | Scope and rules. Their percentages are old; use section 1 |
 | `docs/LIFECYCLE_ACCEPTANCE_CHECKLIST.md`, `docs/RESTORE_DRILL_CHECKLIST.md` | Blank forms to fill in during a test |
+| `docs/ENGINEERING_RULES.md` | Rules for CI, database changes, releases, sign-in and messages |
 | `docs/user-manual/school/UI_RULES.md`, `TEST_DATA_LIST.md` | Screen rules, and the records made in the test school |

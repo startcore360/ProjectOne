@@ -22,7 +22,7 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 | Part | What is in it |
 |---|---|
 | Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
-| Part 2 | User decisions of December 2026 (UD-01 to UD-43), and older ones from November |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-46), and older ones from November |
 | Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
 | Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
 | Annex A to E | Full text of five rule files that were separate before |
@@ -78,7 +78,7 @@ older one, say which.
 - **Product Owner decision:** Approved. Accept the existing architecture as-is: realm-per-tenant Keycloak model, `user_identity_link` mapping, `UserIdentityLink`/`TenantUserLookup` as the architectural basis. Do not redesign.
 - **Status:** Approved.
 - **Architectural / functional impact:** None beyond what's already running — this decision ratifies existing code rather than requiring new work. `docs/KEYCLOAK_MIGRATION_PLAN.md` is no longer purely a plan for this part; its realm-per-tenant + identity-link proposal is confirmed as the accepted design.
-- **Affected documents:** `docs/KEYCLOAK_MIGRATION_PLAN.md`, D1 (security/identity sections).
+- **Affected documents:** `docs/KEYCLOAK_MIGRATION_PLAN.md` (removed 29 Dec 2026, kept in git history; its rules are in `docs/ENGINEERING_RULES.md`), D1 (security/identity sections).
 - **Affected epics/stories:** Sign-in and account (`AUTH_LOGIN`), Foundation item 6 (Identity).
 - **Dependencies:** None.
 - **Implementation status:** **Mostly implemented.** `identity/UserIdentityLink`, `identity/UserAccount`, `tenant/LoginTenantResolver`, `config/TenantIssuerAuthenticationManagerResolver` all exist and are covered by `TenantIssuerAuthenticationManagerResolverIT` (7 tests passing as of the last full suite run). **Not yet implemented:** per-role-type login rules (staff email+password / college-student Student-ID+password / parent mobile OTP / applicant OTP), two-step login for the roles the spec requires it for, and device/session management (`AUTH_DEVICES_MANAGE`).
@@ -608,6 +608,9 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-41 | 29 Dec | Fee ledger (LEDGER-1) | Use the safest method: post charges for new fee assignments only. Old records are not changed. **Not built yet:** it would hold hall tickets, see LEDGER-1 in `PROJECT_TRACKER.md` |
 | UD-42 | 29 Dec | Hall tickets and fees (LEDGER-1, OD-51) | Hold a hall ticket for fees only when fees are overdue, the same rule as report cards (UD-05). After that, new fee assignments post their charges to the ledger |
 | UD-43 | 29 Dec | Library fee type (NB-8) | Allow a LIBRARY fee type in the database, so a student's library fine can go on the fee account |
+| UD-44 | 29 Dec | Half-built features (PART-1) | Finish them in 9 batches (52 counted when this was approved). Show the exact plan and wait for a yes before each batch. Commit locally after each batch |
+| UD-45 | 29 Dec | Features needing outside accounts | Emergency SMS, automatic online meetings and the online application fee: build and test with a pretend provider, switched off until real accounts exist. Release deployment waits for the hosting choice. All four stay "Partly" until connected |
+| UD-46 | 29 Dec | Principal approvals | Stay the same. Finishing the half-built features must not change what the Principal approves today |
 
 ### Product Owner decisions, 7 November 2026
 

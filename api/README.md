@@ -18,7 +18,7 @@ The default profile is `dev`, which uses an in-memory H2 database. The H2 consol
 
 Login is handled by Keycloak, not this app — a Keycloak instance must be reachable before
 `spring-boot:run` will start successfully in `dev` (see `docker/keycloak/` for a local
-docker-compose setup, and `docs/KEYCLOAK_MIGRATION_PLAN.md` for the full picture).
+docker-compose setup, and `docs/ENGINEERING_RULES.md` section 5 for the sign-in rules).
 
 For Windows, use `mvnw.cmd spring-boot:run`.
 

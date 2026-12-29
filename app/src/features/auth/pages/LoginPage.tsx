@@ -72,7 +72,7 @@ function clearLoginDraft() {
 }
 
 // The sign-in screen. Posts straight to this app's own /api/auth/login - Keycloak verifies
-// the password behind the scenes (see docs/KEYCLOAK_MIGRATION_PLAN.md), but this screen is
+// the password behind the scenes (see docs/ENGINEERING_RULES.md section 5), but this screen is
 // the only thing a user ever sees; there is no redirect to Keycloak's own page.
 export default function LoginPage() {
   const navigate = useNavigate();
