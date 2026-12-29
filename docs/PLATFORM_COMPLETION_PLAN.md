@@ -10,40 +10,7 @@
 
 ## 0. Decisions this plan rests on
 
-### 0.1 Already recorded (decision log)
-
-| Decision | Effect on this plan |
-|---|---|
-| **TPA-01** Product Owner runs the platform and holds every platform action; hands work to others later | Every story is written so the PO can do it alone; other platform roles get the same screens filtered by their held actions. |
-| **TPA-02** Shared / only-this-person hand-over; PO acts on handed-over work only by stepping in with a reason (30 min) | Already built (`PlatformPermissionService`, `PlatformStepInService`). No story changes it. |
-| **TPA-03** Editable templates; PO and DPO roles not customisable | Already built. |
-| **TPA-04** Safety rules stay: the four data-protection approvals stay with a **separate** Data Protection Officer; platform staff see tenant data only through a tenant-granted, ticket-bound, read-only session ≤ 24 h | The DPO is a second person. The PO can *request* exports/deletions/retention changes but never *approve* them. Stories E5 and E4-S1 enforce this. |
-| **SES-01** many devices, one session per browser | Already built for platform users. |
-| **PD-7** (code comment, `PlatformDataProtectionService`) "mark now, purge later" | Deletion approval locks the tenant immediately; purge runs after `retention_ends_at`. Kept. |
-| **L-01** `DELETE /platform/tenants/{id}` removed | Deletion only through the three-step chain. The frontend is fixed to match (E0-B2). |
-
-### 0.2 Decided on 2026-11-16 (project owner, this session) — add to `GOVERNANCE_DECISION_LOG.md`
-
-| ID | Decision | Replaces / conflicts with |
-|---|---|---|
-| **PD-8 Isolation** | All tenants are created **SHARED** (one database, RLS) in this plan. `ISOLATED` provisioning (database per tenant, Secrets Manager, migrations) is a later epic (E10-S9, optional). The create-tenant API rejects `ISOLATED` with 422 until then; the form does not offer it. | D2 row 202 / TE-01 "own database by default" — recorded deviation. |
-| **PD-9 Retention at creation** | The create-tenant form **requires** `retentionMonths` (applies to every `ref.data_class` that is not a system class) and `backupRetentionDays`. No system default. Later changes go through the DPO-approved retention-change request. | OD-06 stays open (durations need counsel); this only fixes *who enters* the number. |
-| **PD-10 First admin** | The first tenant admin gets a **temporary password shown once** at creation, never stored or returned again, forced change on first login. Invitation e-mails are not built. | D7 F02_T04 "invite first Admin"; D5 responses carry no password — recorded deviation until an e-mail service exists. |
-| **PD-11 Feature catalogue** | The entitlement editor offers **modules (29, from `ref.module_catalog`) and a provisional feature list per module** (section 6). The list is seeded into `ref.feature_catalog` and marked `provisional = true`; OD-43 closes it. | OD-43 open. |
-
-### 0.3 Resolved by this plan without a new decision (follows the documents)
-
-- Discounts are entered as a **percentage** (D1 §11.1 step 14) and stored as the resulting amount (`platform.invoice.discount_amount`).
-- Invoices gain the **APPROVED** step (`ck_invoice_status` already allows it): Billing Manager drafts → Product Owner approves → Billing Manager sends.
-- Billing cycle generates invoices from the **plan price** plus **usage lines** (`invoice_line` SMS/STORAGE) where `tenant_usage_monthly` has rows; tenants without usage rows get a plan line only (OD-73 open; nothing is estimated).
-- Support ticket categories (OD-15 open): a fixed provisional list `LOGIN, ACCESS, DATA, BILLING, PERFORMANCE, BUG, OTHER`, stored in `ref.setting_definition` so OD-15 can replace it without code change.
-- Security incidents (OD-137 open): keep the existing create/update endpoints; the recording action stays `PLATFORM_AUDIT_VIEW` / `SECURITY_POLICY_SET` as today.
-- Who requests a retention change (OD-130 open): `TENANT_SETTINGS` holders (PO, PA) on the platform side, as today.
-- Idle timeout per role class (D1 §11.0): policy gains `idleTimeoutMinutesPrivileged` (default 15) and `idleTimeoutMinutesStandard` (default 60); platform roles use the privileged value.
-
-### 0.4 Still open for the Product Owner (not blocking the plan)
-
-OD-06 durations · OD-42/OD-70/OD-73 usage semantics and billable units · OD-63 backup thresholds · OD-11/OD-60 relocation and migration tool · OD-79 grant scope by module · OD-39 idempotency-key retention · OD-77 rate limits · P9 custom-domain ownership proof · the real production domain name.
+Moved to `docs/GOVERNANCE_DECISION_LOG.md`, Part 3 (PD-7 to PD-11, and old sections 0.1 to 0.4).
 
 ---
 
@@ -394,7 +361,7 @@ Wireframe — Entitlement editor (plan or tenant):
 - **SQL:** `34…38_v41_*.sql` each with `r` rollback and `t` tests; `run_all.sh` extended; DB test for the `edu_purge` role.
 - **Frontend:** vitest per new screen (loading/empty/error/denied/read-only), MSW handlers generated from the Java DTOs.
 - **E2E:** Playwright suite `app/e2e/platform/` covering E2E-001 (onboard → activate), E2E-033 (support session), E2E-035 (standalone go-live), plus "DPO decides deletion", "Billing cycle to paid". Runs against `dev-up.ps1` stack.
-- **Evidence:** every story's PR links the test run; `PHASE1_PROGRESS_CHECKLIST.md` Platform rows get a *Verified* column fed only by passing E2E.
+- **Evidence:** every story's PR links the test run; `PROJECT_TRACKER.md` Platform rows get a *Verified* column fed only by passing E2E.
 
 ---
 

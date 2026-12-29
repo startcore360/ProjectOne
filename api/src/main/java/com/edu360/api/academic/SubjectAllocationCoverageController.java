@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Read-only "who teaches what, and what is still missing" for the Subject allocations tab.
  * Kept apart from {@link SubjectAllocationController} so that controller's write endpoints stay unchanged.
- * Not in the V4.0 OpenAPI contract: a deliberate local addition (see docs/OPEN_ITEMS_AND_DECISIONS.md).
+ * Not in the V4.0 OpenAPI contract: a deliberate local addition (see PROJECT_TRACKER.md).
  */
 @RestController
 @RequiredArgsConstructor

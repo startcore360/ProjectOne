@@ -26,9 +26,9 @@ A comprehensive audit of the codebase reveals a distinct bifurcation between the
 
 | Subsystem | Scope / Metrics | Completion Status | Key Operational Capabilities |
 |---|---|---|---|
-| **Platform Control Plane** | Epics E0–E11, 46 D5 operations, `platform.*` schema | **98.5% Complete** (Production Ready) | Tenant provisioning, Keycloak realm automation, subscription lifecycle, consolidated billing, DPO 3-step export/deletion approvals, platform audit outbox. |
-| **Tenant Application (Phase 1)** | 21 Modules, Actions 1–234 + 2 RD (236 actions), 160 `app.*` tables | **34.7% Complete** | **Sprint 1 (Done):** Auth, profile, tenant/institution bootstrap, role assignment, audit logging.<br>**Sprint 2 (~43.5%):** Academic calendar, departments, programs, staff management active; staff leaves/appraisals/qualification verification pending.<br>**Sprints 3–5 (0%):** Students, admissions, timetable, attendance, exams, fees, disciplinary, certificates, notifications, library, transport. |
-| **Complete System (Phases 1–3)** | 29 Modules, 278 Actions, Levels 2–6 | **29.4% Complete** | Baseline multi-tenant infrastructure, PostgreSQL RLS, Keycloak identity federation, dynamic roll-down engine foundation. |
+| **Platform Control Plane** | Epics E0–E11, 46 D5 operations, `platform.*` schema | See `PROJECT_TRACKER.md` | Tenant provisioning, Keycloak realm automation, subscription lifecycle, consolidated billing, DPO 3-step export/deletion approvals, platform audit outbox. |
+| **Tenant Application (Phase 1)** | 21 Modules, Actions 1–234 + 2 RD (236 actions), 160 `app.*` tables | See `PROJECT_TRACKER.md` | **Sprint 1 (Done):** Auth, profile, tenant/institution bootstrap, role assignment, audit logging.<br>**Sprint 2 (~43.5%):** Academic calendar, departments, programs, staff management active; staff leaves/appraisals/qualification verification pending.<br>**Sprints 3–5 (0%):** Students, admissions, timetable, attendance, exams, fees, disciplinary, certificates, notifications, library, transport. |
+| **Complete System (Phases 1–3)** | 29 Modules, 278 Actions, Levels 2–6 | See `PROJECT_TRACKER.md` | Baseline multi-tenant infrastructure, PostgreSQL RLS, Keycloak identity federation, dynamic roll-down engine foundation. |
 
 ### 1.3 Key Architectural Commitments
 1. **Strict Multi-Tenant Isolation:** Zero shared tenant state. Enforced via PostgreSQL Row-Level Security (RLS) on all 160 `app.*` tables using connection-scoped session GUCs (`app.tenant_id`, `app.institution_id`, `app.institution_scope`).
@@ -105,8 +105,8 @@ The project documentation repository located at `C:\Users\manoj.gowda\Documents\
 | `docs/EDU360_V4.0_Final/08_Security_Privacy_and_Data_Protection/` | Deliverable 8: Security & Data Protection | DPDP Act 2023 compliance, data classes, encryption | Complete | Data privacy, retention, and legal hold rules. |
 | `docs/EDU360_V4.0_Final/09_Master_Design_System/` | Deliverable 9: Master Design System | Design tokens, typography, color semantics, components | Complete | Visual and frontend component standards. |
 | `docs/EDU360_V4.0_Final/10_Interactive_Prototype/` | Deliverable 10: Interactive Prototype | HTML click-through reference implementations | Complete | UI interaction reference. |
-| `docs/PHASE1_PROGRESS_CHECKLIST.md` | Phase 1 Progress Checklist | Sprint-by-sprint completion tracking | Complete | Historical tracking of completed Sprint 1 tasks. |
-| `docs/OPEN_ITEMS_AND_DECISIONS.md` | Open items and decisions | Decisions from deleted Sprint 1/2 reports plus incomplete work from chunks C0–C19 | Complete | Check before reopening Sprint 2 items. |
+| `PROJECT_TRACKER.md` | Project Tracker | Progress, open work, retests and decisions | Current | The only tracker. |
+| `PROJECT_TRACKER.md` | Project Tracker, sections 6 to 8 | Decisions from deleted Sprint 1/2 reports plus incomplete work from chunks C0–C19 | Complete | Check before reopening Sprint 2 items. |
 
 ### 3.2 Master Tenant Multi-Agent Execution Prompts Register (prompt files deleted)
 To execute this completion plan in parallel across specialized engineering agents, the entire tenant scope was divided into **10 autonomous execution prompt files**. All ten were built (migrations 55–74 exist), and the files were deleted on 2026-12-02. They are still in git history. Open items are in `docs/OPEN_ITEMS_AND_DECISIONS.md`. The table below is kept for reference:
@@ -207,11 +207,11 @@ A rigorous technical inspection of the repository on branch `sprint-3-developmen
   - **159 Tables with Row-Level Security** in `03_bindings.sql`.
 
 ### 5.2 Implementation Gap by Sprint
-- **Sprint 1 (Completed — 100%):** Core infrastructure, authentication, password reset, user profile, tenant setup, role assignment, audit logging.
-- **Sprint 2 (Active — ~43.5%):** Academic calendar, faculties, departments, programs, staff directory, staff qualification verification. Leaves, appraisals, and delegations remain pending.
-- **Sprint 3 (Pending — 0%):** Student records, admissions pipeline, applicant portal, merit list generation, verification workflows.
-- **Sprint 4 (Pending — 0%):** Timetable engine, attendance management, online class scheduling, exam structures, grading, report cards.
-- **Sprint 5 (Pending — 0%):** Fee management, invoicing, online collection, identity cards, certificates, disciplinary tracking, notices, communications.
+- **Sprint 1 (scope):** Core infrastructure, authentication, password reset, user profile, tenant setup, role assignment, audit logging.
+- **Sprint 2 (scope):** Academic calendar, faculties, departments, programs, staff directory, staff qualification verification. Leaves, appraisals, and delegations remain pending.
+- **Sprint 3 (scope):** Student records, admissions pipeline, applicant portal, merit list generation, verification workflows.
+- **Sprint 4 (scope):** Timetable engine, attendance management, online class scheduling, exam structures, grading, report cards.
+- **Sprint 5 (scope):** Fee management, invoicing, online collection, identity cards, certificates, disciplinary tracking, notices, communications.
 
 
 ---
@@ -721,34 +721,24 @@ A deep inspection of the current UI components revealed subtle rendering defects
 ## 25. Product Owner Decision Register
 
 ### 25.1 Summary of Open & Resolved Decisions
-- **OD-03 (Institution Scope):** RESOLVED. Colleges and schools enforce strict `institution_id` filtering; only tenant-wide governance roles use `ALL`.
-- **OD-09 (Audit Strategy):** RESOLVED. Immutable append-only audit outbox within transaction.
-- **OD-73 (Usage Billing Rates):** OPEN. The architectural mechanism for capturing usage metrics (`platform.tenant_usage_monthly`) and consolidating them into `platform.invoice` via Migration 54 is implemented; however, final production tariff rates per SMS and storage GB remain open pending Product Owner sign-off (non-blocking for tenant feature execution).
-- **V4-PD-01 (Roll-Down Engine):** RESOLVED. GBA roll-down authority is active only when no `MANAGEMENT` assignment exists (RD-G8).
-- **PO-T01 (Hierarchical Grade Scales — Decided 2026-11-21):** APPROVED. Fully customizable grade scales across the institutional hierarchy (Tenant -> University -> College -> School -> Department). Pre-seeded defaults provided out-of-the-box; lower levels inherit or configure custom grade boundaries, letters, and point values.
-- **PO-T02 (Configurable Attendance Exam Gate — Decided 2026-11-21):** APPROVED. Exam hall ticket eligibility threshold is not hardcoded; it is configurable per institution and per department in settings (with medical exemption adjustments applied).
-- **PO-T03 (Customizable Late Fee Policies — Decided 2026-11-21):** APPROVED. Late fee rules are fully customizable per fee structure/institution: configurable grace period days, calculation mode (`FLAT_DAILY`, `PERCENTAGE_MONTHLY`, `NONE`), and fine cap limits.
-- **PO-T04 (Fee Concession Approval Hierarchy — Decided 2026-11-21):** APPROVED. Primary approval authority for all fee discounts and scholarships belongs to Management / Trustees. If Management is not assigned, authority rolls down to the Principal and designated financial approvers.
-- **PO-T05 (Confidential Grievance Privacy — Decided 2026-11-21):** APPROVED. Strict privacy enforced via `fn_complaint_guard` and RLS. Only the Internal Complaints Committee (ICC) and Principal can view cases; accused faculty and their immediate HOD are strictly barred from viewing to prevent bias.
-- **PO-T06 (Delegated Autonomy with Executive Override — Decided 2026-11-21):** APPROVED. Constituent College and School Principals operate autonomously for daily academic schedules, internal examinations, and student admissions without requiring central approval for routine operations. However, the University Head (Vice-Chancellor / Registrar / Management) holds supreme supervisory authority and can execute an "Executive Override" on any affiliated institution's decision whenever required, provided a mandatory rationale (minimum 20 characters) is entered and recorded in `app.audit_outbox`.
-
+Moved to `docs/GOVERNANCE_DECISION_LOG.md`, Part 4 (PO-T01 to PO-T06 and others).
 
 ---
 
 ## 26. Phased Implementation Roadmap
 
 ### 26.1 Sprint Execution Schedule
-To drive the Tenant Application from 34.7% to 100% completion, engineering execution is structured into 4 disciplined sprints:
+To drive the Tenant Application to 100% completion, engineering execution is structured into 4 disciplined sprints:
 
 ```
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                        Tenant Application Completion Roadmap                           │
 ├────────────────────────────────────────────────────────────────────────────────────────┤
-│ Sprint 1: Identity, Security & Control Plane Bootstrap                   [100% DONE]   │
-│ Sprint 2: Academic Hierarchy, Calendars, Staff HR & Leaves             [ACTIVE: 43.5%] │
-│ Sprint 3: Student Information System (SIS) & Admissions Pipeline          [0% PENDING] │
-│ Sprint 4: Academic Engine: Timetable, Attendance, Exams & Report Cards    [0% PENDING] │
-│ Sprint 5: Financial Operations, Identity, Communications & Dashboards     [0% PENDING] │
+│ Sprint 1: Identity, Security & Control Plane Bootstrap                                 │
+│ Sprint 2: Academic Hierarchy, Calendars, Staff HR & Leaves                             │
+│ Sprint 3: Student Information System (SIS) & Admissions Pipeline                       │
+│ Sprint 4: Academic Engine: Timetable, Attendance, Exams & Report Cards                 │
+│ Sprint 5: Financial Operations, Identity, Communications & Dashboards                  │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 

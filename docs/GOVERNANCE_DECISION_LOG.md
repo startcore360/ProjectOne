@@ -15,6 +15,35 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 
 ---
 
+## How this file is organised (since 2026-12-29)
+
+**This is the only file for decisions that are made.** Decisions still needed are in `PROJECT_TRACKER.md`, section 6.
+
+| Part | What is in it |
+|---|---|
+| Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-43), and older ones from November |
+| Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
+| Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
+| Annex A to E | Full text of five rule files that were separate before |
+
+Code comments and older entries still use the old file names. Find them here:
+
+| Old file in `docs/` | Now |
+|---|---|
+| `TOP_POST_AUTHORITY_RULES.md` | Annex A |
+| `STANDALONE_SCHOOL_HIERARCHY.md` | Annex B |
+| `STANDALONE_COLLEGE_HIERARCHY.md` | Annex C |
+| `ROLE_PERMISSION_MANAGEMENT_RULES_ADDENDUM.md` | Annex D |
+| `REQUIREMENTS_TRACEABILITY_AND_GAP_UPDATE.md` | Annex E |
+
+**To add a decision:** give it the next number, the date, who decided, and one or two plain sentences. If it changes an
+older one, say which.
+
+---
+
+# Part 1. Official decisions
+
 ## Decisions in this round — 2026-11-04
 
 | Decision | Status |
@@ -301,7 +330,7 @@ instructions being carried out. No code was written or modified as part of this 
   - Every view of an individual salary is written to the audit log with who and when.
   - Teachers and other staff see only their own payslip. Platform staff never see tenant salary data.
   - A locked payroll month cannot change without an unlock request.
-- **Implementation:** planned in chunk C6 of the owner lifecycle plan (deleted 2026-12-02; see `docs/OPEN_ITEMS_AND_DECISIONS.md`). Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
+- **Implementation:** planned in chunk C6 of the owner lifecycle plan (deleted 2026-12-02; see `PROJECT_TRACKER.md`). Change `PermissionEvaluatorService.LOCKED_ACTIONS` and the gained-action list at the same time as the payroll tables, with tests.
 - **Status:** Decided. Not implemented yet.
 
 ## Decisions in this round — 2026-12-01
@@ -525,3 +554,990 @@ Two decisions by the user, 2026-12-26.
 3. **Items D1 §7.6 does not cover.** It is silent on who approves a salary change (other than the Payroll Officer's own), a payroll unlock and a bank account change. D1 §7.6 also says the Principal sees **totals only**, never individual salaries (C11). Approving one person's salary or bank change would show the Principal and Management individual data. **Resolved 2026-12-25 (user):** showing one person's salary or bank change to the Principal and Management when they approve it is accepted, the same as standalone schools.
 4. **Owner approvals.** **TPA-14** gives the standalone College Admin approval rights. **D1 §13.1** says the College Admin configures and monitors and does not approve leave. It is not decided whether the owner keeps any approval rights as a stand-in under this ladder.
 5. **Notices and community posts** were not part of this decision. They work as before.
+
+---
+
+# Part 2. User decisions
+
+Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row points to the full entry in Part 1.
+
+### User decisions, December 2026
+
+| No. | Date | Topic | Decision |
+|---|---|---|---|
+| UD-01 | 16 Dec | Class leader (PDF-PR-2) | Not needed |
+| UD-02 | 16 Dec | Approvers (S-02, S-10) | Two for money and salary, one elsewhere (TPA-20) |
+| UD-03 | 16 Dec | Teacher timetable (ST-1) | Show blocked slots, the class teacher's guardian list, and Principal and HOD names |
+| UD-04 | 16 Dec | Staff role and subjects (PDF-SA-1, 2), guardian phone layout (PDF-AG-2) | Approved |
+| UD-05 | 22 Dec | Fees due (OD-51, report cards) | Only unpaid instalments past their due date |
+| UD-06 | 22 Dec | Back-dated salary | Allowed with a typed reason and the normal two approvals |
+| UD-07 | 22 Dec | Notices | Reject is final, with a reason. The author can withdraw to draft |
+| UD-08 | 22 Dec | ID card replacement | Any paid, issued receipt of that student is accepted, for now |
+| UD-09 | 22 Dec | Attendance correction | Teachers get a link, others a hint. No permission change |
+| UD-10 | 22 Dec | Wrong sessions (BLK-02) | Leave as they are. They are older than the date check |
+| UD-11 | 22 Dec | Temporary password (CI-008) | Visible until first sign-in |
+| UD-12 | 22 Dec | Marks waiting for approval (BLK-06) | Show a link card on the Approvals page that opens marks approval |
+| UD-13 | 22 Dec | Salary fix button (TC-06) | Keep it |
+| UD-14 | 23 Dec | Cancel a session (FN-22) | Class teacher asks with a reason, Principal approves, all entries become "Not held" |
+| UD-15 | 23 Dec | Report cards (FN-10, FN-46) | Principal can withdraw a published card. A card stays as published when an exam is withdrawn |
+| UD-16 | 23 Dec | Basic pay (FN-49) | Refuse any fixed earning with "basic" in its code or name. Show the monthly total |
+| UD-17 | 23 Dec | Homework (FN-52) | View only for school students and parents |
+| UD-18 | 23 Dec | Delegates (FN-55) | Active staff who already hold the approval right |
+| UD-19 | 25 Dec | Exam dates (EX-14) | No marks before the exam date and no publishing before the last paper (TPA-22) |
+| UD-20 | 25 Dec | Class teacher review (EX-28) | Being the assigned class teacher is enough |
+| UD-21 | 25 Dec | Fee policy | Any School Admin, for their own school (TPA-22) |
+| UD-22 | 25 Dec | Notices on Approvals | Listed there; approving stays on Notices |
+| UD-23 | 25 Dec | Dashboards | Each role sees its own data, with exactly 4 figures, in the School Admin look |
+| UD-24 | 25 Dec | Dashboards, other points | Product Owner, Platform Admin, School and College Admin keep their content. No made-up trend lines. The student dashboard gets a slightly younger look |
+| UD-25 | 25 Dec | Reports page (BUG-03) | Leadership only |
+| UD-26 | 25 Dec | "+ Section" button (UX-03) | Ask first, then add |
+| UD-27 | 25 Dec | Accountant "Create user" | Create choices show only by permission |
+| UD-28 | 25 Dec | College approvals | Money: Principal, then Management. Records: Principal. HOD and HR Manager steps stay (TPA-23) |
+| UD-29 | 25 Dec | Salary view when approving | Principal and Management may see one person's salary in a standalone college |
+| UD-30 | 25 Dec | Student leave | College: Mentor to 2 days, HOD to 7, Principal above. School: Class Teacher to 3 days, then Principal |
+| UD-31 | 26 Dec | Leave and attendance | Approved leave still counts as absent, for schools and colleges |
+| UD-32 | 26 Dec | Issued cards and certificates | Keep their old design |
+| UD-33 | 26 Dec | Sign-in limits | 20 per account and 300 per network in 15 minutes. Bulk import: 30 per person an hour |
+| UD-34 | 26 Dec | Alerts | Count drops when a message is clicked. Desktop first, mobile next |
+| UD-35 | 26 Dec | Assignments and pay | Teachers see only subjects they teach. Staff see their own approved salary (TPA-27) |
+| UD-36 | 26 Dec | Class teacher timetable | View only |
+| UD-37 | 26 Dec | Two-step login switch | The Platform Owner can turn it on or off for the whole application (TPA-26) |
+| UD-38 | 26 Dec | School logo | School or College Admin sets it (TPA-28) |
+| UD-39 | 26 Dec | Teachers, guardians and homework | Who sees guardians, who a teacher may write to, own marks only, homework alerts to parents (TPA-29) |
+| UD-40 | 29 Dec | Library fines (NB-4) | A student fine on the fee account is collected by the Accountant or School Admin on the fee screens, not at the library. The library fine then becomes paid by itself. Staff fines and fines not on a fee account stay with the library |
+| UD-41 | 29 Dec | Fee ledger (LEDGER-1) | Use the safest method: post charges for new fee assignments only. Old records are not changed. **Not built yet:** it would hold hall tickets, see LEDGER-1 in `PROJECT_TRACKER.md` |
+| UD-42 | 29 Dec | Hall tickets and fees (LEDGER-1, OD-51) | Hold a hall ticket for fees only when fees are overdue, the same rule as report cards (UD-05). After that, new fee assignments post their charges to the ledger |
+| UD-43 | 29 Dec | Library fee type (NB-8) | Allow a LIBRARY fee type in the database, so a student's library fine can go on the fee account |
+
+### Product Owner decisions, 7 November 2026
+
+| # | Decision | What it means |
+|---|---|---|
+| PO-1 | A University Admin can manage all colleges of that university, under the normal scope and permission rules. | It widens **scope, not actions**. University Admin never enters marks, marks attendance, runs payroll or takes fee payments. Approvals stay with the chain. `HOD_ASSIGN` stays with College Admin. It covers only University Admin, not other tenant-wide roles. |
+| PO-2 | Use the D5 error format for all APIs. | Closes OD-74. Format: `{error:{code,message,status,correlationId,auditId?,retryable,timestamp,details?,retryAfterSeconds?,context?}}`, with field errors in `details[]`. |
+| PO-3 | A user may hold several roles at the same scope. Permissions are **never** combined. | Matches D3 K-010 and the `ux_user_role_assignment_1` index. Addendum rule 10 should say: many roles held, one active per request. Every role switch is audited. |
+| PO-4 | Check by Docker and live testing where possible, and report real results. | Approved. |
+
+### Other Sprint 1 questions that were closed
+
+1. **Platform Admin cannot activate tenants.** Only the Product Owner can.
+2. **First admin of a new tenant:** invite them (D1 §11.1 step 8). *Note: the later platform
+   decision PD-10 replaced this with a one-time temporary password. PD-10 wins.*
+3. **Unlocking a user (T11):** keep their password. Only clear the lock.
+4. **Sample data on platform screens:** remove it. Show real data or a clear "not built yet" message.
+5. **Approvals:** build one shared approvals module first.
+
+Recommendations that were never formally decided:
+- Temporary passwords: return them only for printed student first-login passwords. Never log them.
+- Two-step login: authenticator app (TOTP) first, not SMS.
+- Still to decide: dedicated databases per tenant (a deviation from the spec), extra profile
+  fields (V4-OD-01), and reactivating a deactivated user.
+
+### Database standards set in Sprint 1
+
+- Set session values per transaction with `set_config(name, value, true)`. Never use a
+  session-wide `SET`.
+- `app.institution_scope` is `ALL` for tenant-wide roles and empty for others.
+  `app.institution_ids` comes from the active role's assignments.
+- `edu_app` gets nothing in `platform.*`. `edu_platform` gets `platform` and `ref` only.
+
+### Sprint 2 decisions, 13 November 2026
+
+1. **Staff email login.** Store official and personal email separately. The official email is
+   the main Keycloak username. The personal email is a second login name for the same account
+   (`app.user_login_alias`).
+2. **Email provider deferred (Product Owner).** Do not choose or connect an SMTP or SMS provider
+   for now. Personal email aliases stay unverified and cannot be used to log in. Verification,
+   invitations, resend, expiry and rate limits wait until this decision is reopened.
+3. **DEC-14** applies only to standard role templates. Tenant copies of roles are not changed
+   (OD-62). Rolling it out to live tenants needs a tenant list and approval first.
+4. **DEC-9:** academic structure PATCH/If-Match and subject-group APIs were carried forward,
+   not built in Sprint 2.
+5. **File storage:** local disk is a temporary stand-in. D5 object storage and expiring links
+   are not built.
+6. **Virus scanning:** the code uses ClamAV, and since 26 Dec 2026 it is **on by default in
+   production** too. Go-live needs a running `clamd` service that the API can reach
+   (`FILES_SCANNER_CLAMAV_HOST` / `_PORT`). Without it, uploads wait or are refused, and the API logs
+   a clear error at start. Who runs it is still open (see `PROJECT_TRACKER.md` section 6.2, item 3).
+
+### Library fines and the No-Dues view
+
+- `app.library_fine_policy` is set per institution: grace days, daily amount, calendar or
+  working days, and a cap.
+- **The INR 5 a day, INR 500 cap, no-grace seed is only a placeholder.** It is not an approved
+  business rule. Each institution can change it.
+- Fines are worked out by `app.fn_library_fine_amount(tenant_id, institution_id, due_date)`.
+  Only full payment is allowed (`amount_paid` is 0 or the full amount).
+- Borrow limits are checked on the server from the borrower's real role: Student 3, Faculty 10.
+- T9 No-Dues reads the view `app.v_student_library_dues_flag` (`has_library_dues`,
+  `outstanding_fine_balance`). No row means no library dues.
+- Dashboard reports use the separate `edu_report` connection. The username must be exactly
+  `edu_report` (`APP_EDU_REPORT_DATASOURCE_*` settings).
+
+---
+
+# Part 3. Platform decisions
+
+### 0.1 Already recorded (decision log)
+
+| Decision | Effect on this plan |
+|---|---|
+| **TPA-01** Product Owner runs the platform and holds every platform action; hands work to others later | Every story is written so the PO can do it alone; other platform roles get the same screens filtered by their held actions. |
+| **TPA-02** Shared / only-this-person hand-over; PO acts on handed-over work only by stepping in with a reason (30 min) | Already built (`PlatformPermissionService`, `PlatformStepInService`). No story changes it. |
+| **TPA-03** Editable templates; PO and DPO roles not customisable | Already built. |
+| **TPA-04** Safety rules stay: the four data-protection approvals stay with a **separate** Data Protection Officer; platform staff see tenant data only through a tenant-granted, ticket-bound, read-only session ≤ 24 h | The DPO is a second person. The PO can *request* exports/deletions/retention changes but never *approve* them. Stories E5 and E4-S1 enforce this. |
+| **SES-01** many devices, one session per browser | Already built for platform users. |
+| **PD-7** (code comment, `PlatformDataProtectionService`) "mark now, purge later" | Deletion approval locks the tenant immediately; purge runs after `retention_ends_at`. Kept. |
+| **L-01** `DELETE /platform/tenants/{id}` removed | Deletion only through the three-step chain. The frontend is fixed to match (E0-B2). |
+
+### 0.2 Decided on 2026-11-16 (project owner, this session) — add to `GOVERNANCE_DECISION_LOG.md`
+
+| ID | Decision | Replaces / conflicts with |
+|---|---|---|
+| **PD-8 Isolation** | All tenants are created **SHARED** (one database, RLS) in this plan. `ISOLATED` provisioning (database per tenant, Secrets Manager, migrations) is a later epic (E10-S9, optional). The create-tenant API rejects `ISOLATED` with 422 until then; the form does not offer it. | D2 row 202 / TE-01 "own database by default" — recorded deviation. |
+| **PD-9 Retention at creation** | The create-tenant form **requires** `retentionMonths` (applies to every `ref.data_class` that is not a system class) and `backupRetentionDays`. No system default. Later changes go through the DPO-approved retention-change request. | OD-06 stays open (durations need counsel); this only fixes *who enters* the number. |
+| **PD-10 First admin** | The first tenant admin gets a **temporary password shown once** at creation, never stored or returned again, forced change on first login. Invitation e-mails are not built. | D7 F02_T04 "invite first Admin"; D5 responses carry no password — recorded deviation until an e-mail service exists. |
+| **PD-11 Feature catalogue** | The entitlement editor offers **modules (29, from `ref.module_catalog`) and a provisional feature list per module** (section 6). The list is seeded into `ref.feature_catalog` and marked `provisional = true`; OD-43 closes it. | OD-43 open. |
+
+### 0.3 Resolved by this plan without a new decision (follows the documents)
+
+- Discounts are entered as a **percentage** (D1 §11.1 step 14) and stored as the resulting amount (`platform.invoice.discount_amount`).
+- Invoices gain the **APPROVED** step (`ck_invoice_status` already allows it): Billing Manager drafts → Product Owner approves → Billing Manager sends.
+- Billing cycle generates invoices from the **plan price** plus **usage lines** (`invoice_line` SMS/STORAGE) where `tenant_usage_monthly` has rows; tenants without usage rows get a plan line only (OD-73 open; nothing is estimated).
+- Support ticket categories (OD-15 open): a fixed provisional list `LOGIN, ACCESS, DATA, BILLING, PERFORMANCE, BUG, OTHER`, stored in `ref.setting_definition` so OD-15 can replace it without code change.
+- Security incidents (OD-137 open): keep the existing create/update endpoints; the recording action stays `PLATFORM_AUDIT_VIEW` / `SECURITY_POLICY_SET` as today.
+- Who requests a retention change (OD-130 open): `TENANT_SETTINGS` holders (PO, PA) on the platform side, as today.
+- Idle timeout per role class (D1 §11.0): policy gains `idleTimeoutMinutesPrivileged` (default 15) and `idleTimeoutMinutesStandard` (default 60); platform roles use the privileged value.
+
+### 0.4 Still open for the Product Owner (not blocking the plan)
+
+OD-06 durations · OD-42/OD-70/OD-73 usage semantics and billable units · OD-63 backup thresholds · OD-11/OD-60 relocation and migration tool · OD-79 grant scope by module · OD-39 idempotency-key retention · OD-77 rate limits · P9 custom-domain ownership proof · the real production domain name.
+
+---
+
+# Part 4. Tenant decisions
+
+- **OD-03 (Institution Scope):** RESOLVED. Colleges and schools enforce strict `institution_id` filtering; only tenant-wide governance roles use `ALL`.
+- **OD-09 (Audit Strategy):** RESOLVED. Immutable append-only audit outbox within transaction.
+- **OD-73 (Usage Billing Rates):** OPEN. The architectural mechanism for capturing usage metrics (`platform.tenant_usage_monthly`) and consolidating them into `platform.invoice` via Migration 54 is implemented; however, final production tariff rates per SMS and storage GB remain open pending Product Owner sign-off (non-blocking for tenant feature execution).
+- **V4-PD-01 (Roll-Down Engine):** RESOLVED. GBA roll-down authority is active only when no `MANAGEMENT` assignment exists (RD-G8).
+- **PO-T01 (Hierarchical Grade Scales — Decided 2026-11-21):** APPROVED. Fully customizable grade scales across the institutional hierarchy (Tenant -> University -> College -> School -> Department). Pre-seeded defaults provided out-of-the-box; lower levels inherit or configure custom grade boundaries, letters, and point values.
+- **PO-T02 (Configurable Attendance Exam Gate — Decided 2026-11-21):** APPROVED. Exam hall ticket eligibility threshold is not hardcoded; it is configurable per institution and per department in settings (with medical exemption adjustments applied).
+- **PO-T03 (Customizable Late Fee Policies — Decided 2026-11-21):** APPROVED. Late fee rules are fully customizable per fee structure/institution: configurable grace period days, calculation mode (`FLAT_DAILY`, `PERCENTAGE_MONTHLY`, `NONE`), and fine cap limits.
+- **PO-T04 (Fee Concession Approval Hierarchy — Decided 2026-11-21):** APPROVED. Primary approval authority for all fee discounts and scholarships belongs to Management / Trustees. If Management is not assigned, authority rolls down to the Principal and designated financial approvers.
+- **PO-T05 (Confidential Grievance Privacy — Decided 2026-11-21):** APPROVED. Strict privacy enforced via `fn_complaint_guard` and RLS. Only the Internal Complaints Committee (ICC) and Principal can view cases; accused faculty and their immediate HOD are strictly barred from viewing to prevent bias.
+- **PO-T06 (Delegated Autonomy with Executive Override — Decided 2026-11-21):** APPROVED. Constituent College and School Principals operate autonomously for daily academic schedules, internal examinations, and student admissions without requiring central approval for routine operations. However, the University Head (Vice-Chancellor / Registrar / Management) holds supreme supervisory authority and can execute an "Executive Override" on any affiliated institution's decision whenever required, provided a mandatory rationale (minimum 20 characters) is entered and recorded in `app.audit_outbox`.
+
+---
+
+# Annex A. TOP_POST_AUTHORITY_RULES
+
+Full text of the old file `docs/TOP_POST_AUTHORITY_RULES.md`.
+
+## EDU 360: Top Post Authority Rules
+
+**Status:** Approved by the project owner, 2026-11-07, including decisions A to E. The Product Owner rows are implemented. The tenant rows are not (Phase 3).
+**Decision record:** `docs/GOVERNANCE_DECISION_LOG.md`, round 2026-11-07.
+**Source data:** D2 sheet *Data* (278 actions and their "Never allowed" rules) and `sql/05_ref_data.sql` (who holds each action today).
+
+The treatment column was prepared for this review. The register does not classify its own rules this way.
+
+### How the top posts relate
+
+Product Owner runs the platform. Inside a university tenant the order is University Admin (TPA-05, 9 November 2026), then Management, then Vice Chancellor, then Principal or School Principal. Inside a standalone college or school, the College or School Admin set up when the tenant is created is the owner and comes first (TPA-06, 28 November 2026), then Management, then the Principal.
+
+| Top post | Actions today | Actions under this rule | Area |
+|---|---:|---:|---|
+| Product Owner | 24 | 28 of the 32 platform actions | Platform only, never tenant data without a tenant grant |
+| Management | 32 | 233 | Own tenant |
+| Vice Chancellor | 32 | 231 | Own university |
+| Principal (College) | 73 | 210 | Own college |
+| School Principal | 75 | 188 | Own school |
+
+The tenant figures are upper limits. They drop for any action that stays locked under the decisions in section 3. Having an action does not skip an approval chain, and approvals still happen one step at a time.
+
+### 1. What no top post can do
+
+**Personal actions (22).** These belong to a student, parent or applicant, such as paying a fee as a parent or submitting an application.
+
+**Data protection approvals (4 actions, Product Owner).** `TENANT_EXPORT_APPROVE`, `TENANT_DELETION_APPROVE`, `RETENTION_CHANGE_APPROVE` and `APPROVAL_DELEGATE` stay with the Data Protection Officer. D2 action 198 says "Product Owner cannot approve".
+
+**Merit list approval.** `MERIT_LIST_APPROVE` stays with the Principal or School Principal because it can never be delegated (D2 action 20). No higher post can step in on it.
+
+**Rules locked for everyone (45).** Appendix A marks these "Locked for everyone". Examples:
+- Nobody approves their own request, leave, marks or salary change.
+- Nobody changes their own roles.
+- Receipts, student notes and audit logs are never edited.
+- Nobody publishes results before final approval.
+- Student records are never hard-deleted.
+- Platform roles never see a tenant's keys, webhooks or audit logs.
+
+### 2. Rules that do not affect top posts (12)
+
+These limit a lower role, such as "Billing Manager cannot give discounts". They stay as they are and apply to any custom role built from that lower role's work. Appendix A marks them "Limits a lower role".
+
+### 3. Decisions made (5)
+
+These "Never allowed" rules apply to a top post, or leave it out, so they conflict with "the top post can do everything". The project owner approved every recommendation below on 2026-11-07.
+
+| | Register rule | Decision | Reason |
+|---|---|---|---|
+| A | Principal never creates users (`USER_CREATE`) | **Allow** | Normal for a top post, and it's logged |
+| B | Admins and Principals never mark attendance for others; Admins never enter marks (`ATTENDANCE_MARK`, `MARKS_ENTER`) | **Allow only by stepping in, with a reason** | Useful when a teacher is absent, but it changes student records, so it must be visible |
+| C | Admin and Principal never configure fees (`FEE_STRUCTURE_CREATE`) | **Allow, keep fee approval separate** | They can prepare the structure but can't approve what they prepared |
+| D | Principal, Finance Director and others see salary totals only (`PAYROLL_APPROVE_TOTALS`, `SALARY_INDIVIDUAL_VIEW`) | **Keep locked** | Individual salaries are private, and rule C11 limits them deliberately |
+| E | Only Records Officer and Controller confirm graduation (`GRADUATION_CONFIRM`) | **Allow only by stepping in, with a reason** | Keeps work moving when nobody holds those roles |
+
+### 4. Who can do what after handing work over
+
+| When giving a permission, the top post chooses | Who does the work | Can the top post still do it? |
+|---|---|---|
+| Shared | Both | Yes, directly |
+| Only this person | The assigned person | Only by clicking "Step in" and giving a reason, which is recorded |
+
+In both cases the top post can take the permission back at any time. Stepping in on an approval covers one step of a request, never their own request, and never skips a step.
+
+### Appendix A: every "Never allowed" rule (64)
+
+| # | Action | Rule in the register (D2) | Treatment |
+|---:|---|---|---|
+| 9 | `USER_CREATE` | Principal never creates users | Decision A |
+| 45 | `ATTENDANCE_MARK` | Admins, Principals and HOD-as-approver never mark for others | Decision B |
+| 64 | `MARKS_ENTER` | Admins never enter marks | Decision B |
+| 89 | `FEE_STRUCTURE_CREATE` | Admin and Principal never configure fees | Decision C |
+| 223 | `PAYROLL_APPROVE_TOTALS` | Never sees individual salaries | Decision D |
+| 225 | `SALARY_INDIVIDUAL_VIEW` | Principal, Finance Director and Accountant see totals only (Changed in 3.3) Finance Director, Registrar, Principals, College Accountant and all others see totals only [C11]. | Decision D |
+| 257 | `GRADUATION_CONFIRM` | (Changed in 3.3) Only the Records Officer and Controller confirm graduation; the Alumni Coordinator manages alumni after graduation [3.3]. | Decision E |
+| 15 | `ROLE_ASSIGN_NON_SENSITIVE` | Cannot assign Admin, Principal, HOD, Accountant, HR, Payroll or exam roles | Limits a lower role |
+| 49 | `ATTENDANCE_CORRECTION_APPROVE` | School Admin no longer approves | Limits a lower role |
+| 55 | `EXAM_RULES_SET` | Controller no longer sets rules | Limits a lower role |
+| 76 | `RESULT_WITHDRAW_APPROVE` | College Admin cannot withdraw without approval | Limits a lower role |
+| 124 | `STUDENT_LEAVE_VIEW` | Admins never approve leave | Limits a lower role |
+| 133 | `LOSS_OF_PAY_CONFIRM` | HR Executive cannot confirm | Limits a lower role |
+| 201 | `PLAN_MANAGE` | Platform Admin cannot change pricing | Limits a lower role |
+| 208 | `DISCOUNT_APPLY` | Billing Manager cannot give discounts | Limits a lower role |
+| 219 | `BACKUP_STATUS_VIEW` | IT cannot download backups | Limits a lower role |
+| 234 | `FINE_WAIVE` | Library Assistant cannot waive | Limits a lower role |
+| 235 | `INVENTORY_AUDIT` | Library Assistant cannot | Limits a lower role |
+| 252 | `HOSTEL_MANAGE` | Warden cannot edit academic records | Limits a lower role |
+| 5 | `PROFILE_EDIT_OWN` | Cannot change own roles | Locked for everyone |
+| 20 | `APPROVAL_DELEGATE` | Delegate cannot delegate again No other lower-role pairs (for example HOD → Professor) [D-001, 3.2]. (Changed in 3.3) Merit-list approval can never be delegated [WF-37, C12]. | Locked for everyone |
+| 21 | `APPROVAL_BULK` | (Changed in 3.3) Data Protection Officer approvals (exports, deletions, retention) are never bulk-approved; each is reviewed separately [C12]. | Locked for everyone |
+| 24 | `INSTITUTION_BLOCK_REQUEST` | Only the platform bills or suspends tenants | Locked for everyone |
+| 29 | `CALENDAR_LOCAL_SET` | Cannot change university semester dates | Locked for everyone |
+| 38 | `STUDENT_STATUS_CHANGE` | No hard delete of student records | Locked for everyone |
+| 65 | `MARKS_EDIT_DRAFT` | No edits after submitting | Locked for everyone |
+| 68 | `MARKS_APPROVE_HOD` | Cannot approve own marks | Locked for everyone |
+| 69 | `MARKS_REVIEW_CLASS_TEACHER` | Cannot review own subject marks (skipped) | Locked for everyone |
+| 74 | `RESULT_PUBLISH` | Nobody publishes before final approval | Locked for everyone |
+| 78 | `RESULT_VIEW_OWN` | Cannot request re-evaluation in v1 | Locked for everyone |
+| 104 | `PAYMENT_MARK_PAID_MANUAL` | Never without a gateway reference | Locked for everyone |
+| 105 | `RECEIPT_DOWNLOAD` | Receipts are never edited | Locked for everyone |
+| 128 | `STAFF_LEAVE_VERIFY_HR` | No HR step in schools | Locked for everyone |
+| 131 | `PRINCIPAL_LEAVE_APPROVE` | The Principal never approves own leave [D-002, 3.2] | Locked for everyone |
+| 140 | `MESSAGE_SEND` | Students cannot message students; parents reach the Principal only through the office; school students cannot message | Locked for everyone |
+| 143 | `NOTIFICATION_OPTIONS_SET` | Users cannot switch notifications off | Locked for everyone |
+| 149 | `COMMUNITY_LIKE_COMMENT` | No share in v1; school students have no community access | Locked for everyone |
+| 154 | `COMPLAINT_RAISE` | Staff cannot raise complaints | Locked for everyone |
+| 159 | `NOTE_CORRECT` | Notes are never edited or deleted | Locked for everyone |
+| 180 | `BULK_CORRECT` | Never writes attendance, marks or fees directly | Locked for everyone |
+| 186 | `AUDIT_LOG_VIEW` | No role can edit or delete logs | Locked for everyone |
+| 189 | `COMPLIANCE_REPORT_MANAGE` | (Changed in 3.3) The preparer never approves the same report [AP-04, PQ-18]. | Locked for everyone |
+| 190 | `ACCREDITATION_EVIDENCE_MAP` | (Changed in 3.3) The preparer never approves the same item [AP-04, PQ-18]. | Locked for everyone |
+| 191 | `GOVERNANCE_ITEM_APPROVE` | (Changed in 3.3) Nobody approves an item they prepared or drafted [AP-04, PQ-18]. | Locked for everyone |
+| 213 | `SUPPORT_ACCESS_USE` | The only way platform staff see tenant data | Locked for everyone |
+| 214 | `RELEASE_MANAGE` | No per-tenant rollout in v1 | Locked for everyone |
+| 215 | `INTEGRATION_TYPES_MANAGE` | Platform roles never see a tenant's keys or webhooks | Locked for everyone |
+| 216 | `PLATFORM_AUDIT_VIEW` | Never tenant audit logs | Locked for everyone |
+| 227 | `OWN_SALARY_CHANGE_APPROVE` | Nobody changes their own salary without approval | Locked for everyone |
+| 255 | `DRIVER_ROUTE_VIEW` | Never phone numbers or addresses | Locked for everyone |
+| 262 | `TENANT_INTEGRATION_MANAGE` | Platform roles never see these | Locked for everyone |
+| 266 | `SENIOR_LEAVE_APPROVE` | Nobody approves their own leave | Locked for everyone |
+| 267 | `PLATFORM_USER_MANAGE` | Platform users never get tenant roles | Locked for everyone |
+| 268 | `TENANT_TOP_USERS_CREATE` | Cannot give these roles to themselves | Locked for everyone |
+| 269 | `PRINCIPAL_LEAVE_APPROVER_SET` | Can never be the Principal | Locked for everyone |
+| 270 | `CONSENT_RECORD` | Consent cannot be backdated | Locked for everyone |
+| 271 | `UNIVERSITY_POLICY_APPROVE` | Never approves a policy they drafted [AP-04] | Locked for everyone |
+| 272 | `STUDENT_RECORD_EDIT` | Cannot change the student ID or status (status has its own actions); no hard delete [MX-09] | Locked for everyone |
+| 273 | `RECORD_CORRECTION_APPLY` | Never without an approved request | Locked for everyone |
+| 275 | `VC_LEAVE_APPROVER_SET` | Can never be the Vice-Chancellor | Locked for everyone |
+| 276 | `TENANT_OVERSIGHT_VIEW` | No create, edit, delete or approval through this action | Locked for everyone |
+| 277 | `PLATFORM_REPORTS_VIEW` | Never tenant data | Locked for everyone |
+| 278 | `INTEGRATION_SETTINGS_VIEW` | Never sees keys or secrets; cannot change settings | Locked for everyone |
+| 198 | `TENANT_DELETION_APPROVE` | Product Owner cannot approve (Data Protect M) | Locked; named holder only |
+
+### Appendix B: all 278 actions
+
+Has = holds it in the register today. Gains = new under this rule. No = can never hold it. Blank = outside that post's area.
+
+| # | Module | Action | What it does | Group | PO | Mgmt | VC | Principal | School Principal | Treatment |
+|---:|---|---|---|---|---|---|---|---|---|---|
+| 1 | Sign-in and account | `AUTH_LOGIN` | Log in | Both | Has | Has | Has | Has | Has |  |
+| 2 | Sign-in and account | `AUTH_FIRST_LOGIN_RESET` | Change the printed first-login password | Personal |  |  |  |  |  |  |
+| 3 | Sign-in and account | `AUTH_PASSWORD_CHANGE` | Change own password | Both | Has | Has | Has | Has | Has |  |
+| 4 | Sign-in and account | `AUTH_DEVICES_MANAGE` | See own active devices and log them out | Both | Has | Has | Has | Has | Has |  |
+| 5 | Sign-in and account | `PROFILE_EDIT_OWN` | Edit own profile and contact details | Both | Has | Has | Has | Has | Has | Locked for everyone |
+| 6 | Sign-in and account | `ROLE_SWITCH` | Switch the active role | Both | Has | Has | Has | Has | Has |  |
+| 7 | Sign-in and account | `SELF_SERVICE_VIEW` | See own payslips, notices and leave | Tenant |  | Gains | Has | Has | Has |  |
+| 8 | Users and roles | `USER_VIEW` | See user accounts | Tenant |  | Has | Has | Has | Has |  |
+| 9 | Users and roles | `USER_CREATE` | Create a user (single) | Tenant |  | Gains | Gains | Gains | Gains | Decision A |
+| 10 | Users and roles | `USER_BULK_UPLOAD` | Create users from a file | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 11 | Users and roles | `USER_EDIT` | Edit a user account | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 12 | Users and roles | `USER_DEACTIVATE` | Deactivate a user | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 13 | Users and roles | `USER_PASSWORD_RESET_UNLOCK` | Reset a password or unlock an account | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 14 | Users and roles | `ROLE_ASSIGN` | Give a user any role | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 15 | Users and roles | `ROLE_ASSIGN_NON_SENSITIVE` | Give a user a non-sensitive role | Tenant |  | Gains | Gains | Gains | Gains | Limits a lower role |
+| 16 | Users and roles | `ROLE_CUSTOM_MANAGE` | Create a custom role and set its rights | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 17 | Users and roles | `GUARDIAN_LINK` | Link a parent or guardian to a student | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 18 | Users and roles | `GUARDIAN_CHANGE_REQUEST` | Ask to change or block a guardian | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 19 | Users and roles | `GUARDIAN_CHANGE_APPROVE` | Approve a guardian change or block | Tenant |  | Gains | Gains | Has | Has |  |
+| 20 | Users and roles | `APPROVAL_DELEGATE` | Hand own approvals to someone else for set dates | Both | No | Has | Has | Has | Has | Locked for everyone |
+| 21 | Users and roles | `APPROVAL_BULK` | Approve several requests at once | Tenant |  | Has | Has | Has | Has | Locked for everyone |
+| 22 | Institution setup | `INSTITUTION_CREATE_DRAFT` | Create a college or school (as Draft) | Tenant |  | Gains | Gains |  |  |  |
+| 23 | Institution setup | `INSTITUTION_ACTIVATE` | Approve a Draft institution so it goes live | Tenant |  | Gains | Has |  |  |  |
+| 24 | Institution setup | `INSTITUTION_BLOCK_REQUEST` | Ask to block an institution's access | Tenant |  | Gains | Gains |  |  | Locked for everyone |
+| 25 | Institution setup | `INSTITUTION_BLOCK_APPROVE` | Approve or reject an institution block | Tenant |  | Gains | Has |  |  |  |
+| 26 | Institution setup | `STRUCTURE_MANAGE` | Create and edit departments, programs, years, semesters, sections, classes, subjects and subject groups | Tenant |  | Gains | Has | Has | Has |  |
+| 27 | Institution setup | `PROGRAM_RULES_SET` | Set program and curriculum rules | Tenant |  | Gains | Gains |  |  |  |
+| 28 | Institution setup | `CALENDAR_MASTER_SET` | Set semester dates and university holidays | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 29 | Institution setup | `CALENDAR_LOCAL_SET` | Add local holidays and events | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 30 | Institution setup | `WEEKLY_OFF_SET` | Set the weekly-off pattern | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 31 | Institution setup | `GRADING_SCHEME_SET` | Set grade points, credits and grade bands | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 32 | Institution setup | `HOD_ASSIGN` | Make a faculty member HOD | Tenant |  | Gains | Gains | Gains |  |  |
+| 33 | Institution setup | `SUBJECT_ALLOCATE` | Give subjects to teachers | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 34 | Institution setup | `MENTOR_ASSIGN` | Assign a mentor / class coordinator to a section | Tenant |  | Gains | Gains | Gains |  |  |
+| 35 | Institution setup | `CLASS_TEACHER_ASSIGN` | Assign a Class Teacher to a class | Tenant |  | Gains | Gains |  | Gains |  |
+| 36 | Institution setup | `PROMOTION_RUN` | Run year-end promotion | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 37 | Institution setup | `PROMOTION_APPROVE` | Approve year-end promotion | Tenant |  | Gains | Gains | Has | Has |  |
+| 38 | Institution setup | `STUDENT_STATUS_CHANGE` | Change a student's status (On hold, Withdrawn, Transferred, Dropped, Detained, Graduated) | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 39 | Institution setup | `STUDENT_LOGIN_SWITCH` | Turn on view-only login for chosen school classes | Tenant |  | Gains | Gains |  | Gains |  |
+| 40 | Institution setup | `TERM_LOCK` | Lock the term | Tenant |  | Gains | Gains | Has | Has |  |
+| 41 | Institution setup | `TERM_UNLOCK` | Unlock a locked term | Tenant |  | Gains | Gains | Has | Has |  |
+| 42 | Timetable | `TIMETABLE_BUILD` | Build and publish the timetable | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 43 | Timetable | `ONLINE_PERIOD_SET` | Mark a period as online (meeting created automatically) | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 44 | Timetable | `TIMETABLE_VIEW` | See the timetable | Tenant |  | Gains | Gains | Has | Has |  |
+| 45 | Attendance | `ATTENDANCE_MARK` | Mark student attendance | Tenant |  | Gains | Gains | Gains | Gains | Decision B |
+| 46 | Attendance | `ATTENDANCE_NOT_HELD` | Mark a period "Not held" | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 47 | Attendance | `SUBSTITUTE_ASSIGN` | Assign a substitute teacher for a date | Tenant |  | Gains | Gains | Has | Has |  |
+| 48 | Attendance | `ATTENDANCE_CORRECTION_REQUEST` | Ask to correct submitted attendance | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 49 | Attendance | `ATTENDANCE_CORRECTION_APPROVE` | Approve or reject an attendance correction | Tenant |  | Gains | Gains | Gains | Has | Limits a lower role |
+| 50 | Attendance | `ATTENDANCE_BULK_UPLOAD` | Upload attendance from a file | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 51 | Attendance | `ATTENDANCE_BULK_UPLOAD_APPROVE` | Approve an Admin attendance upload | Tenant |  | Gains | Gains | Has | Has |  |
+| 52 | Attendance | `ATTENDANCE_RULES_SET` | Set attendance rules (minimums, formula, school marking pattern) | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 53 | Attendance | `ATTENDANCE_VIEW` | See attendance and defaulter lists | Tenant |  | Has | Has | Has | Has |  |
+| 54 | Attendance | `ATTENDANCE_VIEW_OWN` | See own or own child's attendance | Personal |  |  |  |  |  |  |
+| 55 | Exams | `EXAM_RULES_SET` | Set exam rules (internal / external split, grading) | Tenant |  | Gains | Gains |  |  | Limits a lower role |
+| 56 | Exams | `EXAM_PATTERN_SET` | Set exam patterns and grade bands | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 57 | Exams | `EXAM_SCHEDULE_UNIVERSITY` | Create university exam schedules | Tenant |  | Gains | Gains |  |  |  |
+| 58 | Exams | `EXAM_SCHEDULE_INTERNAL` | Create internal exam schedules | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 59 | Exams | `EXAM_SCHEDULE_APPROVE` | Approve exam schedules | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 60 | Exams | `HALL_TICKET_CHECKS_SET` | Switch hall-ticket checks (attendance, overdue fees) on or off | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 61 | Exams | `HALL_TICKET_GENERATE` | Generate hall tickets | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 62 | Exams | `HALL_TICKET_OVERRIDE` | Release a withheld hall ticket for one student | Tenant |  | Gains | Gains | Has | Has |  |
+| 63 | Exams | `HALL_TICKET_DOWNLOAD` | Download a hall ticket | Personal |  |  |  |  |  |  |
+| 64 | Exams | `MARKS_ENTER` | Enter marks (draft) | Tenant |  | Gains | Gains | Gains | Gains | Decision B |
+| 65 | Exams | `MARKS_EDIT_DRAFT` | Edit marks while in Draft | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 66 | Exams | `MARKS_SUBMIT` | Submit marks for approval | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 67 | Exams | `MARKS_EXTERNAL_UPLOAD` | Upload external / paper marks | Tenant |  | Gains | Gains | Gains |  |  |
+| 68 | Exams | `MARKS_APPROVE_HOD` | Approve or reject department marks | Tenant |  | Gains | Gains | Gains |  | Locked for everyone |
+| 69 | Exams | `MARKS_REVIEW_CLASS_TEACHER` | Review subject marks for the class | Tenant |  | Gains | Gains |  | Gains | Locked for everyone |
+| 70 | Exams | `MARKS_APPROVE_PRINCIPAL` | Approve or reject results | Tenant |  | Gains | Gains | Has | Has |  |
+| 71 | Exams | `SUPPLEMENTARY_EXAM_MANAGE` | Track backlogs and run supplementary exam registration | Tenant |  | Gains | Gains | Gains |  |  |
+| 72 | Exams | `SUPPLEMENTARY_REGISTER` | See own backlogs and register for supplementary exams | Personal |  |  |  |  |  |  |
+| 73 | Exams | `EXAM_VIEW` | See exam schedules and marks status | Tenant |  | Has | Has | Has | Has |  |
+| 74 | Results | `RESULT_PUBLISH` | Publish results | Tenant |  | Gains | Gains | Gains | Has | Locked for everyone |
+| 75 | Results | `RESULT_WITHDRAW` | Withdraw a published result | Tenant |  | Gains | Gains | Gains | Has |  |
+| 76 | Results | `RESULT_WITHDRAW_APPROVE` | Approve a College Admin's result withdrawal | Tenant |  | Gains | Gains | Has |  | Limits a lower role |
+| 77 | Results | `RESULT_VIEW` | See results and analysis | Tenant |  | Has | Has | Has | Has |  |
+| 78 | Results | `RESULT_VIEW_OWN` | See own or own child's published results | Personal |  |  |  |  |  | Locked for everyone |
+| 79 | Assignments and homework | `ASSIGNMENT_CREATE` | Create an assignment or homework | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 80 | Assignments and homework | `ASSIGNMENT_CLOSE` | Close an assignment | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 81 | Assignments and homework | `STUDY_MATERIAL_UPLOAD` | Upload study material | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 82 | Assignments and homework | `ASSIGNMENT_SUBMIT` | Submit an assignment | Personal |  |  |  |  |  |  |
+| 83 | Assignments and homework | `ASSIGNMENT_EVALUATE` | Mark and give feedback | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 84 | Assignments and homework | `HOMEWORK_STATUS_MARK` | Mark school homework status | Tenant |  | Gains | Gains |  | Gains |  |
+| 85 | Assignments and homework | `ASSIGNMENT_VIEW_OWN` | See assignments, status and feedback | Personal |  |  |  |  |  |  |
+| 86 | Assignments and homework | `HOMEWORK_COMPLIANCE_VIEW` | See homework compliance | Tenant |  | Gains | Gains | Has | Has |  |
+| 87 | Fees | `FEE_POLICY_SET` | Set the fee policy (heads, ranges, schemes, penalty policy) | Tenant |  | Has | Gains | Has | Has |  |
+| 88 | Fees | `FEE_POLICY_DATA_ENTER` | Enter fee policy data for the Finance Director | Tenant |  | Gains | Gains |  |  |  |
+| 89 | Fees | `FEE_STRUCTURE_CREATE` | Build a fee structure | Tenant |  | Gains | Gains | Gains | Gains | Decision C |
+| 90 | Fees | `FEE_STRUCTURE_APPROVE` | Approve a fee structure | Tenant |  | Gains | Gains | Has | Has |  |
+| 91 | Fees | `FEE_EXCEPTION_REQUEST` | Ask for an out-of-range fee | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 92 | Fees | `FEE_EXCEPTION_APPROVE_FIRST` | First approval of a fee exception | Tenant |  | Has | Gains |  |  |  |
+| 93 | Fees | `FEE_EXCEPTION_APPROVE_PRINCIPAL` | Principal approval of a fee exception | Tenant |  | Gains | Gains | Has | Has |  |
+| 94 | Fees | `INSTALLMENT_SET` | Define installments | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 95 | Fees | `SCHOLARSHIP_MANAGE` | Create scholarship schemes and run eligibility | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 96 | Fees | `SCHOLARSHIP_LIST_APPROVE` | Approve the scholarship list | Tenant |  | Gains | Gains | Has | Has |  |
+| 97 | Fees | `CONCESSION_REQUEST` | Ask for a one-off discount for a student | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 98 | Fees | `CONCESSION_APPROVE` | Approve a concession | Tenant |  | Gains | Gains | Has | Has |  |
+| 99 | Fees | `LATE_FEE_RULES_SET` | Set late-fee rules | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 100 | Fees | `LATE_FEE_WAIVER_REQUEST` | Ask to waive a late fee | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 101 | Fees | `LATE_FEE_WAIVER_APPROVE` | Approve a late-fee waiver | Tenant |  | Gains | Gains | Has | Has |  |
+| 102 | Fees | `FEE_PAY_ONLINE` | Pay fees online | Personal |  |  |  |  |  |  |
+| 103 | Fees | `PAYMENT_OFFLINE_RECORD` | Record a cash or cheque payment | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 104 | Fees | `PAYMENT_MARK_PAID_MANUAL` | Mark an online payment as paid by hand | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 105 | Fees | `RECEIPT_DOWNLOAD` | Download a receipt | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 106 | Fees | `RECEIPT_CANCEL_REQUEST` | Ask to cancel a wrong receipt | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 107 | Fees | `RECEIPT_CANCEL_APPROVE` | Approve a receipt cancellation | Tenant |  | Gains | Gains | Has | Has |  |
+| 108 | Fees | `PERIOD_LOCK` | Lock a financial month | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 109 | Fees | `PERIOD_UNLOCK_REQUEST` | Ask to unlock a locked month | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 110 | Fees | `PERIOD_UNLOCK_APPROVE` | Approve unlocking a month | Tenant |  | Gains | Gains | Has | Has |  |
+| 111 | Fees | `FEE_REMINDER_SEND` | Send a manual fee reminder | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 112 | Fees | `NO_DUES_OVERRIDE` | Override the no-dues check for a certificate or TC | Tenant |  | Gains | Gains | Has | Has |  |
+| 113 | Fees | `LEDGER_VIEW` | See student ledgers, collections and fee reports | Tenant |  | Has | Has | Has | Has |  |
+| 114 | Fees | `DUES_STATUS_VIEW` | See whether a student has dues (yes / no only) | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 115 | Fees | `DAILY_COLLECTION_REPORT_VIEW` | See the daily collection report | Tenant |  | Has | Gains | Has | Has |  |
+| 116 | Fees | `TALLY_EXPORT` | Export the ledger as a Tally-format file | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 117 | Fees | `FEE_VIEW_OWN` | See own or own child's fees, dues and receipts | Personal |  |  |  |  |  |  |
+| 118 | Leave | `LEAVE_TYPES_SET` | Set leave types and the sandwich rule | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 119 | Leave | `STUDENT_LEAVE_APPLY` | Apply for student leave | Personal |  |  |  |  |  |  |
+| 120 | Leave | `STUDENT_LEAVE_APPROVE_MENTOR` | Approve or reject student leave as mentor | Tenant |  | Gains | Gains | Gains |  |  |
+| 121 | Leave | `STUDENT_LEAVE_APPROVE_HOD` | Approve or reject student leave | Tenant |  | Gains | Gains | Gains |  |  |
+| 122 | Leave | `STUDENT_LEAVE_APPROVE_CT` | Approve or reject student leave | Tenant |  | Gains | Gains |  | Gains |  |
+| 123 | Leave | `STUDENT_LEAVE_APPROVE_PRINCIPAL` | Approve or reject long student leave | Tenant |  | Gains | Gains | Has | Has |  |
+| 124 | Leave | `STUDENT_LEAVE_VIEW` | See student leave | Tenant |  | Has | Gains | Gains | Gains | Limits a lower role |
+| 125 | Leave | `LEAVE_CANCEL_OWN` | Cancel own leave request | Tenant |  | Gains | Has | Has | Has |  |
+| 126 | Leave | `STAFF_LEAVE_APPLY` | Apply for own leave | Tenant |  | Gains | Has | Has | Has |  |
+| 127 | Leave | `STAFF_LEAVE_RECOMMEND_HOD` | Recommend faculty leave | Tenant |  | Gains | Gains | Gains |  |  |
+| 128 | Leave | `STAFF_LEAVE_VERIFY_HR` | Verify staff leave (balance, overlap) | Tenant |  | Gains | Gains | Gains |  | Locked for everyone |
+| 129 | Leave | `STAFF_LEAVE_APPROVE_PRINCIPAL` | Approve or reject staff leave | Tenant |  | Gains | Gains | Has | Has |  |
+| 130 | Leave | `STAFF_LEAVE_APPROVE_REGISTRAR` | Approve university staff leave | Tenant |  | Gains | Gains |  |  |  |
+| 131 | Leave | `PRINCIPAL_LEAVE_APPROVE` | Approve the Principal's own leave | Tenant |  | Has | Has |  |  | Locked for everyone |
+| 132 | Leave | `LEAVE_BALANCE_CREDIT` | Credit yearly leave balances | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 133 | Leave | `LOSS_OF_PAY_CONFIRM` | Confirm flagged loss of pay | Tenant |  | Gains | Gains | Gains | Gains | Limits a lower role |
+| 134 | Communication | `NOTICE_PUBLISH_INSTITUTION` | Publish an institution-wide notice directly | Tenant |  | Gains | Gains | Has | Has |  |
+| 135 | Communication | `NOTICE_PUBLISH_UNIVERSITY` | Publish a university notice | Tenant |  | Gains | Gains |  |  |  |
+| 136 | Communication | `NOTICE_PUBLISH_CLASS_DEPT` | Publish a class or department notice directly | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 137 | Communication | `NOTICE_SUBMIT` | Write a notice for Principal approval | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 138 | Communication | `NOTICE_APPROVE` | Approve or reject a notice | Tenant |  | Gains | Gains | Has | Has |  |
+| 139 | Communication | `NOTICE_EMERGENCY` | Send an emergency notice | Tenant |  | Gains | Gains | Has | Has |  |
+| 140 | Communication | `MESSAGE_SEND` | Send a private message | Tenant |  | Gains | Gains | Has | Has | Locked for everyone |
+| 141 | Communication | `MESSAGE_OFFICE_HANDLE` | Handle messages sent to the office | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 142 | Communication | `CLASS_BROADCAST` | Send a one-way broadcast to a class | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 143 | Communication | `NOTIFICATION_OPTIONS_SET` | Tick which optional notifications the institution sends | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 144 | Communication | `DELIVERY_FAILURES_VIEW` | See failed SMS / email and wrong numbers | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 145 | Communication | `SMS_EMAIL_SETUP` | Set up SMS sender ID and templates (DLT), email and meeting tools | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 146 | Community and events | `COMMUNITY_POST_DIRECT` | Publish a community post directly | Tenant |  | Gains | Gains | Has | Has |  |
+| 147 | Community and events | `COMMUNITY_POST_SUBMIT` | Write a community post for approval | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 148 | Community and events | `COMMUNITY_POST_APPROVE` | Approve or reject a community post | Tenant |  | Gains | Gains | Has | Has |  |
+| 149 | Community and events | `COMMUNITY_LIKE_COMMENT` | Like and comment on posts | Tenant |  | Has | Has | Has | Has | Locked for everyone |
+| 150 | Community and events | `COMMUNITY_COMMENT_HIDE` | Hide a comment | Tenant |  | Gains | Gains | Has | Has |  |
+| 151 | Community and events | `EVENT_PROPOSE` | Propose an event | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 152 | Community and events | `EVENT_APPROVE` | Approve or reject an event | Tenant |  | Gains | Gains | Has | Has |  |
+| 153 | Community and events | `EVENT_RSVP` | Register for an event | Tenant |  | Has | Has | Has | Has |  |
+| 154 | Complaints | `COMPLAINT_RAISE` | Raise a complaint | Personal |  |  |  |  |  | Locked for everyone |
+| 155 | Complaints | `COMPLAINT_ASSIGN` | Assign a complaint to an owner | Tenant |  | Gains | Gains | Has | Has |  |
+| 156 | Complaints | `COMPLAINT_RESOLVE` | Resolve or escalate a complaint | Tenant |  | Gains | Gains | Has | Has |  |
+| 157 | Complaints | `COMPLAINT_ESCALATED_VIEW` | Review escalated complaints | Tenant |  | Gains | Gains |  |  |  |
+| 158 | Student notes | `NOTE_ADD` | Add a discipline or health note | Tenant |  | Gains | Gains | Has | Has |  |
+| 159 | Student notes | `NOTE_CORRECT` | Add a correction to an existing note | Tenant |  | Gains | Gains | Has | Has | Locked for everyone |
+| 160 | Student notes | `NOTE_VIEW_DISCIPLINE` | See discipline notes | Tenant |  | Gains | Gains | Has | Has |  |
+| 161 | Student notes | `NOTE_VIEW_HEALTH` | See health notes | Tenant |  | Gains | Gains | Has | Has |  |
+| 162 | Student notes | `HEALTH_NOTES_SWITCH` | Turn parents' view of health notes on or off | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 163 | Policies and documents | `POLICY_DRAFT` | Draft a university policy | Tenant |  | Gains | Gains | Has | Has |  |
+| 164 | Policies and documents | `POLICY_PUBLISH` | Publish a policy | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 165 | Policies and documents | `POLICY_ACCEPT` | Read and accept a policy | Tenant |  | Gains | Has | Has | Has |  |
+| 166 | Policies and documents | `DEPT_DOCUMENT_UPLOAD` | Upload department documents | Tenant |  | Gains | Gains | Gains |  |  |
+| 167 | Staff records | `STAFF_RECORD_MANAGE` | Create and update staff profiles and service records | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 168 | Staff records | `STAFF_DOCUMENT_VERIFY` | Verify staff documents (degrees, ID) | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 169 | Staff records | `STAFF_RECORD_VIEW` | See staff records | Tenant |  | Has | Has | Has | Has |  |
+| 170 | Risk monitoring | `RISK_THRESHOLDS_SET` | Change risk thresholds | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 171 | Risk monitoring | `RISK_LIST_VIEW` | See risk lists | Tenant |  | Has | Gains | Has | Has |  |
+| 172 | Risk monitoring | `RISK_REMARK_ADD` | Add remarks to a flagged student | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 173 | Risk monitoring | `RISK_VIEW_OWN` | See own or own child's risk status | Personal |  |  |  |  |  |  |
+| 174 | Reports and dashboards | `REPORTS_VIEW` | See fixed reports with filters | Tenant |  | Has | Has | Has | Has |  |
+| 175 | Reports and dashboards | `BUYER_DASHBOARD_VIEW` | See the buyer dashboard (fees, attendance, results) | Tenant |  | Has | Has | Has | Has |  |
+| 176 | Reports and dashboards | `USAGE_ANALYTICS_VIEW` | See usage analytics for own scope | Tenant |  | Has | Has | Has | Has |  |
+| 177 | Reports and dashboards | `STATUTORY_EXPORT` | Export UDISE+, AISHE and affiliating-university files | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 178 | Reports and dashboards | `ID_CARD_EXPORT` | Export ID card data (photo + details) | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 179 | Data and records | `DATA_IMPORT` | Import students, staff, parents, fee dues or past results from templates | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 180 | Data and records | `BULK_CORRECT` | Correct many records at once | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 181 | Data and records | `STUDENT_SEARCH` | Search students by name, ID or phone | Tenant |  | Gains | Gains | Has | Has |  |
+| 182 | Data and records | `STUDENT_RECORD_VIEW_OWN` | See own student record | Personal |  |  |  |  |  |  |
+| 183 | Data and records | `CERTIFICATE_REQUEST` | Request a certificate, TC or record correction | Personal |  |  |  |  |  |  |
+| 184 | Data and records | `CERTIFICATE_APPROVE` | Approve a certificate, TC or record correction | Tenant |  | Gains | Gains | Has | Has |  |
+| 185 | Data and records | `CERTIFICATE_PREPARE` | Prepare the approved certificate or TC | Tenant |  | Gains | Gains | Gains |  |  |
+| 186 | Governance and data protection | `AUDIT_LOG_VIEW` | See audit logs | Tenant |  | Has | Has | Has | Has | Locked for everyone |
+| 187 | Governance and data protection | `AUDIT_LOG_EXPORT` | Export audit logs | Tenant |  | Has | Has | Has | Has |  |
+| 188 | Governance and data protection | `AUDIT_FINDING_RECORD` | Record audit findings | Tenant |  | Gains | Gains | Gains |  |  |
+| 189 | Governance and data protection | `COMPLIANCE_REPORT_MANAGE` | Prepare compliance reports and statutory returns (AISHE, UDISE+ and the like) | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 190 | Governance and data protection | `ACCREDITATION_EVIDENCE_MAP` | Upload accreditation documents and map evidence | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 191 | Governance and data protection | `GOVERNANCE_ITEM_APPROVE` | Approve or reject items in own governance area | Tenant |  | Has | Gains | Has | Has | Locked for everyone |
+| 192 | Governance and data protection | `DATA_REQUEST_RAISE` | Ask for own personal data, a correction or deletion | Tenant |  | Has | Has | Has | Has |  |
+| 193 | Governance and data protection | `DATA_REQUEST_HANDLE` | Handle personal-data requests | Tenant |  | Gains |  |  |  |  |
+| 194 | Governance and data protection | `TENANT_EXPORT_REQUEST` | Request a full-tenant export | Both | Has | Gains | Gains | Gains | Gains |  |
+| 195 | Governance and data protection | `TENANT_EXPORT_APPROVE` | Approve a full-tenant export | Platform | No |  |  |  |  | Named holder only |
+| 196 | Governance and data protection | `TENANT_DELETION_REQUEST` | Request tenant deletion | Both | Has | Gains | Gains | Gains | Gains |  |
+| 197 | Governance and data protection | `TENANT_DELETION_CONFIRM` | Confirm a tenant deletion request | Platform | Has |  |  |  |  |  |
+| 198 | Governance and data protection | `TENANT_DELETION_APPROVE` | Approve tenant deletion | Platform | No |  |  |  |  | Locked; named holder only |
+| 199 | Governance and data protection | `RETENTION_CHANGE_APPROVE` | Approve retention changes | Platform | No |  |  |  |  | Named holder only |
+| 200 | Governance and data protection | `RBAC_MAPPING_CHECK` | Compare live permissions with the matrix and custom roles | Both | Gains | Gains | Gains | Gains |  |  |
+| 201 | Platform | `PLAN_MANAGE` | Create plans and set prices | Platform | Has |  |  |  |  | Limits a lower role |
+| 202 | Platform | `TENANT_CREATE` | Create a tenant (starts in Trial) | Platform | Has |  |  |  |  |  |
+| 203 | Platform | `TENANT_ACTIVATE` | Activate a tenant after payment | Platform | Has |  |  |  |  |  |
+| 204 | Platform | `TENANT_SUSPEND_ARCHIVE` | Suspend or archive a tenant | Platform | Has |  |  |  |  |  |
+| 205 | Platform | `TENANT_SETTINGS` | Change a tenant's limits, features and branding within its plan | Platform | Has |  |  |  |  |  |
+| 206 | Platform | `FEATURE_TOGGLE` | Switch modules and features on or off per plan or tenant | Platform | Has |  |  |  |  |  |
+| 207 | Platform | `INVOICE_MANAGE` | Generate, send and record platform invoices | Platform | Has |  |  |  |  |  |
+| 208 | Platform | `DISCOUNT_APPLY` | Give a platform discount | Platform | Has |  |  |  |  | Limits a lower role |
+| 209 | Platform | `OVERDUE_FLAG` | Flag an overdue tenant for suspension review | Platform | Gains |  |  |  |  |  |
+| 210 | Platform | `SUPPORT_TICKET_RAISE` | Raise a support ticket | Tenant |  | Has | Has | Has | Has |  |
+| 211 | Platform | `SUPPORT_TICKET_MANAGE` | Triage, assign, escalate and close tickets | Platform | Has |  |  |  |  |  |
+| 212 | Platform | `SUPPORT_ACCESS_GRANT` | Give Support read-only access for one ticket | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 213 | Platform | `SUPPORT_ACCESS_USE` | View tenant data under a granted ticket | Platform | Gains |  |  |  |  | Locked for everyone |
+| 214 | Platform | `RELEASE_MANAGE` | Upload, test, deploy and roll back releases | Platform | Has |  |  |  |  | Locked for everyone |
+| 215 | Platform | `INTEGRATION_TYPES_MANAGE` | Manage the list of allowed integration types | Platform | Has |  |  |  |  | Locked for everyone |
+| 216 | Platform | `PLATFORM_AUDIT_VIEW` | See platform audit logs | Platform | Has |  |  |  |  | Locked for everyone |
+| 217 | Platform | `USAGE_COUNTS_VIEW` | See built-in usage counts and revenue | Platform | Has |  |  |  |  |  |
+| 218 | Platform | `SECURITY_POLICY_SET` | Set password, session and backup policy | Platform | Has |  |  |  |  |  |
+| 219 | Platform | `BACKUP_STATUS_VIEW` | See backup status | Both | Has | Gains | Gains | Gains | Gains | Limits a lower role |
+| 220 | Payroll | `SALARY_STRUCTURE_EDIT` | Set salary structures and deductions | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 221 | Payroll | `PAYROLL_GENERATE` | Generate monthly payroll | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 222 | Payroll | `PAYROLL_VERIFY` | Verify generated payroll | Tenant |  | Gains | Gains | Gains |  |  |
+| 223 | Payroll | `PAYROLL_APPROVE_TOTALS` | Approve payroll totals | Tenant |  | Gains | Gains | Has | Has | Decision D |
+| 224 | Payroll | `PAYSLIP_RELEASE` | Release payslips | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 225 | Payroll | `SALARY_INDIVIDUAL_VIEW` | See individual salaries | Tenant |  | Gains | Gains | Gains | Gains | Decision D |
+| 226 | Payroll | `PAYROLL_TOTALS_VIEW` | See payroll totals for reconciliation | Tenant |  | Gains | Gains | Has | Has |  |
+| 227 | Payroll | `OWN_SALARY_CHANGE_APPROVE` | Approve the payroll maker's own salary change | Tenant |  | Gains | Gains | Gains | Has | Locked for everyone |
+| 228 | Library | `LIBRARY_SETTINGS_SET` | Set issue limits and fines per role | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 229 | Library | `CATALOG_MANAGE` | Add and update books and digital records; print barcode labels | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 230 | Library | `LIBRARY_CARD_ISSUE` | Issue library cards | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 231 | Library | `BOOK_ISSUE_RETURN` | Issue and return books | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 232 | Library | `RESERVATION_MANAGE` | Handle reservations | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 233 | Library | `FINE_COLLECT` | Collect library fines | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 234 | Library | `FINE_WAIVE` | Waive a library fine | Tenant |  | Gains | Gains | Gains | Gains | Limits a lower role |
+| 235 | Library | `INVENTORY_AUDIT` | Mark books damaged or lost | Tenant |  | Gains | Gains | Gains | Gains | Limits a lower role |
+| 236 | Library | `BOOK_SEARCH_RESERVE` | Search and reserve books | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 237 | Library | `LIBRARY_VIEW_OWN` | See issued books and fines | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 238 | Placement | `PLACEMENT_OFFICER_CREATE` | Create the Placement Officer account | Tenant |  | Gains | Gains | Gains |  |  |
+| 239 | Placement | `PLACEMENT_MANAGE` | Manage companies, job posts, eligibility, shortlists, interviews, offers and Placed status | Tenant |  | Gains | Gains | Gains |  |  |
+| 240 | Placement | `PLACEMENT_PROFILE_EDIT` | Keep a placement profile with resume | Personal |  |  |  |  |  |  |
+| 241 | Placement | `JOB_APPLY` | Apply for a job | Personal |  |  |  |  |  |  |
+| 242 | Placement | `OFFER_RESPOND` | Accept or decline an offer | Personal |  |  |  |  |  |  |
+| 243 | Placement | `PLACEMENT_VIEW_CHILD` | See job posts and the child's applications and offers | Personal |  |  |  |  |  |  |
+| 244 | Placement | `PLACEMENT_REPORT_VIEW` | See placement reports | Tenant |  | Has | Gains | Has |  |  |
+| 245 | Admissions | `ADMISSION_FORM_CREATE` | Create the application form for a session | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 246 | Admissions | `APPLICATION_SUBMIT` | Apply for admission and pay the application fee | Personal |  |  |  |  |  |  |
+| 247 | Admissions | `APPLICATION_VERIFY` | Verify documents and fees | Tenant |  | Gains | Gains | Gains |  |  |
+| 248 | Admissions | `MERIT_LIST_GENERATE` | Generate the merit list | Tenant |  | Gains | Gains | Gains |  |  |
+| 249 | Admissions | `MERIT_LIST_APPROVE` | Approve the final merit list | Tenant |  | No | No | Has | Has | Named holder only |
+| 250 | Admissions | `SEAT_ALLOCATE` | Allocate seats and confirm admissions | Tenant |  | Gains | Gains | Gains |  |  |
+| 251 | Admissions | `APPLICATION_FEE_VIEW` | See application-fee collection | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 252 | Hostel | `HOSTEL_MANAGE` | Manage blocks, rooms, allocation and vacancies | Tenant |  | Gains | Gains | Gains | Gains | Limits a lower role |
+| 253 | Hostel | `HOSTEL_ATTENDANCE_MARK` | Mark hostel attendance | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 254 | Transport | `TRANSPORT_MANAGE` | Manage routes, vehicles, drivers and pickup points | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 255 | Transport | `DRIVER_ROUTE_VIEW` | See own route and student list | Tenant |  | Gains | Gains | Gains |  | Locked for everyone |
+| 256 | Transport | `TRANSPORT_VIEW_OWN` | See route, driver contact and pickup point | Personal |  |  |  |  |  |  |
+| 257 | Alumni | `GRADUATION_CONFIRM` | Confirm graduation (creates the alumni record) | Tenant |  | Gains | Gains | Gains |  | Decision E |
+| 258 | Alumni | `ALUMNI_RECORD_MANAGE` | Manage alumni records and communications | Tenant |  | Gains | Gains | Gains |  |  |
+| 259 | Research | `RESEARCH_RECORD_ADD` | Add research records and publications | Tenant |  | Gains | Gains | Gains |  |  |
+| 260 | Research | `RESEARCH_RECORD_VERIFY` | Verify research records | Tenant |  | Gains | Gains | Gains |  |  |
+| 261 | Research | `RESEARCH_GRANT_APPROVE` | Approve research and grant records | Tenant |  | Gains | Gains |  |  |  |
+| 262 | API and integrations | `TENANT_INTEGRATION_MANAGE` | Manage the tenant's API keys and webhooks | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 263 | Exams | `EXAM_SCHEDULE_VIEW_OWN` | See own or own child's exam schedule and hall-ticket status | Personal |  |  |  |  |  |  |
+| 264 | Timetable | `SYLLABUS_VIEW` | See the syllabus of own or own child's subjects | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 265 | Hostel | `HOSTEL_VIEW_OWN` | See own or own child's room, hostel attendance and mess fees | Personal |  |  |  |  |  |  |
+| 266 | Leave | `SENIOR_LEAVE_APPROVE` | Approve the Registrar's or the Vice-Chancellor's own leave | Tenant |  | Has | Has |  |  | Locked for everyone |
+| 267 | Platform | `PLATFORM_USER_MANAGE` | Create and deactivate platform staff accounts | Platform | Has |  |  |  |  | Locked for everyone |
+| 268 | Users and roles | `TENANT_TOP_USERS_CREATE` | Create the Management, Data Protection Contact, Vice-Chancellor and Governing Body Approver accounts | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 269 | Institution setup | `PRINCIPAL_LEAVE_APPROVER_SET` | Set who approves the Principal's own leave | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 270 | Governance and data protection | `CONSENT_RECORD` | Record a parent's consent with its date | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 271 | Policies and documents | `UNIVERSITY_POLICY_APPROVE` | Approve or reject a university policy | Tenant |  | Gains | Has |  |  | Locked for everyone |
+| 272 | Data and records | `STUDENT_RECORD_EDIT` | Edit an individual student record | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 273 | Data and records | `RECORD_CORRECTION_APPLY` | Apply an approved record correction | Tenant |  | Gains | Gains | Gains | Gains | Locked for everyone |
+| 274 | Timetable | `SYLLABUS_MANAGE` | Create and maintain the syllabus of subjects | Tenant |  | Gains | Gains | Gains | Gains |  |
+| 275 | Institution setup | `VC_LEAVE_APPROVER_SET` | Set who approves the Vice-Chancellor's own leave | Tenant |  | Gains | Gains |  |  | Locked for everyone |
+| 276 | Reports and dashboards | `TENANT_OVERSIGHT_VIEW` | See every tenant area read-only (oversight) | Tenant |  | Has |  |  |  | Locked for everyone |
+| 277 | Platform | `PLATFORM_REPORTS_VIEW` | See platform reports for own area | Platform | Gains |  |  |  |  | Locked for everyone |
+| 278 | Communication | `INTEGRATION_SETTINGS_VIEW` | See SMS, email and meeting-tool settings and status (read-only) | Tenant |  | Gains | Gains | Gains |  | Locked for everyone |
+
+---
+
+# Annex B. STANDALONE_SCHOOL_HIERARCHY
+
+Full text of the old file `docs/STANDALONE_SCHOOL_HIERARCHY.md`.
+
+## Standalone school: hierarchy, fallbacks and approvals
+
+Applies only to tenants with `platform.tenant.tenant_type = 'STANDALONE_SCHOOL'` (decision TPA-16). Colleges, universities and university-group schools are not changed.
+
+### Ladder
+Governing Body Approver (backup to Management) → Management → School Admin and Principal → Vice Principal, School Accountant → Class / Subject Teacher, Librarian, IT Support, Office / Admin Manager → Office Staff → Lab Assistant, Transport / Hostel / Security → Parent, Student.
+
+### If a post is missing
+"Decisions" = approvals. "Daily work" = every other job of the post.
+
+| Missing post | Decisions go to | Daily work goes to |
+|---|---|---|
+| Management | Principal | School Admin |
+| School Admin | Principal | Vice Principal |
+| Principal | Management | Vice Principal |
+| Vice Principal | Principal | Principal |
+| School Accountant | Principal | School Admin |
+| Class / Subject Teacher | Principal | Vice Principal |
+| Librarian, IT Support | Principal | School Admin |
+| Office Staff, Office / Admin Manager | Principal | School Admin |
+| Lab Assistant | Principal | Office Staff |
+| Transport / Hostel / Security | Principal | School Admin |
+
+The Governing Body Approver is only ever a step approver. It is never a stand-in and never a missing post.
+
+### Who approves what
+| Item | First approver | Final step |
+|---|---|---|
+| Salary change, monthly payroll, payroll unlock, bank account change | Principal (Management if the Principal asks, Governing Body Approver if Management asks) | Management, else Governing Body Approver, else skipped |
+| Payroll maker's own salary change | Principal | Management, else Governing Body Approver, else skipped |
+| Fee structure | Principal | Management, else Governing Body Approver, else skipped |
+| Fee exception | Management | Principal |
+| Concession, scholarship list | Principal | Management, else Governing Body Approver, else skipped |
+| Receipt cancel, late fine cancel, fee month unlock | Principal | Management, else Governing Body Approver, else skipped |
+| Exam timetable, attendance correction, bulk attendance, guardian change, promotion, certificate, withdraw result | Vice Principal (Principal if none or the Vice Principal asks) | none |
+| Notice, community post, event from teacher, staff or School Admin | Principal | none |
+| Notice from Management | published directly | none |
+| Staff leave, student leave, Principal's own leave | unchanged | unchanged |
+
+Rules for every item: nobody approves their own request, nobody acts at two steps, a rejection needs a reason and ends the request (submit again).
+
+---
+
+# Annex C. STANDALONE_COLLEGE_HIERARCHY
+
+Full text of the old file `docs/STANDALONE_COLLEGE_HIERARCHY.md`.
+
+## Standalone college: hierarchy, fallbacks and approvals
+
+Applies only to tenants with `platform.tenant.tenant_type = 'STANDALONE_COLLEGE'` (decision TPA-23). Schools and university colleges are not changed.
+
+This page records the decision. Check the code to see what is built.
+
+### Who sits where
+
+1. Governing Body Approver: backup approver to Management.
+2. Management.
+3. College Admin (the owner) and Principal (College).
+4. Vice Principal (College), HR Manager, College Accountant.
+5. HOD, under the academic line. Payroll Officer, under the HR Manager.
+6. Faculty and mentors.
+7. Office Staff, Examination Clerk, Records Officer, Librarian, IT. These work under the College Admin.
+8. Students and parents.
+
+```mermaid
+flowchart TD
+  GBA["Governing Body Approver (backup)"] -.-> MGT["Management"]
+  MGT --> CA["College Admin (owner)"]
+  MGT --> PR["Principal (College)"]
+  PR --> VP["Vice Principal (College)"]
+  PR --> HR["HR Manager"]
+  PR --> ACC["College Accountant"]
+  PR --> HOD["Head of Department"]
+  HOD --> FAC["Faculty / Mentors"]
+  HR --> PAY["Payroll Officer"]
+  CA --> OFF["Office Staff"]
+  CA --> EC["Examination Clerk"]
+  CA --> REC["Records Officer"]
+  CA --> LIB["Librarian"]
+  CA --> IT["IT"]
+  FAC --> STU["Students"]
+  STU --- PAR["Parents"]
+```
+
+### Who approves what
+
+"Else" means: use the next one only when the post before it is missing or is the requester.
+
+#### Money
+
+| Item | Check step | First approver | Final step |
+|---|---|---|---|
+| Salary change | HR Manager verifies, if there is one | Principal, else Management, else GBA | Management, else GBA |
+| Payroll run | HR Manager verifies, if there is one | Principal, else Management, else GBA | Management, else GBA |
+| Payroll unlock | none | Principal, else Management, else GBA | Management, else GBA |
+| Bank account change | none | Principal, else Management, else GBA | Management, else GBA |
+| Fee structure | none | Principal, else Management, else GBA | Management, else GBA |
+| Concession, scholarship | none | Principal, else Management, else GBA | Management, else GBA |
+| Receipt cancel | none | Principal, else Management, else GBA | Management, else GBA |
+| Fee month unlock | none | Principal, else Management, else GBA | Management, else GBA |
+| Fee exception | Accountant raises it | Management | Principal (D1 §7.1) |
+
+GBA = Governing Body Approver.
+
+1. If there is no Management and no GBA for the final step, the step is skipped (same as TPA-16).
+2. If Management already decided the first step, the final step goes to the GBA. One person never decides two steps.
+3. Fee exception with no Management post: one Principal approval is enough (D1 §7.1).
+
+#### Records
+
+One step only: Principal, else Management, else GBA.
+
+| Item |
+|---|
+| Guardian change |
+| Promotion |
+| Certificate request, record correction |
+| Bulk attendance upload |
+| Withdraw a published result |
+
+The exam timetable is the one exception: **Vice Principal (College), else Principal**.
+
+#### Attendance and leave (unchanged)
+
+| Item | Chain |
+|---|---|
+| Attendance correction | Faculty requests → HOD |
+| Faculty leave | Faculty → HOD → Principal |
+| Non-teaching staff leave | Staff → HR Manager → Principal |
+| Principal's own leave | Management, else GBA |
+
+Other leave chains and the marks and results chain stay as in D1 §7.1.
+
+### Rules for every item
+
+1. Nobody approves their own request.
+2. One person never decides two steps.
+3. A rejection needs a reason and ends the request. Submit it again.
+
+### If a post is missing
+
+"Decisions" = approvals. "Daily work" = every other job of the post.
+
+The database context is `STANDALONE_COLLEGE` (planned in migration 163).
+
+| Missing post | Decisions go to | Daily work goes to |
+|---|---|---|
+| Management | Principal | College Admin |
+| College Admin | Principal | Vice Principal |
+| Principal | Management | Vice Principal |
+| Vice Principal | Principal | Principal |
+| Head of Department | Principal | Vice Principal |
+| HR Manager, Payroll Officer | Principal | College Admin |
+| College Accountant | Principal | College Admin |
+| Office Staff, Examination Clerk, Records Officer, Librarian, IT | Principal | College Admin |
+
+Faculty, students, parents and the Governing Body Approver never roll down. The GBA is only ever a step approver.
+
+### How this differs from the standalone school (TPA-16)
+
+| Topic | Standalone school | Standalone college |
+|---|---|---|
+| Top posts | School Admin, School Principal | College Admin (owner), Principal (College) |
+| Department level | No HOD | HOD, with faculty and mentors |
+| HR and payroll | School Accountant does payroll; no HR step | HR Manager verifies payroll and salary; Payroll Officer generates |
+| Records approver | Vice Principal, else Principal | Principal, else Management, else GBA |
+| Exam timetable | Vice Principal, else Principal | Same |
+| Attendance correction | Vice Principal, else Principal | HOD |
+| Staff leave | School chain | Faculty through HOD; non-teaching through HR Manager |
+
+### How this differs from D1 §7.1
+
+| Topic | D1 §7.1 | This decision |
+|---|---|---|
+| Fee structure, concession, scholarship, receipt cancel, fee month unlock | Principal only | Principal, then Management |
+| Payroll run | Payroll Officer → HR Manager → Principal | Adds a final Management step |
+| Salary change | Only the Payroll Officer's own change: HR Manager approves | HR Manager verifies → Principal → Management |
+| Payroll unlock, bank account change | Not listed | Principal → Management |
+| Guardian change, promotion, certificate, correction, bulk attendance | Principal | Same, with Management then GBA as fallback |
+| Withdraw a published result | College Admin requests → Principal | Same approver, with the same fallback |
+| Exam timetable | Vice Principal, only if the institution switches the step on | Vice Principal, else Principal |
+| Fee exception | Management → Principal | Same |
+
+The open points are listed under TPA-23 in `docs/GOVERNANCE_DECISION_LOG.md`.
+
+---
+
+# Annex D. ROLE_PERMISSION_MANAGEMENT_RULES_ADDENDUM
+
+Full text of the old file `docs/ROLE_PERMISSION_MANAGEMENT_RULES_ADDENDUM.md`.
+
+## EDU 360 — Role and Permission Management Rules (Addendum, approved for next revision)
+
+**Status:** Approved for the next requirements revision by Product Owner decision, 2026-11-04
+(see `docs/GOVERNANCE_DECISION_LOG.md`, decision SOURCE-GAP).
+
+**What this document is:** this closes the previously-open gap noted in
+`docs/V4.0_SPEC_SUMMARY.md` §5 and §2 — the "Role and Permission Management Rules" source
+document referenced by one open High-severity security finding was never supplied to this
+repository. The Product Owner has now approved its content for incorporation into the next
+revision of D1 (Master Product Specification) and D3 (Master Roles & Permission Specification).
+
+**What this document is not:** it is not retroactive V3.3 functionality, and it is not a complete
+transcription of the full 12-section source. The Product Owner's approval message gave this
+document's **section structure** (12 named sections) and a **consolidated list of critical rules**
+drawn from across those sections — it did not supply the full prose of each section. Per the
+governance restriction "do not invent product behaviour," this addendum records exactly what was
+supplied: the 12 section titles (as a next-revision table of contents) and the critical rules
+verbatim. **Where a section's full text has not been supplied, that is stated explicitly below —
+it is not filled in or paraphrased.**
+
+---
+
+### 1. Section structure (approved as the next-revision table of contents for this topic)
+
+1. Organisational hierarchy and role ownership.
+2. Standard roles and custom roles.
+3. Institution-level and university-level administrative roles.
+4. Role creation and permission configuration.
+5. Permission model.
+6. Multiple institutional assignments.
+7. Mandatory security and approval restrictions.
+8. University control over institution roles.
+9. Role lifecycle and change management.
+10. Role Management functionality.
+11. Required operational behaviour.
+12. Final acceptance criteria.
+
+**Full prose for each section has not been supplied to this repository.** Only the critical rules
+below (§2 of this document) were given, cutting across these 12 sections. Do not treat any
+section above as having content beyond what §2 records — if a future revision supplies the full
+section text, it replaces this note, it does not get reconstructed from the rules list.
+
+---
+
+### 2. Critical rules (approved verbatim, consolidated across the 12 sections)
+
+These are binding requirements for the next revision of D1/D3 and for the design of Foundation
+item 7 (the 71-role/280-action authorisation model). Each is recorded exactly as approved — none
+are paraphrased or extended:
+
+1. Role ownership must follow organisational hierarchy.
+2. Lower-level administrators cannot manage higher-level-owned roles.
+3. Standard roles are suggested templates, not compulsory roles.
+4. Custom roles can use only approved Action List permissions.
+5. Role authority depends on permissions and organisational scope, not its name.
+6. Role creation must validate the administrator's delegated authority.
+7. Role, permission, organisational scope and approval authority remain separate concepts.
+8. Multiple institutional assignments must remain separately scoped.
+9. Permissions from separate assignments must not be combined to expand access.
+10. Only one role is active within a given assignment and access context.
+11. Self-elevation and self-approval are prohibited.
+12. Mandatory approval chains cannot be bypassed.
+13. Tenant and institution isolation must remain enforced.
+14. Platform-reserved restrictions cannot be overridden by tenant administrators.
+15. Every protected operation requires server-side authorisation.
+16. Role lifecycle must support Draft, Active, Inactive and Archived.
+17. Roles with historical assignments or records must not be hard-deleted.
+18. Role changes and assignments must be auditable.
+
+**Source-of-truth constraint (unchanged):** the existing Action List and Permission Matrix
+(D2/D3) remain the sources of truth for available action codes and role-action mappings. This
+addendum does not create new permission codes or alter existing permission mappings — any action
+code referenced elsewhere in planning (e.g. `ROLE_CUSTOM_MANAGE`, `USER_CREATE`) is the one
+already catalogued in D2/D3, not a new one introduced here.
+
+---
+
+### 3. How these rules map onto rule #10 above and existing V4.0 concepts
+
+A few of the 18 rules restate or sharpen mechanisms already described in
+`docs/V4.0_SPEC_SUMMARY.md` §2 rather than introducing new ones — recorded here so the two don't
+read as independent requirements that happen to agree:
+
+- Rule 10 ("only one role active within a given assignment and access context") is the same
+  constraint already described as "a user can hold multiple role assignments, but only one is
+  active per request" (D1 Part I) and implemented as the Sign-in epic's `ROLE_SWITCH` story.
+- Rules 11–12 (no self-elevation/self-approval, approval chains can't be bypassed) restate
+  `GUARD_NO_SELF_APPROVAL` and the Delegation & SoD rules already in §2.
+- Rule 13 (tenant/institution isolation) restates `GUARD_PLATFORM_ISOLATION` plus OD-03 (this
+  round's institution-RLS decision — see `docs/GOVERNANCE_DECISION_LOG.md`).
+- Rule 14 (platform-reserved restrictions) restates the platform/tenant role separation already
+  enforced by `PlatformPrincipal`/`TenantPrincipal` being distinct Java types.
+- Rule 15 (server-side authorisation for every protected operation) restates `GUARD_ROLE_SCOPE_STATE`.
+- Rules 16–17 (Draft/Active/Inactive/Archived lifecycle, no hard delete) restate the "Role
+  lifecycle & audit" mechanism already named in §2, and generalise the SQL bundle's existing
+  soft-delete-only convention (D4) to the role model specifically.
+
+What's genuinely new in this addendum, not previously stated elsewhere in the summarised package:
+rules 1–2 (ownership follows organisational hierarchy; lower-level admins can't manage
+higher-level-owned roles) and rule 6 (role creation must validate the creating administrator's
+own delegated authority, not just their role name) — these are concrete, checkable constraints
+that Foundation item 7's data model and action evaluator must satisfy and that were not
+explicit in the previously-summarised D1–D10 package.
+
+---
+
+### 4. Implementation status
+
+**Not implemented.** No role_definition/role_assignment model exists in `api/` yet (see
+`docs/GOVERNANCE_DECISION_LOG.md`, SOURCE-GAP entry, and the Section 2 baseline review from
+2026-11-04). This document is a design input for the Foundation item 7 implementation brief, to
+be presented and approved per `CLAUDE.md`'s workflow before any code is written against it.
+
+---
+
+# Annex E. REQUIREMENTS_TRACEABILITY_AND_GAP_UPDATE
+
+Full text of the old file `docs/REQUIREMENTS_TRACEABILITY_AND_GAP_UPDATE.md`.
+
+## EDU 360 — Requirements Traceability and Implementation Gap Update
+
+**Covers:** the seven governance decisions in `docs/GOVERNANCE_DECISION_LOG.md` (2026-11-04).
+
+**Identifier convention used here:** existing identifiers only — decision IDs (OD-xx,
+SOURCE-GAP) from D2's governance register, action codes (e.g. `USER_CREATE`) from D2/D3's Action
+List, and epic/story names from the Sprint 1 story list supplied separately (the project has no
+in-repo sprint-planning file; the 67-story breakdown was supplied as an external prompt document
+and is treated as the current authoritative Sprint 1 scope, consistent with
+`docs/V4.0_SPEC_SUMMARY.md`'s own statement that sprint planning isn't part of the V4.0 package).
+No new numbering scheme is introduced.
+
+**Traceability matrix location note:** D6 (`docs/EDU360_V4.0_Final/06_Requirements_Traceability_and_QA/*.xlsx`)
+is the original, signed-off traceability matrix for the full V4.0 package's 278 actions against
+408 API operations. This document is a **targeted update** covering only what changed with this
+round's seven decisions — it does not reproduce or re-derive the full matrix, and does not edit
+the original xlsx in place (per governance restriction #8, preserve historical
+decisions/traceability).
+
+---
+
+### A. Traceability: decision → requirement → story → test → status
+
+| Decision | Requirement/rule affected | Epic / Story | Acceptance criteria (per story's existing ALLOW/DENY/SCOPE/GUARD pattern) | Test IDs | Implementation status |
+|---|---|---|---|---|---|
+| OD-03 | Institution-level RLS (PTD-I1) | Foundation item 5 (tenant/institution context); Institution setup epic (all 22 stories' "Scope: Own institution/college/school"); Users & roles `USER_VIEW`/`ROLE_ASSIGN*` | SCOPE tests for every affected story must fail closed across institution boundaries, not just tenant boundaries | DB-side: already covered by `sql/04_tests.sql`/`sql/09_tests_v40.sql` (RLS/`p_institution` tests, passing). App-side: no `ACT-*-SCOPE` tests exist yet for institution boundaries specifically | **Not implemented** (app-side GUC wiring missing) |
+| OD-10 / OD-80 | Keycloak realm-per-tenant + `user_identity_link` | Sign-in epic story 1 (`AUTH_LOGIN`); Foundation item 6 (Identity) | Login resolves correct tenant/platform realm from hostname; identity link correctly maps Keycloak subject to `UserAccount` | `TenantIssuerAuthenticationManagerResolverIT` (7/7 passing) | **Mostly implemented** — core linkage done; per-role-type login rules and two-step login not yet built |
+| OD-09 | Append-only audit, full event taxonomy, actor/role/scope/correlation-id | Cross-cutting — the GUARD test of every one of the 67 stories | Every create/edit/delete/approval/export/login/denied-attempt/sensitive-view produces an immutable audit row with actor, active role, scope, correlation id | None yet beyond `LOGIN_SUCCESS`/`LOGIN_FAILURE`/`LOGOUT`/`ACCOUNT_CREATED`/`PASSWORD_CHANGED` coverage (no dedicated audit tests found) | **Partially implemented** |
+| OD-01 | PostgreSQL 16 | Foundation item 3 (SQL runner + CI) | CI's `database-migration-validation` job runs against `postgres:16` and passes | `sql/run_all.sh` → `SUMMARY \| PASS \| 97` (re-verified live 2026-11-04) | **Implemented and verified** |
+| OD-62 | Role-template update propagation | Users & roles story 9 (`ROLE_CUSTOM_MANAGE`) | N/A — explicitly deferred; no acceptance criteria exist until un-deferred | None (correctly none) | **Deferred — not implemented, not to be implemented** |
+| OD-134 | `USER_CREATE` covers single-student creation | Users & roles story 2 (`USER_CREATE`) | `POST /v1/tenants/{tenantId}/students` authorised under the `USER_CREATE` action code, not a new one | `ACT-USER_CREATE-ALLOW/DENY/SCOPE/GUARD` (to be written when the story is built) | **Not implemented** (decision only fixes the action code to use) |
+| SOURCE-GAP | 18 critical role/permission rules (`docs/ROLE_PERMISSION_MANAGEMENT_RULES_ADDENDUM.md`) | Users & roles story 9 (`ROLE_CUSTOM_MANAGE`) directly; binding design input to Foundation item 7 (71-role/280-action model) | Foundation item 7's data model must satisfy all 18 rules (ownership hierarchy, lifecycle states, no hard delete, self-elevation ban, etc.) before any `ROLE_*` story is accepted | None yet — Foundation item 7 not started | **Documentation only — no code** |
+
+---
+
+### B. Implementation Gap Register (this round's items only)
+
+| Area | Already implemented & verified | Partially implemented | Not implemented | Blocked by dependency | Deferred by PO decision |
+|---|---|---|---|---|---|
+| Tenant-level RLS | ✅ `app.tenant_id` GUC via `TenantRoutingDataSource` | | | | |
+| Institution-level RLS (OD-03) | | | ✅ app-side wiring | blocked on Foundation item 5 brief approval | |
+| SQL bundle + DB tests (OD-01) | ✅ 97/97 PASS, re-verified live 2026-11-04 | | | | |
+| Keycloak identity linkage (OD-10/OD-80) | ✅ realm resolution, `UserIdentityLink` | ✅ two-step login, per-role-type login rules not built | | | |
+| Audit append-only + full taxonomy (OD-09) | | ✅ basic audit log exists (5 event types) | ✅ append-only trigger, correlation id, remaining event types | blocked on Foundation item 7 (need a role to log `activeRole` against) | |
+| `USER_CREATE` / student creation (OD-134) | | | ✅ endpoint + action evaluator | blocked on Foundation item 7 | |
+| Role-template update propagation (OD-62) | | | | | ✅ deferred until `ROLE_CUSTOM_MANAGE` exists |
+| Role/Permission Management Rules (SOURCE-GAP) | | | ✅ no code yet | blocked on Foundation item 7 brief | |
+
+**Explicitly not marking anything "complete" on the basis of documentation alone** — per
+governance restriction #7, every "implemented" status above is backed by either a passing test
+run shown in this conversation or an explicit "not implemented" where no such evidence exists.
+
+---
+
+### C. Epic/Sprint planning impact
+
+No change to the approved Sprint 1 scope (67 stories, 4 epics) is made here — per governance
+restriction, planning changes are recommended separately, not applied silently. What this round's
+decisions do is:
+
+1. **Unblock** Foundation item 5 (tenant/institution context) to proceed to its implementation
+   brief, now that OD-03 is approved.
+2. **Unblock** Foundation item 9 (audit) to be scoped, now that OD-09 is approved — recommended to
+   sequence after Foundation item 7 (role model), not before, since audit's `activeRole`/`scope`
+   fields need a role to log against (see gap register above). This is a sequencing
+   recommendation, not a scope change.
+3. **Add a binding design constraint** to Foundation item 7 (the 18 rules in
+   `docs/ROLE_PERMISSION_MANAGEMENT_RULES_ADDENDUM.md`) — no story count change, but Foundation
+   item 7's acceptance criteria now explicitly include satisfying those 18 rules.
+4. **Fix the action code** for Users & roles story 2 (`USER_CREATE`, not a new `STUDENT_CREATE`) —
+   no scope change, just removes an ambiguity the story list already left open.
+5. **Confirm no new work** from OD-62 (deferred) or OD-01 (already satisfied).
+
+No stories are added, removed, or resequenced beyond the sequencing note in (2) above.

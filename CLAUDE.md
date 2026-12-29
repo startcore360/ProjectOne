@@ -28,9 +28,9 @@ don't silently resolve those if asked for exact figures; cite them as open discr
 Implementation is governed by two master completion plans and their corresponding autonomous agent execution prompt suites:
 
 ### 1. SaaS Platform Control Plane
-- **Master Plan:** [`docs/PLATFORM_COMPLETION_PLAN.md`](file:///c:/Users/manoj.gowda/Documents/Personal%20project/docs/PLATFORM_COMPLETION_PLAN.md) (Epics E0–E11, 98.5% Complete)
+- **Master Plan:** [`docs/PLATFORM_COMPLETION_PLAN.md`](file:///c:/Users/manoj.gowda/Documents/Personal%20project/docs/PLATFORM_COMPLETION_PLAN.md) (Epics E0–E11; progress is in the tracker)
 - **Platform Agent Prompts:** `A1` to `A8` are finished and were deleted on 2026-12-02 (still in git history).
-- **Open items and decisions (one file):** [`docs/OPEN_ITEMS_AND_DECISIONS.md`](file:///c:/Users/manoj.gowda/Documents/Personal%20project/docs/OPEN_ITEMS_AND_DECISIONS.md) — decisions from deleted reports plus all incomplete work from chunks C0–C19
+- **Project tracker (the only one):** [`PROJECT_TRACKER.md`](file:///c:/Users/manoj.gowda/Documents/Personal%20project/PROJECT_TRACKER.md) — progress, open work, retests, decisions and go-live items. Add new work there; do not create another tracker
 
 ### 2. Tenant Application (Educational ERP)
 - **Master Plan:** [`docs/TENANT_COMPLETION_PLAN.md`](file:///c:/Users/manoj.gowda/Documents/Personal%20project/docs/TENANT_COMPLETION_PLAN.md) (All 21 Phase 1 Modules, 236 Actions, 48 Approval Processes, 71 Roles)
@@ -426,13 +426,15 @@ Frontend gotchas:
 
 ### Which docs to trust
 
-- **Current**: `LOCAL_DEV.md`; `docs/GOVERNANCE_DECISION_LOG.md`, which overrides the original
-  governance register for decisions dated after it (e.g. OD-03, OD-10, OD-80 approved 2026-11-04);
-  `docs/ROLE_PERMISSION_MANAGEMENT_RULES_ADDENDUM.md`, the "Addendum rule N" cited in code comments;
-  `docs/REQUIREMENTS_TRACEABILITY_AND_GAP_UPDATE.md`.
+- **Current**: `LOCAL_DEV.md`; `docs/GOVERNANCE_DECISION_LOG.md`, **the only file for decisions
+  already made** (add new ones there, nowhere else). It overrides the original governance register
+  for decisions dated after it. Its annexes hold the former rule files: A top post authority,
+  B standalone school hierarchy, C standalone college hierarchy, D the "Addendum rule N" cited in
+  code comments, E the 4 Nov traceability update. Decisions still needed are in
+  `PROJECT_TRACKER.md` section 6.
 - **Partly stale, so check against the code**: `api/README.md` (H2 in dev, old feature packages)
   and `docs/CI_CD_ENGINEERING_STANDARD.md` §3 (says the SQL bundle isn't committed).
-- **Everything still open** (decisions, missing features, testing, old audit findings):
-  `docs/OPEN_ITEMS_AND_DECISIONS.md`.
+- **Progress and everything still open** (decisions, missing features, testing, audit findings):
+  `PROJECT_TRACKER.md`.
 - Source files carry long WHAT/HOW/WHY class comments that record real decisions. Read them before
   changing `tenant/`, `rbac/` or `config/`.

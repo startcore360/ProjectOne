@@ -36,7 +36,7 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * WHY in memory and not in Postgres like {@link RateLimitService}: this check runs on every request, so a
  * database round trip here would turn a request flood into a database flood. The trade-off is that each API
- * instance counts on its own; with several instances, move the counters to Redis (OPEN_ITEMS_AND_DECISIONS).
+ * instance counts on its own; with several instances, move the counters to Redis (PROJECT_TRACKER.md).
  * The numbers come from configuration because OD-77 (the real limits) is still open.
  *
  * WHY the client IP is resolved here instead of server.forward-headers-strategy: that setting also makes Tomcat
