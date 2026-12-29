@@ -1,7 +1,7 @@
 # EDU 360 Project Tracker
 
 **This is the only tracker.** Progress, features, open work, bugs, retests, decisions and go-live items are all here.
-**Last updated:** 2026-12-29 | **Branch:** `manoj_feature` @ `da2daa26d`
+**Last updated:** 2026-12-29 | **Branch:** `manoj_feature` @ `25c8282a4`
 
 It replaces these files, removed on 2026-12-29. Their full text is in git at commit `da2daa26d`:
 `PHASE1_PROGRESS_CHECKLIST.md`, `TODO_CHECKLIST.md`, and in `docs/`: `OPEN_ITEMS_AND_DECISIONS.md`,
@@ -609,6 +609,7 @@ Status on 29 December. **Confirmed** means the fault was read in the code twice.
 
 **Serious**
 - [ ] NB-3 (confirmed) **Some approvals go to a role called "Principal", which does not exist.** The real codes are `SCHOOL_PRINCIPAL` and `PRINCIPAL_COLLEGE`. Affects result withdrawal in standalone or external colleges (`ResultPublicationService.java:420`), and bulk attendance and student changes in institutions under a university (`AttendanceBulkUploadService.java:191`, `StudentDirectoryService.java:313`). Try it live to see the effect.
+- [ ] NB-14 (found 29 Dec, read in the code, not tried live) **A Controller of Examinations who is given the whole university is refused on exam and result actions in its colleges.** The check asks for one college, and only owner posts pass it (`PermissionEvaluatorService.java`, `topPostCovers`). A Controller assigned to one college is not affected. Being fixed in batch 2, without giving any role new rights.
 - [ ] NB-10 old library fines already marked paid at the library may still show as unpaid on the student's fee account. Needs a decision on old records.
 - [ ] DASH-8 Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
 - [ ] AUTH-C01 (confirmed) changing a password does not end the user's other sessions. `AuthService.java`, `changeTenantPassword`.
