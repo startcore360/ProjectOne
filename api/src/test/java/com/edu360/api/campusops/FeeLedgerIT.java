@@ -84,8 +84,6 @@ class FeeLedgerIT {
 
         jdbc.queryForList("SELECT set_config('app.tenant_id',?,true),set_config('app.institution_scope','LIST',true),set_config('app.institution_ids',?,true)",
                 tenant.toString(), school.toString());
-        // Not in the reference data yet: without this row the waiver request itself is refused by a foreign key.
-        jdbc.update("INSERT INTO ref.approval_process(process_code,process_name,subject_type,allows_bulk,allows_delegation,source_ref) VALUES ('LIBRARY_FINE_WAIVER','Library fine waiver','LIBRARY_FINE_WAIVER',false,false,'test') ON CONFLICT DO NOTHING");
         jdbc.update("INSERT INTO app.tenant_local(tenant_id,tenant_type) VALUES (?,'STANDALONE_SCHOOL')", tenant);
         for (UUID account : List.of(staff, approver)) {
             jdbc.update("INSERT INTO app.user_account(tenant_id,user_account_id,user_type,display_name,email,status,created_by,updated_by) VALUES (?,?,'STAFF','Staff',?,'ACTIVE',?,?)",
@@ -345,12 +343,16 @@ class FeeLedgerIT {
     }
 
     private void approveWaiver(UUID fine) {
-        UUID waiver = UUID.randomUUID();
-        asOwner();
-        UUID approval = approval("LIBRARY_FINE_WAIVER", waiver);
-        jdbc.update("INSERT INTO app.library_fine_waiver(id,tenant_id,institution_id,fine_id,approval_request_id,requested_by_user_id,reason,status) VALUES (?,?,?,?,?,?,'The library was closed','PENDING')",
-                waiver, tenant, school, fine, approval, staff);
-        asApplication();
+        // The real request of the library, as the application: before SQL 171 it was refused by a foreign key (NB-12).
+        com.edu360.api.tenant.TenantContext.set(tenant, null, null, "LIST", java.util.Set.of(school), "SCHOOL_ACCOUNTANT", null);
+        UUID approval;
+        try {
+            approval = (UUID) campus.requestLibraryFineWaiver(tenant, user, school, fine, "The library was closed").get("approvalRequestId");
+        } finally {
+            com.edu360.api.tenant.TenantContext.clear();
+        }
+        assertThat(jdbc.queryForObject("SELECT approver_role_code FROM app.approval_step WHERE approval_request_id=?", String.class, approval)).isEqualTo("MANAGEMENT");
+        UUID waiver = jdbc.queryForObject("SELECT id FROM app.library_fine_waiver WHERE approval_request_id=?", UUID.class, approval);
         ApprovalRequest request = ApprovalRequest.builder().id(new ApprovalRequestId(tenant, approval)).institutionId(school)
                 .processCode("LIBRARY_FINE_WAIVER").subjectType("LIBRARY_FINE_WAIVER").subjectId(waiver).build();
         new LibraryFineWaiverApprovalOutcomeHandler(jdbc, mock(AuditLogService.class), port).apply(tenant, request, true, approver);

@@ -25,10 +25,13 @@ public class StaffPayoutBankApprovalOutcomeHandler implements ApprovalOutcomeHan
     @Override
     @Transactional
     public void apply(UUID tenantId,ApprovalRequest approval,boolean approved,UUID actorUserId) {
+        // The request row is append-only and the application may not lock it (FOR UPDATE needs the UPDATE right), so two
+        // decisions at the same moment wait on this lock instead. The unique decision per request is the last guard.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text", "STAFF_BANK_CHANGE:"+tenantId+":"+approval.getSubjectId());
         BankRevision revision=jdbc.query("""
                 SELECT staff_payout_bank_revision_id,institution_id,approval_request_id,created_by
                   FROM app.staff_payout_bank_revision
-                 WHERE tenant_id=? AND staff_payout_bank_revision_id=? FOR UPDATE
+                 WHERE tenant_id=? AND staff_payout_bank_revision_id=?
                 """,rs->rs.next()?new BankRevision(rs.getObject("staff_payout_bank_revision_id",UUID.class),
                     rs.getObject("institution_id",UUID.class),rs.getObject("approval_request_id",UUID.class),
                     rs.getObject("created_by",UUID.class)):null,tenantId,approval.getSubjectId());

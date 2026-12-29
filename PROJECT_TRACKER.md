@@ -134,7 +134,8 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | Frontend tests, after the fixes | 29 Dec | **Passed.** 1,792 tests, 0 failed |
 | Fee and library fixes: backend unit tests | 29 Dec | **Passed.** 2,727 tests, 0 failed, 3 skipped. The ID card speed test passed this time |
 | Fee and library fixes: frontend tests, type check, lint, build | 29 Dec | **Passed.** 1,794 tests, 0 failed |
-| Database bundle (`sql/run_all.sh`) with SQL 169 | 29 Dec | **Passed.** 212 checks, on a throwaway Postgres 16 |
+| Database bundle (`sql/run_all.sh`) with SQL 169 and 171 | 29 Dec | **Passed.** 212 checks, on a throwaway Postgres 16 |
+| Staff approvals on a real database (`StaffApprovalDecisionIT`) | 29 Dec | **Passed.** 3 of 3. The same test fails on the old code |
 | Fee ledger test on a real database (`FeeLedgerIT`) | 29 Dec | **Passed.** 7 of 7, with the app's own database user |
 | Older database tests | 29 Dec | 2 fail: `LibraryOverdueFineIT` (its test data has no tenant) and `DispatchWorkerIT` (cause not found). Not checked without the fixes |
 | Tenant separation tests (`*IT`) | not run on 29 Dec | The normal build does not run them |
@@ -606,8 +607,6 @@ Status on 29 December. **Confirmed** means the fault was read in the code twice.
 
 **Serious**
 - [ ] NB-3 (confirmed) **Some approvals go to a role called "Principal", which does not exist.** The real codes are `SCHOOL_PRINCIPAL` and `PRINCIPAL_COLLEGE`. Affects result withdrawal in standalone or external colleges (`ResultPublicationService.java:420`), and bulk attendance and student changes in institutions under a university (`AttendanceBulkUploadService.java:191`, `StudentDirectoryService.java:313`). Try it live to see the effect.
-- [ ] NB-12 (confirmed on a real database, 29 Dec) **asking for a library fine waiver always fails.** The approval type `LIBRARY_FINE_WAIVER` is missing from the database list, so the request is refused. Needs one small database change. Waiting for the user.
-- [ ] NB-13 (confirmed on 29 Dec from the database rights and the code; not tried on screen) **approving a staff attendance correction or a staff bank account change fails.** Same cause as NB-9: the code locks a row that the app's database user may not lock. `StaffAttendanceCorrectionOutcomeHandler.java:44`, `StaffPayoutBankApprovalOutcomeHandler.java:31`. Waiting for the user.
 - [ ] NB-10 old library fines already marked paid at the library may still show as unpaid on the student's fee account. Needs a decision on old records.
 - [ ] DASH-8 Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
 - [ ] AUTH-C01 (confirmed) changing a password does not end the user's other sessions. `AuthService.java`, `changeTenantPassword`.
@@ -679,11 +678,13 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 ### 4.1 Live checks by the team
 - [ ] NB-1 (fixed 29 Dec) tenant settings: open one school, make the next one fail to load. Save must stay off, with "Try again".
 - [ ] NB-2 (fixed 29 Dec) Data Protection window: switch schools. No request of the first school may show.
-- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
+- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 and 171). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
 - [ ] LEDGER-1 (fixed 29 Dec) give fees to a student: the fee ledger shows the charges. Give them again: nothing is added. In a locked month the whole step is refused with a message. Old students' balances stay too low, because old records are not changed (UD-41).
 - [ ] Hall tickets (UD-42, 29 Dec): a student with an overdue fee gets no ticket. A student whose next instalment is not yet due gets one. **In practice overdue fees now hold tickets; before, they never did.**
 - [ ] NB-8 (fixed 29 Dec) return a late book: it always works. The fine goes to the fee account, or stays in the library with the reason.
-- [ ] NB-9 (fixed 29 Dec) cancel a transport seat that has a fee: the charge is taken back. The fine waiver part waits for NB-12.
+- [ ] NB-9 (fixed 29 Dec) cancel a transport seat that has a fee: the charge is taken back.
+- [ ] NB-12 (fixed 29 Dec, SQL 171) ask for a library fine waiver, then approve it: the fine and its fee charge are taken off. It goes to the same approvers as a fee discount (Management first). Principal approvals did not change.
+- [ ] NB-13 (fixed 29 Dec) approve and reject a staff attendance correction and a staff bank account change. Both failed before. Nobody can approve their own.
 - [ ] NB-4, NB-11 (fixed 29 Dec) the fine shows as "Library fine" on Collect fees. After payment there it closes in the library.
 - [ ] NOTIF-1 a click opens the right item, the count goes down, desktop alert works, the icon turns alerts on and off.
 - [ ] MFA-SW-2 turn two-step login off, then sign in to the platform and one school with only a password.

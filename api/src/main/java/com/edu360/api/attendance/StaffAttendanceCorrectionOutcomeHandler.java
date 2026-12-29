@@ -37,11 +37,14 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
     @Override
     @Transactional
     public void apply(UUID tenantId, ApprovalRequest approval, boolean approved, UUID actorUserId) {
+        // The request row is append-only and the application may not lock it (FOR UPDATE needs the UPDATE right), so two
+        // decisions at the same moment wait on this lock instead. The unique decision per request is the last guard.
+        jdbc.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))::text", "STAFF_ATTENDANCE_CORRECTION:" + tenantId + ":" + approval.getSubjectId());
         Correction request = jdbc.query("""
             SELECT correction_request_id,institution_id,staff_user_id,attendance_date,
                    requested_check_in_at,requested_check_out_at,requested_by,approval_request_id
               FROM app.staff_attendance_correction_request
-             WHERE tenant_id=? AND correction_request_id=? FOR UPDATE
+             WHERE tenant_id=? AND correction_request_id=?
             """, rs -> rs.next() ? new Correction(rs.getObject("correction_request_id", UUID.class),
                     rs.getObject("institution_id", UUID.class), rs.getObject("staff_user_id", UUID.class),
                     rs.getDate("attendance_date").toLocalDate(),
@@ -59,6 +62,12 @@ public class StaffAttendanceCorrectionOutcomeHandler implements ApprovalOutcomeH
                     "The approval request does not match the attendance correction institution and reference.");
         }
         assertNotSelfApprover(request.requestedBy(), actorUserId);
+        if (Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM app.staff_attendance_correction_decision WHERE tenant_id=? AND correction_request_id=?)
+                """, Boolean.class, tenantId, request.id()))) {
+            throw new BusinessRuleViolationException("ATTENDANCE_CORRECTION_ALREADY_DECIDED",
+                    "This attendance correction already has a decision. Refresh the page to see it.");
+        }
         String decision = approved ? "APPROVED" : "REJECTED";
         jdbc.update("""
             INSERT INTO app.staff_attendance_correction_decision
