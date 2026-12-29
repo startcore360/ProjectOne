@@ -22,7 +22,7 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 | Part | What is in it |
 |---|---|
 | Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
-| Part 2 | User decisions of December 2026 (UD-01 to UD-51), and older ones from November |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-58), and older ones from November |
 | Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
 | Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
 | Annex A to E | Full text of five rule files that were separate before |
@@ -616,6 +616,13 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-49 | 29 Dec | Who publishes results in a university's colleges (NB-16) | Chosen for each college: the College Admin (the default, as today) or the Controller of Examinations. Nothing changes until someone chooses |
 | UD-50 | 29 Dec | Standalone college without a Principal (NB-17) | Management, else the Governing Body Approver, decides college marks and result withdrawal. With a Principal in place nothing changes (UD-46, UD-47) |
 | UD-51 | 29 Dec | University exams | Get a "Publish" step. Students and parents see the dates only after it |
+| UD-52 | 29 Dec | Unpaid leave (LV-10, NB-20) | HR Manager or School Admin confirms unpaid days after the leave is approved. Payroll cannot be approved until they are confirmed. Approving leave no longer confirms them. Leave already approved and payroll already made do not change |
+| UD-53 | 29 Dec | Sandwich rule (LV-08) | Staff only, off by default, set by each institution. Counts the off days between two leave days in one request. New requests only |
+| UD-54 | 29 Dec | Medical papers on student leave | Opened only by the approver and the College or School Admin, and every view is recorded. Others on the student leave list see only dates and status |
+| UD-55 | 29 Dec | Substitute teacher | For one subject and chosen dates, even one day. The class teacher's daily register can be covered too |
+| UD-56 | 29 Dec | Risk alerts | No alerts on the first calculation. After that, only when the level changes (RK-04) |
+| UD-57 | 29 Dec | Risk remarks | Families see a teacher's remark only if the teacher ticks "Share with family". Differs from D1 §7.7, which always shows them |
+| UD-58 | 29 Dec | A university college's own exams (NB-18) | The College Admin gets a "Publish" step. Students and parents see the dates only after it. Standalone schools and colleges keep their approval |
 
 ### Product Owner decisions, 7 November 2026
 
