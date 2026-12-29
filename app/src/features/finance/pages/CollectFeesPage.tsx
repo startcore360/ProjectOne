@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { Link } from "react-router-dom";
 import api from "../../../services/axios";
 import {
+  Badge,
   Button,
   CheckboxField,
   DataTable,
@@ -34,6 +35,8 @@ type Invoice = {
   paidAmount: number;
   outstandingAmount: number;
   status: string;
+  /** True when this row is a late book fine and not a part of the school fees. */
+  libraryFine?: boolean;
 };
 
 const money = (value: number) =>
@@ -243,7 +246,7 @@ export default function CollectFeesPage() {
                   <CheckboxField
                     id={`pay-${row.invoiceId}`}
                     label=""
-                    aria-label={`Pay instalment ${row.installmentNumber}`}
+                    aria-label={`Pay instalment ${row.installmentNumber}${row.libraryFine ? ", library fine" : ""}`}
                     checked={Boolean(selected[row.invoiceId])}
                     disabled={!payable(row)}
                     onChange={(e) =>
@@ -251,7 +254,9 @@ export default function CollectFeesPage() {
                     }
                   />
                 </td>
-                <td>#{row.installmentNumber}</td>
+                <td>
+                  #{row.installmentNumber} {row.libraryFine && <Badge tone="info">Library fine</Badge>}
+                </td>
                 <td>{formatDay(row.dueDate)}</td>
                 <td>{money(row.netDue)}</td>
                 <td>

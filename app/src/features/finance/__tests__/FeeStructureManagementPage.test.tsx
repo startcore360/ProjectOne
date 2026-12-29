@@ -132,6 +132,25 @@ describe("FeeStructureManagementPage", () => {
     });
   });
 
+  it("adds a fee item with the chosen type, and a school fee when no type is chosen", async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
+    await openNew(user);
+    await user.type(await screen.findByLabelText("Add your own fee item"), "Library fine");
+    await user.selectOptions(screen.getByLabelText("Type"), "Library");
+    expect(screen.getByText(/Fines for late books go to the student's fee account/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-heads", {
+      institutionId: "internal-school-id", name: "Library fine", category: "LIBRARY",
+    }));
+    await waitFor(() => expect(screen.getByLabelText("Type")).toHaveValue("ACADEMIC"));
+    await user.type(screen.getByLabelText("Add your own fee item"), "Sports");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-heads", {
+      institutionId: "internal-school-id", name: "Sports", category: "ACADEMIC",
+    }));
+  });
+
   it("lets a college set fees by programme year or by semester", async () => {
     const college = { institutionId: "internal-college-id", name: "North College", institutionType: "COLLEGE" };
     const collegeSetup = {

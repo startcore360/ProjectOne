@@ -128,7 +128,7 @@ public class FeeSetupService {
         authorize(actor, tenantId, institutionId, "FEE_POLICY_SET");
         String name = cleanName(request.name(), 100, "Fee head");
         String category = request.category() == null || request.category().isBlank() ? "ACADEMIC" : request.category().trim().toUpperCase();
-        if (!List.of("ACADEMIC", "HOSTEL", "MESS", "TRANSPORT", "APPLICATION", "OTHER").contains(category)) {
+        if (!List.of("ACADEMIC", "HOSTEL", "MESS", "TRANSPORT", "LIBRARY", "APPLICATION", "OTHER").contains(category)) {
             throw new BusinessRuleViolationException("FEE_HEAD_CATEGORY_INVALID", "Choose a valid fee-head category.");
         }
         Integer exists = jdbc.queryForObject("""

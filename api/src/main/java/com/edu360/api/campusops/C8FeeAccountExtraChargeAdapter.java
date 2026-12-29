@@ -38,6 +38,12 @@ public final class C8FeeAccountExtraChargeAdapter implements CampusOperationsSer
     }
 
     @Override
+    public FeeAssignmentService.LibraryFinePosting postLibraryFine(UUID tenantId, UUID institutionId,
+            UUID studentProfileId, BigDecimal amount, UUID fineId, UUID actorUserId) {
+        return fees.postLibraryFine(tenantId, institutionId, studentProfileId, amount, fineId, actorUserId);
+    }
+
+    @Override
     public void postExtraCharge(UUID tenantId, UUID institutionId, UUID studentProfileId,
             BigDecimal amount, String feeStructureReference, String sourceType,
             UUID sourceId, UUID actorUserId) {

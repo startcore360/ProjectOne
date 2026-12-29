@@ -217,7 +217,12 @@ public class FeeReadService {
                    v.base_amount AS "baseAmount", v.concession_amount AS "concessionAmount",
                    v.scholarship_amount AS "scholarshipAmount", v.late_fee_amount AS "lateFeeAmount",
                    v.paid_amount AS "paidAmount", v.net_due AS "netDue",
-                   v.outstanding_amount AS "outstandingAmount", v.status
+                   v.outstanding_amount AS "outstandingAmount", v.status,
+                   EXISTS (SELECT 1 FROM app.ledger_entry le
+                            WHERE le.tenant_id=v.tenant_id AND le.student_installment_id=v.invoice_id
+                              AND le.entry_type='CHARGE'
+                              AND (le.narrative='Library fine charge'
+                                   OR le.narrative LIKE 'C16_EXTRA_CHARGE:LIBRARY_FINE:%')) AS "libraryFine"
               FROM app.v_fee_invoice v
               JOIN app.student_profile sp
                 ON sp.tenant_id=v.tenant_id AND sp.student_profile_id=v.student_profile_id

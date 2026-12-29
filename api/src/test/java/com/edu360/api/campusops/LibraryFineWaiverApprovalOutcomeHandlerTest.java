@@ -41,6 +41,8 @@ class LibraryFineWaiverApprovalOutcomeHandlerTest {
         LibraryFineWaiverApprovalOutcomeHandler handler=new LibraryFineWaiverApprovalOutcomeHandler(jdbc,audit,fees);
         UUID tenant=UUID.randomUUID(),institution=UUID.randomUUID(),waiver=UUID.randomUUID();
         UUID fine=UUID.randomUUID(),requester=UUID.randomUUID(),approver=UUID.randomUUID(),approvalId=UUID.randomUUID();
+        when(fees.linkedInstallments(tenant,"LIBRARY_FINE",java.util.List.of(fine))).thenReturn(
+                Map.of(fine,new CampusOperationsService.LinkedInstallment(UUID.randomUUID(),"UNPAID")));
         ApprovalRequest request=request(waiver,approvalId);
         doAnswer(invocation -> {
             String sql=invocation.getArgument(0);

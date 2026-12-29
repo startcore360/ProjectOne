@@ -605,7 +605,7 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-38 | 26 Dec | School logo | School or College Admin sets it (TPA-28) |
 | UD-39 | 26 Dec | Teachers, guardians and homework | Who sees guardians, who a teacher may write to, own marks only, homework alerts to parents (TPA-29) |
 | UD-40 | 29 Dec | Library fines (NB-4) | A student fine on the fee account is collected by the Accountant or School Admin on the fee screens, not at the library. The library fine then becomes paid by itself. Staff fines and fines not on a fee account stay with the library |
-| UD-41 | 29 Dec | Fee ledger (LEDGER-1) | Use the safest method: post charges for new fee assignments only. Old records are not changed. **Not built yet:** it would hold hall tickets, see LEDGER-1 in `PROJECT_TRACKER.md` |
+| UD-41 | 29 Dec | Fee ledger (LEDGER-1) | Use the safest method: post charges for new fee assignments only. Old records are not changed. Built on 29 Dec together with UD-42 |
 | UD-42 | 29 Dec | Hall tickets and fees (LEDGER-1, OD-51) | Hold a hall ticket for fees only when fees are overdue, the same rule as report cards (UD-05). After that, new fee assignments post their charges to the ledger |
 | UD-43 | 29 Dec | Library fee type (NB-8) | Allow a LIBRARY fee type in the database, so a student's library fine can go on the fee account |
 | UD-44 | 29 Dec | Half-built features (PART-1) | Finish them in 9 batches (52 counted when this was approved). Show the exact plan and wait for a yes before each batch. Commit locally after each batch |

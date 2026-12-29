@@ -132,7 +132,11 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | Backend unit tests, after the fixes | 29 Dec | 2,708 tests, **1 failed**, 3 skipped. The failure is the ID card speed test (64 seconds, limit 60). The code without the fixes also fails it on this computer (60.7 seconds) |
 | Frontend type check and lint | 29 Dec, today's code | **Passed** |
 | Frontend tests, after the fixes | 29 Dec | **Passed.** 1,792 tests, 0 failed |
-| Database bundle (`sql/run_all.sh`) | not run on 29 Dec | `sql/run_results.txt` holds only a heading, so there is no saved proof |
+| Fee and library fixes: backend unit tests | 29 Dec | **Passed.** 2,727 tests, 0 failed, 3 skipped. The ID card speed test passed this time |
+| Fee and library fixes: frontend tests, type check, lint, build | 29 Dec | **Passed.** 1,794 tests, 0 failed |
+| Database bundle (`sql/run_all.sh`) with SQL 169 | 29 Dec | **Passed.** 212 checks, on a throwaway Postgres 16 |
+| Fee ledger test on a real database (`FeeLedgerIT`) | 29 Dec | **Passed.** 7 of 7, with the app's own database user |
+| Older database tests | 29 Dec | 2 fail: `LibraryOverdueFineIT` (its test data has no tenant) and `DispatchWorkerIT` (cause not found). Not checked without the fixes |
 | Tenant separation tests (`*IT`) | not run on 29 Dec | The normal build does not run them |
 
 ---
@@ -593,7 +597,7 @@ Reporting a community post is already built early (section 11.1).
 - [ ] COL-S3 college marks approval: Faculty, HOD, Principal, then College Admin publishes. Examiner optional. Today "send for approval" refuses colleges.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
-- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec. Starts after the current bug fixes are committed.
+- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec. Being built since 29 Dec.
 - [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
 - [ ] Features marked "Not built" in section 2.
 
@@ -602,11 +606,9 @@ Status on 29 December. **Confirmed** means the fault was read in the code twice.
 
 **Serious**
 - [ ] NB-3 (confirmed) **Some approvals go to a role called "Principal", which does not exist.** The real codes are `SCHOOL_PRINCIPAL` and `PRINCIPAL_COLLEGE`. Affects result withdrawal in standalone or external colleges (`ResultPublicationService.java:420`), and bulk attendance and student changes in institutions under a university (`AttendanceBulkUploadService.java:191`, `StudentDirectoryService.java:313`). Try it live to see the effect.
-- [ ] LEDGER-1 (confirmed) assigning a fee posts no charge to the fee ledger. **Decided on 29 Dec (UD-42), being fixed.** The hall ticket check (`v_student_dues_flag`) reads the ledger balance. Posting charges would mark every student with any unpaid instalment as "has dues" and hold the ticket, even when nothing is overdue.
-- [ ] NB-8 (confirmed) **a late book return by a student fails.** The code needs a fee head of type LIBRARY, but the database does not allow that type. The return is undone and the book stays issued. Found on 29 Dec. **Decided (UD-43), being fixed.**
-- [ ] NB-9 (confirmed) **cancelling a fee charge fails.** The code locks ledger rows, but the app's database user may only read and add them. Affects approving a waiver for a fine on the fee account, and cancelling a transport seat that has a fee. `FeeAssignmentService.postReversalCredit`. **Approved on 29 Dec, being fixed.**
+- [ ] NB-12 (confirmed on a real database, 29 Dec) **asking for a library fine waiver always fails.** The approval type `LIBRARY_FINE_WAIVER` is missing from the database list, so the request is refused. Needs one small database change. Waiting for the user.
+- [ ] NB-13 (confirmed on a real database, 29 Dec) **approving a staff attendance correction or a staff bank account change fails.** Same cause as NB-9: the code locks a row that the app's database user may not lock. `StaffAttendanceCorrectionOutcomeHandler.java:44`, `StaffPayoutBankApprovalOutcomeHandler.java:31`. Waiting for the user.
 - [ ] NB-10 old library fines already marked paid at the library may still show as unpaid on the student's fee account. Needs a decision on old records.
-- [ ] NB-11 the Collect fees page does not say that a row is a library fine. It shows only a number.
 - [ ] DASH-8 Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
 - [ ] AUTH-C01 (confirmed) changing a password does not end the user's other sessions. `AuthService.java`, `changeTenantPassword`.
 - [ ] API-SEC-001 any platform user who can see reports, including the Support Manager, can see a school's billed total. `PlatformReportController.java:196`.
@@ -677,7 +679,12 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 ### 4.1 Live checks by the team
 - [ ] NB-1 (fixed 29 Dec) tenant settings: open one school, make the next one fail to load. Save must stay off, with "Try again".
 - [ ] NB-2 (fixed 29 Dec) Data Protection window: switch schools. No request of the first school may show.
-- [ ] NB-4 (fixed 29 Dec) library fine on a fee account: the library shows "Ask the Accountant or School Admin"; after payment on Collect fees the fine closes. **Can be checked only after NB-8 is fixed**, because no new student fine reaches the fee account today.
+- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
+- [ ] LEDGER-1 (fixed 29 Dec) give fees to a student: the fee ledger shows the charges. Give them again: nothing is added. In a locked month the whole step is refused with a message. Old students' balances stay too low, because old records are not changed (UD-41).
+- [ ] Hall tickets (UD-42, 29 Dec): a student with an overdue fee gets no ticket. A student whose next instalment is not yet due gets one. **In practice overdue fees now hold tickets; before, they never did.**
+- [ ] NB-8 (fixed 29 Dec) return a late book: it always works. The fine goes to the fee account, or stays in the library with the reason.
+- [ ] NB-9 (fixed 29 Dec) cancel a transport seat that has a fee: the charge is taken back. The fine waiver part waits for NB-12.
+- [ ] NB-4, NB-11 (fixed 29 Dec) the fine shows as "Library fine" on Collect fees. After payment there it closes in the library.
 - [ ] NOTIF-1 a click opens the right item, the count goes down, desktop alert works, the icon turns alerts on and off.
 - [ ] MFA-SW-2 turn two-step login off, then sign in to the platform and one school with only a password.
 - [ ] SETUP-4 sign in several times. Nothing may be blocked.

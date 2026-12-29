@@ -911,9 +911,11 @@ public class ExaminationService {
             }
             if(eligible && Boolean.TRUE.equals(policy.get("fee_check_enabled"))) {
                 try {
-                    Boolean hasDues=jdbc.queryForObject("SELECT has_dues FROM app.v_student_dues_flag WHERE tenant_id=? AND student_profile_id=?",Boolean.class,tenantId,studentId);
-                    if(hasDues==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
-                    else if(hasDues) {eligible=false;reason="FEE_DUES";}
+                    // UD-42: only overdue fees hold a ticket, the same rule as report cards. fn_fee_balance answers 0 when there
+                    // is no fee account, so the account row is read too: no account gives no row, and the ticket is withheld.
+                    Boolean overdue=jdbc.queryForObject("SELECT app.fn_fee_balance(a.tenant_id,a.student_profile_id)>0 FROM app.student_fee_account a WHERE a.tenant_id=? AND a.student_profile_id=?",Boolean.class,tenantId,studentId);
+                    if(overdue==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                    else if(overdue) {eligible=false;reason="FEE_DUES";}
                 } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
                     eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
                 } catch(DataAccessException ex) {

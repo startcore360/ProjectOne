@@ -201,6 +201,9 @@ public class CampusOperationsService {
     public interface FeeAccountExtraChargePort {
         void postExtraCharge(UUID tenantId,UUID institutionId,UUID studentProfileId,BigDecimal amount,
                 String feeStructureReference,String sourceType,UUID sourceId,UUID actorUserId);
+        /** Puts a student's fine on the fee account, or answers why it stays with the library. Missing fee setup never throws. */
+        com.edu360.api.finance.FeeAssignmentService.LibraryFinePosting postLibraryFine(UUID tenantId,UUID institutionId,
+                UUID studentProfileId,BigDecimal amount,UUID fineId,UUID actorUserId);
         boolean postReversalCredit(UUID tenantId,String sourceType,UUID sourceId,UUID referenceId,UUID actorUserId);
         /** The fee installment of each source record that has one. Records without a fee charge are left out. */
         Map<UUID,LinkedInstallment> linkedInstallments(UUID tenantId,String sourceType,java.util.Collection<UUID> sourceIds);
@@ -1110,18 +1113,24 @@ public class CampusOperationsService {
             if ("STUDENT".equals(row.get("borrower_role"))) {
                 // The fine goes to the student's fee account through the student record (148); old rows fall back to the account.
                 UUID studentProfileId=(UUID)row.get("borrower_student_profile_id");
-                if(studentProfileId==null) studentProfileId=jdbc.queryForObject("""
+                if(studentProfileId==null) studentProfileId=jdbc.query("""
                     SELECT student_profile_id FROM app.student_profile
                      WHERE tenant_id=? AND institution_id=? AND user_account_id=?
-                    """,UUID.class,tenant,institution,row.get("borrower_user_id"));
+                    """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,row.get("borrower_user_id"));
                 if(feeAccountExtraChargePort==null) {
                     feePostingStatus="PENDING_C8_ADAPTER";
                     message += " It has not been added to the student's fee account because fee-account posting is not configured. Connect fee-account posting in Settings, or contact EDU 360 support from the Support page.";
                 } else {
-                    feeAccountExtraChargePort.postExtraCharge(tenant,institution,studentProfileId,fine,
-                            "LIBRARY","LIBRARY_FINE",fineId,p.userAccountId());
-                    feePostingStatus="POSTED";
-                    message += " The fine was added to the student's fee account through the fee-account service.";
+                    // UD-43: a missing fee setup never stops a return. The fine then stays with the library.
+                    String kept=studentProfileId==null ? "the student record was not found"
+                        : keptInLibraryReason(feeAccountExtraChargePort.postLibraryFine(tenant,institution,studentProfileId,fine,fineId,p.userAccountId()));
+                    if(kept==null) {
+                        feePostingStatus="POSTED";
+                        message += " The fine was added to the student's fee account through the fee-account service.";
+                    } else {
+                        feePostingStatus="KEPT_IN_LIBRARY";
+                        message += " It was not added to the student's fee account because "+kept+". Collect it here, under Outstanding assessed fines.";
+                    }
                 }
             } else {
                 feePostingStatus="NOT_APPLICABLE";
@@ -1130,6 +1139,17 @@ public class CampusOperationsService {
         }
         return Map.of("circulationId",circulation,"status","RETURNED","fineAssessed",fine==null?BigDecimal.ZERO:fine,
                 "feePostingStatus",feePostingStatus,"message",message);
+    }
+    /** Why a fine stays with the library, in plain words, or null when it is on the fee account. */
+    private static String keptInLibraryReason(com.edu360.api.finance.FeeAssignmentService.LibraryFinePosting posting) {
+        return switch(posting) {
+            case POSTED -> null;
+            case NO_FEE_ACCOUNT -> "the student has no fee account yet";
+            case ACCOUNT_CLOSED -> "the student's fee account is closed";
+            case NO_ASSIGNED_FEES -> "no approved fees are assigned to the student";
+            case NO_LIBRARY_HEAD -> "the school has no fee item of the type Library";
+            case PERIOD_LOCKED -> "this month's accounts are locked";
+        };
     }
     @Transactional
     public Map<String,Object> renewBook(UUID tenant,TenantPrincipal p,UUID institution,UUID circulation,LocalDate newDueDate) {
@@ -1597,12 +1617,18 @@ class LibraryFineWaiverApprovalOutcomeHandler implements com.edu360.api.approval
                     throw new BusinessRuleViolationException("LIBRARY_FINE_PAID_AMOUNT",
                             "The library fine waiver was not approved because a payment has already been applied and the current C8 reversal path only cancels unpaid source installments. Next: ask Finance to approve the refund or account-credit treatment, then retry. Contact the institution Accounts office.");
                 }
+                if(feeAccountExtraChargePort!=null
+                        && feeAccountExtraChargePort.linkedInstallments(tenant,"LIBRARY_FINE",List.of(fineId)).isEmpty()) {
+                    // The fine never reached the fee account (UD-43), so there is no fee charge to take back.
+                    creditOutcome="No fee credit was needed because this fine was never added to the student's fee account. The fine is waived in the library register.";
+                } else {
                 if(feeAccountExtraChargePort==null || !feeAccountExtraChargePort.postReversalCredit(
                         tenant,"LIBRARY_FINE",fineId,waiverId,actor)) {
                     throw new BusinessRuleViolationException("LIBRARY_FINE_CREDIT_NOT_POSTED",
                             "The library fine waiver was not approved because its fee reversal credit could not be posted. Next: reconcile the original fee charge and fee-account service, then retry approval. Contact the institution Accounts office.");
                 }
                 creditOutcome="The linked student C8 reversal credit was posted. Why: the approved waiver reversed the original unpaid fee charge. Next: review the student fee account and confirm the invoice is cancelled. Contact the institution Accounts office if the balance is unexpected.";
+                }
             } else if("STAFF".equalsIgnoreCase(borrowerRole)) {
                 creditOutcome="No student fee credit was required because the borrower is staff. Next: review the waiver decision. Contact the institution Accounts office if the account should be linked.";
             } else {

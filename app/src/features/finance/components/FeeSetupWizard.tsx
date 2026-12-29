@@ -43,6 +43,16 @@ const GAPS = [
   { value: "6", label: "Every 6 months (half-yearly)" },
   { value: "12", label: "Every year" },
 ];
+/** What a new fee item is for. The server uses it to find the right item for bus fees and late book fines. */
+const HEAD_TYPES = [
+  { value: "ACADEMIC", label: "School fee" },
+  { value: "LIBRARY", label: "Library" },
+  { value: "TRANSPORT", label: "Transport" },
+  { value: "HOSTEL", label: "Hostel" },
+  { value: "MESS", label: "Mess" },
+  { value: "APPLICATION", label: "Application" },
+  { value: "OTHER", label: "Other" },
+];
 const shortDate = (iso: string) => iso ? new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(iso + "T00:00:00Z")) : "date not set";
 const plainError = (e: unknown, fallback: string) => {
   const message = getApiErrorMessage(e);
@@ -68,6 +78,7 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
   const [unchecked, setUnchecked] = useState<Set<string>>(() => new Set());
   const [amounts, setAmounts] = useState<Record<string, Record<string, string>>>({});
   const [newHead, setNewHead] = useState("");
+  const [newHeadType, setNewHeadType] = useState("ACADEMIC");
   const [count, setCount] = useState("1");
   const [firstDate, setFirstDate] = useState("");
   const [gap, setGap] = useState("3");
@@ -168,9 +179,10 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
     if (!newHead.trim()) return;
     setBusy(true); setProblem("");
     try {
-      await api.post("/tenants/" + tenantId + "/fee-heads", { institutionId, name: newHead.trim(), category: "ACADEMIC" });
+      await api.post("/tenants/" + tenantId + "/fee-heads", { institutionId, name: newHead.trim(), category: newHeadType });
       await onSetupChanged();
       setNewHead("");
+      setNewHeadType("ACADEMIC");
     } catch (e) { setProblem(plainError(e, "The fee item was not added. Only the School Admin, Principal or Management can add fee items.")); }
     finally { setBusy(false); }
   }
@@ -280,8 +292,14 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
               </div>
               <div className="app-fee-toolbar">
                 <TextField id="wiz-new-head" label="Add your own fee item" minLength={2} maxLength={100} placeholder="e.g. Transport" value={newHead} onChange={(e) => setNewHead(e.target.value)} />
+                <SelectField id="wiz-new-head-type" label="Type" value={newHeadType} onChange={(e) => setNewHeadType(e.target.value)}>
+                  {HEAD_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
+                </SelectField>
                 <Button type="button" variant="secondary" busy={busy} disabled={!newHead.trim()} onClick={() => void addHead()}>Add</Button>
               </div>
+              {newHeadType === "LIBRARY" && (
+                <p className="eds-field__hint">Fines for late books go to the student's fee account under this item. If you charge no yearly library fee with it, untick it after adding.</p>
+              )}
             </>
           )}
         </section>

@@ -61,6 +61,21 @@ describe("CollectFeesPage", () => {
     mocks.post.mockResolvedValue({ data: { paymentId: "pay-1" } });
   });
 
+  it("labels a library fine and leaves the school fee rows as they are", async () => {
+    mocks.get.mockResolvedValue({ data: [invoices[0], { ...invoices[0], invoiceId: "fine-1", installmentNumber: 3, libraryFine: true }] });
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <CollectFeesPage />
+      </MemoryRouter>,
+    );
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.selectOptions(await screen.findByLabelText("Student"), "acct-1");
+    expect(await screen.findAllByText("Library fine")).toHaveLength(1);
+    expect(screen.getByRole("checkbox", { name: "Pay instalment 3, library fine" })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: "Pay instalment 1" })).toBeEnabled();
+  });
+
   it("records a cash payment for the chosen full instalments and shows the receipt", async () => {
     const user = userEvent.setup();
     render(

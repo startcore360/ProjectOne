@@ -1823,6 +1823,11 @@ final class LifecycleApiScenario {
     }
 
     private Outcome verifyLibraryFinePosting() throws Exception {
+        // A fine goes to the fee account only when the school has a fee item of the type Library.
+        HttpResponse<String> libraryHead = request("POST", "/api/tenants/" + tenantId + "/fee-heads", tenantAdminToken,
+                JSON.writeValueAsString(Map.of("institutionId", institutionId, "name", "C16 Library fine", "category", "LIBRARY")), Map.of());
+        if (libraryHead.statusCode() != 200 && libraryHead.statusCode() != 201)
+            return httpOutcome(libraryHead, "C8", "Library fee item creation failed.");
         if (!tenantReactivated) return Outcome.blocked("Tenant was not reactivated after suspension; library circulation cannot be attempted.",
                 "Resolve step 16 reactivation before testing library fine posting.", "C1 platform lifecycle owner");
         if (blank(studentUserId) || blank(studentToken))
@@ -1902,7 +1907,8 @@ final class LifecycleApiScenario {
         if (ledger1.statusCode() != 200) return httpOutcome(ledger1, "C8", "Student fee ledger read after library fine posting failed.");
         HttpResponse<String> ledger2 = request("GET", ledgerPath, studentToken, null, Map.of());
         if (ledger2.statusCode() != 200) return httpOutcome(ledger2, "C8", "Repeated student fee ledger read failed.");
-        String narrative = "C16_EXTRA_CHARGE:LIBRARY_FINE:" + libraryFineId;
+        // The student has one library fine in this run; the ledger shows a plain text, not the fine id.
+        String narrative = "Library fine charge";
         int count1 = 0, count2 = 0;
         JsonNode entries1 = JSON.readTree(ledger1.body()).path("entries");
         JsonNode entries2 = JSON.readTree(ledger2.body()).path("entries");

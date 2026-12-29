@@ -289,6 +289,8 @@ run edu360_v4_test 165_v41_document_designs.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/165t_tests_document_designs.sql" > /dev/null
 run edu360_v4_test 168_v41_homework_alert.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/168t_tests_homework_alert.sql" > /dev/null
+run edu360_v4_test 169_v41_library_fee_type.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/169t_tests_library_fee_type.sql" > /dev/null
 run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -571,6 +573,22 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 168 rollback | '||CASE WHEN NOT
 run edu360_v4_ref 168_v41_homework_alert.sql > /dev/null
 run edu360_v4_ref 168_v41_homework_alert.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/168t_tests_homework_alert.sql" > /dev/null
+# 169 round trip: apply, refuse the rollback while a LIBRARY fee head exists, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 169_v41_library_fee_type.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref > /dev/null <<'SQL'
+INSERT INTO app.tenant_local (tenant_id, tenant_type) VALUES ('00000000-0000-0000-0000-000000001690', 'STANDALONE_SCHOOL');
+INSERT INTO app.fee_head (tenant_id, fee_head_id, fee_head_code, fee_head_name, category, created_by, updated_by)
+VALUES ('00000000-0000-0000-0000-000000001690', '00000000-0000-0000-0000-000000001691', 'T169_RB', 'Library fine', 'LIBRARY', '00000000-0000-0000-0000-000000001692', '00000000-0000-0000-0000-000000001692');
+SQL
+if run edu360_v4_ref 169r_v41_library_fee_type_rollback.sql > /dev/null 2>&1; then r=MISMATCH; else r=OK; fi
+[ "$($PSQL -At -d edu360_v4_ref -c "SELECT count(*) FROM app.fee_head WHERE category = 'LIBRARY'")" = 1 ] || r=MISMATCH
+echo "RBCHECK | 169r refuses while a LIBRARY fee head exists | $r" >> "$OUT"
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -c "DELETE FROM app.fee_head WHERE tenant_id = '00000000-0000-0000-0000-000000001690'" -c "DELETE FROM app.tenant_local WHERE tenant_id = '00000000-0000-0000-0000-000000001690'" > /dev/null
+run edu360_v4_ref 169r_v41_library_fee_type_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 169 rollback | '||CASE WHEN pg_get_constraintdef(oid) NOT LIKE '%LIBRARY%' THEN 'OK' ELSE 'MISMATCH' END FROM pg_constraint WHERE conname = 'ck_fee_head_category'" >> "$OUT"
+run edu360_v4_ref 169_v41_library_fee_type.sql > /dev/null
+run edu360_v4_ref 169_v41_library_fee_type.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/169t_tests_library_fee_type.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling
