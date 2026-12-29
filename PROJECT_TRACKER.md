@@ -1,7 +1,7 @@
 # EDU 360 Project Tracker
 
 **This is the only tracker.** Progress, features, open work, bugs, retests, decisions and go-live items are all here.
-**Last updated:** 2026-12-29 | **Branch:** `manoj_feature` @ `25c8282a4`
+**Last updated:** 2026-12-29 | **Branch:** `manoj_feature` @ `8b2b5a6ce`
 
 It replaces these files, removed on 2026-12-29. Their full text is in git at commit `da2daa26d`:
 `PHASE1_PROGRESS_CHECKLIST.md`, `TODO_CHECKLIST.md`, and in `docs/`: `OPEN_ITEMS_AND_DECISIONS.md`,
