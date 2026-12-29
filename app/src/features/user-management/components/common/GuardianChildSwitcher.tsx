@@ -14,6 +14,8 @@ import { EngagementStudentPanel } from "../../../dashboard/components/Engagement
 import { GuardianComplaintPanel } from "./GuardianComplaintPanel";
 import { formatDay, getLocalDateString } from "../../../../utils/dateUtils";
 import { HomeworkList } from "../../../dashboard/components/HomeworkList";
+import { isStillDue } from "../../../dashboard/components/studentDay";
+import { StudyMaterialList, SyllabusList } from "../../../dashboard/components/LearningViews";
 
 export type GuardianChild = {
   studentProfileId: string;
@@ -26,15 +28,15 @@ export type GuardianChild = {
 };
 
 /** Parent menu sections (retest 22 Dec, D10 Parent "Family space"): ?view= on /guardian/portal. */
-type ParentView = "overview" | "attendance" | "results" | "fees" | "homework";
-const PARENT_VIEWS: ParentView[] = ["overview", "attendance", "results", "fees", "homework"];
+type ParentView = "overview" | "attendance" | "results" | "fees" | "homework" | "materials" | "syllabus";
+const PARENT_VIEWS: ParentView[] = ["overview", "attendance", "results", "fees", "homework", "materials", "syllabus"];
 
 type AttendanceSummary = { marked_sessions?: number; present_sessions?: number; attendance_percentage?: number | string | null };
 type Risk = { attendance_level?: "NORMAL" | "WARNING" | "CRITICAL" | null };
 type FeeDue = { billed_amount?: number | string; due_date?: string; overdue?: boolean };
 type Leave = { pending?: number };
 type Exam = { exam_name?: string; subject_name?: string; exam_date?: string };
-type Homework = { due_at?: string };
+type Homework = { due_at?: string; assignment_status?: string | null; submitted_at?: string | null };
 
 const rupees = (value: number) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Math.round(value));
@@ -129,7 +131,7 @@ function ChildSummary({ base, child, childCount, showFees, waiting }: { base: st
     ? `${attendance.data.present_sessions ?? 0} of ${attendance.data.marked_sessions} days present`
     : "No attendance marked yet";
   const dueHomework = Array.isArray(homework.data)
-    ? homework.data.filter((row) => row.due_at != null && new Date(row.due_at).getTime() >= now).length
+    ? homework.data.filter((row) => isStillDue(row) && row.due_at != null && new Date(row.due_at).getTime() >= now).length
     : 0;
   const leaveReadable = leave.status !== "ready" || typeof leave.data?.pending === "number";
 
@@ -339,6 +341,13 @@ export function GuardianChildSwitcher({ value, onChange, tenantId, title = "Your
       {/* FN-52: view-only homework for the chosen child (its own menu item, not on the overview). */}
       {view === "homework" && permitted && can("ASSIGNMENT_VIEW_OWN") &&
         <HomeworkList endpoint={`${base}/homework`} teacherLabel={staffLabel} />}
+      {(view === "materials" || view === "syllabus") && !permissionsLoading && (
+        !permitted || !can(view === "materials" ? "STUDY_MATERIAL_VIEW" : "SYLLABUS_VIEW")
+          ? <Notice tone="info">{view === "materials" ? "Study material" : "The syllabus"} is not available for your account. Ask the {staffLabel}.</Notice>
+          : view === "materials"
+            ? <StudyMaterialList tenantId={tenantId} endpoint={`${base}/study-materials`} teacherLabel={staffLabel} />
+            : <SyllabusList tenantId={tenantId} endpoint={`${base}/syllabus`} teacherLabel={staffLabel} />
+      )}
       {view === "fees" && !canSeeFees && !permissionsLoading && (
         <Notice tone="info">Fees and receipts are shown to the child's main (primary) guardian. Contact the school office if that should be you.</Notice>
       )}

@@ -12,9 +12,10 @@ import { ButtonLink } from "./ButtonLink";
 import { ClassTimeline } from "./ClassTimeline";
 import { EngagementStudentPanel } from "./EngagementPanels";
 import { HomeworkList, type HomeworkItem } from "./HomeworkList";
+import { StudyMaterialList, SyllabusList } from "./LearningViews";
 import { DashboardHero, DashboardShell, DashColumns, KpiRow, ShortcutGrid, WorkList, type DashboardHeroProps, type DashCard, type Shortcut, type WorkItem } from "./kit";
 import { PublishedResultsFeed, type PublishedResult } from "./PublishedResultsFeed";
-import { localDay, splitHomework, timeClasses, whenLabel, type ClassSlot, type TimedClass } from "./studentDay";
+import { isStillDue, localDay, splitHomework, timeClasses, whenLabel, type ClassSlot, type TimedClass } from "./studentDay";
 import "./studentDashboard.css";
 
 export interface StudentDashboardProps {
@@ -157,7 +158,9 @@ function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
   const engagement = useEngagementData<{ attendance?: { currentDays?: number } }>(tenantId ? engagementEndpoint : null);
 
   const classes = timeClasses(rows(timetable), now);
-  const { due, past } = splitHomework(rows(homework), now);
+  const split = splitHomework(rows(homework), now);
+  const due = split.due.filter(isStillDue);
+  const past = split.past.filter(isStillDue);
   const dueToday = due.filter((item) => whenLabel(localDay(item.due_at), now) === "today").length;
   const canPay = allowed("FEE_PAY_ONLINE");
 
@@ -218,6 +221,8 @@ function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
 
   const shortcuts: Shortcut[] = [];
   if (allowed("ASSIGNMENT_VIEW_OWN")) shortcuts.push({ label: "Homework", description: "Everything set for you", to: HOMEWORK_PAGE });
+  if (allowed("STUDY_MATERIAL_VIEW")) shortcuts.push({ label: "Study material", description: "Notes and files from your teachers", to: "/student/portal?view=materials" });
+  if (allowed("SYLLABUS_VIEW")) shortcuts.push({ label: "Syllabus", description: "What you will study", to: "/student/portal?view=syllabus" });
   if (allowed("TIMETABLE_VIEW")) shortcuts.push({ label: "Timetable", description: "See your whole week", to: "/academic/timetable" });
   if (allowed("BOOK_SEARCH_RESERVE")) shortcuts.push({ label: "Library", description: "Find and reserve a book", to: "/library" });
   if (canPay) shortcuts.push({ label: "Pay fees", description: "Pay online and get receipts", to: "/student/payments" });
@@ -287,8 +292,29 @@ function StudentHomework({ tenantId, roleCode }: StudentDashboardProps) {
       {loading && <div role="status" aria-busy="true"><span className="sr-only">Loading homework…</span><SkeletonText lines={4} /></div>}
       {!loading && error && <ErrorState title="Could not check your access" message="Refresh the page to try again." />}
       {!loading && !error && (can("ASSIGNMENT_VIEW_OWN")
-        ? <HomeworkList endpoint={`/api/tenants/${tenantId}/portal/student/homework/list`} teacherLabel={teacher} />
+        ? <HomeworkList endpoint={`/api/tenants/${tenantId}/portal/student/homework/list`} teacherLabel={teacher}
+            tenantId={tenantId} canHandIn={can("ASSIGNMENT_SUBMIT")} />
         : <p className="app-data-note">Homework is not available for your account. Ask your {teacher}.</p>)}
+    </DashboardShell>
+  );
+}
+
+/** Study material and syllabus, from /student/portal?view=materials or ?view=syllabus. */
+function StudentLearning({ tenantId, roleCode, view }: StudentDashboardProps & { view: "materials" | "syllabus" }) {
+  const { can, loading, error } = useTenantAccess();
+  const teacher = roleCode === "STUDENT_COLLEGE" ? "Faculty" : "Class Teacher";
+  const title = view === "materials" ? "Study material" : "Syllabus";
+  const base = `/api/tenants/${tenantId}/portal/student`;
+  return (
+    <DashboardShell variant="student" title={title} subtitle="For your subjects"
+      actions={<ButtonLink variant="tertiary" to="/dashboard">Back to overview</ButtonLink>}>
+      {loading && <div role="status" aria-busy="true"><span className="sr-only">Loading…</span><SkeletonText lines={4} /></div>}
+      {!loading && error && <ErrorState title="Could not check your access" message="Refresh the page to try again." />}
+      {!loading && !error && (!can(view === "materials" ? "STUDY_MATERIAL_VIEW" : "SYLLABUS_VIEW")
+        ? <p className="app-data-note">{title} is not available for your account. Ask your {teacher}.</p>
+        : view === "materials"
+          ? <StudyMaterialList tenantId={tenantId} endpoint={`${base}/study-materials`} teacherLabel={teacher} />
+          : <SyllabusList tenantId={tenantId} endpoint={`${base}/syllabus`} teacherLabel={teacher} />)}
     </DashboardShell>
   );
 }
@@ -321,5 +347,6 @@ export function StudentDashboard(props: StudentDashboardProps) {
   const view = params.get("view");
   if (view === "homework") return <StudentHomework {...props} />;
   if (view === "results") return <StudentResults {...props} />;
+  if (view === "materials" || view === "syllabus") return <StudentLearning {...props} view={view} />;
   return <StudentOverview {...props} />;
 }

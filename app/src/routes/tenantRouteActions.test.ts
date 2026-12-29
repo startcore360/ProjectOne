@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tenantNavigation } from "../layout/navigationConfig";
+import { guardianNavigation, studentNavigation, tenantNavigation } from "../layout/navigationConfig";
 import { TENANT_ROUTE_ACTIONS } from "./tenantRouteActions";
 
 describe("tenant route action coverage", () => {
@@ -19,6 +19,18 @@ describe("tenant route action coverage", () => {
     expect(TENANT_ROUTE_ACTIONS.mentorAssignment).toEqual(["MENTOR_ASSIGN"]);
     expect(TENANT_ROUTE_ACTIONS.classTeacherAssignment).toEqual(["CLASS_TEACHER_ASSIGN"]);
     expect(TENANT_ROUTE_ACTIONS.academicGovernance).toContain("PROMOTION_RUN");
+  });
+
+  it("shows study material and syllabus only to the roles that may see them, and only in the staff menu", () => {
+    for (const level of ["school", "college", "university"] as const) {
+      const links = tenantNavigation(level);
+      expect(links.find((item) => item.to === "/academic/study-material")?.anyOf).toEqual(["STUDY_MATERIAL_VIEW", "STUDY_MATERIAL_UPLOAD"]);
+      expect(links.find((item) => item.to === "/academic/syllabus")?.anyOf).toEqual(["SYLLABUS_VIEW", "SYLLABUS_MANAGE"]);
+    }
+    for (const links of [studentNavigation, guardianNavigation]) {
+      expect(links.map((item) => item.to)).not.toContain("/academic/study-material");
+      expect(links.map((item) => item.to)).not.toContain("/academic/syllabus");
+    }
   });
 
   it("keeps whole-school Reports to leadership: the own-scope reports right teachers hold does not open it (BUG-03)", () => {

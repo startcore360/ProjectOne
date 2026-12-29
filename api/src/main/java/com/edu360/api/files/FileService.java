@@ -180,6 +180,13 @@ public class FileService {
         return FileUploadResponse.from(saved);
     }
 
+    /** A department role (HOD) holds its rights at its department, so it is checked there. The access policy already tied the file to that department. */
+    private RbacScope learningScope(RbacPrincipal caller, FileObject file, RbacScope fallback) {
+        RbacScope own = permissions.ownScope(caller);
+        return own != null && own.scopeType() == ScopeType.DEPARTMENT && file.getInstitutionId() != null
+                && file.getInstitutionId().equals(own.institutionId()) ? own : fallback;
+    }
+
     @Transactional
     public StoredFile download(TenantPrincipal principal, UUID fileId) {
         FileObject file = repository.findById(new FileObjectId(principal.tenantId(), fileId))
@@ -224,14 +231,19 @@ public class FileService {
             }
         }
         switch (purpose) {
-            case STUDY_MATERIAL -> permissions.authorize(caller, "STUDY_MATERIAL_VIEW", scope, RbacTarget.NONE);
+            case STUDY_MATERIAL -> permissions.authorize(caller, "STUDY_MATERIAL_VIEW", learningScope(caller, file, scope), RbacTarget.NONE);
             case ASSIGNMENT_SUBMISSION -> {
                 if (!permissions.can(caller, "ASSIGNMENT_VIEW_OWN", scope, RbacTarget.NONE).allowed()
                         && !permissions.can(caller, "ASSIGNMENT_EVALUATE", scope, RbacTarget.NONE).allowed()) {
                     throw new UnauthorizedException("The active role cannot view this assignment submission.");
                 }
             }
-            case SYLLABUS -> permissions.authorize(caller, "SYLLABUS_VIEW", scope, RbacTarget.NONE);
+            case SYLLABUS -> {
+                RbacScope learning = learningScope(caller, file, scope);
+                if (!permissions.can(caller, "SYLLABUS_MANAGE", learning, RbacTarget.NONE).allowed()) {
+                    permissions.authorize(caller, "SYLLABUS_VIEW", learning, RbacTarget.NONE);
+                }
+            }
             case STAFF_DOCUMENT -> {
                 if (!permissions.can(caller, "STAFF_RECORD_VIEW", scope, RbacTarget.NONE).allowed()
                         && !permissions.can(caller, "STAFF_RECORD_MANAGE", scope, RbacTarget.NONE).allowed()) {

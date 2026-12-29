@@ -64,6 +64,11 @@ public class SubjectAllocationService {
         this.staffAssignmentRepository = staffAssignmentRepository;
     }
 
+    private com.edu360.api.learning.SubjectGroupService subjectGroups;
+
+    @Autowired(required = false)
+    public void setSubjectGroups(com.edu360.api.learning.SubjectGroupService subjectGroups) { this.subjectGroups = subjectGroups; }
+
     @Autowired(required = false)
     public void setTenantClock(TenantClock tenantClock) { this.tenantClock = tenantClock; }
 
@@ -121,6 +126,16 @@ public class SubjectAllocationService {
         if ((hasSection && hasGroup) || (!hasSection && !hasGroup)) {
             throw new BusinessRuleViolationException("INVALID_ALLOCATION_TARGET",
                     "Subject allocation must target either a section or an elective group, not both and not neither.");
+        }
+
+        // A group teaches exactly one class subject, so the allocation must name that same subject and an active group.
+        if (hasGroup && subjectGroups != null) {
+            subjectGroups.requireActiveGroup(tenantId, request.institutionId(), request.courseOfferingId(), request.subjectGroupId());
+            if (repository.findByIdTenantIdAndInstitutionId(tenantId, request.institutionId()).stream().anyMatch(a ->
+                    "ACTIVE".equals(a.getStatus()) && request.subjectGroupId().equals(a.getSubjectGroupId())
+                            && java.util.Objects.equals(a.getStaffAssignmentId(), request.staffAssignmentId()))) {
+                throw new BusinessRuleViolationException("SUBJECT_TEACHER_ALREADY_ASSIGNED", "This teacher already teaches this group.");
+            }
         }
 
         // BS-20: verify that section and staff belong to the institution

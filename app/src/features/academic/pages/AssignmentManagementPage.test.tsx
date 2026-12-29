@@ -1,9 +1,12 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AssignmentManagementPage from "./AssignmentManagementPage";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), choices: {} as unknown }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), choices: {} as unknown, actions: [] as string[] }));
+vi.mock("../../profile/hooks/useTenantAccess", () => ({
+  useTenantAccess: () => ({ can: (action: string) => mocks.actions.includes(action) }),
+}));
 vi.mock("../../../services/axios", () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock("../../../store/hooks", () => ({ useAppSelector: () => "t1" }));
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId", () => ({ useActiveInstitutionId: () => "i1" }));
@@ -18,7 +21,7 @@ vi.mock("../../../hooks", async (original) => ({
 }));
 vi.mock("../hooks/useAcademicLookups", () => ({
   useAcademicLookups: () => ({
-    loading: false, error: "", sectionOptions: [{ id: "all", label: "Every section", classId: "c" }],
+    loading: false, error: "", sectionOptions: [{ id: "all", label: "Every section", classId: "c" }, { id: "col", label: "Semester 1 - A", classId: null }],
     offeringOptions: [{ id: "o-all", label: "Every subject", classId: "c" }],
     sectionNameById: new Map(), offeringNameById: new Map(),
   }),
@@ -63,5 +66,101 @@ describe("AssignmentManagementPage (TPA-27)", () => {
   it("keeps the full lists for other roles, and when the server has no such list yet", async () => {
     await open(new Error("404"));
     expect(await screen.findByRole("option", { name: "Every section" })).toBeInTheDocument();
+  });
+});
+
+const work = (id: string, section: string, status: string) =>
+  ({ assignment_id: id, title: `Work ${id}`, max_marks: 10, due_at: "2099-01-01T10:00:00Z", status, section_id: section });
+const sheet = { assignmentId: "a1", title: "Work a1", items: [
+  { enrollmentId: "e1", studentName: "Asha", rollNumber: "1", status: null, teacherRemark: null },
+  { enrollmentId: "e2", studentName: "Bala", rollNumber: "2", status: "PENDING", teacherRemark: "Half done" },
+] };
+
+describe("AssignmentManagementPage homework marking", () => {
+  beforeEach(() => { vi.clearAllMocks(); mocks.actions = ["HOMEWORK_STATUS_MARK"]; });
+
+  async function openList(statuses: () => Promise<unknown>) {
+    mocks.get.mockImplementation((url: string) => {
+      if (url.endsWith("/homework-statuses")) return statuses();
+      if (url.endsWith("/choices")) return Promise.resolve({ data: { ownOnly: false, items: [] } });
+      return Promise.resolve({ data: [work("a1", "all", "PUBLISHED"), work("a2", "all", "DRAFT"), work("a3", "col", "PUBLISHED")] });
+    });
+    render(<MemoryRouter><AssignmentManagementPage /></MemoryRouter>);
+    fireEvent.click(screen.getByRole("button", { name: "Pick school" }));
+    await screen.findByText("Work a1");
+  }
+  const open = async (statuses: () => Promise<unknown> = () => Promise.resolve({ data: sheet })) => {
+    await openList(statuses);
+    fireEvent.click(screen.getByRole("button", { name: "Mark homework" }));
+  };
+
+  it("offers marking only for published school homework", async () => {
+    await openList(() => Promise.resolve({ data: sheet }));
+    expect(screen.getAllByRole("button", { name: "Mark homework" })).toHaveLength(1);
+  });
+
+  it("hides marking from a role that may not mark", async () => {
+    mocks.actions = [];
+    await openList(() => Promise.resolve({ data: sheet }));
+    expect(screen.queryByRole("button", { name: "Mark homework" })).not.toBeInTheDocument();
+  });
+
+  it("shows saved marks and sends only the changed students", async () => {
+    await open();
+    expect(await screen.findByDisplayValue("Half done")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Asha \(Roll 1\)/), { target: { value: "COMPLETED" } });
+    mocks.post.mockResolvedValueOnce({ data: sheet });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.post).toHaveBeenCalledWith(
+      "/api/tenants/t1/academic/assignments/a1/homework-statuses",
+      { items: [{ enrollmentId: "e1", status: "COMPLETED", teacherRemark: null }] },
+    ));
+  });
+
+  it("marks everyone completed", async () => {
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark all completed" }));
+    mocks.post.mockResolvedValueOnce({ data: sheet });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mocks.post.mock.calls[0][1].items).toEqual([
+      { enrollmentId: "e1", status: "COMPLETED", teacherRemark: null },
+      { enrollmentId: "e2", status: "COMPLETED", teacherRemark: "Half done" },
+    ]));
+  });
+
+  it("asks for a status when there is only a remark", async () => {
+    await open();
+    fireEvent.change(await screen.findByLabelText(/Remark for Asha/), { target: { value: "Good" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Choose a status to save this remark.")).toBeInTheDocument();
+    expect(mocks.post).not.toHaveBeenCalled();
+  });
+
+  it("shows why saving failed", async () => {
+    await open();
+    fireEvent.click(await screen.findByRole("button", { name: "Mark all completed" }));
+    mocks.post.mockRejectedValueOnce({ isAxiosError: true, response: { status: 422, data: { error: "A student is no longer in this class. Reload the list and try again." } } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect((await screen.findAllByText(/A student is no longer in this class/)).length).toBeGreaterThan(0);
+  });
+
+  it("shows an empty class", async () => {
+    await open(() => Promise.resolve({ data: { items: [] } }));
+    expect(await screen.findByText("No students in this class")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  });
+
+  it("retries after a load error", async () => {
+    const statuses = vi.fn().mockRejectedValueOnce({ response: { status: 500 } }).mockResolvedValue({ data: sheet });
+    await open(statuses);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByDisplayValue("Half done")).toBeInTheDocument();
+  });
+
+  it("explains a refusal without a retry", async () => {
+    await open(() => Promise.reject({ response: { status: 404 } }));
+    expect(await screen.findByText(/only for your own classes/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
   });
 });

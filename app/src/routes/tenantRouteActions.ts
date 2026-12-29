@@ -29,6 +29,8 @@ export const TENANT_ROUTE_ACTIONS = {
   delegations: ["APPROVAL_DELEGATE", "APPROVAL_BULK"],
   academicGovernance: ["PROGRAM_RULES_SET", "GRADING_SCHEME_SET", "SUBJECT_ALLOCATE", "PROMOTION_RUN", "PROMOTION_APPROVE"],
   assignments: ["ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_SUBMIT", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW"],
+  studyMaterial: ["STUDY_MATERIAL_VIEW", "STUDY_MATERIAL_UPLOAD"],
+  syllabus: ["SYLLABUS_VIEW", "SYLLABUS_MANAGE"],
   exams: ["EXAM_SCHEDULE_INTERNAL", "EXAM_SCHEDULE_UNIVERSITY", "HALL_TICKET_GENERATE"],
   // MARKS_APPROVE_PRINCIPAL is included so a School Principal (who approves marks but does not enter
   // them) can open the Marks page — the single-tier "Marks awaiting your approval" queue lives there.

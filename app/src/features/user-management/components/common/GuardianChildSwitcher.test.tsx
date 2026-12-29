@@ -259,4 +259,20 @@ describe("GuardianChildSwitcher", () => {
     renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />);
     expect(await screen.findByRole("button", { name: "Try again: Pending leave" })).toBeInTheDocument();
   });
+
+  it.each([
+    ["materials", "STUDY_MATERIAL_VIEW", "Study material", "study-materials"],
+    ["syllabus", "SYLLABUS_VIEW", "Syllabus", "syllabus"],
+  ])("shows the child's %s only when allowed", async (view, action, heading, path) => {
+    const child = { studentProfileId: "c1", institutionId: "i1", institutionType: "SCHOOL", studentCode: "S", fullName: "Aarav Rao", status: "ACTIVE", primaryGuardian: true };
+    get.mockImplementation((url: string) => Promise.resolve({ data: url.endsWith("/guardian/children") ? [child] : [] }));
+    const { unmount } = renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="c1" onChange={vi.fn()} />, [action], `/guardian/portal?view=${view}`);
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith(`/api/tenants/tenant-1/portal/guardian/children/c1/${path}`);
+    unmount();
+    get.mockClear();
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="c1" onChange={vi.fn()} />, [], `/guardian/portal?view=${view}`);
+    expect(await screen.findByText(/not available for your account/)).toBeInTheDocument();
+    expect(get).toHaveBeenCalledTimes(1);
+  });
 });

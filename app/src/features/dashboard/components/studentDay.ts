@@ -74,3 +74,7 @@ export function splitHomework<T extends { due_at: string }>(rows: T[], now: Date
     past: sorted.filter((row) => localDay(row.due_at) < today).reverse(),
   };
 }
+
+/** Homework the student no longer has to do: closed or already handed in. */
+export const isStillDue = (row: { assignment_status?: string | null; submitted_at?: string | null }) =>
+  row.assignment_status !== "CLOSED" && !row.submitted_at;

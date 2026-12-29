@@ -293,6 +293,8 @@ run edu360_v4_test 169_v41_library_fee_type.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/169t_tests_library_fee_type.sql" > /dev/null
 run edu360_v4_test 171_v41_library_fine_waiver_process.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/171t_tests_library_fine_waiver_process.sql" > /dev/null
+run edu360_v4_test 170_v41_learning_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/170t_tests_learning_features.sql" > /dev/null
 run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -598,6 +600,13 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 171 rollback | '||CASE WHEN NOT
 run edu360_v4_ref 171_v41_library_fine_waiver_process.sql > /dev/null
 run edu360_v4_ref 171_v41_library_fine_waiver_process.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/171t_tests_library_fine_waiver_process.sql" > /dev/null
+# 170 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 170_v41_learning_features.sql > /dev/null
+run edu360_v4_ref 170r_v41_learning_features_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 170 rollback | '||CASE WHEN to_regprocedure('app.fn_subject_group_member_guard()') IS NULL AND to_regclass('app.ux_syllabus_published') IS NULL THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 170_v41_learning_features.sql > /dev/null
+run edu360_v4_ref 170_v41_learning_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/170t_tests_learning_features.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling

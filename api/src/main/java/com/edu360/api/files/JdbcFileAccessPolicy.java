@@ -135,7 +135,84 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     private static final String SYLLABUS = """
             SELECT EXISTS (
               SELECT 1 FROM app.syllabus s
+              JOIN app.student_enrollment e ON e.tenant_id = s.tenant_id AND e.institution_id = s.institution_id
+                   AND e.outcome = 'IN_PROGRESS' AND e.ended_on IS NULL
+              JOIN app.section sec ON sec.tenant_id = e.tenant_id AND sec.section_id = e.section_id
+              JOIN app.course_offering co ON co.tenant_id = e.tenant_id AND co.academic_session_id = e.academic_session_id
+                   AND co.subject_id = s.subject_id AND (co.class_id = sec.class_id OR co.semester_id = sec.semester_id)
+              JOIN app.student_profile student ON student.tenant_id = e.tenant_id
+                   AND student.student_profile_id = e.student_profile_id AND student.status = 'ACTIVE'
               WHERE s.tenant_id = ? AND s.file_id = ? AND s.status = 'PUBLISHED'
+                AND (s.academic_session_id IS NULL OR s.academic_session_id = e.academic_session_id)
+                AND (student.user_account_id = ? OR EXISTS (
+                      SELECT 1 FROM app.student_guardian_link gl
+                      JOIN app.guardian_profile guardian ON guardian.tenant_id = gl.tenant_id
+                       AND guardian.guardian_profile_id = gl.guardian_profile_id
+                      WHERE gl.tenant_id = student.tenant_id AND gl.student_profile_id = student.student_profile_id
+                        AND gl.status = 'ACTIVE' AND guardian.user_account_id = ?))
+            )
+            """;
+    /** A teacher role: the published syllabus of a subject it teaches. */
+    private static final String SYLLABUS_TAUGHT = """
+            SELECT EXISTS (
+              SELECT 1 FROM app.syllabus s
+              JOIN app.course_offering co ON co.tenant_id = s.tenant_id AND co.subject_id = s.subject_id
+              JOIN app.subject_allocation al ON al.tenant_id = co.tenant_id AND al.course_offering_id = co.course_offering_id AND al.status = 'ACTIVE'
+              JOIN app.staff_assignment sa ON sa.tenant_id = al.tenant_id AND sa.staff_assignment_id = al.staff_assignment_id AND sa.status = 'ACTIVE'
+              JOIN app.staff_profile sp ON sp.tenant_id = sa.tenant_id AND sp.staff_profile_id = sa.staff_profile_id
+              WHERE s.tenant_id = ? AND s.file_id = ? AND s.status = 'PUBLISHED' AND sp.user_account_id = ?
+            )
+            """;
+    /** A class teacher ("Own classes"): the published syllabus of every subject of the own class. */
+    private static final String SYLLABUS_CLASS_TEACHER = """
+            SELECT EXISTS (
+              SELECT 1 FROM app.syllabus s
+              JOIN app.course_offering co ON co.tenant_id = s.tenant_id AND co.subject_id = s.subject_id
+              JOIN app.section sec ON sec.tenant_id = co.tenant_id AND sec.academic_session_id = co.academic_session_id
+                   AND (sec.class_id = co.class_id OR sec.semester_id = co.semester_id)
+              WHERE s.tenant_id = ? AND s.file_id = ? AND s.status = 'PUBLISHED'
+                AND (sec.class_teacher_user_id = ? OR EXISTS (
+                      SELECT 1 FROM app.class_teacher_assignment cta
+                      JOIN app.staff_assignment sa ON sa.tenant_id = cta.tenant_id AND sa.staff_assignment_id = cta.staff_assignment_id AND sa.status = 'ACTIVE'
+                      JOIN app.staff_profile sp ON sp.tenant_id = sa.tenant_id AND sp.staff_profile_id = sa.staff_profile_id
+                      WHERE cta.tenant_id = sec.tenant_id AND cta.section_id = sec.section_id AND sp.user_account_id = ?
+                        AND cta.effective_from <= CURRENT_DATE AND (cta.effective_to IS NULL OR cta.effective_to >= CURRENT_DATE)))
+            )
+            """;
+    /** Any other staff role: every published syllabus; a version not in use only for a person who maintains it. */
+    private static final String SYLLABUS_STAFF = """
+            SELECT EXISTS (
+              SELECT 1 FROM app.syllabus s
+              WHERE s.tenant_id = ? AND s.file_id = ? AND (s.status = 'PUBLISHED' OR ?::boolean)
+                AND (?::uuid IS NULL OR EXISTS (
+                      SELECT 1 FROM app.course_offering co
+                      JOIN app.semester sem ON sem.tenant_id = co.tenant_id AND sem.semester_id = co.semester_id
+                      JOIN app.program_year py ON py.tenant_id = sem.tenant_id AND py.program_year_id = sem.program_year_id
+                      JOIN app.program pr ON pr.tenant_id = py.tenant_id AND pr.program_id = py.program_id
+                      WHERE co.tenant_id = s.tenant_id AND co.subject_id = s.subject_id AND pr.department_id = ?))
+            )
+            """;
+    private static final String STUDY_MATERIAL_CLASS_TEACHER = """
+            SELECT EXISTS (
+              SELECT 1 FROM app.study_material m
+              JOIN app.section sec ON sec.tenant_id = m.tenant_id AND sec.section_id = m.section_id
+              WHERE m.tenant_id = ? AND m.file_id = ? AND m.status = 'ACTIVE'
+                AND (sec.class_teacher_user_id = ? OR EXISTS (
+                      SELECT 1 FROM app.class_teacher_assignment cta
+                      JOIN app.staff_assignment sa ON sa.tenant_id = cta.tenant_id AND sa.staff_assignment_id = cta.staff_assignment_id AND sa.status = 'ACTIVE'
+                      JOIN app.staff_profile sp ON sp.tenant_id = sa.tenant_id AND sp.staff_profile_id = sa.staff_profile_id
+                      WHERE cta.tenant_id = sec.tenant_id AND cta.section_id = sec.section_id AND sp.user_account_id = ?
+                        AND cta.effective_from <= CURRENT_DATE AND (cta.effective_to IS NULL OR cta.effective_to >= CURRENT_DATE)))
+            )
+            """;
+    private static final String STUDY_MATERIAL_DEPARTMENT = """
+            SELECT EXISTS (
+              SELECT 1 FROM app.study_material m
+              JOIN app.course_offering co ON co.tenant_id = m.tenant_id AND co.course_offering_id = m.course_offering_id
+              JOIN app.semester sem ON sem.tenant_id = co.tenant_id AND sem.semester_id = co.semester_id
+              JOIN app.program_year py ON py.tenant_id = sem.tenant_id AND py.program_year_id = sem.program_year_id
+              JOIN app.program pr ON pr.tenant_id = py.tenant_id AND pr.program_id = py.program_id
+              WHERE m.tenant_id = ? AND m.file_id = ? AND m.status = 'ACTIVE' AND pr.department_id = ?
             )
             """;
     private static final String STAFF_DOCUMENT = """
@@ -220,7 +297,7 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             case STUDY_MATERIAL -> exists(STUDY_MATERIAL, tenantId, fileId, userId, userId, userId, userId)
                     || canStaffViewStudyMaterial(file, principal);
             case ASSIGNMENT_SUBMISSION -> exists(ASSIGNMENT_SUBMISSION, tenantId, fileId, userId, userId, userId);
-            case SYLLABUS -> exists(SYLLABUS, tenantId, fileId);
+            case SYLLABUS -> canViewSyllabus(file, principal);
             case STAFF_DOCUMENT -> exists(STAFF_DOCUMENT, tenantId, fileId);
             case PAYSLIP -> canViewPayslip(file, principal);
             case LEAVE_DOCUMENT -> canViewLeaveDocument(file, principal);
@@ -555,8 +632,45 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
         if (permissions == null || principal.userType() != UserType.STAFF || file.getInstitutionId() == null) {
             return false;
         }
-        return permissions.can(new RbacPrincipal(principal.tenantId(), principal.userAccountId()),
+        RbacPrincipal caller = new RbacPrincipal(principal.tenantId(), principal.userAccountId());
+        UUID tenantId = principal.tenantId(), fileId = file.getId().getFileId();
+        String role = com.edu360.api.tenant.TenantContext.currentActiveRoleCode();
+        if (com.edu360.api.student.TeacherSectionAccess.isRestricted(role)) {
+            // The main rule already covers what a teacher uploads and teaches; a class teacher also reads the own section.
+            return "CLASS_TEACHER".equals(role) && exists(STUDY_MATERIAL_CLASS_TEACHER, tenantId, fileId,
+                    principal.userAccountId(), principal.userAccountId());
+        }
+        UUID department = ownDepartment(caller, file);
+        if (department != null) return exists(STUDY_MATERIAL_DEPARTMENT, tenantId, fileId, department);
+        return permissions.can(caller,
                 "STUDY_MATERIAL_VIEW", RbacScope.institution(file.getInstitutionId()), RbacTarget.NONE).allowed();
+    }
+
+    /** Students and parents: own subjects. Teachers: subjects they teach (class teacher: also the own class). Department roles: own department. Others: the institution. */
+    private boolean canViewSyllabus(FileObject file, TenantPrincipal principal) {
+        UUID tenantId = principal.tenantId(), fileId = file.getId().getFileId(), userId = principal.userAccountId();
+        if (principal.userType() != UserType.STAFF && principal.userType() != UserType.GOVERNANCE) {
+            return exists(SYLLABUS, tenantId, fileId, userId, userId);
+        }
+        if (permissions == null || file.getInstitutionId() == null) return false;
+        if (com.edu360.api.student.TeacherSectionAccess.isRestricted(com.edu360.api.tenant.TenantContext.currentActiveRoleCode())) {
+            return exists(SYLLABUS_TAUGHT, tenantId, fileId, userId)
+                    || ("CLASS_TEACHER".equals(com.edu360.api.tenant.TenantContext.currentActiveRoleCode())
+                        && exists(SYLLABUS_CLASS_TEACHER, tenantId, fileId, userId, userId));
+        }
+        RbacPrincipal caller = new RbacPrincipal(tenantId, userId);
+        UUID department = ownDepartment(caller, file);
+        RbacScope scope = department != null ? RbacScope.department(file.getInstitutionId(), department)
+                : permissions.targetScope(caller, file.getInstitutionId(), null);
+        boolean manages = permissions.can(caller, "SYLLABUS_MANAGE", scope, RbacTarget.NONE).allowed();
+        return exists(SYLLABUS_STAFF, tenantId, fileId, manages, department, department);
+    }
+
+    /** The department of a department-level caller in the file's institution, otherwise null. */
+    private UUID ownDepartment(RbacPrincipal caller, FileObject file) {
+        RbacScope own = permissions.ownScope(caller);
+        return own != null && own.scopeType() == com.edu360.api.rbac.ScopeType.DEPARTMENT
+                && file.getInstitutionId().equals(own.institutionId()) ? own.departmentId() : null;
     }
 
     private boolean exists(String sql, Object... parameters) {

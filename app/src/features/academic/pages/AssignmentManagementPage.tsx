@@ -20,6 +20,8 @@ import {
 } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAcademicLookups } from "../hooks/useAcademicLookups";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { HomeworkMarkingModal } from "../components/HomeworkMarkingModal";
 
 type Assignment = {
   assignment_id: string;
@@ -43,6 +45,8 @@ export default function AssignmentManagementPage() {
   const toast = useFeedback();
   const { confirm, dialog } = useConfirm();
   const { institutions } = useInstitutions(tenantId);
+  const { can } = useTenantAccess();
+  const [marking, setMarking] = useState<Assignment | null>(null);
   const [rows, setRows] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -98,6 +102,14 @@ export default function AssignmentManagementPage() {
       ? offeringOptions.filter((item) => item.classId === sectionClassId)
       : offeringOptions;
   const noSubjectTaught = taught?.length === 0;
+
+  // Homework status is for school classes. College students hand their work in online.
+  const collegeInstitution = institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE";
+  function canMark(row: Assignment) {
+    if (!can("HOMEWORK_STATUS_MARK") || (row.status !== "PUBLISHED" && row.status !== "CLOSED")) return false;
+    const section = allSections.find((item) => item.id === row.section_id);
+    return section ? Boolean(section.classId) : !collegeInstitution;
+  }
 
   const load = useCallback(async () => {
     if (!tenantId) return;
@@ -376,34 +388,49 @@ export default function AssignmentManagementPage() {
                   <StatusBadge status={row.status} />
                 </td>
                 <td>
-                  {row.status === "DRAFT" && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      busy={actingId === row.assignment_id}
-                      disabled={Boolean(actingId)}
-                      onClick={() => void changeStatus(row, "publication")}
-                    >
-                      Publish
-                    </Button>
-                  )}
-                  {row.status === "PUBLISHED" && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      busy={actingId === row.assignment_id}
-                      disabled={Boolean(actingId)}
-                      onClick={() => void changeStatus(row, "closure")}
-                    >
-                      Close
-                    </Button>
-                  )}
+                  <div className="app-inline-actions">
+                    {row.status === "DRAFT" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        busy={actingId === row.assignment_id}
+                        disabled={Boolean(actingId)}
+                        onClick={() => void changeStatus(row, "publication")}
+                      >
+                        Publish
+                      </Button>
+                    )}
+                    {row.status === "PUBLISHED" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        busy={actingId === row.assignment_id}
+                        disabled={Boolean(actingId)}
+                        onClick={() => void changeStatus(row, "closure")}
+                      >
+                        Close
+                      </Button>
+                    )}
+                    {canMark(row) && (
+                      <Button size="sm" variant="secondary" onClick={() => setMarking(row)}>
+                        Mark homework
+                      </Button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ))}
           </DataTable>
         )}
       </Panel>
+      {marking && tenantId && (
+        <HomeworkMarkingModal
+          tenantId={tenantId}
+          assignmentId={marking.assignment_id}
+          title={marking.title}
+          onClose={() => setMarking(null)}
+        />
+      )}
       {dialog}
     </div>
   );

@@ -27,10 +27,10 @@ server part and the screen exist. Partly built counts as half.
 
 | Phase | Features | Built | Partly | Not built | Score | **Ready** | Server only |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Phase 1: main school and college system | 238 | 150 | 35 | 53 | 167.5 | **70%** | 74% |
+| Phase 1: main school and college system | 238 | 158 | 33 | 47 | 174.5 | **73%** | 76% |
 | Phase 2: payroll, library, admissions, placement | 32 | 12 | 10 | 10 | 17 | **53%** | 55% |
 | Phase 3: transport, hostel, alumni, research, API and integrations | 12 | 0 | 3 | 9 | 1.5 | **12%** | 12% |
-| **All 3 phases** | **282** | **162** | **48** | **72** | **186** | **66%** | **69%** |
+| **All 3 phases** | **282** | **170** | **46** | **66** | **193** | **68%** | **71%** |
 
 There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
@@ -49,8 +49,10 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | 1 | Sign-in and account | 7 | 7 | 0 | 0 | 100% |
 | 1 | Staff records | 3 | 3 | 0 | 0 | 100% |
 | 1 | Users and roles | 18 | 18 | 0 | 0 | 100% |
-| 1 | Institution setup | 22 | 21 | 1 | 0 | 98% |
+| 1 | Institution setup | 22 | 22 | 0 | 0 | 100% |
+| 1 | Assignments and homework | 9 | 9 | 0 | 0 | 100% |
 | 1 | Platform | 21 | 20 | 1 | 0 | 98% |
+| 1 | Timetable | 5 | 4 | 1 | 0 | 90% |
 | 1 | Complaints | 4 | 3 | 1 | 0 | 88% |
 | 1 | Leave | 17 | 13 | 3 | 1 | 85% |
 | 1 | Attendance | 10 | 8 | 1 | 1 | 85% |
@@ -60,9 +62,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | 1 | Exams | 20 | 9 | 6 | 5 | 60% |
 | 1 | Communication | 13 | 5 | 4 | 4 | 54% |
 | 1 | Governance and data protection | 16 | 7 | 3 | 6 | 53% |
-| 1 | Assignments and homework | 9 | 4 | 1 | 4 | 50% |
 | 1 | Reports and dashboards | 6 | 1 | 4 | 1 | 50% |
-| 1 | Timetable | 5 | 2 | 1 | 2 | 50% |
 | 1 | Fees | 31 | 9 | 3 | 19 | 34% |
 | 1 | Risk monitoring | 4 | 0 | 1 | 3 | 12% |
 | 1 | Policies and documents | 5 | 0 | 0 | 5 | 0% |
@@ -80,8 +80,8 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 **100% built** means every feature below works on the server and on a screen. **100% ready** also needs steps 2 to 7.
 
-1. **Finish the features: 120 left** (62 to build from the start, 58 to finish). Listed below. The reason for each one is in section 2.
-   The table above says 72 not built because it also counts 10 features that have some server code but no screen.
+1. **Finish the features: 112 left** (61 to build from the start, 51 to finish). Listed below. The reason for each one is in section 2.
+   The table above says 66 not built because it also counts 5 features that have some server code but no screen.
 2. **Fix the bugs:** section 3.2 first, then 3.3, 3.5 and the audit findings in section 10.
 3. **Check on a live system and retest:** section 4.
 4. **Run the remaining tests:** section 9.
@@ -89,9 +89,8 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 6. **Complete the production setup:** section 8.
 7. **Product Owner accepts each feature.** Accepted today: 0 of 282.
 
-**Phase 1: 88 left** (43 to build, 45 to finish)
+**Phase 1: 80 left** (42 to build, 38 to finish)
 
-- [ ] **Institution setup** (1). Finish: Create and edit departments, programs, years, semesters, sections, classes, subjects and subject groups.
 - [ ] **Platform** (1). Finish: Upload, test, deploy and roll back releases.
 - [ ] **Complaints** (1). Finish: Review escalated complaints.
 - [ ] **Leave** (4). Finish: Confirm flagged loss of pay; Set leave types and the sandwich rule; See student leave; Cancel own leave request.
@@ -102,9 +101,8 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 - [ ] **Exams** (11). Build: Download a hall ticket; Approve or reject department marks; Track backlogs and run supplementary exam registration; See own backlogs and register for supplementary exams. Finish: Set exam rules (internal / external split, grading); Set exam patterns and grade bands; Create university exam schedules; Upload external / paper marks; Approve or reject results; See exam schedules and marks status; See own or own child's exam schedule and hall-ticket status.
 - [ ] **Communication** (8). Build: Handle messages sent to the office; Tick which optional notifications the institution sends; Set up SMS sender ID and templates (DLT), email and meeting tools; See SMS, email and meeting-tool settings and status (read-only). Finish: Publish a university notice; Send an emergency notice; Send a one-way broadcast to a class; See failed SMS / email and wrong numbers.
 - [ ] **Governance and data protection** (9). Build: Record audit findings; Prepare compliance reports and statutory returns (AISHE, UDISE+ and the like); Upload accreditation documents and map evidence; Approve or reject items in own governance area; Ask for own personal data, a correction or deletion; Handle personal-data requests. Finish: See audit logs; Export audit logs; Record a parent's consent with its date.
-- [ ] **Assignments and homework** (5). Build: Mark school homework status. Finish: Upload study material; Submit an assignment; View study material for assigned subjects or own active enrollment/children; See assignments, status and feedback.
 - [ ] **Reports and dashboards** (5). Build: Export UDISE+, AISHE and affiliating-university files. Finish: See fixed reports with filters; See the buyer dashboard (fees, attendance, results); Export ID card data (photo + details); See every tenant area read-only (oversight).
-- [ ] **Timetable** (3). Finish: See the syllabus of own or own child's subjects; Create and maintain the syllabus of subjects; Mark a period as online (meeting created automatically).
+- [ ] **Timetable** (1). Finish: Mark a period as online (meeting created automatically).
 - [ ] **Fees** (22). Build: Enter fee policy data for the Finance Director; Ask for an out-of-range fee; First approval of a fee exception; Principal approval of a fee exception; Create scholarship schemes and run eligibility; Set late-fee rules; Ask to waive a late fee; Approve a late-fee waiver; Mark an online payment as paid by hand; Ask to cancel a wrong receipt; Approve a receipt cancellation; Lock a financial month; Ask to unlock a locked month; Approve unlocking a month; Send a manual fee reminder; See whether a student has dues (yes / no only); Export the ledger as a Tally-format file. Finish: Approve the scholarship list; Ask for a one-off discount for a student; Set the fee policy (heads, ranges, schemes, penalty policy); Download a receipt; See student ledgers, collections and fee reports.
 - [ ] **Risk monitoring** (4). Build: Change risk thresholds; See risk lists; Add remarks to a flagged student. Finish: See own or own child's risk status.
 - [ ] **Policies and documents** (5). Build: Draft a university policy; Publish a policy; Read and accept a policy; Upload department documents; Approve or reject a university policy.
@@ -137,6 +135,10 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | Database bundle (`sql/run_all.sh`) with SQL 169 and 171 | 29 Dec | **Passed.** 212 checks, on a throwaway Postgres 16 |
 | Staff approvals on a real database (`StaffApprovalDecisionIT`) | 29 Dec | **Passed.** 3 of 3. The same test fails on the old code |
 | Fee ledger test on a real database (`FeeLedgerIT`) | 29 Dec | **Passed.** 7 of 7, with the app's own database user |
+| Batch 1 (learning), joined with the fee and library fixes: backend unit tests | 29 Dec | **Passed.** 2,747 tests, 0 failed, 3 skipped |
+| Batch 1: frontend tests, type check, lint, build | 29 Dec | **Passed.** 1,857 tests, 0 failed |
+| Batch 1: learning test on a real database (`LearningFeaturesIT`) | 29 Dec | **Passed.** 15 of 15 |
+| Batch 1: database bundle with SQL 169, 170 and 171 | 29 Dec | **Passed.** 212 checks, and all three can be rolled back |
 | Older database tests | 29 Dec | 2 fail: `LibraryOverdueFineIT` (its test data has no tenant) and `DispatchWorkerIT` (cause not found). Not checked without the fixes |
 | Tenant separation tests (`*IT`) | not run on 29 Dec | The normal build does not run them |
 
@@ -146,7 +148,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
-### 2.1 Phase 1: main school and college system (167.5 of 238, 70%)
+### 2.1 Phase 1: main school and college system (174.5 of 238, 73%)
 
 **Community and events: 8 of 8**
 
@@ -204,11 +206,11 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | View who acts for each missing role (roll-down map) (`ROLLDOWN_VIEW`) | Built | Built | Roll-down map page. |
 | Change who acts for a missing role, or withhold a non-approval right (`ROLLDOWN_OVERRIDE_SET`) | Built | Built | Override modal. |
 
-**Institution setup: 21.5 of 22**
+**Institution setup: 22 of 22**
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| Create and edit departments, programs, years, semesters, sections, classes, subjects and subject groups (`STRUCTURE_MANAGE`) | Partly | Partly | No way found to create subject groups. |
+| Create and edit departments, programs, years, semesters, sections, classes, subjects and subject groups (`STRUCTURE_MANAGE`) | Built | Built | Subject groups added, with their students and teachers. |
 | Create a college or school (as Draft) (`INSTITUTION_CREATE_DRAFT`) | Built | Built | Creates draft institution. |
 | Approve a Draft institution so it goes live (`INSTITUTION_ACTIVATE`) | Built | Built | Request and approval both exist. |
 | Ask to block an institution's access (`INSTITUTION_BLOCK_REQUEST`) | Built | Built | Reason required. |
@@ -401,15 +403,15 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | Approve retention changes (`RETENTION_CHANGE_APPROVE`) | Built | Built | Platform console decision |
 | Compare live permissions with the matrix and custom roles (`RBAC_MAPPING_CHECK`) | Built | Built | Platform report with export |
 
-**Assignments and homework: 4.5 of 9**
+**Assignments and homework: 9 of 9**
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| Upload study material (`STUDY_MATERIAL_UPLOAD`) | Partly | Not built | File store only; no study material record saved. |
-| Submit an assignment (`ASSIGNMENT_SUBMIT`) | Built | Not built | API exists; no student submit screen. |
-| Mark school homework status (`HOMEWORK_STATUS_MARK`) | Not built | Not built | No teacher status marking. |
-| View study material for assigned subjects or own active enrollment/children (`STUDY_MATERIAL_VIEW`) | Partly | Not built | Download check only; no list endpoint. |
-| See assignments, status and feedback (`ASSIGNMENT_VIEW_OWN`) | Partly | Partly | List shows; own status and feedback not shown. |
+| Upload study material (`STUDY_MATERIAL_UPLOAD`) | Built | Built | Upload, list and remove, per subject. Waits for the virus check before families can open it. |
+| Submit an assignment (`ASSIGNMENT_SUBMIT`) | Built | Built | Student hands in one file. A second hand-in is refused. |
+| Mark school homework status (`HOMEWORK_STATUS_MARK`) | Built | Built | Teacher marks each student Completed, Pending or Not submitted, with a remark. |
+| View study material for assigned subjects or own active enrollment/children (`STUDY_MATERIAL_VIEW`) | Built | Built | Staff page, and student and parent pages. |
+| See assignments, status and feedback (`ASSIGNMENT_VIEW_OWN`) | Built | Built | Student and parent see status, marks and feedback. |
 | Create an assignment or homework (`ASSIGNMENT_CREATE`) | Built | Built | Create and publish. |
 | Close an assignment (`ASSIGNMENT_CLOSE`) | Built | Built | Authorised under ASSIGNMENT_CREATE. |
 | Mark and give feedback (`ASSIGNMENT_EVALUATE`) | Built | Built | Marks and feedback. |
@@ -426,12 +428,12 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | See every tenant area read-only (oversight) (`TENANT_OVERSIGHT_VIEW`) | Partly | Partly | Only some users, roles, homework reads; not every area |
 | See usage analytics for own scope (`USAGE_ANALYTICS_VIEW`) | Built | Built | Institution figures; needs reporting database configured |
 
-**Timetable: 2.5 of 5**
+**Timetable: 4.5 of 5**
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| See the syllabus of own or own child's subjects (`SYLLABUS_VIEW`) | Partly | Not built | Download check only; no syllabus list. |
-| Create and maintain the syllabus of subjects (`SYLLABUS_MANAGE`) | Partly | Not built | File upload only; no syllabus records. |
+| See the syllabus of own or own child's subjects (`SYLLABUS_VIEW`) | Built | Built | Staff page, and student and parent pages. |
+| Create and maintain the syllabus of subjects (`SYLLABUS_MANAGE`) | Built | Built | Syllabus per subject and year, with an optional file. |
 | Mark a period as online (meeting created automatically) (`ONLINE_PERIOD_SET`) | Partly | Partly | Meeting link typed by hand, not created automatically. |
 | Build and publish the timetable (`TIMETABLE_BUILD`) | Built | Built | Manual slots, generator and publish all work. |
 | See the timetable (`TIMETABLE_VIEW`) | Built | Built | Staff grid and student portal timetable. |
@@ -598,7 +600,7 @@ Reporting a community post is already built early (section 11.1).
 - [ ] COL-S3 college marks approval: Faculty, HOD, Principal, then College Admin publishes. Examiner optional. Today "send for approval" refuses colleges.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
-- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec. Being built since 29 Dec.
+- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Next: batch 2 (exams), needs a yes.
 - [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
 - [ ] Features marked "Not built" in section 2.
 
@@ -678,13 +680,19 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 ### 4.1 Live checks by the team
 - [ ] NB-1 (fixed 29 Dec) tenant settings: open one school, make the next one fail to load. Save must stay off, with "Try again".
 - [ ] NB-2 (fixed 29 Dec) Data Protection window: switch schools. No request of the first school may show.
-- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 and 171). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
+- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169, 170 and 171). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
 - [ ] LEDGER-1 (fixed 29 Dec) give fees to a student: the fee ledger shows the charges. Give them again: nothing is added. In a locked month the whole step is refused with a message. Old students' balances stay too low, because old records are not changed (UD-41).
 - [ ] Hall tickets (UD-42, 29 Dec): a student with an overdue fee gets no ticket. A student whose next instalment is not yet due gets one. **In practice overdue fees now hold tickets; before, they never did.**
 - [ ] NB-8 (fixed 29 Dec) return a late book: it always works. The fine goes to the fee account, or stays in the library with the reason.
 - [ ] NB-9 (fixed 29 Dec) cancel a transport seat that has a fee: the charge is taken back.
 - [ ] NB-12 (fixed 29 Dec, SQL 171) ask for a library fine waiver, then approve it: the fine and its fee charge are taken off. It goes to the same approvers as a fee discount (Management first). Principal approvals did not change.
 - [ ] NB-13 (fixed 29 Dec) approve and reject a staff attendance correction and a staff bank account change. Both failed before. Nobody can approve their own.
+- [ ] Study material (29 Dec, SQL 170): a teacher uploads a file for their subject. After the virus check the student and parent see it and open it. Another class does not see it.
+- [ ] Syllabus (29 Dec): add one for a subject and year with a file. The student and parent see it.
+- [ ] Hand in homework (29 Dec): a student hands in once. A second try is refused. The teacher marks it, and the student and parent see the marks and feedback.
+- [ ] Homework status (29 Dec): the teacher marks students Completed, Pending or Not submitted. The family sees it.
+- [ ] Subject groups (29 Dec, DEC-9): create a group, add students, give it a teacher.
+- [ ] File access is tighter (29 Dec): a teacher opens learning files only for subjects they teach. A class teacher also opens those of their own class.
 - [ ] NB-4, NB-11 (fixed 29 Dec) the fine shows as "Library fine" on Collect fees. After payment there it closes in the library.
 - [ ] NOTIF-1 a click opens the right item, the count goes down, desktop alert works, the icon turns alerts on and off.
 - [ ] MFA-SW-2 turn two-step login off, then sign in to the platform and one school with only a password.
@@ -749,6 +757,8 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] **DASH-12** should the 3 office staff roles handle certificates and ID cards?
 - [ ] **TPL-12** the parents' permission rule for children's photos, before go-live.
 - [ ] **FN-19, FN-37, FN-38, FN-59, UX-31** from the 23 Dec bug chart. **FN-47** selfie screen: ask the developer.
+- [ ] **Study material rights:** School Admin and College Admin have no study material right. Management can see the list but not open the files. An HOD can only list subject groups. This may conflict with "top post holds all authority". Give them the rights, or keep it so?
+- [ ] **Homework compliance:** it counts only work handed in online, so a school that marks homework by hand shows 0%. Count the teacher's marks too?
 - [ ] **Late cutoff:** is a person arriving exactly at the cutoff present or late? The code says present (`StaffAttendanceEndOfDayJob.java:205`). Confirm that is what you want.
 - [ ] **Class teacher and mentor approve leave without a role grant.** Needs an entry in the decision log.
 - [ ] **College ladder open points:** see TPA-23 in `docs/GOVERNANCE_DECISION_LOG.md`. The salary view point is already closed there.
@@ -845,7 +855,6 @@ When a decision from section 6 is taken, add it to that file and remove it from 
 - [ ] Rows marked `REVIEW_REQUIRED` in `app.leave_balance_duplicate_report` block leave credits until an Admin fixes them.
 - [ ] An email can be sent twice if the server stops right after the provider accepts it. An idempotency key at the provider would fix it.
 - [ ] Attach a file to any record. Only some records can have files.
-- [ ] Subject groups cannot be created (DEC-9). Structure edits now check the version.
 - [ ] Alerts inside the app for timetable publish, assignment publish and absence, and for a request an HOD may not approve for themselves. Open since Sprint 2; check in the code what is left.
 - [ ] Timetable: publishing by class, teacher or room, and version history, are not confirmed. Do not add buttons until the server supports them.
 - [ ] Review of missing action codes (section 11.1).

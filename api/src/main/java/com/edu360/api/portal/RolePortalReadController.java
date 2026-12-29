@@ -24,6 +24,8 @@ import com.edu360.api.guardian.GuardianChildReadGuard;
 import com.edu360.api.identity.StudentProfile;
 import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.identity.UserType;
+import com.edu360.api.learning.StudyMaterialService;
+import com.edu360.api.learning.SyllabusService;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
@@ -45,6 +47,16 @@ public class RolePortalReadController {
     /** A setter, so tests that never download can build the controller without it. */
     @Autowired
     public void setResultPdf(StudentResultPdfService resultPdf) { this.resultPdf = resultPdf; }
+
+    private StudyMaterialService studyMaterials;
+    private SyllabusService syllabi;
+
+    /** A setter for the same reason. */
+    @Autowired
+    public void setLearning(StudyMaterialService studyMaterials, SyllabusService syllabi) {
+        this.studyMaterials = studyMaterials;
+        this.syllabi = syllabi;
+    }
 
     public RolePortalReadController(JdbcTemplate jdbc, PermissionEvaluatorService permissions,
             StudentProfileRepository students, GuardianChildReadGuard guardianGuard) {
@@ -111,16 +123,55 @@ public class RolePortalReadController {
         return ResponseEntity.ok(homeworkFor(tenantId,s));
     }
 
+    @GetMapping("/student/study-materials")
+    public List<Map<String,Object>> studentStudyMaterials(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorizeOwn(tenantId,p,"STUDY_MATERIAL_VIEW",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return studyMaterials.forStudent(tenantId,s.getInstitutionId(),s.getStudentProfileId());
+    }
+
+    @GetMapping("/guardian/children/{studentId}/study-materials")
+    public List<Map<String,Object>> guardianStudyMaterials(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"STUDY_MATERIAL_VIEW",s.getInstitutionId());
+        return studyMaterials.forStudent(tenantId,s.getInstitutionId(),s.getStudentProfileId());
+    }
+
+    @GetMapping("/student/syllabus")
+    public List<Map<String,Object>> studentSyllabus(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
+        authorizeOwn(tenantId,p,"SYLLABUS_VIEW",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
+        return syllabi.forStudent(tenantId,s.getInstitutionId(),s.getStudentProfileId());
+    }
+
+    @GetMapping("/guardian/children/{studentId}/syllabus")
+    public List<Map<String,Object>> guardianSyllabus(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
+        StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"SYLLABUS_VIEW",s.getInstitutionId());
+        return syllabi.forStudent(tenantId,s.getInstitutionId(),s.getStudentProfileId());
+    }
+
+    /**
+     * Open work of the current section from two weeks ago onwards, plus closed work due in the last two weeks and work
+     * marked in the last 30 days, so feedback stays readable. School rows carry the teacher's homework status; college
+     * rows carry the student's own submission.
+     */
     private List<Map<String,Object>> homeworkFor(UUID tenantId,StudentProfile s) {
         return jdbc.queryForList("""
-            SELECT a.assignment_id,a.title,a.description,a.due_at,a.max_marks,sub.subject_name
+            SELECT a.assignment_id,a.title,a.description,a.due_at,a.max_marks,sub.subject_name,
+                   a.status AS assignment_status,a.institution_id,e.student_profile_id,a.allow_late_submission,a.late_penalty_percent_per_day,
+                   (sec.class_id IS NULL) AS online_submission,
+                   hs.status AS homework_status,hs.teacher_remark,
+                   subm.submitted_at,subm.is_late,subm.status AS submission_status,subm.feedback,subm.final_marks,subm.late_penalty_marks
               FROM app.student_enrollment e
               JOIN app.assignment a ON a.tenant_id=e.tenant_id AND a.section_id=e.section_id AND a.institution_id=e.institution_id
+              JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id
               LEFT JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.course_offering_id=a.course_offering_id
               LEFT JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+              LEFT JOIN app.homework_status hs ON hs.tenant_id=a.tenant_id AND hs.assignment_id=a.assignment_id AND hs.enrollment_id=e.enrollment_id
+              LEFT JOIN app.assignment_submission subm ON subm.tenant_id=a.tenant_id AND subm.assignment_id=a.assignment_id AND subm.student_profile_id=e.student_profile_id
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
                AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
-               AND a.status='PUBLISHED' AND a.due_at >= CURRENT_DATE - 14
+               AND a.status IN ('PUBLISHED','CLOSED') AND (a.due_at >= CURRENT_DATE - 14 OR subm.graded_at >= CURRENT_DATE - 30
+                    OR hs.marked_at >= CURRENT_DATE - 30)
              ORDER BY a.due_at,a.title
             """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
     }

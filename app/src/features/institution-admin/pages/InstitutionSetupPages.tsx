@@ -9,6 +9,7 @@ import { useSupportSession } from "../../support/useSupportSession";
 import { PersonPicker } from "../../../components/common/PersonPicker";
 import { SectionPicker } from "../../../components/common/SectionPicker";
 import { staffService, type TeacherLookupItem } from "../api/staffService";
+import { SubjectGroupsPanel } from "../../learning/components/SubjectGroupsPanel";
 import { feedback, useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
 import { Icon } from "../../../components/ui/Icon";
 import {
@@ -3514,6 +3515,7 @@ export function AcademicStructurePage() {
                   { id: "classes", label: "Classes and sections", count: schoolClasses.length },
                   { id: "subjects", label: "Subjects", count: subjects.length },
                   { id: "bell", label: "Bell schedule" },
+                  { id: "groups", label: "Subject groups" },
                 ]
               : [
                   { id: "departments", label: "Departments", count: departments.length },
@@ -3521,6 +3523,7 @@ export function AcademicStructurePage() {
                   { id: "curriculum", label: "Curriculum" },
                   { id: "semesters", label: "Years & semesters" },
                   { id: "periods", label: "Period timings" },
+                  { id: "groups", label: "Subject groups" },
                 ]
           }
           activeId={structureTab}
@@ -4602,6 +4605,17 @@ export function AcademicStructurePage() {
             </div>
           )}
         </>
+      )}
+
+      {institutionId && structureTab === "groups" && (
+        <div role="tabpanel" id="structure-panel-groups" aria-labelledby="tab-groups" className="app-stack">
+          <SubjectGroupsPanel
+            key={institutionId}
+            tenantId={tenantId}
+            institutionId={institutionId}
+            readOnly={isSupportSession}
+          />
+        </div>
       )}
 
       {confirmActionDialog}

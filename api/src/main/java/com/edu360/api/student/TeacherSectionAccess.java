@@ -39,7 +39,7 @@ public class TeacherSectionAccess {
     /** True when the caller's active role is a teacher role that this class limits. */
     public boolean isRestricted() { return isRestricted(TenantContext.currentActiveRoleCode()); }
 
-    static boolean isRestricted(String activeRoleCode) {
+    public static boolean isRestricted(String activeRoleCode) {
         return activeRoleCode != null && TEACHER_ROLES.contains(activeRoleCode);
     }
 
