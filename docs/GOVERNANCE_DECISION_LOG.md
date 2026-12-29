@@ -22,7 +22,7 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 | Part | What is in it |
 |---|---|
 | Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
-| Part 2 | User decisions of December 2026 (UD-01 to UD-47), and older ones from November |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-51), and older ones from November |
 | Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
 | Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
 | Annex A to E | Full text of five rule files that were separate before |
@@ -612,6 +612,10 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-45 | 29 Dec | Features needing outside accounts | Emergency SMS, automatic online meetings and the online application fee: build and test with a pretend provider, switched off until real accounts exist. Release deployment waits for the hosting choice. All four stay "Partly" until connected |
 | UD-46 | 29 Dec | Principal approvals | Stay the same. Finishing the half-built features must not change what the Principal approves today |
 | UD-47 | 29 Dec | College marks approval (COL-S3) | Faculty, then HOD, then Principal, then publish, as in D1 §7.1. This is the one agreed exception to UD-46: the College Principal gets this new approval. School marks approval and all other Principal approvals stay the same. College marks already waiting for an examiner can still be finished the old way |
+| UD-48 | 29 Dec | Held hall ticket (NB-15) | "Generate" checks held tickets again and releases those now in order. It never takes back a ticket already given or released |
+| UD-49 | 29 Dec | Who publishes results in a university's colleges (NB-16) | Chosen for each college: the College Admin (the default, as today) or the Controller of Examinations. Nothing changes until someone chooses |
+| UD-50 | 29 Dec | Standalone college without a Principal (NB-17) | Management, else the Governing Body Approver, decides college marks and result withdrawal. With a Principal in place nothing changes (UD-46, UD-47) |
+| UD-51 | 29 Dec | University exams | Get a "Publish" step. Students and parents see the dates only after it |
 
 ### Product Owner decisions, 7 November 2026
 
