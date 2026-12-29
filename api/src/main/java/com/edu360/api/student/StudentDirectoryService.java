@@ -309,8 +309,10 @@ public class StudentDirectoryService {
             insertLadderSteps(tenantId,approvalId,standaloneRoles,actor.userAccountId(),
                     java.time.OffsetDateTime.ofInstant(now,java.time.ZoneOffset.UTC));
         } else {
+        String principalRole=com.edu360.api.approval.ApprovalRouting.principalRole(jdbc.getJdbcTemplate().queryForObject(
+                "SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId));
         approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
-                .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("Principal").decision("PENDING")
+                .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode(principalRole).decision("PENDING")
                 .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
         }
         jdbc.getJdbcTemplate().update("""

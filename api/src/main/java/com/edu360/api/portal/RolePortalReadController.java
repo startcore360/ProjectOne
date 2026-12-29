@@ -497,13 +497,14 @@ public class RolePortalReadController {
     public ResponseEntity<List<Map<String,Object>>> studentExams(@PathVariable UUID tenantId, Authentication auth) {
         TenantPrincipal p=principal(auth,tenantId); StudentProfile s=ownStudent(tenantId,p);
         authorizeOwn(tenantId,p,"EXAM_SCHEDULE_VIEW_OWN",s.getInstitutionId()); assertStudentLoginAllowed(tenantId,s);
-        return ResponseEntity.ok(upcomingExams(tenantId,s));
+        return ResponseEntity.ok(upcomingExams(tenantId,s,true));
     }
 
     @GetMapping("/guardian/children/{studentId}/exams")
     public ResponseEntity<List<Map<String,Object>>> guardianExams(@PathVariable UUID tenantId,@PathVariable UUID studentId,Authentication auth) {
         StudentProfile s=linkedChild(tenantId,auth,studentId); authorizeOwn(tenantId,principal(auth,tenantId),"EXAM_SCHEDULE_VIEW_OWN",s.getInstitutionId());
-        return ResponseEntity.ok(upcomingExams(tenantId,s));
+        // Fee matters are for the main (primary) guardian, as on the fee pages.
+        return ResponseEntity.ok(upcomingExams(tenantId,s,primaryGuardian(tenantId,principal(auth,tenantId),s)));
     }
 
     /** The latest risk flag of the child's current enrolment; both values are null when none was computed. */
@@ -541,9 +542,11 @@ public class RolePortalReadController {
     /**
      * Next papers of the student's current class (school) or semester (college), from both timetable sources.
      * Only approved timetables are listed: DRAFT and pending-approval ones are never returned.
+     * Each paper of an exam cycle also says how the student's own hall ticket stands (READY, HELD, RELEASED or
+     * NOT_MADE) and, when held, why in plain words. Papers of the older timetable have no hall ticket fields.
      */
-    private List<Map<String,Object>> upcomingExams(UUID tenantId,StudentProfile s) {
-        return jdbc.queryForList("""
+    private List<Map<String,Object>> upcomingExams(UUID tenantId,StudentProfile s,boolean mayKnowFees) {
+        List<Map<String,Object>> rows=jdbc.queryForList("""
             WITH mine AS (
                 SELECT e.tenant_id,e.institution_id,e.academic_session_id,sec.class_id,sec.semester_id
                   FROM app.student_enrollment e
@@ -551,7 +554,8 @@ public class RolePortalReadController {
                  WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=?
                    AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
             ), papers AS (
-                SELECT es.exam_schedule_id AS item_key,ec.cycle_name AS exam_name,subj.subject_name,es.exam_date,es.start_time,es.end_time
+                SELECT es.exam_schedule_id AS item_key,ec.cycle_name AS exam_name,subj.subject_name,es.exam_date,es.start_time,es.end_time,
+                       ec.exam_cycle_id
                   FROM mine m
                   JOIN app.exam_cycle ec ON ec.tenant_id=m.tenant_id AND ec.institution_id=m.institution_id
                        AND ec.academic_session_id=m.academic_session_id AND ec.status IN ('SCHEDULED','IN_PROGRESS')
@@ -560,7 +564,8 @@ public class RolePortalReadController {
                        AND co.course_offering_id=es.course_offering_id AND (co.class_id=m.class_id OR co.semester_id=m.semester_id)
                   JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.institution_id=co.institution_id AND subj.subject_id=co.subject_id
                 UNION ALL
-                SELECT it.exam_schedule_item_id,x.exam_name,subj.subject_name,it.exam_date,it.start_time,it.end_time
+                SELECT it.exam_schedule_item_id,x.exam_name,subj.subject_name,it.exam_date,it.start_time,it.end_time,
+                       CAST(NULL AS uuid)
                   FROM mine m
                   JOIN app.exam x ON x.tenant_id=m.tenant_id AND x.institution_id=m.institution_id
                        AND x.academic_session_id=m.academic_session_id AND x.status='SCHEDULED'
@@ -570,15 +575,47 @@ public class RolePortalReadController {
                        AND co.course_offering_id=it.course_offering_id AND (co.class_id=m.class_id OR co.semester_id=m.semester_id)
                   JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.institution_id=co.institution_id AND subj.subject_id=co.subject_id
             )
-            SELECT item_key,exam_name,subject_name,exam_date,start_time,end_time
-              FROM papers
-             WHERE exam_date>=CURRENT_DATE
-             ORDER BY exam_date,start_time,subject_name
+            SELECT p.item_key,p.exam_name,p.subject_name,p.exam_date,p.start_time,p.end_time,p.exam_cycle_id,
+                   CASE WHEN p.exam_cycle_id IS NULL THEN NULL
+                        WHEN h.hall_ticket_id IS NULL THEN 'NOT_MADE'
+                        WHEN NOT h.is_eligible THEN 'HELD'
+                        WHEN EXISTS (SELECT 1 FROM app.hall_ticket_override o
+                                      WHERE o.tenant_id=h.tenant_id AND o.hall_ticket_id=h.hall_ticket_id) THEN 'RELEASED'
+                        ELSE 'READY' END AS hall_ticket_status,
+                   CASE WHEN NOT h.is_eligible THEN h.ineligible_reason END AS hall_ticket_reason
+              FROM papers p
+              LEFT JOIN app.hall_ticket h ON h.tenant_id=? AND h.exam_cycle_id=p.exam_cycle_id AND h.student_profile_id=?
+             WHERE p.exam_date>=CURRENT_DATE
+             ORDER BY p.exam_date,p.start_time,p.subject_name
              LIMIT 10
-            """,tenantId,s.getInstitutionId(),s.getStudentProfileId());
+            """,tenantId,s.getInstitutionId(),s.getStudentProfileId(),tenantId,s.getStudentProfileId());
+        rows.forEach(row->{
+            Object reason=row.remove("hall_ticket_reason");
+            if(reason!=null) row.put("hall_ticket_note",hallTicketNote(reason.toString(),mayKnowFees));
+        });
+        return rows;
     }
 
+    /** The stored hold code (ExaminationService.generateHallTickets) in words a family understands. */
+    static String hallTicketNote(String reason,boolean mayKnowFees) {
+        return switch (reason) {
+            case "ATTENDANCE_SHORTAGE" -> "Attendance is below the required level.";
+            case "ATTENDANCE_DATA_UNAVAILABLE" -> "Attendance could not be checked.";
+            case "FEE_DUES" -> mayKnowFees ? "Some fees are overdue." : ASK_OFFICE;
+            case "FEE_BALANCE_UNAVAILABLE" -> mayKnowFees ? "Fees could not be checked." : ASK_OFFICE;
+            default -> ASK_OFFICE;
+        };
+    }
+
+    private static final String ASK_OFFICE="Please ask the office for the reason.";
+
     private void requirePrimaryGuardianFeeLink(UUID tenantId,TenantPrincipal guardian,StudentProfile child) {
+        if (!primaryGuardian(tenantId,guardian,child)) {
+            throw new ResourceNotFoundException("Fee information is not available for this linked child.");
+        }
+    }
+
+    private boolean primaryGuardian(UUID tenantId,TenantPrincipal guardian,StudentProfile child) {
         Boolean primary = jdbc.queryForObject("""
             SELECT EXISTS (
                 SELECT 1
@@ -590,9 +627,7 @@ public class RolePortalReadController {
                    AND gp.user_account_id=?
             )
             """,Boolean.class,tenantId,child.getStudentProfileId(),guardian.userAccountId());
-        if (!Boolean.TRUE.equals(primary)) {
-            throw new ResourceNotFoundException("Fee information is not available for this linked child.");
-        }
+        return Boolean.TRUE.equals(primary);
     }
 
     /** BLK-09: legacy results, published exam cycles and published report cards (see PublishedResultsReader). */

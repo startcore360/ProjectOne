@@ -27,11 +27,14 @@ export const TENANT_ROUTE_ACTIONS = {
   staffCheckInLocation: ["STAFF_ATTENDANCE_CHECKIN_LOCATION_MANAGE"],
   weeklyOff: ["WEEKLY_OFF_SET"],
   delegations: ["APPROVAL_DELEGATE", "APPROVAL_BULK"],
-  academicGovernance: ["PROGRAM_RULES_SET", "GRADING_SCHEME_SET", "SUBJECT_ALLOCATE", "PROMOTION_RUN", "PROMOTION_APPROVE"],
+  academicGovernance: ["PROGRAM_RULES_SET", "GRADING_SCHEME_SET", "SUBJECT_ALLOCATE", "PROMOTION_RUN", "PROMOTION_APPROVE", "EXAM_RULES_SET", "EXAM_PATTERN_SET"],
   assignments: ["ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_SUBMIT", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW"],
   studyMaterial: ["STUDY_MATERIAL_VIEW", "STUDY_MATERIAL_UPLOAD"],
   syllabus: ["SYLLABUS_VIEW", "SYLLABUS_MANAGE"],
-  exams: ["EXAM_SCHEDULE_INTERNAL", "EXAM_SCHEDULE_UNIVERSITY", "HALL_TICKET_GENERATE"],
+  // EXAM_VIEW: roles that only look (teachers and others) open the Exams page read-only.
+  exams: ["EXAM_SCHEDULE_INTERNAL", "EXAM_SCHEDULE_UNIVERSITY", "HALL_TICKET_GENERATE", "EXAM_VIEW"],
+  // Staff figures of published results; the server limits them to what the person teaches or manages.
+  resultsAnalysis: ["RESULT_VIEW"],
   // MARKS_APPROVE_PRINCIPAL is included so a School Principal (who approves marks but does not enter
   // them) can open the Marks page — the single-tier "Marks awaiting your approval" queue lives there.
   // Without it the Principal could never reach the approval queue and school results never published (BLK-06).

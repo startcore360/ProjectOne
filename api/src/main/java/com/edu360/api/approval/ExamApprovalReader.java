@@ -72,7 +72,36 @@ final class ExamApprovalReader {
              WHERE ps.tenant_id=? AND ps.exam_paper_submission_id=?
             """;
 
+    /** The same header for a college section, which belongs to a semester instead of a class. */
+    static final String COLLEGE_MARKS_HEADER_SQL = MARKS_HEADER_SQL
+            .replace("CONCAT_WS('-', sc.class_name, sec.section_name)",
+                    "CONCAT_WS('-', CONCAT_WS(' ', pr.program_name, sem.label), sec.section_name)")
+            .replace("LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id", """
+                    LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+                    LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+                    LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id""");
+
     private ExamApprovalReader() {}
+
+    /** One line for the inbox; outside marks also name the uploaded file. Null when it cannot be read. */
+    static String collegeMarksTitle(JdbcTemplate jdbc, UUID tenantId, UUID submissionId) {
+        return jdbc.query("""
+                SELECT CONCAT(CASE WHEN ps.source='EXTERNAL' THEN 'Outside marks' ELSE 'Marks' END, ' · ',
+                              COALESCE(sub.subject_name,'Subject'), ' · ',
+                              CONCAT_WS('-', CONCAT_WS(' ', pr.program_name, sem.label), sec.section_name), ' · ', ec.cycle_name,
+                              ' · File: ' || ps.source_file_name)
+                  FROM app.exam_paper_submission ps
+                  JOIN app.exam_schedule es ON es.tenant_id=ps.tenant_id AND es.exam_schedule_id=ps.exam_schedule_id
+                  JOIN app.exam_cycle ec ON ec.tenant_id=es.tenant_id AND ec.exam_cycle_id=es.exam_cycle_id
+                  JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                  LEFT JOIN app.subject sub ON sub.tenant_id=co.tenant_id AND sub.subject_id=co.subject_id
+                  JOIN app.section sec ON sec.tenant_id=ps.tenant_id AND sec.section_id=ps.section_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id=sec.tenant_id AND sem.semester_id=sec.semester_id
+                  LEFT JOIN app.program_year py ON py.tenant_id=sem.tenant_id AND py.program_year_id=sem.program_year_id
+                  LEFT JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+                 WHERE ps.tenant_id=? AND ps.exam_paper_submission_id=?
+                """, (rs, n) -> rs.getString(1), tenantId, submissionId).stream().findFirst().orElse(null);
+    }
 
     /** The timetable, or null when it has no readable paper. */
     static ExamTimetableDetail timetable(JdbcTemplate jdbc, UUID tenantId, UUID cycleId) {
@@ -89,11 +118,19 @@ final class ExamApprovalReader {
 
     /** The marks that were sent, or null when none can be read. */
     static ExamMarksDetail marks(JdbcTemplate jdbc, UUID tenantId, UUID submissionId) {
+        return marks(jdbc, MARKS_HEADER_SQL, tenantId, submissionId);
+    }
+
+    static ExamMarksDetail collegeMarks(JdbcTemplate jdbc, UUID tenantId, UUID submissionId) {
+        return marks(jdbc, COLLEGE_MARKS_HEADER_SQL, tenantId, submissionId);
+    }
+
+    private static ExamMarksDetail marks(JdbcTemplate jdbc, String headerSql, UUID tenantId, UUID submissionId) {
         List<StudentMark> students = jdbc.query(STUDENTS_SQL, (rs, n) -> new StudentMark(rs.getString("full_name"),
                 rs.getString("student_code"), rs.getBigDecimal("marks_obtained"), rs.getBoolean("is_absent")),
                 tenantId, submissionId);
         if (students.isEmpty()) return null;
-        return jdbc.query(MARKS_HEADER_SQL, (rs, n) -> new ExamMarksDetail(rs.getString("subject_name"),
+        return jdbc.query(headerSql, (rs, n) -> new ExamMarksDetail(rs.getString("subject_name"),
                 rs.getString("section"), rs.getString("cycle_name"), rs.getObject("exam_date", LocalDate.class),
                 rs.getBigDecimal("max_marks"), rs.getBigDecimal("pass_marks"), rs.getString("submitted_by"), students),
                 tenantId, submissionId).stream().findFirst().orElse(null);

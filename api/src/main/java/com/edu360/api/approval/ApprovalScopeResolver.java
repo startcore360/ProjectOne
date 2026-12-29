@@ -77,6 +77,9 @@ public class ApprovalScopeResolver {
 
     /** The department the request belongs to, or null when it cannot be said for certain. */
     public UUID departmentOf(UUID tenantId, ApprovalRequest request) {
+        if (ApprovalInboxService.isCollegeMarks(request) && request.getInstitutionId() != null) {
+            return marksDepartment(tenantId, request);
+        }
         if (request == null || request.getInstitutionId() == null || request.getRequestedByUserId() == null
                 || request.getSubjectType() == null
                 || !STAFF_OWN_SUBJECT_TYPES.contains(request.getSubjectType().toUpperCase(java.util.Locale.ROOT))) {
@@ -108,6 +111,24 @@ public class ApprovalScopeResolver {
             return null;
         }
         return departments.iterator().next();
+    }
+
+    /** College marks (UD-47): the department that owns the paper, whoever sent the marks. */
+    private UUID marksDepartment(UUID tenantId, ApprovalRequest request) {
+        if (jdbc == null || request.getSubjectId() == null) {
+            return null;
+        }
+        List<UUID> rows = jdbc.query("""
+                SELECT pr.department_id
+                  FROM app.exam_paper_submission ps
+                  JOIN app.exam_schedule es ON es.tenant_id=ps.tenant_id AND es.exam_schedule_id=ps.exam_schedule_id
+                  JOIN app.course_offering co ON co.tenant_id=es.tenant_id AND co.course_offering_id=es.course_offering_id
+                  JOIN app.semester sm ON sm.tenant_id=co.tenant_id AND sm.semester_id=co.semester_id
+                  JOIN app.program_year py ON py.tenant_id=sm.tenant_id AND py.program_year_id=sm.program_year_id
+                  JOIN app.program pr ON pr.tenant_id=py.tenant_id AND pr.program_id=py.program_id
+                 WHERE ps.tenant_id=? AND ps.exam_paper_submission_id=? AND ps.institution_id=?
+                """, (rs, n) -> rs.getObject(1, UUID.class), tenantId, request.getSubjectId(), request.getInstitutionId());
+        return rows.size() == 1 ? rows.get(0) : null;
     }
 
     /**

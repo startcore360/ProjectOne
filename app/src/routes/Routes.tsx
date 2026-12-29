@@ -126,6 +126,7 @@ const MedicalExemptionReviewPage = lazy(() => import("../features/academic/pages
 const MarksEntrySheetPage = lazy(() => import("../features/academic/pages/MarksEntrySheetPage"));
 const ReportCardViewerPage = lazy(() => import("../features/academic/pages/ReportCardViewerPage"));
 const ResultsAndMarksheetPage = lazy(() => import("../features/academic/pages/ResultsAndMarksheetPage"));
+const ResultsAnalysisPage = lazy(() => import("../features/academic/pages/ResultsAnalysisPage"));
 const StudentRecordsCorrectionPage = lazy(() => import("../features/academic/pages/StudentRecordsCorrectionPage"));
 
 const MissingRolesPage = lazy(() => import("../features/institution-admin/pages/InstitutionAdminPages").then((m) => ({ default: m.MissingRolesPage })));
@@ -299,6 +300,7 @@ export default function AppRoutes() {
               <Route path="/academic/marks" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.marks}><MarksEntrySheetPage /></ActionGate>} />
               <Route path="/academic/report-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.reportCards}><ReportCardViewerPage /></ActionGate>} />
               <Route path="/academic/results" element={<ActionGate anyOf={["RESULT_VIEW", "RESULT_PUBLISH", "RESULT_WITHDRAW"]}><ResultsAndMarksheetPage /></ActionGate>} />
+              <Route path="/academic/results/analysis" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.resultsAnalysis}><ResultsAnalysisPage /></ActionGate>} />
               <Route path="/academic/student-records/corrections" element={<ActionGate anyOf={["STUDENT_SEARCH", "NOTE_CORRECT", "RECORD_CORRECTION_APPLY"]}><StudentRecordsCorrectionPage /></ActionGate>} />
               <Route path="/admin/users/:userId" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.users}><UserDetailPage /></ActionGate>} />
               <Route path="/admin/students" element={<ActionGate anyOf={["STUDENT_SEARCH"]}><StudentDirectoryPage /></ActionGate>} />

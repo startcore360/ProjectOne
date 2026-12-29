@@ -288,14 +288,14 @@ class RolePortalReadControllerTest {
 
     @Test
     void examFeedsReturnOnlyApprovedUpcomingPapersOfTheStudentsOwnClass() {
-        List<Map<String,Object>> paper = List.of(Map.of("exam_name","Mid Term","subject_name","Maths"));
-        when(jdbc.queryForList(contains("app.exam_schedule es"),eq(tenant),eq(institution),eq(child))).thenReturn(paper);
+        List<Map<String,Object>> paper = List.of(new java.util.HashMap<>(Map.of("exam_name","Mid Term","subject_name","Maths")));
+        when(jdbc.queryForList(contains("app.exam_schedule es"),eq(tenant),eq(institution),eq(child),eq(tenant),eq(child))).thenReturn(paper);
 
         assertEquals(paper,controller.studentExams(tenant,authentication).getBody());
         assertEquals(paper,controller.guardianExams(tenant,child,guardian()).getBody());
 
         org.mockito.ArgumentCaptor<String> sql = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(jdbc,org.mockito.Mockito.times(2)).queryForList(sql.capture(),eq(tenant),eq(institution),eq(child));
+        verify(jdbc,org.mockito.Mockito.times(2)).queryForList(sql.capture(),eq(tenant),eq(institution),eq(child),eq(tenant),eq(child));
         String query = sql.getValue();
         assertTrue(query.contains("ec.status IN ('SCHEDULED','IN_PROGRESS')"));
         assertTrue(query.contains("x.status='SCHEDULED'"));

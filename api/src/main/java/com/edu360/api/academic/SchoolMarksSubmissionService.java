@@ -63,6 +63,16 @@ public class SchoolMarksSubmissionService {
     @Autowired(required = false)
     public void setInAppNotifier(InAppNotifier inAppNotifier) { this.inAppNotifier = inAppNotifier; }
 
+    private CollegeMarksSubmissionService college;
+
+    /** A college paper follows its own chain (UD-47); everything below is for schools only. */
+    @Autowired(required = false)
+    public void setCollege(CollegeMarksSubmissionService college) { this.college = college; }
+
+    private boolean collegePaper(Map<String, Object> paper) {
+        return college != null && "COLLEGE".equals(paper.get("institution_type"));
+    }
+
     /** Paper facts needed by every call: institution, class, subject and cycle names. */
     private Map<String, Object> paper(UUID tenantId, UUID scheduleId) {
         List<Map<String, Object>> rows = jdbc.queryForList("""
@@ -162,6 +172,7 @@ public class SchoolMarksSubmissionService {
     @Transactional(readOnly = true)
     public Map<String, Object> status(UUID tenantId, TenantPrincipal actor, UUID scheduleId) {
         Map<String, Object> paper = paper(tenantId, scheduleId);
+        if (collegePaper(paper)) return college.status(tenantId, actor, scheduleId);
         permissions.authorize(new RbacPrincipal(tenantId, actor.userAccountId()), "MARKS_ENTER",
                 RbacScope.institution((UUID) paper.get("institution_id")), RbacTarget.NONE);
         boolean school = "SCHOOL".equals(paper.get("institution_type"));
@@ -200,9 +211,10 @@ public class SchoolMarksSubmissionService {
     @Transactional
     public Map<String, Object> submit(UUID tenantId, TenantPrincipal actor, UUID scheduleId) {
         Map<String, Object> paper = paper(tenantId, scheduleId);
+        if (collegePaper(paper)) return college.submit(tenantId, actor, scheduleId);
         if (!"SCHOOL".equals(paper.get("institution_type"))) {
             throw new BusinessRuleViolationException("MARKS_SUBMIT_SCHOOL_ONLY",
-                    "Sending a paper for approval is for schools. Colleges use the course teacher and moderation steps.");
+                    "Sending a paper for approval is for schools and colleges only.");
         }
         assertCanSubmit(tenantId, actor, paper);
         String role = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
@@ -327,7 +339,8 @@ public class SchoolMarksSubmissionService {
     public List<Map<String, Object>> sentBackToMe(UUID tenantId, TenantPrincipal actor) {
         return jdbc.queryForList("""
                 SELECT ps.exam_paper_submission_id, ps.exam_schedule_id, es.exam_cycle_id, ec.cycle_name,
-                       sub.subject_name, sc.class_name, s.section_name, ps.decision_remark AS reason,
+                       sub.subject_name, COALESCE(sc.class_name, sem.label) AS class_name, s.section_name,
+                       ps.source, ps.decision_remark AS reason,
                        ps.decided_at, ua.display_name AS decided_by
                   FROM app.exam_paper_submission ps
                   JOIN app.exam_schedule es ON es.tenant_id = ps.tenant_id AND es.exam_schedule_id = ps.exam_schedule_id
@@ -336,6 +349,7 @@ public class SchoolMarksSubmissionService {
                   LEFT JOIN app.subject sub ON sub.tenant_id = co.tenant_id AND sub.subject_id = co.subject_id
                   JOIN app.section s ON s.tenant_id = ps.tenant_id AND s.section_id = ps.section_id
                   LEFT JOIN app.school_class sc ON sc.tenant_id = s.tenant_id AND sc.class_id = s.class_id
+                  LEFT JOIN app.semester sem ON sem.tenant_id = s.tenant_id AND sem.semester_id = s.semester_id
                   LEFT JOIN app.user_account ua ON ua.tenant_id = ps.tenant_id AND ua.user_account_id = ps.decided_by_user_id
                  WHERE ps.tenant_id = ? AND ps.submitted_by_user_id = ? AND ps.status = 'REJECTED'
                    AND NOT EXISTS (SELECT 1 FROM app.exam_paper_submission newer

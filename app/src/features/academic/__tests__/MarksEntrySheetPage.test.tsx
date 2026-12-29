@@ -4,7 +4,10 @@ import api from "../../../services/axios";
 
 vi.mock("../../../store/hooks", () => ({
   useAppSelector: (selector: (state: unknown) => unknown) =>
-    selector({ auth: { user: { tenantId: "tenant-1" } } }),
+    selector({
+      auth: { user: { tenantId: "tenant-1" } },
+      tenantPermissions: { current: null, loading: false, error: null },
+    }),
 }));
 vi.mock("../../../services/axios", () => ({
   default: { get: vi.fn(), post: vi.fn() },

@@ -11,6 +11,7 @@ import { useAppSelector } from "../../../../store/hooks";
 import { selectNotificationItems, selectPendingApprovalCount, selectUnreadCount } from "../../../notifications/hooks/useNotifications";
 import { useTenantAccess } from "../../../profile/hooks/useTenantAccess";
 import { EngagementStudentPanel } from "../../../dashboard/components/EngagementPanels";
+import { ExamHallTicketPanel, type ExamListPaper } from "../../../dashboard/components/ExamHallTicketPanel";
 import { GuardianComplaintPanel } from "./GuardianComplaintPanel";
 import { formatDay, getLocalDateString } from "../../../../utils/dateUtils";
 import { HomeworkList } from "../../../dashboard/components/HomeworkList";
@@ -35,7 +36,6 @@ type AttendanceSummary = { marked_sessions?: number; present_sessions?: number; 
 type Risk = { attendance_level?: "NORMAL" | "WARNING" | "CRITICAL" | null };
 type FeeDue = { billed_amount?: number | string; due_date?: string; overdue?: boolean };
 type Leave = { pending?: number };
-type Exam = { exam_name?: string; subject_name?: string; exam_date?: string };
 type Homework = { due_at?: string; assignment_status?: string | null; submitted_at?: string | null };
 
 const rupees = (value: number) =>
@@ -79,7 +79,7 @@ function ChildSummary({ base, child, childCount, showFees, waiting }: { base: st
   const fees = useFigure<FeeDue[]>(showFees ? `${base}/fees` : null);
   const results = useFigure<PublishedResult[]>(`${base}/results`);
   const leave = useFigure<Leave>(`${base}/leave`);
-  const exams = useFigure<Exam[]>(`${base}/exams`);
+  const exams = useFigure<ExamListPaper[]>(`${base}/exams`);
 
   const percentage = attendance.data?.attendance_percentage;
   const percent = percentage == null ? null : Math.round(Number(percentage));
@@ -178,6 +178,9 @@ function ChildSummary({ base, child, childCount, showFees, waiting }: { base: st
     <>
       <DashboardHero kicker={child.fullName} title={message.title} text={`${message.text}${nextExam}`} to={message.to} action={message.action} />
       <KpiRow cards={cards} loading={loading} />
+      {exams.status !== "hidden" && (
+        <ExamHallTicketPanel status={exams.status} papers={Array.isArray(exams.data) ? exams.data : []} onRetry={exams.retry} />
+      )}
     </>
   );
 }

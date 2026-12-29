@@ -20,6 +20,11 @@ public class ExaminationController {
     private final ExaminationService service;
     public ExaminationController(ExaminationService service) { this.service = service; }
 
+    private com.edu360.api.academic.CollegeMarksSubmissionService collegeMarks;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCollegeMarks(com.edu360.api.academic.CollegeMarksSubmissionService collegeMarks) { this.collegeMarks = collegeMarks; }
+
     @PostMapping("/cycles")
     public ResponseEntity<Map<String, Object>> createCycle(@PathVariable UUID tenantId,
             @RequestBody ExaminationService.ExamCycleRequest request, Authentication auth) {
@@ -128,7 +133,17 @@ public class ExaminationController {
     @PostMapping("/marks/{markId}/course-teacher-approve")
     public Map<String, Object> courseTeacherApprove(@PathVariable UUID tenantId,
             @PathVariable UUID markId, Authentication auth) {
-        return service.courseTeacherApprove(tenantId, principal(auth, tenantId), markId);
+        TenantPrincipal actor = principal(auth, tenantId);
+        // UD-47: only marks already with an examiner finish the old way; none may start on it.
+        if (collegeMarks != null) collegeMarks.requireOldPathAllowed(tenantId, markId);
+        return service.courseTeacherApprove(tenantId, actor, markId);
+    }
+
+    /** Marks sent to the caller as external examiner before UD-47, still waiting for their check. */
+    @GetMapping("/marks/waiting-for-my-check")
+    public List<Map<String, Object>> waitingForMyCheck(@PathVariable UUID tenantId, Authentication auth) {
+        TenantPrincipal actor = principal(auth, tenantId);
+        return collegeMarks == null ? List.of() : collegeMarks.waitingForMyCheck(tenantId, actor);
     }
 
     @PostMapping("/marks/{markId}/external-moderation")

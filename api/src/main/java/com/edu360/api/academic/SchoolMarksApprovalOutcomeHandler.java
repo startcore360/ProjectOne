@@ -47,7 +47,7 @@ public class SchoolMarksApprovalOutcomeHandler implements ApprovalOutcomeHandler
         }
         Map<String, Object> row = rows.get(0);
         boolean cancelled = "CANCELLED".equalsIgnoreCase(request.getStatus());
-        String reason = approved || cancelled ? null : rejectionRemark(tenantId, request);
+        String reason = approved || cancelled ? null : rejectionRemark(jdbc, tenantId, request);
         String status = approved ? "APPROVED" : cancelled ? "CANCELLED" : "REJECTED";
 
         jdbc.update("""
@@ -82,7 +82,7 @@ public class SchoolMarksApprovalOutcomeHandler implements ApprovalOutcomeHandler
     }
 
     /** The reason recorded on the step that sent the paper back (a rejection always carries one). */
-    private String rejectionRemark(UUID tenantId, ApprovalRequest request) {
+    static String rejectionRemark(JdbcTemplate jdbc, UUID tenantId, ApprovalRequest request) {
         List<String> remarks = jdbc.query("""
                 SELECT remark FROM app.approval_step
                  WHERE tenant_id = ? AND approval_request_id = ? AND decision = 'REJECTED'

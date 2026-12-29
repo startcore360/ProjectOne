@@ -59,6 +59,7 @@ describe("searchNav", () => {
       "/admin/setup/structure?tab=departments", "/admin/setup/structure?tab=programmes",
       "/admin/setup/structure?tab=curriculum", "/admin/setup/structure?tab=semesters",
       "/admin/setup/academic-governance?tab=rules", "/admin/setup/academic-governance?tab=grading",
+      "/admin/setup/academic-governance?tab=exam-rules", "/admin/setup/academic-governance?tab=exam-patterns",
       "/admin/setup/academic-governance?tab=allocation", "/admin/setup/academic-governance?tab=promotion",
       "/calendar?tab=events", "/calendar?tab=weekly-off", "/calendar?tab=years",
       "/approvals?tab=delegations", "/governance?tab=grievances", "/governance?tab=raise", "/governance?tab=disciplinary",

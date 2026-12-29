@@ -1,3 +1,5 @@
+import { ExamPatternsPanel } from "../../academic/components/ExamPatternsPanel";
+import { ExamRulesPanel } from "../../academic/components/ExamRulesPanel";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
@@ -5752,15 +5754,39 @@ export function DelegationsApprovalsPage() {
   );
 }
 
+const GOVERNANCE_TABS = [
+  "rules",
+  "grading",
+  "exam-rules",
+  "exam-patterns",
+  "allocation",
+  "promotion",
+] as const;
+type GovernanceTab = (typeof GOVERNANCE_TABS)[number];
+/** Someone who may only set exam rules or patterns sees only those two tabs. */
+const EXAM_SETUP_TABS: readonly GovernanceTab[] = ["exam-rules", "exam-patterns"];
+const OTHER_GOVERNANCE_ACTIONS = [
+  "PROGRAM_RULES_SET",
+  "GRADING_SCHEME_SET",
+  "SUBJECT_ALLOCATE",
+  "PROMOTION_RUN",
+  "PROMOTION_APPROVE",
+];
+
 export function AcademicGovernancePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const { can: canTenantAction } = useTenantAccess();
   // The setup guide opens this page with ?tab=allocation so "Pick teachers" lands on the teacher list.
   const [governanceParams] = useSearchParams();
   const requestedTab = governanceParams.get("tab");
-  const [activeTab, setActiveTab] = useState<"rules" | "grading" | "allocation" | "promotion">(
-    requestedTab === "allocation" || requestedTab === "grading" || requestedTab === "promotion" ? requestedTab : "rules",
+  const examSetupOnly =
+    (canTenantAction("EXAM_RULES_SET") || canTenantAction("EXAM_PATTERN_SET")) &&
+    !OTHER_GOVERNANCE_ACTIONS.some((action) => canTenantAction(action));
+  const governanceTabs: readonly GovernanceTab[] = examSetupOnly ? EXAM_SETUP_TABS : GOVERNANCE_TABS;
+  const [chosenTab, setActiveTab] = useState<GovernanceTab>(
+    GOVERNANCE_TABS.find((tab) => tab === requestedTab) ?? "rules",
   );
+  const activeTab = governanceTabs.includes(chosenTab) ? chosenTab : governanceTabs[0];
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [feedback, setFeedback] = useState<{ tone: "success" | "danger"; message: string } | null>(
@@ -5917,22 +5943,24 @@ export function AcademicGovernancePage() {
             <Button onClick={() => setSchemeModalOpen(true)}>+ Set Grading Scheme</Button>
           ) : activeTab === "allocation" ? (
             <Button onClick={() => openAllocation()}>+ Allocate Subject</Button>
-          ) : (
+          ) : activeTab === "promotion" ? (
             <Button onClick={() => setPromotionModalOpen(true)}>+ New Promotion Run</Button>
-          )
+          ) : undefined
         }
       />
 
       <Tabs
         ariaLabel="Academic governance sections"
         activeId={activeTab}
-        onChange={(id) => setActiveTab(id as "rules" | "grading" | "allocation" | "promotion")}
+        onChange={(id) => setActiveTab(id as GovernanceTab)}
         items={[
           { id: "rules", label: "Curriculum and programme rules" },
           { id: "grading", label: "Grading schemes" },
+          { id: "exam-rules", label: "Exam rules" },
+          { id: "exam-patterns", label: "Exam patterns" },
           { id: "allocation", label: "Subject allocations" },
           { id: "promotion", label: "Year-end promotions" },
-        ]}
+        ].filter((tab) => governanceTabs.some((id) => id === tab.id))}
       />
 
       {feedback && (
@@ -6061,6 +6089,30 @@ export function AcademicGovernancePage() {
               ))}
             </DataTable>
           </Panel>
+        )}
+      </div>
+
+      <div
+        id="panel-exam-rules"
+        role="tabpanel"
+        aria-labelledby="tab-exam-rules"
+        tabIndex={0}
+        hidden={activeTab !== "exam-rules"}
+      >
+        {activeTab === "exam-rules" && (
+          <ExamRulesPanel tenantId={tenantId} institutionId={activeInstitutionId || undefined} />
+        )}
+      </div>
+
+      <div
+        id="panel-exam-patterns"
+        role="tabpanel"
+        aria-labelledby="tab-exam-patterns"
+        tabIndex={0}
+        hidden={activeTab !== "exam-patterns"}
+      >
+        {activeTab === "exam-patterns" && (
+          <ExamPatternsPanel tenantId={tenantId} institutionId={activeInstitutionId || undefined} />
         )}
       </div>
 

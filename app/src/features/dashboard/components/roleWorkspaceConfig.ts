@@ -220,7 +220,7 @@ const PAGES: Record<string, [label: string, description: string]> = {
   "/academic/attendance": ["Attendance", "Registers and attendance marking"],
   "/academic/results": ["Publish results", "Check and publish report cards"],
   "/academic/marks": ["Marks", "Enter and approve marks"],
-  "/academic/exams": ["Exams", "Plan exam dates and rooms"],
+  "/academic/exams": ["Exams", "Exam dates and rooms"],
   "/academic/hall-tickets": ["Hall tickets", "Prepare and issue hall tickets"],
   "/academic/timetable": ["Timetable", "Classes and teaching periods"],
   "/academic/assignments": ["Homework", "Give and manage homework"],

@@ -61,7 +61,7 @@ public final class ExportManifest {
                 // sql/113: the consent record is evidence and travels with the check-ins.
                 "staff_checkin_consent"));
         groups.put("exams", List.of("grading_scheme_version", "grade_band", "exam_rule", "exam_pattern",
-                "exam_pattern_component", "exam", "exam_schedule_item", "exam_schedule", "exam_invigilator", "exam_cycle", "exam_mark", "exam_paper_submission", "grade_scale", "report_card", "hall_ticket", "marks_submission",
+                "exam_pattern_component", "exam", "exam_schedule_item", "exam_schedule", "exam_invigilator", "exam_cycle", "exam_mark", "exam_mark_component", "exam_paper_submission", "grade_scale", "report_card", "hall_ticket", "marks_submission",
                 "marks_entry", "backlog", "supplementary_registration"));
         groups.put("results", List.of("result", "result_line", "result_publication", "result_withdrawal_request"));
         groups.put("fees", List.of("fee_head", "fee_policy", "fee_head_rule", "fee_structure", "fee_structure_line",

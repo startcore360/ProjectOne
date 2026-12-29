@@ -122,7 +122,10 @@ public class PermissionEvaluatorService {
             "ATTENDANCE_MARK", "MARKS_ENTER", "GRADUATION_CONFIRM",
             // F4 (owner decision, TOP_POST_AUTHORITY_RULES rows 9, 22, 167, 168): owner posts add staff, verify
             // staff documents, set institution ID formats and create users.
-            "STAFF_RECORD_MANAGE", "STAFF_DOCUMENT_VERIFY", "INSTITUTION_CREATE_DRAFT", "USER_CREATE"
+            "STAFF_RECORD_MANAGE", "STAFF_DOCUMENT_VERIFY", "INSTITUTION_CREATE_DRAFT", "USER_CREATE",
+            // Row 55 and D1 C5: the owner Admin of a standalone school or college sets the exam rules. A College Admin of a
+            // university is not an owner post, and neither is the Controller, so they do not gain it.
+            "EXAM_RULES_SET"
     );
 
     /** Decisions B and E: an owner post may do these only by stepping in with a recorded reason. */

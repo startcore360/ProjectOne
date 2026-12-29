@@ -11,6 +11,7 @@ import { useStudentFeed, type StudentFeed } from "../hooks/useStudentFeed";
 import { ButtonLink } from "./ButtonLink";
 import { ClassTimeline } from "./ClassTimeline";
 import { EngagementStudentPanel } from "./EngagementPanels";
+import { ExamHallTicketPanel, type ExamListPaper } from "./ExamHallTicketPanel";
 import { HomeworkList, type HomeworkItem } from "./HomeworkList";
 import { StudyMaterialList, SyllabusList } from "./LearningViews";
 import { DashboardHero, DashboardShell, DashColumns, KpiRow, ShortcutGrid, WorkList, type DashboardHeroProps, type DashCard, type Shortcut, type WorkItem } from "./kit";
@@ -25,7 +26,6 @@ export interface StudentDashboardProps {
 }
 
 type AttendanceSummary = { present_sessions?: number | null; attendance_percentage?: number | string | null };
-type ExamPaper = { exam_name?: string | null; subject_name?: string | null; exam_date?: string | null; start_time?: string | null };
 type FeeInstalment = { item_key?: string; billed_amount?: number | string | null; due_date?: string | null };
 type CalendarFeed = { items?: { kind: string; title: string; startDate: string; endDate: string }[] };
 type StudentNotice = { noticeId: string; title: string; publishedAt?: string | null; institutionId?: string | null };
@@ -139,7 +139,7 @@ function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
   const timetable = useStudentFeed<ClassSlot[]>(at("timetable"), refreshKey);
   const homework = useStudentFeed<HomeworkItem[]>(at("homework/list"), refreshKey);
   const attendance = useStudentFeed<AttendanceSummary>(at("attendance"), refreshKey);
-  const exams = useStudentFeed<ExamPaper[]>(at("exams"), refreshKey);
+  const exams = useStudentFeed<ExamListPaper[]>(at("exams"), refreshKey);
   const results = useStudentFeed<PublishedResult[]>(at("results"), refreshKey);
   // Fees are asked for only when the account may see its own fees.
   const showFees = allowed("FEE_VIEW_OWN");
@@ -255,6 +255,10 @@ function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
             emptyTitle="You’re all caught up" emptyText="No homework is due right now." link={{ label: "All homework", to: HOMEWORK_PAGE }} />
         )}
       </DashColumns>
+
+      {(exams.status === "loading" || exams.status === "ready" || exams.status === "error") && (
+        <ExamHallTicketPanel status={exams.status} papers={rows(exams)} onRetry={exams.retry} />
+      )}
 
       {base && (
         <DashColumns>

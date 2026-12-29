@@ -176,6 +176,7 @@ class ExaminationServiceBlk05Test {
         new ExaminationService(jdbc, perms).schedules(tenant, actor, cycleId);
 
         verify(jdbc).queryForList(contains("AS can_enter_marks"),
-                eq(true), eq(false), eq(actor.userAccountId()), eq(tenant), eq(cycleId));
+                eq(true), eq(false), eq(actor.userAccountId()), eq(tenant), eq(cycleId),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull(), eq(actor.userAccountId()));
     }
 }

@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 class OwnerPostGainedActionsTest {
     @Test
     void staffAndIdFormatActionsAreGained() {
-        for (String action : new String[] {"STAFF_RECORD_MANAGE", "STAFF_DOCUMENT_VERIFY", "INSTITUTION_CREATE_DRAFT", "USER_CREATE"}) {
+        for (String action : new String[] {"STAFF_RECORD_MANAGE", "STAFF_DOCUMENT_VERIFY", "INSTITUTION_CREATE_DRAFT", "USER_CREATE",
+                "EXAM_RULES_SET"}) {
             assertTrue(PermissionEvaluatorService.TOP_POST_GAINED_ACTIONS.contains(action), action);
         }
     }

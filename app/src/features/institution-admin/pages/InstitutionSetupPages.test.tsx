@@ -1535,7 +1535,7 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicGovernancePage />);
 
     const tabs = screen.getAllByRole("tab");
-    expect(tabs).toHaveLength(4);
+    expect(tabs).toHaveLength(6);
     for (const tab of tabs) {
       const panelId = tab.getAttribute("aria-controls");
       expect(panelId).toBeTruthy();

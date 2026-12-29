@@ -29,6 +29,10 @@ import {
 import { staffService, type TeacherLookupItem } from "../../institution-admin/api/staffService";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
+import { examSetupApi, patternMarks, type ExamPattern } from "../api/examSetupApi";
+import { ExamPatternSelect } from "../components/ExamPatternSelect";
+import { UniversityExamsPanel } from "../components/UniversityExamsPanel";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import { ExamCycleEditModal, ExamPaperEditModal } from "../components/ExamEditModals";
 import { checkPaper } from "../examPaperRules";
 import type { ExamCycleRow, ExamPaperRow, ExamRoom } from "../examTypes";
@@ -41,7 +45,16 @@ const CYCLE_TYPES = [
   { value: "FINAL_SEMESTER", label: "Final semester" },
 ];
 
-const PAPER_HEADERS = ["Date", "Time", "Subject", "Max", "Pass", "Room", "Invigilators", "Actions"];
+const PAPER_HEADERS = ["Date", "Time", "Subject", "Max", "Pass", "Room", "Invigilators"];
+
+function marksStatus(paper: ExamPaperRow): string {
+  const entered = paper.marks_entered ?? 0;
+  const approved = paper.marks_approved ?? 0;
+  if (entered === 0) return "Not entered";
+  if (approved === entered)
+    return `Approved for ${entered === 1 ? "1 student" : `${entered} students`}`;
+  return `${entered} entered, ${approved} approved`;
+}
 
 /**
  * Show an exam date in the app's one date style ("18 Dec 2026"). This used to call
@@ -57,9 +70,16 @@ function formatExamDate(value: string | null | undefined): string {
 /**
  * Exam scheduling in two steps: create the exam cycle, then schedule each paper in it. Everything that used
  * to be a typed ID (institution, session, semester, course, room, invigilator) is now chosen by name.
+ *
+ * Without EXAM_SCHEDULE_INTERNAL the page is read-only: the timetable and the state of the marks. The Controller of
+ * Examinations (EXAM_SCHEDULE_UNIVERSITY) also plans university exams here, and only the Controller changes them.
  */
 export default function ExamSchedulePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
+
+  const { can } = useTenantAccess();
+  const canPrepare = can("EXAM_SCHEDULE_INTERNAL");
+  const canPlanUniversity = can("EXAM_SCHEDULE_UNIVERSITY");
 
   const toast = useFeedback();
   const { confirm, dialog } = useConfirm();
@@ -97,6 +117,8 @@ export default function ExamSchedulePage() {
   const [maxMarks, setMaxMarks] = useState("100");
   const [passMarks, setPassMarks] = useState("40");
   const [roomId, setRoomId] = useState("");
+  const [patternId, setPatternId] = useState("");
+  const [patterns, setPatterns] = useState<ExamPattern[]>([]);
   const [schedules, setSchedules] = useState<ExamPaperRow[]>([]);
 
   // EX-07: "none yet" is only said once the answer has arrived.
@@ -120,7 +142,8 @@ export default function ExamSchedulePage() {
 
   // everything that depends on the chosen institution
   useEffect(() => {
-    if (!tenantId || !institutionId) {
+    // These lists only serve the forms, and a reader may be refused them.
+    if (!tenantId || !institutionId || !canPrepare) {
       setSessions([]);
       setSemesters([]);
       setOfferings([]);
@@ -166,7 +189,24 @@ export default function ExamSchedulePage() {
     return () => {
       active = false;
     };
-  }, [tenantId, institutionId]);
+  }, [tenantId, institutionId, canPrepare]);
+
+  // Patterns are optional: when they cannot be loaded, a paper is added with one mark as before.
+  useEffect(() => {
+    setPatterns([]);
+    setPatternId("");
+    if (!tenantId || !institutionId || (!canPrepare && !canPlanUniversity)) return undefined;
+    let active = true;
+    examSetupApi
+      .listPatterns(tenantId, institutionId)
+      .then((answer) => {
+        if (active) setPatterns(answer.items ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId, canPrepare, canPlanUniversity]);
 
   const subjectNameByOffering = useMemo(() => {
     const names = new Map(subjects.map((item) => [item.subjectId, item.subjectName]));
@@ -189,6 +229,9 @@ export default function ExamSchedulePage() {
     () => new Map(rooms.map((room) => [room.room_id, room.room_number])),
     [rooms],
   );
+  const paperLabel = (paper: ExamPaperRow) =>
+    offeringLabelById.get(paper.course_offering_id) ??
+    [paper.subject_name ?? "Subject", paper.class_name].filter(Boolean).join(" - ");
   const openCycleRow = cycles.find((item) => item.exam_cycle_id === cycleId);
   const cycleSessionId = openCycleRow?.academic_session_id ?? academicSessionId;
   // EX-09: class order first ("Class 2" before "Class 10"), then subject.
@@ -208,18 +251,35 @@ export default function ExamSchedulePage() {
   }, [offerings, schoolClasses, subjectNameByOffering, cycleSessionId]);
   const scheduledOfferings = new Set(schedules.map((item) => item.course_offering_id));
 
+  const isSchool =
+    institutions.find((item) => item.institutionId === institutionId)?.institutionType === "SCHOOL";
   const cycleTypes = CYCLE_TYPES.map((item) => ({
     value: item.value,
     label:
-      item.value === "FINAL_SEMESTER" && semesters.length === 0 ? "Final exam" : item.label,
+      item.value === "FINAL_SEMESTER" && (canPrepare ? semesters.length === 0 : isSchool)
+        ? "Final exam"
+        : item.label,
   }));
+  const isUniversityExam = (item?: ExamCycleRow) => item?.schedule_owner === "CONTROLLER";
+  const canChange = (item?: ExamCycleRow) =>
+    isUniversityExam(item) ? canPlanUniversity : canPrepare;
   const chosenSession = sessions.find((item) => item.academicSessionId === academicSessionId);
   const editSession = sessions.find(
     (item) => item.academicSessionId === editingCycle?.academic_session_id,
   );
   const cycleIsDraft = openCycleRow?.status === "DRAFT";
-  const approvedCycle = openCycleRow?.status === "SCHEDULED" && Boolean(openCycleRow.approval_required);
-  const canAddPaper = cycleIsDraft || (openCycleRow?.status === "SCHEDULED" && !approvedCycle);
+  const approvedCycle =
+    openCycleRow?.status === "SCHEDULED" && Boolean(openCycleRow.approval_required);
+  const canAddPaper =
+    canPrepare &&
+    !isUniversityExam(openCycleRow) &&
+    (cycleIsDraft || (openCycleRow?.status === "SCHEDULED" && !approvedCycle));
+  const canEditPapers = cycleIsDraft && canChange(openCycleRow);
+  const paperHeaders = [
+    ...PAPER_HEADERS,
+    ...(canPrepare ? [] : ["Marks"]),
+    ...(canPrepare || canEditPapers ? ["Actions"] : []),
+  ];
   const invigilatorPaper = schedules.find((item) => item.exam_schedule_id === invigilatorPaperId);
 
   async function createCycle(event: FormEvent) {
@@ -345,6 +405,7 @@ export default function ExamSchedulePage() {
         maxMarks: Number(maxMarks),
         passMarks: Number(passMarks),
         roomId: roomId || null,
+        examPatternId: patternId || null,
       });
       // The time and marks usually repeat for the next paper, so only the subject and day are emptied.
       setCourseOfferingId("");
@@ -388,7 +449,7 @@ export default function ExamSchedulePage() {
   async function deletePaper(item: ExamPaperRow) {
     if (!tenantId) return;
     const ok = await confirm({
-      title: `Delete the ${offeringLabelById.get(item.course_offering_id) ?? "subject"} paper?`,
+      title: `Delete the ${paperLabel(item)} paper?`,
       message: "It is removed from this exam timetable. This cannot be undone.",
       confirmLabel: "Delete paper",
     });
@@ -427,7 +488,13 @@ export default function ExamSchedulePage() {
     <div className="app-page">
       <PageHeader
         title="Exams"
-        description="Plan your exams step by step. First create an exam cycle, such as internal, mid-term or final. Then add each paper with its subject, date and time, and choose an invigilator."
+        description={
+          canPrepare
+            ? "Plan your exams step by step. First create an exam cycle, such as internal, mid-term or final. Then add each paper with its subject, date and time, and choose an invigilator."
+            : canPlanUniversity
+              ? "Plan university exams for many colleges, and see the exam timetable of every college."
+              : "See the exam timetable, and whether the marks are entered and approved."
+        }
       />
 
       {feedback && (
@@ -436,153 +503,185 @@ export default function ExamSchedulePage() {
         </Notice>
       )}
 
-      <Panel title="1. Exam cycle" description="The period in which a set of exams is held.">
-        <Form onSubmit={createCycle} className="app-form">
-          {cycleErrors.formError && (
-            <Notice tone="danger" onDismiss={() => cycleErrors.setFormError(null)}>
-              {cycleErrors.formError}
-            </Notice>
-          )}
-          <div className="app-form-grid">
-            <InstitutionPicker
-              id="exam-institution"
-              institutions={institutions}
-              value={institutionId}
-              loading={institutionsLoading}
-              onChange={(next) => {
-                setInstitutionId(next);
-                setAcademicSessionId("");
-                setSemesterId("");
-                setCycleId("");
-                setSchedules([]);
-              }}
-            />
-            <SelectField
-              id="exam-session"
-              label="Academic session"
-              required
-              value={academicSessionId}
-              disabled={!institutionId || sessions.length === 0}
-              error={cycleErrors.fieldErrors.academicSessionId}
-              onChange={(e) => {
-                setAcademicSessionId(e.target.value);
-                cycleErrors.clearAll();
-              }}
-              hint={
-                lookupsLoading
-                  ? undefined
-                  : institutionId && sessions.length === 0
-                    ? "No academic sessions yet. Create one under Academic structure."
-                    : chosenSession
-                      ? `Runs from ${formatDay(chosenSession.startDate)} to ${formatDay(chosenSession.endDate)}.`
-                      : undefined
-              }
-            >
-              <option value="">
-                {lookupsLoading
-                  ? "Loading sessions…"
-                  : sessions.length === 0
-                    ? "No sessions available"
-                    : "Choose a session"}
-              </option>
-              {sessions.map((item) => (
-                <option key={item.academicSessionId} value={item.academicSessionId}>
-                  {item.sessionLabel}
-                </option>
-              ))}
-            </SelectField>
-            {semesters.length > 0 && (
+      {tenantId && canPlanUniversity && (
+        <UniversityExamsPanel
+          tenantId={tenantId}
+          onChanged={() => {
+            setCycleId("");
+            setSchedules([]);
+            void loadCycles();
+          }}
+        />
+      )}
+
+      {!canPrepare && (
+        <InstitutionPicker
+          id="exam-institution"
+          institutions={institutions}
+          value={institutionId}
+          loading={institutionsLoading}
+          required={false}
+          onChange={(next) => {
+            setInstitutionId(next);
+            setCycleId("");
+            setSchedules([]);
+          }}
+        />
+      )}
+
+      {canPrepare && (
+        <Panel title="1. Exam cycle" description="The period in which a set of exams is held.">
+          <Form onSubmit={createCycle} className="app-form">
+            {cycleErrors.formError && (
+              <Notice tone="danger" onDismiss={() => cycleErrors.setFormError(null)}>
+                {cycleErrors.formError}
+              </Notice>
+            )}
+            <div className="app-form-grid">
+              <InstitutionPicker
+                id="exam-institution"
+                institutions={institutions}
+                value={institutionId}
+                loading={institutionsLoading}
+                onChange={(next) => {
+                  setInstitutionId(next);
+                  setAcademicSessionId("");
+                  setSemesterId("");
+                  setCycleId("");
+                  setSchedules([]);
+                }}
+              />
               <SelectField
-                id="exam-semester"
-                label="Semester"
+                id="exam-session"
+                label="Academic session"
                 required
-                value={semesterId}
-                onChange={(e) => setSemesterId(e.target.value)}
+                value={academicSessionId}
+                disabled={!institutionId || sessions.length === 0}
+                error={cycleErrors.fieldErrors.academicSessionId}
+                onChange={(e) => {
+                  setAcademicSessionId(e.target.value);
+                  cycleErrors.clearAll();
+                }}
+                hint={
+                  lookupsLoading
+                    ? undefined
+                    : institutionId && sessions.length === 0
+                      ? "No academic sessions yet. Create one under Academic structure."
+                      : chosenSession
+                        ? `Runs from ${formatDay(chosenSession.startDate)} to ${formatDay(chosenSession.endDate)}.`
+                        : undefined
+                }
               >
-                <option value="">Choose a semester</option>
-                {semesters.map((item) => (
-                  <option key={item.semesterId} value={item.semesterId}>
+                <option value="">
+                  {lookupsLoading
+                    ? "Loading sessions…"
+                    : sessions.length === 0
+                      ? "No sessions available"
+                      : "Choose a session"}
+                </option>
+                {sessions.map((item) => (
+                  <option key={item.academicSessionId} value={item.academicSessionId}>
+                    {item.sessionLabel}
+                  </option>
+                ))}
+              </SelectField>
+              {semesters.length > 0 && (
+                <SelectField
+                  id="exam-semester"
+                  label="Semester"
+                  required
+                  value={semesterId}
+                  onChange={(e) => setSemesterId(e.target.value)}
+                >
+                  <option value="">Choose a semester</option>
+                  {semesters.map((item) => (
+                    <option key={item.semesterId} value={item.semesterId}>
+                      {item.label}
+                    </option>
+                  ))}
+                </SelectField>
+              )}
+              <TextField
+                id="exam-name"
+                label="Cycle name"
+                required
+                value={cycleName}
+                maxLength={120}
+                error={cycleErrors.fieldErrors.name}
+                onChange={(e) => {
+                  setCycleName(e.target.value);
+                  cycleErrors.clearFieldError("name");
+                }}
+                placeholder="e.g. Mid-term exams 2026"
+              />
+              <SelectField
+                id="exam-type"
+                label="Type"
+                value={cycleType}
+                onChange={(e) => setCycleType(e.target.value)}
+              >
+                {cycleTypes.map((item) => (
+                  <option key={item.value} value={item.value}>
                     {item.label}
                   </option>
                 ))}
               </SelectField>
-            )}
-            <TextField
-              id="exam-name"
-              label="Cycle name"
-              required
-              value={cycleName}
-              maxLength={120}
-              error={cycleErrors.fieldErrors.name}
-              onChange={(e) => {
-                setCycleName(e.target.value);
-                cycleErrors.clearFieldError("name");
-              }}
-              placeholder="e.g. Mid-term exams 2026"
-            />
-            <SelectField
-              id="exam-type"
-              label="Type"
-              value={cycleType}
-              onChange={(e) => setCycleType(e.target.value)}
-            >
-              {cycleTypes.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="exam-start"
-              label="Starts on"
-              type="date"
-              required
-              min={chosenSession?.startDate}
-              max={chosenSession?.endDate}
-              value={startDate}
-              error={cycleErrors.fieldErrors.startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                cycleErrors.clearFieldError("startDate");
-              }}
-            />
-            <TextField
-              id="exam-end"
-              label="Ends on"
-              type="date"
-              required
-              min={startDate || chosenSession?.startDate}
-              max={chosenSession?.endDate}
-              value={endDate}
-              error={cycleErrors.fieldErrors.endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                cycleErrors.clearFieldError("endDate");
-              }}
-            />
-          </div>
-          <div className="app-inline-actions timetable-form-actions">
-            <Button
-              type="submit"
-              busy={busy}
-              disabled={busy || !institutionId || !academicSessionId}
-            >
-              Create cycle
-            </Button>
-          </div>
-        </Form>
-      </Panel>
+              <TextField
+                id="exam-start"
+                label="Starts on"
+                type="date"
+                required
+                min={chosenSession?.startDate}
+                max={chosenSession?.endDate}
+                value={startDate}
+                error={cycleErrors.fieldErrors.startDate}
+                onChange={(e) => {
+                  setStartDate(e.target.value);
+                  cycleErrors.clearFieldError("startDate");
+                }}
+              />
+              <TextField
+                id="exam-end"
+                label="Ends on"
+                type="date"
+                required
+                min={startDate || chosenSession?.startDate}
+                max={chosenSession?.endDate}
+                value={endDate}
+                error={cycleErrors.fieldErrors.endDate}
+                onChange={(e) => {
+                  setEndDate(e.target.value);
+                  cycleErrors.clearFieldError("endDate");
+                }}
+              />
+            </div>
+            <div className="app-inline-actions timetable-form-actions">
+              <Button
+                type="submit"
+                busy={busy}
+                disabled={busy || !institutionId || !academicSessionId}
+              >
+                Create cycle
+              </Button>
+            </div>
+          </Form>
+        </Panel>
+      )}
 
       {(cycles.length > 0 || (cyclesLoading && Boolean(institutionId))) && (
         <Panel
-          title="Your exam cycles"
-          description="Open a cycle to add papers or see its timetable. A cycle can be changed or deleted while it is a draft."
+          title={canPrepare ? "Your exam cycles" : "Exam cycles"}
+          description={
+            canPrepare
+              ? "Open a cycle to add papers or see its timetable. A cycle can be changed or deleted while it is a draft."
+              : "Open a cycle to see its timetable."
+          }
         >
           <DataTable
             headers={["Cycle", "Type", "Dates", "Papers", "Status", "Actions"]}
             loading={cyclesLoading && cycles.length === 0}
             loadingLabel="Loading exam cycles"
-            ariaLabel="Your exam cycles"
+            ariaLabel={canPrepare ? "Your exam cycles" : "Exam cycles"}
           >
             {cycles.map((item) => (
               <tr key={item.exam_cycle_id}>
@@ -590,8 +689,10 @@ export default function ExamSchedulePage() {
                   <strong>{item.cycle_name}</strong>
                 </td>
                 <td>
-                  {cycleTypes.find((type) => type.value === item.cycle_type)?.label ??
-                    item.cycle_type}
+                  {isUniversityExam(item)
+                    ? "University"
+                    : (cycleTypes.find((type) => type.value === item.cycle_type)?.label ??
+                      item.cycle_type)}
                 </td>
                 <td>
                   {formatExamDate(item.start_date)} to {formatExamDate(item.end_date)}
@@ -616,7 +717,7 @@ export default function ExamSchedulePage() {
                     >
                       {item.exam_cycle_id === cycleId ? "Open" : "Open cycle"}
                     </Button>
-                    {item.approval_required && item.status === "DRAFT" && (
+                    {canPrepare && item.approval_required && item.status === "DRAFT" && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -626,7 +727,7 @@ export default function ExamSchedulePage() {
                         Send for approval
                       </Button>
                     )}
-                    {item.status === "DRAFT" && (
+                    {item.status === "DRAFT" && canChange(item) && (
                       <>
                         <Button
                           size="sm"
@@ -657,7 +758,13 @@ export default function ExamSchedulePage() {
         </Panel>
       )}
 
-      {openCycleRow && !canAddPaper && (
+      {openCycleRow && canPrepare && isUniversityExam(openCycleRow) && !canPlanUniversity && (
+        <Notice tone="info">
+          {`"${openCycleRow.cycle_name}" is a university exam. Only the Controller of Examinations can change it. You can still choose the invigilators.`}
+        </Notice>
+      )}
+
+      {openCycleRow && canPrepare && !isUniversityExam(openCycleRow) && !canAddPaper && (
         <Notice tone="info">
           {openCycleRow.status === "PENDING_APPROVAL"
             ? `"${openCycleRow.cycle_name}" is waiting for approval, so its timetable is locked. To change it, cancel the request under Approvals, My requests, or ask the approver to send it back.`
@@ -696,7 +803,9 @@ export default function ExamSchedulePage() {
                     : undefined
                 }
               >
-                <option value="">{lookupsLoading ? "Loading subjects…" : "Choose a subject"}</option>
+                <option value="">
+                  {lookupsLoading ? "Loading subjects…" : "Choose a subject"}
+                </option>
                 {offeringsInSession.map((item) => (
                   <option
                     key={item.courseOfferingId}
@@ -771,6 +880,21 @@ export default function ExamSchedulePage() {
                   }}
                 />
               </div>
+              <ExamPatternSelect
+                id="exam-pattern"
+                patterns={patterns}
+                value={patternId}
+                error={paperErrors.fieldErrors.examPatternId}
+                onChange={(next) => {
+                  setPatternId(next);
+                  paperErrors.clearAll();
+                  const marks = patternMarks(patterns, next);
+                  if (marks) {
+                    setMaxMarks(marks.maxMarks);
+                    setPassMarks(marks.passMarks);
+                  }
+                }}
+              />
               <TextField
                 id="exam-max"
                 label="Maximum marks"
@@ -778,6 +902,7 @@ export default function ExamSchedulePage() {
                 required
                 min="0.01"
                 step="0.01"
+                disabled={Boolean(patternId)}
                 value={maxMarks}
                 error={paperErrors.fieldErrors.maxMarks}
                 onChange={(e) => {
@@ -793,6 +918,7 @@ export default function ExamSchedulePage() {
                 required
                 min="0"
                 step="0.01"
+                disabled={Boolean(patternId)}
                 value={passMarks}
                 error={paperErrors.fieldErrors.passMarks}
                 onChange={(e) => {
@@ -817,10 +943,14 @@ export default function ExamSchedulePage() {
 
       <Panel
         title={openCycleRow ? `Exam timetable: ${openCycleRow.cycle_name}` : "Exam timetable"}
-        description="Papers scheduled in this cycle. Invigilators can be changed at any time."
+        description={
+          canPrepare
+            ? "Papers scheduled in this cycle. Invigilators can be changed at any time."
+            : "Papers scheduled in this cycle."
+        }
       >
         {papersLoading && schedules.length === 0 ? (
-          <DataTable headers={PAPER_HEADERS} loading loadingLabel="Loading the exam timetable" />
+          <DataTable headers={paperHeaders} loading loadingLabel="Loading the exam timetable" />
         ) : schedules.length === 0 ? (
           <EmptyState
             title={cycleId ? "No papers yet" : "No cycle open"}
@@ -834,13 +964,17 @@ export default function ExamSchedulePage() {
                   ? "Loading your exam cycles."
                   : cycles.length > 0
                     ? "Open an exam cycle above to see its timetable."
-                    : "Create an exam cycle to start building the timetable."
+                    : canPrepare
+                      ? "Create an exam cycle to start building the timetable."
+                      : institutionId
+                        ? "No exams have been planned here yet."
+                        : "Choose a school or college to see its exams."
             }
           />
         ) : (
-          <DataTable headers={PAPER_HEADERS} ariaLabel="Exam timetable">
+          <DataTable headers={paperHeaders} ariaLabel="Exam timetable">
             {schedules.map((item) => {
-              const label = offeringLabelById.get(item.course_offering_id) ?? "Subject";
+              const label = paperLabel(item);
               const invigilators = item.invigilators ?? [];
               return (
                 <tr key={item.exam_schedule_id}>
@@ -848,53 +982,65 @@ export default function ExamSchedulePage() {
                   <td>
                     {item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}
                   </td>
-                  <td>{label}</td>
+                  <td>
+                    {label}
+                    {item.exam_pattern_name && (
+                      <p className="app-hint">Pattern: {item.exam_pattern_name}</p>
+                    )}
+                  </td>
                   <td>{item.max_marks ?? "—"}</td>
                   <td>{item.pass_marks ?? "—"}</td>
                   <td>
-                    {item.room_id ? (roomNameById.get(item.room_id) ?? "Room") : "Not assigned"}
+                    {item.room_id
+                      ? (roomNameById.get(item.room_id) ?? item.room_number ?? "Room")
+                      : "Not assigned"}
                   </td>
                   <td>
                     {invigilators.length > 0
                       ? invigilators.map((person) => person.full_name).join(", ")
                       : "Not assigned"}
                   </td>
-                  <td>
-                    <div className="app-inline-actions app-inline-actions--row">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        aria-label={`Invigilators for ${label}`}
-                        onClick={() => {
-                          setInvigilatorError("");
-                          setStaffUserId("");
-                          setInvigilatorPaperId(item.exam_schedule_id);
-                        }}
-                      >
-                        Invigilators
-                      </Button>
-                      {cycleIsDraft && (
-                        <>
+                  {!canPrepare && <td>{marksStatus(item)}</td>}
+                  {(canPrepare || canEditPapers) && (
+                    <td>
+                      <div className="app-inline-actions app-inline-actions--row">
+                        {canPrepare && (
                           <Button
                             size="sm"
-                            variant="tertiary"
-                            aria-label={`Edit the ${label} paper`}
-                            onClick={() => setEditingPaper(item)}
+                            variant="secondary"
+                            aria-label={`Invigilators for ${label}`}
+                            onClick={() => {
+                              setInvigilatorError("");
+                              setStaffUserId("");
+                              setInvigilatorPaperId(item.exam_schedule_id);
+                            }}
                           >
-                            Edit
+                            Invigilators
                           </Button>
-                          <Button
-                            size="sm"
-                            variant="tertiary"
-                            aria-label={`Delete the ${label} paper`}
-                            onClick={() => void deletePaper(item)}
-                          >
-                            Delete
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </td>
+                        )}
+                        {canEditPapers && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="tertiary"
+                              aria-label={`Edit the ${label} paper`}
+                              onClick={() => setEditingPaper(item)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="tertiary"
+                              aria-label={`Delete the ${label} paper`}
+                              onClick={() => void deletePaper(item)}
+                            >
+                              Delete
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -922,8 +1068,13 @@ export default function ExamSchedulePage() {
           tenantId={tenantId}
           cycle={openCycleRow}
           paper={editingPaper}
-          paperLabel={offeringLabelById.get(editingPaper.course_offering_id) ?? "Subject"}
-          rooms={rooms}
+          paperLabel={paperLabel(editingPaper)}
+          rooms={
+            rooms.length === 0 && editingPaper.room_id
+              ? [{ room_id: editingPaper.room_id, room_number: editingPaper.room_number ?? "Room" }]
+              : rooms
+          }
+          patterns={patterns}
           onClose={() => setEditingPaper(null)}
           onSaved={() => {
             setEditingPaper(null);
@@ -936,7 +1087,7 @@ export default function ExamSchedulePage() {
         <Modal
           isOpen
           onClose={() => setInvigilatorPaperId("")}
-          title={`Invigilators: ${offeringLabelById.get(invigilatorPaper.course_offering_id) ?? "Subject"}`}
+          title={`Invigilators: ${paperLabel(invigilatorPaper)}`}
           description={`${formatExamDate(invigilatorPaper.exam_date)}, ${invigilatorPaper.start_time.slice(0, 5)}–${invigilatorPaper.end_time.slice(0, 5)}. Choose who supervises this paper.`}
           footer={
             <Button variant="secondary" onClick={() => setInvigilatorPaperId("")}>
@@ -946,16 +1097,25 @@ export default function ExamSchedulePage() {
         >
           {invigilatorError && <Notice tone="danger">{invigilatorError}</Notice>}
           {(invigilatorPaper.invigilators ?? []).length > 0 && (
-            <DataTable headers={["Teacher", "Actions"]} pagination={false} ariaLabel="Invigilators" tableClassName="app-table--fit">
+            <DataTable
+              headers={["Teacher", "Actions"]}
+              pagination={false}
+              ariaLabel="Invigilators"
+              tableClassName="app-table--fit"
+            >
               {(invigilatorPaper.invigilators ?? []).map((person) => (
                 <tr key={person.staff_user_id}>
                   <td>
                     {person.full_name}
                     {person.account_status === "PENDING_ACTIVATION" && (
-                      <p className="app-hint">This teacher has not signed in for the first time yet.</p>
+                      <p className="app-hint">
+                        This teacher has not signed in for the first time yet.
+                      </p>
                     )}
                     {person.account_status === "DEACTIVATED" && (
-                      <p className="app-hint">This account is deactivated. Choose another teacher.</p>
+                      <p className="app-hint">
+                        This account is deactivated. Choose another teacher.
+                      </p>
                     )}
                   </td>
                   <td>
@@ -979,26 +1139,28 @@ export default function ExamSchedulePage() {
               if (staffUserId && !busy) void changeInvigilator("add", staffUserId);
             }}
           >
-          <SelectField
-            id="exam-invigilator"
-            label="Teacher"
-            value={staffUserId}
-            onChange={(e) => setStaffUserId(e.target.value)}
-            hint={teachers.length === 0 ? "No teachers could be listed for your role." : undefined}
-          >
-            <option value="">Choose a teacher</option>
-            {teachers.map((teacher) => (
-              <option key={teacher.staffProfileId} value={teacher.staffProfileId}>
-                {teacher.fullName}
-                {teacher.designation ? ` · ${teacher.designation}` : ""}
-              </option>
-            ))}
-          </SelectField>
-          <div className="app-inline-actions">
-            <Button type="submit" busy={busy} disabled={!staffUserId || busy}>
-              Assign invigilator
-            </Button>
-          </div>
+            <SelectField
+              id="exam-invigilator"
+              label="Teacher"
+              value={staffUserId}
+              onChange={(e) => setStaffUserId(e.target.value)}
+              hint={
+                teachers.length === 0 ? "No teachers could be listed for your role." : undefined
+              }
+            >
+              <option value="">Choose a teacher</option>
+              {teachers.map((teacher) => (
+                <option key={teacher.staffProfileId} value={teacher.staffProfileId}>
+                  {teacher.fullName}
+                  {teacher.designation ? ` · ${teacher.designation}` : ""}
+                </option>
+              ))}
+            </SelectField>
+            <div className="app-inline-actions">
+              <Button type="submit" busy={busy} disabled={!staffUserId || busy}>
+                Assign invigilator
+              </Button>
+            </div>
           </form>
         </Modal>
       )}

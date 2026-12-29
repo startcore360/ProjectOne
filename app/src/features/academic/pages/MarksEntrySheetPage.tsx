@@ -15,27 +15,26 @@ import {
   Panel,
   SelectField,
   StatusBadge,
-  TextAreaField,
   TextField,
 } from "../../../design-system/components";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
+import { ExaminerMarksPanel } from "../components/ExaminerMarksPanel";
+import { ExternalMarksUploadPanel } from "../components/ExternalMarksUploadPanel";
 import { useAcademicLookups } from "../hooks/useAcademicLookups";
+import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
 import "./MarksEntrySheetPage.css";
 
-type Mark = {
-  exam_mark_id: string;
-  student_profile_id: string;
-  marks_obtained: number | null;
-  is_absent: boolean;
-  status: string;
-};
 // Retest 22 Dec (school results): a school paper goes for approval section by section (MARKS_SCHOOL):
-// the section's Class Teacher reviews it, then the Principal approves it in Approvals.
+// the section's Class Teacher reviews it, then the Principal approves it in Approvals. UD-47: a college paper goes the
+// same way to the Head of Department, then the Principal.
 type SectionApproval = {
   sectionId: string;
   sectionLabel: string;
   students: number;
   missingMarks: number;
+  /** College only: marks still with an external examiner from before UD-47. */
+  withExaminer?: number;
+  source?: "TEACHER" | "EXTERNAL" | null;
   status: "NOT_SUBMITTED" | "SUBMITTED" | "APPROVED" | "REJECTED";
   waitingFor?: string | null;
   reason?: string | null;
@@ -50,18 +49,34 @@ type SentBackPaper = {
   section_name?: string | null;
   reason?: string | null;
   decided_by?: string | null;
+  source?: "TEACHER" | "EXTERNAL" | null;
 };
+/** A paper with a pattern is marked part by part; the server works out the total. */
+type PaperPart = {
+  componentId: string;
+  name: string;
+  isInternal?: boolean;
+  maxMarks: number;
+  passMarks?: number | null;
+};
+type PartMarks = Record<string, string>;
 type SheetRow = {
   student_profile_id: string;
   student_name: string;
   student_code?: string | null;
   marks: string;
+  parts: PartMarks;
   absent: boolean;
   status?: string | null;
   saved?: boolean;
   error?: string;
 };
-type CycleRow = { exam_cycle_id: string; cycle_name: string; status?: string; approval_required?: boolean };
+type CycleRow = {
+  exam_cycle_id: string;
+  cycle_name: string;
+  status?: string;
+  approval_required?: boolean;
+};
 type ScheduleRow = {
   exam_schedule_id: string;
   exam_date: string;
@@ -84,9 +99,46 @@ function marksProblem(value: string, max: number | null): string {
   return "";
 }
 
+/** The first problem in the part marks, or "" when every part has a valid mark. */
+function partsProblem(parts: PaperPart[], marks: PartMarks): string {
+  for (const part of parts) {
+    const value = marks[part.componentId] ?? "";
+    const problem =
+      value.trim() === ""
+        ? "Enter the marks of every part."
+        : marksProblem(value, Number(part.maxMarks));
+    if (problem) return `${part.name}: ${problem}`;
+  }
+  return "";
+}
+const partsEmpty = (parts: PaperPart[], marks: PartMarks) =>
+  parts.every((part) => (marks[part.componentId] ?? "").trim() === "");
+/** Added in hundredths, so 0.1 + 0.2 shows 0.3. */
+function partsTotal(parts: PaperPart[], marks: PartMarks): number {
+  return (
+    parts.reduce((sum, part) => sum + Math.round((Number(marks[part.componentId]) || 0) * 100), 0) /
+    100
+  );
+}
+const partsPayload = (parts: PaperPart[], marks: PartMarks, absent: boolean) =>
+  parts.length === 0
+    ? {}
+    : {
+        parts: absent
+          ? []
+          : parts.map((part) => ({
+              componentId: part.componentId,
+              marks: Number(marks[part.componentId]),
+            })),
+      };
+
 export default function MarksEntrySheetPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const toast = useFeedback();
+  const { can } = useTenantAccess();
+  // The Examination Clerk uploads outside marks but does not enter marks.
+  const uploadsMarks = can("MARKS_EXTERNAL_UPLOAD");
+  const uploadOnly = uploadsMarks && !can("MARKS_ENTER");
   const { confirm, dialog } = useConfirm();
   const { institutions, loading: institutionsLoading } = useInstitutions(tenantId);
   const [chosenInstitutionId, setInstitutionId] = useState("");
@@ -101,17 +153,11 @@ export default function MarksEntrySheetPage() {
   const [scheduleId, setScheduleId] = useState("");
   const [studentId, setStudentId] = useState("");
   const [marks, setMarks] = useState("");
-  const [externalExaminerId, setExternalExaminerId] = useState("");
   const [absent, setAbsent] = useState(false);
-  const [markId, setMarkId] = useState("");
-  const [moderatedMarks, setModeratedMarks] = useState("");
-  const [decision, setDecision] = useState("APPROVED");
-  const [comment, setComment] = useState("");
+  const [parts, setParts] = useState<PaperPart[]>([]);
+  const [partMarks, setPartMarks] = useState<PartMarks>({});
   const [formError, setFormError] = useState("");
-  const [result, setResult] = useState<Mark | null>(null);
   const [busy, setBusy] = useState(false);
-  const [approving, setApproving] = useState(false);
-  const [moderating, setModerating] = useState(false);
   const [approval, setApproval] = useState<SectionApproval[] | null>(null);
   const [approvalError, setApprovalError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -134,10 +180,7 @@ export default function MarksEntrySheetPage() {
   const [sheetLoaded, setSheetLoaded] = useState(false);
   const [lookupNote, setLookupNote] = useState("");
   const scopeRef = useRef(0);
-  const { offeringOptions, teachers } = useAcademicLookups(tenantId, institutionId, [
-    "offerings",
-    "examiners",
-  ]);
+  const { offeringOptions } = useAcademicLookups(tenantId, institutionId, ["offerings"]);
 
   // Exam cycles of the chosen institution. A late answer for a previous choice is dropped.
   useEffect(() => {
@@ -186,7 +229,8 @@ export default function MarksEntrySheetPage() {
         setSchedules(response.data);
         const wanted = pendingScheduleRef.current;
         pendingScheduleRef.current = "";
-        if (wanted && response.data.some((item) => item.exam_schedule_id === wanted)) setScheduleId(wanted);
+        if (wanted && response.data.some((item) => item.exam_schedule_id === wanted))
+          setScheduleId(wanted);
       })
       .catch(() => {
         if (scope === scopeRef.current)
@@ -194,16 +238,17 @@ export default function MarksEntrySheetPage() {
       });
   }, [tenantId, cycleId]);
 
-  // BLK-06: a school approves marks in one tier (Principal), a college in two (course teacher + external
-  // examiner). The institution's type decides which fields and workflow this screen shows.
+  // UD-47: school marks go to the Class Teacher and the Principal, college marks to the Head of Department and the
+  // Principal. The institution's type decides the wording.
   const selectedInstitution = institutions?.find((item) => item.institutionId === institutionId);
   const isSchool = selectedInstitution?.institutionType === "SCHOOL";
+  const isCollege = selectedInstitution?.institutionType === "COLLEGE";
+  const approvalReady = isSchool || isCollege;
 
-
-  // Where each section of the chosen school paper stands in the approval chain.
+  // Where each section of the chosen paper stands in the approval chain.
   const loadApproval = useCallback(() => {
     setApprovalError("");
-    if (!tenantId || !scheduleId || !isSchool) {
+    if (!tenantId || !scheduleId || !approvalReady) {
       setApproval(null);
       return;
     }
@@ -216,7 +261,7 @@ export default function MarksEntrySheetPage() {
         setApproval(null);
         setApprovalError(getApiErrorMessage(error));
       });
-  }, [tenantId, scheduleId, isSchool]);
+  }, [tenantId, scheduleId, approvalReady]);
 
   useEffect(() => {
     loadApproval();
@@ -249,8 +294,7 @@ export default function MarksEntrySheetPage() {
     if (!tenantId || !scheduleId) return;
     const ok = await confirm({
       title: "Send this paper for approval?",
-      message:
-        "Each section goes to its class teacher to review, then to the Principal. You cannot change these marks while they wait. If they are sent back, you can correct them.",
+      message: `Each section goes to ${isSchool ? "its class teacher to review" : "the Head of Department"}, then to the Principal. You cannot change these marks while they wait. If they are sent back, you can correct them.`,
       confirmLabel: "Send for approval",
       confirmTone: "primary",
     });
@@ -279,20 +323,24 @@ export default function MarksEntrySheetPage() {
   const chosenPaper = schedules.find((item) => item.exam_schedule_id === scheduleId);
   const marksClosed = Boolean(
     chosenPaper &&
-      (chosenPaper.marks_open === false || chosenPaper.exam_date > getLocalDateString()),
+    (chosenPaper.marks_open === false || chosenPaper.exam_date > getLocalDateString()),
   );
-  const marksMissing = !absent && marks.trim() === "";
-  const marksError = absent || marksMissing ? "" : marksProblem(marks, sheetMax);
+  const hasParts = parts.length > 0;
+  const marksMissing = !absent && (hasParts ? partsEmpty(parts, partMarks) : marks.trim() === "");
+  const marksError =
+    absent || marksMissing
+      ? ""
+      : hasParts
+        ? partsProblem(parts, partMarks)
+        : marksProblem(marks, sheetMax);
   const disabledReason = !institutionId
     ? "Choose an institution first."
     : !scheduleId
       ? "Choose the exam paper."
       : marksClosed
         ? `Marks open on ${formatDay(chosenPaper?.exam_date)}.`
-      : !studentId
-        ? "Find and choose the student."
-        : !isSchool && !externalExaminerId
-          ? "Choose the external examiner."
+        : !studentId
+          ? "Find and choose the student."
           : marksMissing
             ? "Enter the marks, or tick Student absent."
             : marksError;
@@ -303,83 +351,20 @@ export default function MarksEntrySheetPage() {
     setBusy(true);
     setFormError("");
     try {
-      const response = await api.post(`/api/tenants/${tenantId}/academic/exams/marks`, {
+      await api.post(`/api/tenants/${tenantId}/academic/exams/marks`, {
         examScheduleId: scheduleId,
         studentProfileId: studentId,
-        marksObtained: absent ? null : Number(marks),
+        marksObtained: absent ? null : hasParts ? partsTotal(parts, partMarks) : Number(marks),
         isAbsent: absent,
-        externalExaminerUserId: isSchool ? null : externalExaminerId,
+        externalExaminerUserId: null,
+        ...partsPayload(parts, partMarks, absent),
       });
-      setResult(response.data);
-      setMarkId(response.data.exam_mark_id);
-      toast.success(
-        isSchool
-          ? "Marks saved. When every student has marks, send the paper for approval."
-          : "Marks saved. They now wait for the course teacher to approve them.",
-      );
+      toast.success("Marks saved. When every student has marks, send the paper for approval.");
       loadApproval();
     } catch (error) {
       setFormError(toast.formError(error, "The marks could not be saved."));
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function approveFirstTier() {
-    if (!tenantId || !markId) return;
-    const ok = await confirm({
-      title: "Approve these marks as the course teacher?",
-      message: "The marks then move to the external examiner for moderation.",
-      confirmLabel: "Approve marks",
-      confirmTone: "primary",
-    });
-    if (!ok) return;
-    setApproving(true);
-    try {
-      const response = await api.post(
-        `/api/tenants/${tenantId}/academic/exams/marks/${markId}/course-teacher-approve`,
-      );
-      setResult(response.data);
-      toast.success("Course teacher approval recorded. External moderation is next.");
-    } catch (error) {
-      toast.error(error, { title: "Could not record the approval" });
-    } finally {
-      setApproving(false);
-    }
-  }
-
-  async function moderate(event: FormEvent) {
-    event.preventDefault();
-    if (!tenantId || !markId) return;
-    if (decision === "REJECTED") {
-      const ok = await confirm({
-        title: "Reject these marks?",
-        message: "The marks go back for correction and are not final.",
-        confirmLabel: "Reject marks",
-      });
-      if (!ok) return;
-    }
-    setModerating(true);
-    setFormError("");
-    try {
-      const response = await api.post(
-        `/api/tenants/${tenantId}/academic/exams/marks/${markId}/external-moderation`,
-        {
-          moderatedMarks: absent ? null : Number(moderatedMarks),
-          decision,
-          comment,
-        },
-      );
-      setResult(response.data);
-      toast.success(
-        decision === "APPROVED"
-          ? "External moderation approved the marks."
-          : "External moderation rejected the marks.",
-      );
-    } catch (error) {
-      setFormError(toast.formError(error, "External moderation could not be saved."));
-    } finally {
-      setModerating(false);
     }
   }
 
@@ -394,14 +379,13 @@ export default function MarksEntrySheetPage() {
     setStudentId("");
     setMarks("");
     setAbsent(false);
-    setMarkId("");
-    setModeratedMarks("");
-    setResult(null);
+    setParts([]);
+    setPartMarks({});
     setFormError("");
   }, [scheduleId]);
 
   useEffect(() => {
-    if (!tenantId || !scheduleId) return;
+    if (!tenantId || !scheduleId || uploadOnly) return;
     let current = true;
     api
       .get(`/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/marks-sheet`)
@@ -409,6 +393,7 @@ export default function MarksEntrySheetPage() {
         if (!current) return;
         setPaperStudentsError("");
         setSheetMax(response.data.maxMarks != null ? Number(response.data.maxMarks) : null);
+        setParts(response.data.parts ?? []);
         setPaperStudents(
           (response.data.students ?? []).map((s: Record<string, unknown>) => ({
             id: String(s.student_profile_id),
@@ -426,7 +411,7 @@ export default function MarksEntrySheetPage() {
       setPaperStudents(null);
       setPaperStudentsError("");
     };
-  }, [tenantId, scheduleId]);
+  }, [tenantId, scheduleId, uploadOnly]);
 
   // UX-28: load every student of the paper's class with their current mark.
   async function loadSheet() {
@@ -439,12 +424,18 @@ export default function MarksEntrySheetPage() {
         `/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/marks-sheet`,
       );
       setSheetMax(response.data.maxMarks != null ? Number(response.data.maxMarks) : null);
+      setParts(response.data.parts ?? []);
       setSheetRows(
         (response.data.students ?? []).map((s: Record<string, unknown>) => ({
           student_profile_id: String(s.student_profile_id),
           student_name: String(s.student_name ?? ""),
           student_code: (s.student_code as string | null) ?? null,
           marks: s.marks_obtained != null ? String(s.marks_obtained) : "",
+          parts: Object.fromEntries(
+            Object.entries((s.parts as Record<string, number | null> | undefined) ?? {}).map(
+              ([id, value]) => [id, value != null ? String(value) : ""],
+            ),
+          ),
           absent: Boolean(s.is_absent),
           status: (s.status as string | null) ?? null,
         })),
@@ -482,12 +473,16 @@ export default function MarksEntrySheetPage() {
     for (let i = 0; i < next.length; i += 1) {
       const row = next[i];
       if (sheetRowLocked(row.status)) continue;
-      if (!row.absent && row.marks.trim() === "") {
+      if (!row.absent && (hasParts ? partsEmpty(parts, row.parts) : row.marks.trim() === "")) {
         next[i] = { ...row, error: undefined };
         continue;
       }
-      const value = row.absent ? null : Number(row.marks);
-      const problem = row.absent ? "" : marksProblem(row.marks, sheetMax);
+      const value = row.absent ? null : hasParts ? partsTotal(parts, row.parts) : Number(row.marks);
+      const problem = row.absent
+        ? ""
+        : hasParts
+          ? partsProblem(parts, row.parts)
+          : marksProblem(row.marks, sheetMax);
       if (problem) {
         next[i] = { ...row, saved: false, error: problem };
         continue;
@@ -499,19 +494,28 @@ export default function MarksEntrySheetPage() {
           marksObtained: value,
           isAbsent: row.absent,
           externalExaminerUserId: null,
+          ...partsPayload(parts, row.parts, row.absent),
         });
         next[i] = { ...row, status: "ENTERED", saved: true, error: undefined };
         savedCount += 1;
       } catch (error) {
-        next[i] = { ...row, saved: false, error: toast.formError(error, "This student's marks could not be saved.") };
+        next[i] = {
+          ...row,
+          saved: false,
+          error: toast.formError(error, "This student's marks could not be saved."),
+        };
       }
     }
     setSheetRows(next);
     if (savedCount > 0) {
-      setSheetSaved(`${savedCount} student${savedCount === 1 ? "" : "s"} saved. When every student has marks, send the paper for approval.`);
+      setSheetSaved(
+        `${savedCount} student${savedCount === 1 ? "" : "s"} saved. When every student has marks, send the paper for approval.`,
+      );
       loadApproval();
     } else {
-      setSheetError("No marks were saved. Enter a mark or tick Absent for at least one student, then try again.");
+      setSheetError(
+        "No marks were saved. Enter a mark or tick Absent for at least one student, then try again.",
+      );
     }
     setSheetBusy(false);
   }
@@ -523,15 +527,21 @@ export default function MarksEntrySheetPage() {
         description={
           isSchool
             ? "Enter students’ marks for an exam, then send the paper for approval. The class teacher reviews it, then the Principal approves it in Approvals."
-            : "Enter students’ marks for an exam. The marks are then checked and approved by the course teacher and an external examiner before they are final."
+            : uploadOnly
+              ? "Upload marks that come from outside the college. The Head of Department approves them, then the Principal."
+              : "Enter students’ marks for an exam, then send the paper for approval. The Head of Department approves it, then the Principal."
         }
       />
       <Panel
-        title="Enter marks"
-        description="Choose the exam paper and the student, then save the marks."
+        title={uploadOnly ? "Choose the exam paper" : "Enter marks"}
+        description={
+          uploadOnly
+            ? "Choose the paper the marks are for."
+            : "Choose the exam paper and the student, then save the marks."
+        }
       >
         <Form onSubmit={enter} className="app-form" noValidate>
-          {formError && !markId && (
+          {formError && (
             <Notice tone="danger" onDismiss={() => setFormError("")}>
               {formError}
             </Notice>
@@ -539,7 +549,8 @@ export default function MarksEntrySheetPage() {
           {lookupNote && <Notice tone="warning">{lookupNote}</Notice>}
           {marksClosed && (
             <Notice tone="warning">
-              This exam is on {formatDay(chosenPaper?.exam_date)}. Marks can be entered from that day.
+              This exam is on {formatDay(chosenPaper?.exam_date)}. Marks can be entered from that
+              day.
             </Notice>
           )}
           <div className="app-form-grid">
@@ -551,7 +562,6 @@ export default function MarksEntrySheetPage() {
               onChange={(next) => {
                 setInstitutionId(next);
                 setStudentId("");
-                setExternalExaminerId("");
               }}
             />
             <SelectField
@@ -567,7 +577,9 @@ export default function MarksEntrySheetPage() {
                   : undefined
               }
             >
-              <option value="">{cyclesLoading ? "Loading exam cycles…" : "Choose an exam cycle"}</option>
+              <option value="">
+                {cyclesLoading ? "Loading exam cycles…" : "Choose an exam cycle"}
+              </option>
               {cycles.map((item) => (
                 <option key={item.exam_cycle_id} value={item.exam_cycle_id}>
                   {item.cycle_name}
@@ -584,7 +596,9 @@ export default function MarksEntrySheetPage() {
               hint={
                 cycleId && schedules.length === 0
                   ? "No papers are scheduled in this cycle."
-                  : schedules.length > 0 && schedules.every((item) => item.can_enter_marks === false)
+                  : !uploadOnly &&
+                      schedules.length > 0 &&
+                      schedules.every((item) => item.can_enter_marks === false)
                     ? "You are not allocated to teach any paper in this cycle. Ask the School Admin to allocate your subjects."
                     : undefined
               }
@@ -592,92 +606,115 @@ export default function MarksEntrySheetPage() {
               <option value="">Choose a paper</option>
               {schedules.map((item) => {
                 // RT-02d: a paper the teacher does not teach stays visible but cannot be picked.
-                const notYours = item.can_enter_marks === false;
+                const notYours = !uploadOnly && item.can_enter_marks === false;
                 return (
-                  <option key={item.exam_schedule_id} value={item.exam_schedule_id} disabled={notYours && item.exam_schedule_id !== scheduleId}>
-                    {[item.subject_name ?? offeringLabel.get(item.course_offering_id) ?? "Subject", item.class_name, formatDay(item.exam_date)].filter(Boolean).join(" · ")}
+                  <option
+                    key={item.exam_schedule_id}
+                    value={item.exam_schedule_id}
+                    disabled={notYours && item.exam_schedule_id !== scheduleId}
+                  >
+                    {[
+                      item.subject_name ?? offeringLabel.get(item.course_offering_id) ?? "Subject",
+                      item.class_name,
+                      formatDay(item.exam_date),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     {notYours ? " (not your subject)" : ""}
                   </option>
                 );
               })}
             </SelectField>
-            <SelectField
-              id="marks-student"
-              label="Student"
-              value={studentId}
-              onChange={(event) => setStudentId(event.target.value)}
-              required
-              disabled={!paperStudents || Boolean(paperStudentsError)}
-              error={paperStudentsError || undefined}
-              options={[
-                {
-                  value: "",
-                  label: !paperStudents
-                    ? "Choose the exam paper first"
-                    : paperStudentsError
-                      ? "Students could not be listed for this paper"
-                      : paperStudents.length
-                        ? "Choose a student from this class"
-                        : "No students in this class",
-                },
-                ...(paperStudents ?? []).map((item) => ({ value: item.id, label: item.label })),
-              ]}
-            />
-            <TextField
-              id="marks-obtained"
-              label="Marks obtained"
-              type="number"
-              min="0"
-              step="0.01"
-              disabled={absent || marksClosed}
-              error={marksError || undefined}
-              value={marks}
-              onChange={(e) => setMarks(e.target.value)}
-            />
-            {!isSchool && (
-              <SelectField
-                id="marks-examiner"
-                label="External examiner"
-                required
-                value={externalExaminerId}
-                disabled={!institutionId || teachers.length === 0}
-                onChange={(e) => setExternalExaminerId(e.target.value)}
-                hint={
-                  institutionId && teachers.length === 0
-                    ? "No examiners could be listed for your role."
-                    : undefined
-                }
-              >
-                <option value="">Choose an examiner</option>
-                {teachers.map((teacher) => (
-                  <option key={teacher.staffProfileId} value={teacher.userAccountId ?? ""}>
-                    {teacher.fullName}
-                    {teacher.designation ? ` · ${teacher.designation}` : ""}
-                  </option>
-                ))}
-              </SelectField>
+            {!uploadOnly && (
+              <>
+                <SelectField
+                  id="marks-student"
+                  label="Student"
+                  value={studentId}
+                  onChange={(event) => setStudentId(event.target.value)}
+                  required
+                  disabled={!paperStudents || Boolean(paperStudentsError)}
+                  error={paperStudentsError || undefined}
+                  options={[
+                    {
+                      value: "",
+                      label: !paperStudents
+                        ? "Choose the exam paper first"
+                        : paperStudentsError
+                          ? "Students could not be listed for this paper"
+                          : paperStudents.length
+                            ? "Choose a student from this class"
+                            : "No students in this class",
+                    },
+                    ...(paperStudents ?? []).map((item) => ({ value: item.id, label: item.label })),
+                  ]}
+                />
+                {hasParts ? (
+                  parts.map((part) => (
+                    <TextField
+                      key={part.componentId}
+                      id={`marks-part-${part.componentId}`}
+                      label={`${part.name} (out of ${Number(part.maxMarks)})`}
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      disabled={absent || marksClosed}
+                      error={
+                        (partMarks[part.componentId] ?? "").trim() === ""
+                          ? undefined
+                          : marksProblem(partMarks[part.componentId], Number(part.maxMarks)) ||
+                            undefined
+                      }
+                      value={partMarks[part.componentId] ?? ""}
+                      onChange={(e) =>
+                        setPartMarks((all) => ({ ...all, [part.componentId]: e.target.value }))
+                      }
+                    />
+                  ))
+                ) : (
+                  <TextField
+                    id="marks-obtained"
+                    label="Marks obtained"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    disabled={absent || marksClosed}
+                    error={marksError || undefined}
+                    value={marks}
+                    onChange={(e) => setMarks(e.target.value)}
+                  />
+                )}
+                <CheckboxField
+                  id="marks-absent"
+                  label="Student absent"
+                  checked={absent}
+                  disabled={marksClosed}
+                  onChange={(e) => setAbsent(e.target.checked)}
+                />
+              </>
             )}
-            <CheckboxField
-              id="marks-absent"
-              label="Student absent"
-              checked={absent}
-              disabled={marksClosed}
-              onChange={(e) => setAbsent(e.target.checked)}
-            />
           </div>
-          <div className="app-inline-actions timetable-form-actions">
-            {disabledReason && (
-              <span className="app-hint" role="status">
-                {disabledReason}
-              </span>
-            )}
-            <Button type="submit" busy={busy} disabled={busy || Boolean(disabledReason)}>
-              Save marks
-            </Button>
-          </div>
+          {!uploadOnly && (
+            <div className="app-inline-actions timetable-form-actions">
+              {hasParts && !absent && !marksMissing && (
+                <span role="status">
+                  Total: {partsTotal(parts, partMarks)}
+                  {sheetMax != null ? ` / ${sheetMax}` : ""}
+                </span>
+              )}
+              {disabledReason && (
+                <span className="app-hint" role="status">
+                  {disabledReason}
+                </span>
+              )}
+              <Button type="submit" busy={busy} disabled={busy || Boolean(disabledReason)}>
+                Save marks
+              </Button>
+            </div>
+          )}
         </Form>
       </Panel>
-      {isSchool && scheduleId && !marksClosed && (
+      {approvalReady && !uploadOnly && scheduleId && !marksClosed && (
         <Panel
           title="Fill the whole class"
           description="Load every student in this paper's class and enter all their marks on one screen."
@@ -698,72 +735,149 @@ export default function MarksEntrySheetPage() {
               {sheetError}
             </Notice>
           )}
-          {sheetSaved && <Notice tone="success" onDismiss={() => setSheetSaved("")}>{sheetSaved}</Notice>}
+          {sheetSaved && (
+            <Notice tone="success" onDismiss={() => setSheetSaved("")}>
+              {sheetSaved}
+            </Notice>
+          )}
           {sheetLoaded && sheetRows.length === 0 && !sheetBusy && (
             <Notice tone="info">No students are enrolled in this paper's class yet.</Notice>
           )}
           {sheetRows.length > 0 && (
             <>
               <p className="app-hint">
-                {sheetMax != null ? `Maximum marks: ${sheetMax}.` : ""} Enter a mark or tick Absent for each
-                student. Students whose marks are already approved or under moderation cannot be changed here.
+                {sheetMax != null ? `Maximum marks: ${sheetMax}.` : ""} Enter a mark or tick Absent
+                for each student. Marks that are already approved or with an examiner cannot be
+                changed here.
               </p>
-              <table className="app-table marks-sheet-grid">
-                <thead>
-                  <tr>
-                    <th scope="col">Student</th>
-                    <th scope="col">Marks</th>
-                    <th scope="col">Absent</th>
-                    <th scope="col">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sheetRows.map((row) => {
-                    const locked = sheetRowLocked(row.status);
-                    return (
-                      <tr key={row.student_profile_id}>
-                        <td>
-                          {row.student_name}
-                          {row.student_code ? <span className="app-hint"> · {row.student_code}</span> : null}
-                        </td>
-                        <td>
-                          <TextField
-                            id={`sheet-marks-${row.student_profile_id}`}
-                            label={`Marks for ${row.student_name}`}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={row.marks}
-                            disabled={locked || row.absent || sheetBusy}
-                            error={row.error}
-                            onChange={(e) => updateSheetRow(row.student_profile_id, { marks: e.target.value, saved: false, error: undefined })}
-                          />
-                        </td>
-                        <td>
-                          <CheckboxField
-                            id={`sheet-absent-${row.student_profile_id}`}
-                            label={`Absent: ${row.student_name}`}
-                            checked={row.absent}
-                            disabled={locked || sheetBusy}
-                            onChange={(e) => updateSheetRow(row.student_profile_id, { absent: e.target.checked, marks: e.target.checked ? "" : row.marks, saved: false, error: undefined })}
-                          />
-                        </td>
-                        <td>
-                          {row.saved ? (
-                            <StatusBadge status="ENTERED" />
-                          ) : row.status ? (
-                            <StatusBadge status={row.status} />
+              <div className="app-table-wrap">
+                <table className="app-table marks-sheet-grid">
+                  <thead>
+                    <tr>
+                      <th scope="col">Student</th>
+                      {hasParts ? (
+                        <>
+                          {parts.map((part) => (
+                            <th key={part.componentId} scope="col">
+                              {part.name} / {Number(part.maxMarks)}
+                            </th>
+                          ))}
+                          <th scope="col">Total</th>
+                        </>
+                      ) : (
+                        <th scope="col">Marks</th>
+                      )}
+                      <th scope="col">Absent</th>
+                      <th scope="col">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sheetRows.map((row) => {
+                      const locked = sheetRowLocked(row.status);
+                      return (
+                        <tr key={row.student_profile_id}>
+                          <td className="marks-sheet-grid__student">
+                            {row.student_name}
+                            {row.student_code ? (
+                              <span className="app-hint"> · {row.student_code}</span>
+                            ) : null}
+                          </td>
+                          {hasParts ? (
+                            <>
+                              {parts.map((part) => (
+                                <td
+                                  key={part.componentId}
+                                  data-label={`${part.name} / ${Number(part.maxMarks)}`}
+                                >
+                                  <TextField
+                                    id={`sheet-marks-${row.student_profile_id}-${part.componentId}`}
+                                    label={`${part.name} for ${row.student_name}`}
+                                    type="number"
+                                    min="0"
+                                    step="0.01"
+                                    value={row.parts[part.componentId] ?? ""}
+                                    disabled={locked || row.absent || sheetBusy}
+                                    onChange={(e) =>
+                                      updateSheetRow(row.student_profile_id, {
+                                        parts: { ...row.parts, [part.componentId]: e.target.value },
+                                        saved: false,
+                                        error: undefined,
+                                      })
+                                    }
+                                  />
+                                </td>
+                              ))}
+                              <td data-label="Total">
+                                {row.absent || partsEmpty(parts, row.parts)
+                                  ? "—"
+                                  : partsTotal(parts, row.parts)}
+                                {row.error && (
+                                  <div className="eds-field__error" role="alert">
+                                    {row.error}
+                                  </div>
+                                )}
+                              </td>
+                            </>
                           ) : (
-                            <span className="app-hint">Not entered</span>
+                            <td data-label="Marks">
+                              <TextField
+                                id={`sheet-marks-${row.student_profile_id}`}
+                                label={`Marks for ${row.student_name}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={row.marks}
+                                disabled={locked || row.absent || sheetBusy}
+                                error={row.error}
+                                onChange={(e) =>
+                                  updateSheetRow(row.student_profile_id, {
+                                    marks: e.target.value,
+                                    saved: false,
+                                    error: undefined,
+                                  })
+                                }
+                              />
+                            </td>
                           )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                          <td data-label="Absent">
+                            <CheckboxField
+                              id={`sheet-absent-${row.student_profile_id}`}
+                              label={`Absent: ${row.student_name}`}
+                              checked={row.absent}
+                              disabled={locked || sheetBusy}
+                              onChange={(e) =>
+                                updateSheetRow(row.student_profile_id, {
+                                  absent: e.target.checked,
+                                  marks: e.target.checked ? "" : row.marks,
+                                  parts: e.target.checked ? {} : row.parts,
+                                  saved: false,
+                                  error: undefined,
+                                })
+                              }
+                            />
+                          </td>
+                          <td data-label="Status">
+                            {row.saved ? (
+                              <StatusBadge status="ENTERED" />
+                            ) : row.status ? (
+                              <StatusBadge status={row.status} />
+                            ) : (
+                              <span className="app-hint">Not entered</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
               <div className="app-inline-actions timetable-form-actions">
-                <Button type="button" busy={sheetBusy} disabled={sheetBusy} onClick={() => void saveSheet()}>
+                <Button
+                  type="button"
+                  busy={sheetBusy}
+                  disabled={sheetBusy}
+                  onClick={() => void saveSheet()}
+                >
                   Save all marks
                 </Button>
               </div>
@@ -771,76 +885,35 @@ export default function MarksEntrySheetPage() {
           )}
         </Panel>
       )}
-      {!isSchool && markId && (
-        <Panel
-          title="Moderation workflow"
-          description="Two checks before marks are final: the course teacher, then the external examiner."
-          action={
-            result ? (
-              <span>
-                Current status: <StatusBadge status={result.status} />
-              </span>
-            ) : undefined
-          }
-        >
-          <div className="app-inline-actions">
-            <Button
-              type="button"
-              variant="secondary"
-              busy={approving}
-              disabled={approving}
-              onClick={() => void approveFirstTier()}
-            >
-              Course teacher: approve first tier
-            </Button>
-          </div>
-          <Form onSubmit={moderate} className="app-form" noValidate>
-            {formError && (
-              <Notice tone="danger" onDismiss={() => setFormError("")}>
-                {formError}
-              </Notice>
-            )}
-            <div className="app-form-grid">
-              <TextField
-                id="marks-moderated"
-                label="Moderated marks"
-                type="number"
-                min="0"
-                step="0.01"
-                disabled={absent}
-                value={moderatedMarks}
-                onChange={(e) => setModeratedMarks(e.target.value)}
-              />
-              <SelectField
-                id="marks-decision"
-                label="External decision"
-                value={decision}
-                onChange={(e) => setDecision(e.target.value)}
-              >
-                <option value="APPROVED">Approve</option>
-                <option value="REJECTED">Reject</option>
-              </SelectField>
-              <TextAreaField
-                id="marks-comment"
-                label="Examiner comment"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-              />
-            </div>
-            <div className="app-inline-actions timetable-form-actions">
-              <Button type="submit" busy={moderating} disabled={moderating}>
-                Submit external moderation
-              </Button>
-            </div>
-          </Form>
-        </Panel>
+      {uploadsMarks && isSchool && uploadOnly && (
+        <Notice tone="info">
+          Outside marks can be uploaded only for a college. Choose a college.
+        </Notice>
       )}
-      {isSchool && scheduleId && !marksClosed && (
+      {uploadsMarks && isCollege && tenantId && scheduleId && !marksClosed && approval && (
+        <ExternalMarksUploadPanel
+          key={scheduleId}
+          tenantId={tenantId}
+          scheduleId={scheduleId}
+          sections={approval}
+          onSaved={() => {
+            loadApproval();
+            loadSentBack();
+          }}
+        />
+      )}
+      {approvalReady && scheduleId && !marksClosed && (
         <Panel
-          title="Send for approval"
-          description="When every student in a section has marks, send the paper. The section's class teacher reviews it, then the Principal approves it."
+          title={uploadOnly ? "Approval status" : "Send for approval"}
+          description={
+            uploadOnly
+              ? "Where each section of this paper stands."
+              : isSchool
+                ? "When every student in a section has marks, send the paper. The section's class teacher reviews it, then the Principal approves it."
+                : "When every student in a section has marks, send the paper. The Head of Department approves it, then the Principal."
+          }
           action={
-            approval && approval.length > 0 ? (
+            !uploadOnly && approval && approval.length > 0 ? (
               <Button
                 type="button"
                 busy={submitting}
@@ -857,6 +930,7 @@ export default function MarksEntrySheetPage() {
               {approvalError}
             </Notice>
           )}
+          {!approval && !approvalError && <p role="status">Loading the sections…</p>}
           {approval && approval.length === 0 && (
             <Notice tone="info">No students are enrolled in this paper's class yet.</Notice>
           )}
@@ -873,6 +947,12 @@ export default function MarksEntrySheetPage() {
                     {row.missingMarks > 0
                       ? `${row.missingMarks} of ${row.students} still need marks`
                       : `All ${row.students} entered`}
+                    {row.withExaminer ? (
+                      <span className="app-hint"> · {row.withExaminer} with the examiner</span>
+                    ) : null}
+                    {row.source === "EXTERNAL" ? (
+                      <span className="app-hint"> · outside marks</span>
+                    ) : null}
                   </td>
                   <td>
                     {row.status === "NOT_SUBMITTED" ? (
@@ -896,7 +976,11 @@ export default function MarksEntrySheetPage() {
       {sentBack.length > 0 && (
         <Panel
           title="Sent back to you"
-          description="An approver sent these papers back. Correct the marks, then send the paper for approval again."
+          description={
+            uploadOnly
+              ? "An approver sent these marks back. Correct the file, then upload it again."
+              : "An approver sent these papers back. Correct the marks, then send the paper for approval again."
+          }
         >
           <DataTable
             headers={["Paper", "Class", "Exam", "Reason", ""]}
@@ -914,7 +998,7 @@ export default function MarksEntrySheetPage() {
                 </td>
                 <td>
                   <Button type="button" variant="secondary" onClick={() => openSentBack(row)}>
-                    Correct
+                    {row.source === "EXTERNAL" ? "Upload again" : "Correct"}
                   </Button>
                 </td>
               </tr>
@@ -922,6 +1006,7 @@ export default function MarksEntrySheetPage() {
           </DataTable>
         </Panel>
       )}
+      {tenantId && <ExaminerMarksPanel tenantId={tenantId} onDecided={loadApproval} />}
       {dialog}
     </div>
   );

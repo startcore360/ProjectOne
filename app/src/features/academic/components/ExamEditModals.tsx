@@ -3,6 +3,8 @@ import { FormModal, SelectField, TextField } from "../../../design-system/compon
 import { useFormErrors } from "../../../hooks";
 import api from "../../../services/axios";
 import { checkPaper } from "../examPaperRules";
+import { patternMarks, type ExamPattern } from "../api/examSetupApi";
+import { ExamPatternSelect } from "./ExamPatternSelect";
 import type { ExamCycleRow, ExamPaperRow, ExamRoom } from "../examTypes";
 
 /** Change a draft exam cycle: name, type and dates. The academic session stays as it is. */
@@ -50,7 +52,11 @@ export function ExamCycleEditModal({
       isOpen
       onClose={onClose}
       title="Edit exam cycle"
-      description="You can change a cycle until it is sent for approval."
+      description={
+        cycle.schedule_owner === "CONTROLLER"
+          ? "This changes the exam of this college only."
+          : "You can change a cycle until it is sent for approval."
+      }
       submitLabel="Save changes"
       error={formError}
       onSubmit={save}
@@ -68,14 +74,16 @@ export function ExamCycleEditModal({
             clearFieldError("name");
           }}
         />
-        <SelectField
-          id="edit-exam-type"
-          label="Type"
-          value={cycleType}
-          error={fieldErrors.cycleType}
-          options={typeOptions}
-          onChange={(e) => setCycleType(e.target.value)}
-        />
+        {cycle.schedule_owner !== "CONTROLLER" && (
+          <SelectField
+            id="edit-exam-type"
+            label="Type"
+            value={cycleType}
+            error={fieldErrors.cycleType}
+            options={typeOptions}
+            onChange={(e) => setCycleType(e.target.value)}
+          />
+        )}
         <TextField
           id="edit-exam-start"
           label="Starts on"
@@ -116,6 +124,7 @@ export function ExamPaperEditModal({
   paper,
   paperLabel,
   rooms,
+  patterns,
   onClose,
   onSaved,
 }: {
@@ -124,6 +133,7 @@ export function ExamPaperEditModal({
   paper: ExamPaperRow;
   paperLabel: string;
   rooms: ExamRoom[];
+  patterns: ExamPattern[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -133,6 +143,7 @@ export function ExamPaperEditModal({
   const [maxMarks, setMaxMarks] = useState(String(paper.max_marks ?? ""));
   const [passMarks, setPassMarks] = useState(String(paper.pass_marks ?? ""));
   const [roomId, setRoomId] = useState(paper.room_id ?? "");
+  const [patternId, setPatternId] = useState(paper.exam_pattern_id ?? "");
   const { fieldErrors, formError, setFieldError, clearFieldError, handleApiError, clearAll } =
     useFormErrors();
 
@@ -151,6 +162,7 @@ export function ExamPaperEditModal({
         maxMarks: Number(maxMarks),
         passMarks: Number(passMarks),
         roomId: roomId || null,
+        examPatternId: patternId || null,
         rowVersion: paper.row_version,
       });
       onSaved();
@@ -220,6 +232,26 @@ export function ExamPaperEditModal({
             clearFieldError("endTime");
           }}
         />
+        <ExamPatternSelect
+          id="edit-paper-pattern"
+          patterns={patterns}
+          value={patternId}
+          current={
+            paper.exam_pattern_id
+              ? { id: paper.exam_pattern_id, name: paper.exam_pattern_name ?? "Current pattern" }
+              : null
+          }
+          error={fieldErrors.examPatternId}
+          onChange={(next) => {
+            setPatternId(next);
+            clearAll();
+            const marks = patternMarks(patterns, next);
+            if (marks) {
+              setMaxMarks(marks.maxMarks);
+              setPassMarks(marks.passMarks);
+            }
+          }}
+        />
         <TextField
           id="edit-paper-max"
           label="Maximum marks"
@@ -227,6 +259,7 @@ export function ExamPaperEditModal({
           min="0.01"
           step="0.01"
           required
+          disabled={Boolean(patternId)}
           value={maxMarks}
           error={fieldErrors.maxMarks}
           onChange={(e) => {
@@ -242,6 +275,7 @@ export function ExamPaperEditModal({
           min="0"
           step="0.01"
           required
+          disabled={Boolean(patternId)}
           value={passMarks}
           error={fieldErrors.passMarks}
           onChange={(e) => {

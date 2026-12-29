@@ -33,6 +33,18 @@ describe("tenant route action coverage", () => {
     }
   });
 
+  it("lets view-only roles open Exams, with one menu entry, and keeps results analysis to staff", () => {
+    expect(TENANT_ROUTE_ACTIONS.exams).toContain("EXAM_VIEW");
+    for (const level of ["school", "college", "university"] as const) {
+      const links = tenantNavigation(level);
+      expect(links.filter((item) => item.to === "/academic/exams")).toHaveLength(1);
+      expect(links.find((item) => item.to === "/academic/results/analysis")?.anyOf).toEqual(["RESULT_VIEW"]);
+    }
+    for (const links of [studentNavigation, guardianNavigation]) {
+      expect(links.map((item) => item.to)).not.toContain("/academic/results/analysis");
+    }
+  });
+
   it("keeps whole-school Reports to leadership: the own-scope reports right teachers hold does not open it (BUG-03)", () => {
     expect(TENANT_ROUTE_ACTIONS.reports).toEqual(["USAGE_ANALYTICS_VIEW"]);
     const link = tenantNavigation("school").find((item) => item.to === "/executive-dashboard");

@@ -146,21 +146,38 @@ public class ApprovalRouting {
         return Optional.empty();
     }
 
+    /** The Principal's role code for this institution type. "Principal" alone is not a role. */
+    public static String principalRole(String institutionType) {
+        return "SCHOOL".equalsIgnoreCase(institutionType) ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
+    }
+
+    /**
+     * Attendance uploads, record corrections and result withdrawals used to store the approver as "Principal", a role
+     * nobody holds, so those requests waited for ever. They are read as the institution's real Principal role.
+     */
+    private String storedRole(UUID tenantId, ApprovalRequest request, ApprovalStep step) {
+        String role = step.getApproverRoleCode();
+        if (!"Principal".equalsIgnoreCase(role)) return role;
+        return request.getInstitutionId() == null ? null
+                : institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, request.getInstitutionId())
+                        .map(i -> principalRole(i.getInstitutionType())).orElse(null);
+    }
+
     private String effectiveApproverRole(UUID tenantId, ApprovalRequest request, ApprovalStep step) {
         String process = request.getProcessCode();
         // A standalone school's concession and scholarship steps are written explicitly (Principal, then
         // Management, decision TPA-16), so the PO-T04 "Management first" rewrite must not apply there.
         if (standaloneSchool(tenantId)) {
-            return step.getApproverRoleCode();
+            return storedRole(tenantId, request, step);
         }
         // A standalone college's concession steps are written explicitly by the college MONEY ladder
         // (StandaloneCollegeApprovals), so they are not rewritten either. Scholarship lists are not raised
         // through the ladder anywhere in code yet, so they keep the PO-T04 rewrite.
         if ("CONCESSION".equalsIgnoreCase(process) && standaloneCollege(tenantId)) {
-            return step.getApproverRoleCode();
+            return storedRole(tenantId, request, step);
         }
         if (!"CONCESSION".equalsIgnoreCase(process) && !"SCHOLARSHIP_LIST".equalsIgnoreCase(process)) {
-            return step.getApproverRoleCode();
+            return storedRole(tenantId, request, step);
         }
         if (anyHolder(tenantId, "MANAGEMENT", request.getInstitutionId())) {
             return "MANAGEMENT";

@@ -187,8 +187,7 @@ public class AttendanceBulkUploadService implements ApprovalOutcomeHandler {
         UUID approvalId=null;
         if(adminUpload && invalid==0) {
             approvalId=UUID.randomUUID();
-            String role= "SCHOOL".equalsIgnoreCase(jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId))
-                    ? "Principal" : "Principal";
+            String role=com.edu360.api.approval.ApprovalRouting.principalRole(jdbc.queryForObject("SELECT institution_type FROM app.institution WHERE tenant_id=? AND institution_id=?",String.class,tenantId,institutionId));
             Instant now=Instant.now();
             approvalRequests.saveAndFlush(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
                     .processCode("ATTENDANCE_BULK_UPLOAD_ADMIN").subjectType("ATTENDANCE_BULK_UPLOAD").subjectId(uploadId)

@@ -7,6 +7,10 @@ vi.mock("../../../store/hooks", () => ({
   useAppSelector: (selector: (state: unknown) => unknown) =>
     selector({ auth: { user: { tenantId: "tenant-1" } } }),
 }));
+let actions = ["EXAM_SCHEDULE_INTERNAL"];
+vi.mock("../../profile/hooks/useTenantAccess", () => ({
+  useTenantAccess: () => ({ can: (action: string) => actions.includes(action) }),
+}));
 vi.mock("../../../services/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
@@ -66,7 +70,10 @@ const open = async () => fireEvent.click(await screen.findByRole("button", { nam
 const base = "/api/tenants/tenant-1/academic/exams";
 
 describe("ExamSchedulePage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    actions = ["EXAM_SCHEDULE_INTERNAL"];
+  });
 
   it("retest 22 Dec: names the class, so the same subject in two classes is not mistaken for a duplicate", async () => {
     show([cycle({ status: "SCHEDULED" })], [paper(), paper({ exam_schedule_id: "p2", course_offering_id: "off-2" })]);
@@ -136,5 +143,108 @@ describe("ExamSchedulePage", () => {
     show([cycle({ status: "SCHEDULED" })], [paper()]);
     await open();
     expect(await screen.findByRole("button", { name: "Add paper" })).toBeInTheDocument();
+  });
+
+  const pattern = {
+    id: "pat-1", patternName: "Theory with test", versionNo: 1, status: "ACTIVE", version: 1, paperCount: 0,
+    components: [
+      { componentId: "a", name: "Test", isInternal: true, maxMarks: 20, passMarks: 7 },
+      { componentId: "b", name: "Theory", isInternal: false, maxMarks: 60, passMarks: 21 },
+    ],
+  };
+  function answer(cycles: unknown[], papers: unknown[], extra: Record<string, unknown> = {}) {
+    vi.mocked(api.get).mockImplementation(((url: string) => {
+      const found = Object.keys(extra).find((end) => url.endsWith(end));
+      if (found) return Promise.resolve({ data: extra[found] });
+      if (url.endsWith("/exams/cycles")) return Promise.resolve({ data: cycles });
+      if (url.endsWith("/cy-1/schedules")) return Promise.resolve({ data: papers });
+      return Promise.resolve({ data: [] });
+    }) as never);
+    render(<MemoryRouter><ExamSchedulePage /></MemoryRouter>);
+  }
+
+  it("a paper with a pattern takes its marks from the parts", async () => {
+    answer([cycle()], [], { "/exam-patterns": { items: [pattern], canSet: false, activeRule: null } });
+    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    await open();
+    await screen.findByRole("option", { name: "English - Grade 1" });
+    fireEvent.change(await screen.findByLabelText(/Exam pattern/), { target: { value: "pat-1" } });
+    expect(document.getElementById("exam-max")).toBeDisabled();
+    expect(document.getElementById("exam-max")).toHaveValue(80);
+    expect(document.getElementById("exam-pass")).toHaveValue(28);
+    const set = (id: string, value: string) => fireEvent.change(document.getElementById(id)!, { target: { value } });
+    set("exam-course", "off-1");
+    set("exam-date", "2026-12-14");
+    set("exam-from", "09:00");
+    set("exam-to", "10:00");
+    fireEvent.submit(document.getElementById("exam-course")!.closest("form")!);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${base}/schedules`, expect.objectContaining({ examPatternId: "pat-1", maxMarks: 80, passMarks: 28 })));
+  });
+
+  it("without patterns the form is as before", async () => {
+    show([cycle()]);
+    await open();
+    expect(screen.queryByLabelText(/Exam pattern/)).not.toBeInTheDocument();
+    expect(document.getElementById("exam-max")).toBeEnabled();
+  });
+
+  it("with only EXAM_VIEW the page is read-only and shows the state of the marks", async () => {
+    actions = ["EXAM_VIEW"];
+    show([cycle({ approval_required: true })], [
+      paper({ subject_name: "English", class_name: "Grade 1", room_id: "r", room_number: "R-12", marks_entered: 3, marks_approved: 1 }),
+      paper({ exam_schedule_id: "p2", subject_name: "Maths", marks_entered: 0, marks_approved: 0 }),
+    ]);
+    await open();
+    expect(await screen.findByText("English - Grade 1")).toBeInTheDocument();
+    expect(screen.getByText("R-12")).toBeInTheDocument();
+    expect(screen.getByText("3 entered, 1 approved")).toBeInTheDocument();
+    expect(screen.getByText("Not entered")).toBeInTheDocument();
+    for (const name of [/Create cycle/, /Add paper/, /^Edit/, /^Delete/, /Invigilators/, /Send for approval/, /university exam/])
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+  });
+
+  it("college staff see a university exam but cannot change it", async () => {
+    show([cycle({ cycle_type: "UNIVERSITY", schedule_owner: "CONTROLLER" })], [paper()]);
+    await open();
+    expect(await screen.findByText("University")).toBeInTheDocument();
+    expect(screen.getByText(/Only the Controller of Examinations can change it/)).toBeInTheDocument();
+    for (const name of [/Add paper/, /^Edit/, /^Delete/]) expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: /Invigilators for/ })).toBeInTheDocument();
+  });
+
+  it("the Controller sees what does not match before a university exam is saved", async () => {
+    actions = ["EXAM_SCHEDULE_UNIVERSITY", "EXAM_VIEW"];
+    answer([cycle({ cycle_type: "UNIVERSITY", schedule_owner: "CONTROLLER" })], [], {
+      "/university": [],
+      "/university/options": {
+        colleges: [{ institutionId: "n", institutionName: "North" }, { institutionId: "s", institutionName: "South" }],
+        courses: [{ programCode: "BSC", programName: "BSc", semesterNumber: 1, subjects: [{ subjectCode: "PHY", subjectName: "Physics" }] }],
+      },
+    });
+    vi.mocked(api.post).mockImplementation(((url: string) => Promise.resolve({
+      data: url.endsWith("/check")
+        ? { matched: [{ institutionId: "n" }], notMatched: [{ institutionId: "s", institutionName: "South", subjectCode: "PHY", reason: "Subject PHY is not taught here in this semester." }] }
+        : { created: [{}], notMatched: [] },
+    })) as never);
+    expect(await screen.findByRole("button", { name: "Edit Unit Test 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create cycle" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Plan a university exam" }));
+    const set = (id: string, value: string) => fireEvent.change(document.getElementById(id)!, { target: { value } });
+    set("university-exam-name", "End exam");
+    set("university-exam-course", "BSC/1");
+    set("university-exam-start", "2026-12-10");
+    set("university-exam-end", "2026-12-19");
+    fireEvent.click(screen.getByRole("button", { name: "Choose all colleges" }));
+    set("university-paper-subject-0", "PHY");
+    set("university-paper-date-0", "2026-12-11");
+    set("university-paper-from-0", "09:00");
+    set("university-paper-to-0", "12:00");
+    fireEvent.click(screen.getByRole("button", { name: "Check and create" }));
+    expect(await screen.findByText("South: Subject PHY is not taught here in this semester.")).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole("button", { name: "Leave these out and create for 1 college" }));
+    await waitFor(() => expect(api.post).toHaveBeenLastCalledWith(`${base}/university`, expect.objectContaining({
+      leaveOutUnmatched: true, institutionIds: ["n", "s"], programCode: "BSC", semesterNumber: 1,
+    })));
   });
 });

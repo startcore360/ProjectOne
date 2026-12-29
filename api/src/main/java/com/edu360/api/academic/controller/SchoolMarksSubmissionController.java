@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** School marks approval chain (MARKS_SCHOOL, D1 Part II §7): submit a paper, see where it stands, see what came back. */
+/** Marks approval chain (MARKS_SCHOOL and MARKS_COLLEGE, D1 Part II §7): submit a paper, see where it stands, see what came back. */
 @RestController
 @RequestMapping({"/api/tenants/{tenantId}/academic/exams", "/v1/tenants/{tenantId}/academic/exams"})
 public class SchoolMarksSubmissionController {

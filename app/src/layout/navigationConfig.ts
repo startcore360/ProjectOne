@@ -90,6 +90,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.exams, anyOf: A.exams }),
   T({ label: "Marks entry & approval", to: "/academic/marks", icon: "edit", important: false, group: GROUP.exams, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.exams, anyOf: A.reportCards }),
+  T({ label: "Results analysis", to: "/academic/results/analysis", icon: "chart", important: false, group: GROUP.exams, anyOf: A.resultsAnalysis }),
   // BLK-09 (flow report 22 Dec): the publish screen had no menu entry, so a Principal never found it.
   T({ label: "Publish results", to: "/academic/results", icon: "check-circle", important: false, group: GROUP.exams, anyOf: ["RESULT_PUBLISH", "RESULT_WITHDRAW"] }),
   T({ label: { school: "Year-end promotion", default: "Year-end promotion" }, to: "/academic/year-end", icon: "calendar", important: false, group: GROUP.exams, anyOf: ["PROMOTION_RUN", "CALENDAR_MASTER_SET"] }),

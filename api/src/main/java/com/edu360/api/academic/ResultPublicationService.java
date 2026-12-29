@@ -44,6 +44,12 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
     @org.springframework.beans.factory.annotation.Autowired(required=false)
     public void setAuditLogService(com.edu360.api.audit.AuditLogService auditLogService) { this.auditLogService=auditLogService; }
 
+    private com.edu360.api.approval.StandaloneCollegeApprovals collegeApprovals;
+
+    /** Standalone-college approval ladder (decision TPA-16); null for every other tenant. */
+    @org.springframework.beans.factory.annotation.Autowired(required=false)
+    public void setStandaloneCollegeApprovals(com.edu360.api.approval.StandaloneCollegeApprovals approvals) { this.collegeApprovals=approvals; }
+
     /** Papers in scope x active students of the paper's class/semester, per exam cycle and section (BLK-09). */
     private static final String CYCLE_PAIRS = """
             WITH pairs AS (
@@ -410,14 +416,19 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         boolean requiresApproval=college && "COLLEGE_ADMIN".equalsIgnoreCase(role) && (!underUniversity || external);
         UUID requestId=UUID.randomUUID(),approvalId=null;
         if(requiresApproval) {
+            // "Principal" was never a role, so nobody could decide these. A standalone college uses its own ladder.
+            List<String> ladder=collegeApprovals==null?null:collegeApprovals.stepRoles(tenantId,institutionId,
+                    com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind.RECORDS,role);
             approvalId=UUID.randomUUID();
             Instant now=Instant.now();
             approvalRequests.saveAndFlush(ApprovalRequest.builder().id(new ApprovalRequestId(tenantId,approvalId)).institutionId(institutionId)
                     .processCode("RESULT_WITHDRAW_STANDALONE").subjectType("RESULT_WITHDRAWAL_REQUEST").subjectId(requestId)
                     .requestedByUserId(actor.userAccountId()).requesterActiveRole(role).status("PENDING").currentStepNo((short)1)
                     .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
-            approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
-                    .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("Principal").decision("PENDING")
+            if(ladder!=null) collegeApprovals.insertSteps(tenantId,approvalId,ladder,actor.userAccountId(),
+                    java.time.OffsetDateTime.ofInstant(now,java.time.ZoneOffset.UTC));
+            else approvalSteps.save(ApprovalStep.builder().id(new ApprovalStepId(tenantId,UUID.randomUUID()))
+                    .approvalRequestId(approvalId).stepNo((short)1).approverRoleCode("PRINCIPAL_COLLEGE").decision("PENDING")
                     .createdAt(now).createdBy(actor.userAccountId()).updatedAt(now).updatedBy(actor.userAccountId()).rowVersion(1).build());
         }
         jdbc.update("""
@@ -503,11 +514,14 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
 
     private void authorizeAny(UUID tenantId,TenantPrincipal actor,UUID institutionId,String... actions) {
         RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
-        for(String action:actions) if(permissions.can(principal,action,RbacScope.institution(institutionId),RbacTarget.NONE).allowed()) return;
+        RbacScope scope=permissions.targetScope(principal,institutionId,null);
+        for(String action:actions) if(permissions.can(principal,action,scope,RbacTarget.NONE).allowed()) return;
         throw new com.edu360.api.exception.UnauthorizedException("You do not have permission to view result publications for this institution.");
     }
 
     private void authorize(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId) {
-        permissions.authorize(new RbacPrincipal(tenantId,actor.userAccountId()),action,RbacScope.institution(institutionId),RbacTarget.NONE);
+        // NB-14: a tenant-wide role (Controller of Examinations) is checked at the tenant, others at the institution.
+        RbacPrincipal principal=new RbacPrincipal(tenantId,actor.userAccountId());
+        permissions.authorize(principal,action,permissions.targetScope(principal,institutionId,null),RbacTarget.NONE);
     }
 }

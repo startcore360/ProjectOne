@@ -171,8 +171,8 @@ public class OwnerSummaryService {
                 SELECT count(*) FROM app.approval_request ar
                   JOIN app.approval_step st ON st.tenant_id=ar.tenant_id AND st.approval_request_id=ar.approval_request_id
                    AND st.step_no=ar.current_step_no
-                 WHERE ar.tenant_id=:tenantId AND ar.process_code='MARKS_SCHOOL' AND ar.status IN ('PENDING','IN_PROGRESS')
-                   AND st.decision='PENDING' AND st.approver_role_code='SCHOOL_PRINCIPAL'""" + institutionFilter("ar.institution_id", institutionId, p), p);
+                 WHERE ar.tenant_id=:tenantId AND ar.process_code IN ('MARKS_SCHOOL','MARKS_COLLEGE','MARKS_EXTERNAL') AND ar.status IN ('PENDING','IN_PROGRESS')
+                   AND st.decision='PENDING' AND st.approver_role_code IN ('SCHOOL_PRINCIPAL','PRINCIPAL_COLLEGE')""" + institutionFilter("ar.institution_id", institutionId, p), p);
     }
 
     private void add(Map<String, MetricResult> target, String key, RbacPrincipal actor,
