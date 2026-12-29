@@ -199,6 +199,13 @@ export default function LibraryCatalogPage() {
     await run(() => campusOperationsApi.renewBook(tenant, institution, item.circulation_id, renewalDueDates[item.circulation_id]),
       "The renewal was saved with the new due date.", "The book was not renewed. Check the renewal limit, any waiting reservation and the new due date.");
   }
+  /** The fee screens already took the money; this only closes the library's copy of the fine. */
+  async function closePaidFine(fine: LibraryFine) {
+    const go = await confirm({ title: "Mark this fine as paid?", message: `${fine.title}: this fine was already paid with the student's fees. Do not collect money again.`, confirmLabel: "Mark as paid", confirmTone: "primary" });
+    if (!go) return;
+    await run(() => campusOperationsApi.payFine(tenant, institution, fine.id),
+      "The fine is marked as paid.", "The fine was not marked as paid. Refresh the list, then try again.");
+  }
   async function payFine(fine: LibraryFine) {
     const go = await confirm({ title: "Collect the full fine?", message: `${fine.title}: INR ${Number(fine.outstanding).toFixed(2)} is recorded as paid.`, confirmLabel: "Collect fine", confirmTone: "primary" });
     if (!go) return;
@@ -405,7 +412,11 @@ export default function LibraryCatalogPage() {
           headers={["Book", "Borrower", "Fine", "Outstanding", "Action"]}>
           {fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
             <div className="campus-row-actions">
-              {can("FINE_COLLECT") && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void payFine(fine)}>Collect full fine</Button>}
+              {can("FINE_COLLECT") && (fine.fee_installment_status === "UNPAID"
+                ? <p className="eds-field__hint">This fine is on the student's fee account. Ask the Accountant or School Admin to collect it on the Collect fees page.</p>
+                : fine.fee_installment_status === "PAID"
+                  ? <Button size="sm" variant="secondary" disabled={busy} onClick={() => void closePaidFine(fine)}>Mark as paid</Button>
+                  : <Button size="sm" variant="secondary" disabled={busy} onClick={() => void payFine(fine)}>Collect full fine</Button>)}
               {can("CONCESSION_REQUEST") && <>
                 <TextField id={"waiver-" + fine.id} label={"Reason for waiver for " + fine.title} value={waiverReasons[fine.id] ?? ""} maxLength={1000}
                   onChange={(event) => setWaiverReasons((current) => ({ ...current, [fine.id]: event.target.value }))} placeholder="Reason for waiver" />

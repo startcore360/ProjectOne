@@ -199,8 +199,7 @@ public class FeeAssignmentService {
         String sourceKey = sourceType + ":" + sourceId;
         String legacyNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
         String chargeNarrative = "LIBRARY_FINE".equals(sourceType) ? "Library fine charge" : "Transport stop charge";
-        UUID installmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UUID installmentId = extraChargeInstallmentId(tenantId, sourceKey);
         jdbc.getJdbcTemplate().execute("SELECT pg_advisory_xact_lock(hashtextextended('" + tenantId
                 + ":" + sourceKey + "', 0))");
         UUID existing = jdbc.query("""
@@ -329,8 +328,7 @@ public class FeeAssignmentService {
         }
         String sourceKey = sourceType + ":" + sourceId;
         String sourceNarrative = "C16_EXTRA_CHARGE:" + sourceKey;
-        UUID sourceInstallmentId = UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        UUID sourceInstallmentId = extraChargeInstallmentId(tenantId, sourceKey);
         UUID reversalLedgerId = UUID.nameUUIDFromBytes(("EDU360_C8_REVERSAL_V1:" + tenantId + ":"
                 + sourceType + ":" + sourceId + ":" + referenceId)
                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -446,6 +444,62 @@ public class FeeAssignmentService {
             throw new BusinessRuleViolationException("FEE_INSTALLMENT_CANCEL_FAILED",
                     "The C8 reversal credit was not completed because the linked installment could not be cancelled. Next: review the installment and retry after resolving its status. Contact the institution Accounts office.");
         }
+    }
+
+    /** The fee installment that a charge from another module created, and its status now. */
+    public record ExtraChargeInstallment(UUID installmentId, String status) {}
+
+    /**
+     * Finds the fee installments that {@link #postExtraCharge} created for these source records. A source without
+     * a charge is left out of the answer. Read only, and not transactional so that a caller inside a savepoint
+     * can recover from a failure.
+     */
+    public Map<UUID, ExtraChargeInstallment> findExtraChargeInstallments(UUID tenantId, String sourceType,
+            java.util.Collection<UUID> sourceIds) {
+        Map<UUID, ExtraChargeInstallment> found = new java.util.HashMap<>();
+        if (sourceIds.isEmpty()) return found;
+        Map<UUID, UUID> sourceByInstallment = new java.util.HashMap<>();
+        for (UUID sourceId : sourceIds) {
+            sourceByInstallment.put(extraChargeInstallmentId(tenantId, sourceType + ":" + sourceId), sourceId);
+        }
+        jdbc.query("""
+            SELECT student_installment_id, status FROM app.student_installment
+             WHERE tenant_id=:tenantId AND student_installment_id IN (:installmentIds)
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                    .addValue("installmentIds", sourceByInstallment.keySet()),
+                (org.springframework.jdbc.core.RowCallbackHandler) rs -> {
+                    UUID installmentId = rs.getObject("student_installment_id", UUID.class);
+                    found.put(sourceByInstallment.get(installmentId),
+                            new ExtraChargeInstallment(installmentId, rs.getString("status")));
+                });
+        // Charges posted before the installment id was derived from the source carry the source in the narrative.
+        Map<String, UUID> sourceByNarrative = new java.util.HashMap<>();
+        for (UUID sourceId : sourceIds) {
+            if (!found.containsKey(sourceId)) {
+                sourceByNarrative.put("C16_EXTRA_CHARGE:" + sourceType + ":" + sourceId, sourceId);
+            }
+        }
+        if (!sourceByNarrative.isEmpty()) {
+            jdbc.query("""
+                SELECT le.narrative, si.student_installment_id, si.status
+                  FROM app.ledger_entry le
+                  JOIN app.student_installment si ON si.tenant_id=le.tenant_id
+                    AND si.student_installment_id=le.student_installment_id
+                 WHERE le.tenant_id=:tenantId AND le.entry_type='CHARGE' AND le.narrative IN (:narratives)
+                """, new MapSqlParameterSource().addValue("tenantId", tenantId)
+                        .addValue("narratives", sourceByNarrative.keySet()),
+                    (org.springframework.jdbc.core.RowCallbackHandler) rs ->
+                            found.put(sourceByNarrative.get(rs.getString("narrative")),
+                                    new ExtraChargeInstallment(rs.getObject("student_installment_id", UUID.class),
+                                            rs.getString("status"))));
+        }
+        return found;
+    }
+
+    /** One fixed installment id per source record, so the same charge can never be posted twice. */
+    static UUID extraChargeInstallmentId(UUID tenantId, String sourceKey) {
+        return UUID.nameUUIDFromBytes(("EDU360_C16_EXTRA_CHARGE_V1:" + tenantId + ":" + sourceKey)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private boolean isUuid(String value) {

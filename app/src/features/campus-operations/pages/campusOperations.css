@@ -28,6 +28,7 @@
 }
 
 .campus-row-actions .eds-field { min-width: 11rem; }
+.campus-row-actions > .eds-field__hint { min-width: 11rem; max-width: 22rem; margin: 0; }
 
 .campus-days {
   display: flex;

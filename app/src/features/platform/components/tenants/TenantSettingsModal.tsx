@@ -40,6 +40,10 @@ export interface TenantSettingsModalProps {
   settingsDraft: TenantSettingsDraft;
   setSettingsDraft: React.Dispatch<React.SetStateAction<TenantSettingsDraft>>;
   loadingSettings: boolean;
+  /** True only when the draft holds this tenant's own saved settings. Without it nothing can be saved. */
+  settingsLoaded: boolean;
+  /** Loads this tenant's settings again after a failed load. */
+  onRetry: () => void;
   savingSettings: boolean;
   settingsError: string;
   plan?: TenantPlanLimits | null;
@@ -61,6 +65,8 @@ export function TenantSettingsModal({
   settingsDraft,
   setSettingsDraft,
   loadingSettings,
+  settingsLoaded,
+  onRetry,
   savingSettings,
   settingsError,
   plan = null,
@@ -94,7 +100,7 @@ export function TenantSettingsModal({
             type="submit"
             variant="primary"
             busy={savingSettings}
-            disabled={blocked}
+            disabled={blocked || loadingSettings || !settingsLoaded}
           >
             Save Settings
           </Button>
@@ -112,6 +118,13 @@ export function TenantSettingsModal({
             </div>
             <SkeletonText height="1rem" width="65%" />
           </SkeletonCard>
+        </div>
+      ) : !settingsLoaded ? (
+        <div style={{ display: "grid", gap: "var(--space-3)", justifyItems: "start" }}>
+          <Notice tone="danger" inline>{settingsError || "This tenant's settings are not loaded yet."}</Notice>
+          <Button type="button" variant="secondary" onClick={onRetry}>
+            Try again
+          </Button>
         </div>
       ) : (
         <Form id="tenant-settings-form" onSubmit={onSubmit}>

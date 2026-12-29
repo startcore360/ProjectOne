@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Tenant } from "../common/types";
 import { TenantSettingsModal, type TenantPlanLimits, type TenantSettingsDraft } from "./TenantSettingsModal";
@@ -12,11 +12,11 @@ const draft = (over: Partial<TenantSettingsDraft> = {}): TenantSettingsDraft => 
   timeZone: "Asia/Kolkata", dataRegion: "IN", analyticsOptOut: false, customDomain: "", userLimit: 1000, storageLimitGb: 50, ...over,
 });
 
-const renderModal = (d: TenantSettingsDraft, isProductOwner: boolean) =>
+const renderModal = (d: TenantSettingsDraft, isProductOwner: boolean, settingsLoaded = true, onRetry = vi.fn()) =>
   render(
     <TenantSettingsModal isOpen onClose={vi.fn()} onSubmit={vi.fn()} tenant={tenant} settingsDraft={d}
       setSettingsDraft={vi.fn()} loadingSettings={false} savingSettings={false} settingsError=""
-      plan={plan} isProductOwner={isProductOwner} />,
+      settingsLoaded={settingsLoaded} onRetry={onRetry} plan={plan} isProductOwner={isProductOwner} />,
   );
 
 describe("TenantSettingsModal (E1-S3)", () => {
@@ -45,5 +45,15 @@ describe("TenantSettingsModal (E1-S3)", () => {
     renderModal(draft({ customDomain: "portal.doon.edu" }), true);
     expect(screen.getByText(/a custom domain is not part of it/)).toBeTruthy();
     expect((screen.getByRole("button", { name: /Save Settings/i }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("offers a retry instead of the form when this tenant's settings are not loaded", () => {
+    const onRetry = vi.fn();
+    renderModal(draft(), true, false, onRetry);
+    expect(screen.queryByLabelText("Custom Domain")).toBeNull();
+    expect(screen.getByText(/settings are not loaded yet/)).toBeTruthy(); // stays in the window, not a pop-up
+    expect((screen.getByRole("button", { name: /Save Settings/i }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

@@ -202,7 +202,11 @@ public class CampusOperationsService {
         void postExtraCharge(UUID tenantId,UUID institutionId,UUID studentProfileId,BigDecimal amount,
                 String feeStructureReference,String sourceType,UUID sourceId,UUID actorUserId);
         boolean postReversalCredit(UUID tenantId,String sourceType,UUID sourceId,UUID referenceId,UUID actorUserId);
+        /** The fee installment of each source record that has one. Records without a fee charge are left out. */
+        Map<UUID,LinkedInstallment> linkedInstallments(UUID tenantId,String sourceType,java.util.Collection<UUID> sourceIds);
     }
+    /** A fee installment raised for a library or transport charge: UNPAID, PAID or CANCELLED. */
+    public record LinkedInstallment(UUID installmentId,String status) {}
 
     /**
      * True when the caller may publish a notice straight away. False when they may only write one for approval:
@@ -964,7 +968,7 @@ public class CampusOperationsService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryFines(UUID tenant,TenantPrincipal p,UUID institution) {
         allowAny(tenant,p.userAccountId(),institution,"FINE_COLLECT","CONCESSION_REQUEST","CONCESSION_APPROVE");
-        return jdbc.queryForList("""
+        List<Map<String,Object>> fines=jdbc.queryForList("""
             SELECT f.id,f.circulation_id,f.amount,f.amount_paid,f.waived_amount,
                    (f.amount-f.amount_paid-f.waived_amount) AS outstanding,f.status,f.assessed_at,c.borrower_user_id,b.title,
                    c.borrower_student_profile_id,COALESCE(st.full_name,ua.display_name) AS borrower_name
@@ -978,6 +982,17 @@ public class CampusOperationsService {
              ORDER BY f.assessed_at DESC
              LIMIT 200
             """,tenant,institution);
+        // Tells the screen whether the fine is on the student's fee account (UNPAID, PAID, CANCELLED) or not (null).
+        Map<UUID,LinkedInstallment> linked=linkedFineInstallments(tenant,fines.stream().map(f->(UUID)f.get("id")).toList());
+        for(Map<String,Object> fine:fines) {
+            LinkedInstallment installment=linked.get(fine.get("id"));
+            fine.put("fee_installment_status",installment==null?null:installment.status());
+        }
+        return fines;
+    }
+    private Map<UUID,LinkedInstallment> linkedFineInstallments(UUID tenant,List<UUID> fineIds) {
+        if(feeAccountExtraChargePort==null||fineIds.isEmpty()) return Map.of();
+        return feeAccountExtraChargePort.linkedInstallments(tenant,"LIBRARY_FINE",fineIds);
     }
     @Transactional(readOnly=true)
     public List<Map<String,Object>> libraryReservations(UUID tenant,TenantPrincipal p,UUID institution) {
@@ -1283,9 +1298,30 @@ public class CampusOperationsService {
           r.gracePeriodDays(),r.calculationMode(),r.dailyAmount(),r.dayBasis(),r.fineCap(),json(r.workingDays()),p.userAccountId(),tenant,r.institutionId());
         return finePolicy(tenant,p,r.institutionId());
     }
+    /**
+     * Closes a fine at the library. A student fine that is on the fee account is refused while it is unpaid there: it is
+     * collected on the fee screens, with a receipt, and LibraryFineSettlement then closes it. Otherwise the student
+     * could be asked to pay twice.
+     */
     @Transactional
     public Map<String,Object> payFine(UUID tenant,TenantPrincipal p,UUID institution,UUID fine) {
         allow(tenant,p.userAccountId(),"FINE_COLLECT",institution);
+        // Lock the fine before looking at the installment: the same order as a waiver and a fee payment.
+        UUID open=jdbc.query("SELECT id FROM app.library_fine WHERE id=? AND tenant_id=? AND institution_id=? AND status='OUTSTANDING' FOR UPDATE",
+                rs->rs.next()?rs.getObject(1,UUID.class):null,fine,tenant,institution);
+        if(open==null) throw new BusinessRuleViolationException("FINE_NOT_OUTSTANDING","Fine not found or already paid.");
+        LinkedInstallment installment=linkedFineInstallments(tenant,List.of(fine)).get(fine);
+        String feeStatus=installment==null?null:installment.status();
+        if("UNPAID".equals(feeStatus))
+            throw new BusinessRuleViolationException("LIBRARY_FINE_ON_FEE_ACCOUNT",
+                    "This fine is on the student's fee account. Ask the Accountant or School Admin to collect it on the Collect fees page.");
+        if("PAID".equals(feeStatus)) {
+            // Already paid on the fee screens, for example before fines were closed automatically. No money is taken here.
+            jdbc.update("UPDATE app.library_fine SET amount_paid=amount-waived_amount,status='PAID' WHERE id=? AND tenant_id=? AND institution_id=? AND status='OUTSTANDING'",fine,tenant,institution);
+            audit.record(AuditEventType.EDIT,null,p.userAccountId().toString(),tenant.toString(),
+                    "A library fine was marked paid because its fee installment was already paid on the student fee account. No money was collected at the library.");
+            return Map.of("fineId",fine,"status","PAID");
+        }
         int changed=jdbc.update("UPDATE app.library_fine SET amount_paid=amount,status='PAID' WHERE id=? AND tenant_id=? AND institution_id=? AND status='OUTSTANDING'",fine,tenant,institution);
         if(changed!=1) throw new BusinessRuleViolationException("FINE_NOT_OUTSTANDING","Fine not found or already paid.");
         return Map.of("fineId",fine,"status","PAID");

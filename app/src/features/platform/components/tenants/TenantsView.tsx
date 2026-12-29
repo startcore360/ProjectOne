@@ -249,6 +249,16 @@ function enquiryToDraft(e: EnquiryPrefill): Partial<CreateTenantDraft> {
   };
 }
 
+const SETTINGS_LOAD_ERROR = "This tenant's settings could not be loaded, so nothing can be changed yet. Try again.";
+const EMPTY_SETTINGS_DRAFT: TenantSettingsDraft = {
+  timeZone: "Asia/Kolkata",
+  dataRegion: "IN",
+  analyticsOptOut: false,
+  customDomain: "",
+  userLimit: 1000,
+  storageLimitGb: 50,
+};
+
 export function TenantsView() {
   const { can, role: platformRole } = usePlatformAccess();
   const canViewUsage = can("USAGE_COUNTS_VIEW");
@@ -312,14 +322,11 @@ export function TenantsView() {
   const [changingPlan, setChangingPlan] = useState(false);
   const [showDataProtection, setShowDataProtection] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
-  const [settingsDraft, setSettingsDraft] = useState<TenantSettingsDraft>({
-    timeZone: "Asia/Kolkata",
-    dataRegion: "IN",
-    analyticsOptOut: false,
-    customDomain: "",
-    userLimit: 1000,
-    storageLimitGb: 50,
-  });
+  const [settingsDraft, setSettingsDraft] = useState<TenantSettingsDraft>(EMPTY_SETTINGS_DRAFT);
+  // The tenant whose settings are in the draft. Saving is refused unless it is the tenant on screen.
+  const [settingsLoadedFor, setSettingsLoadedFor] = useState<string | null>(null);
+  // Goes up each time the settings window opens or closes, so a late answer for an earlier opening is ignored.
+  const settingsSession = useRef(0);
   const [loadingSettings, setLoadingSettings] = useState(false);
   const [savingSettings, setSavingSettings] = useState(false);
   const [settingsError, setSettingsError] = useState("");
@@ -728,14 +735,29 @@ export function TenantsView() {
     }
   };
 
+  const handleCloseSettings = () => {
+    settingsSession.current += 1;
+    setShowSettings(false);
+  };
+
   const handleOpenSettings = async (tenant: Tenant) => {
+    settingsSession.current += 1;
+    const session = settingsSession.current;
     setSelectedTenant(tenant);
     setShowSettings(true);
     setLoadingSettings(true);
+    setSavingSettings(false);
     setSettingsError("");
+    // Never show or save the previous tenant's values.
+    setSettingsLoadedFor(null);
+    setSettingsDraft(EMPTY_SETTINGS_DRAFT);
+    setSettingsPlan(null);
     try {
       const res = await platformTenantService.getTenantSettings(tenant.id);
-      if (res?.data) {
+      if (session !== settingsSession.current) return;
+      if (!res?.data || Object.keys(res.data).length === 0) {
+        setSettingsError(SETTINGS_LOAD_ERROR);
+      } else {
         setSettingsDraft({
           timeZone: res.data.timeZone || "Asia/Kolkata",
           dataRegion: res.data.dataRegion || "IN",
@@ -754,17 +776,19 @@ export function TenantsView() {
           currentStorageLimitGb: res.data.storageLimitGb ?? null,
           currentCustomDomain: res.data.customDomain ?? "",
         });
+        setSettingsLoadedFor(tenant.id);
       }
     } catch {
-      setSettingsError("Could not load current settings.");
+      if (session === settingsSession.current) setSettingsError(SETTINGS_LOAD_ERROR);
     } finally {
-      setLoadingSettings(false);
+      if (session === settingsSession.current) setLoadingSettings(false);
     }
   };
 
   const handleSaveSettings = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!selectedTenant) return;
+    if (!selectedTenant || settingsLoadedFor !== selectedTenant.id) return;
+    const session = settingsSession.current;
     setSavingSettings(true);
     setSettingsError("");
     try {
@@ -779,12 +803,18 @@ export function TenantsView() {
         apiLimit: settingsDraft.apiLimit,
       });
       setMessage(`Settings updated for tenant "${selectedTenant.name}".`);
-      setShowSettings(false);
+      if (session === settingsSession.current) {
+        setSavingSettings(false);
+        handleCloseSettings();
+      }
       void loadTenants();
     } catch (err: unknown) {
-      setSettingsError(readErrorMessage(err, "The settings could not be saved. Check the details and try again."));
+      if (session === settingsSession.current) {
+        setSettingsError(readErrorMessage(err, "The settings could not be saved. Check the details and try again."));
+      }
     } finally {
-      setSavingSettings(false);
+      // Opening the window clears this flag, so an older save must not touch a newer one.
+      if (session === settingsSession.current) setSavingSettings(false);
     }
   };
 
@@ -1142,8 +1172,10 @@ export function TenantsView() {
 
       <TenantSettingsModal
         isOpen={showSettings}
-        onClose={() => setShowSettings(false)}
+        onClose={handleCloseSettings}
         onSubmit={handleSaveSettings}
+        settingsLoaded={Boolean(selectedTenant) && settingsLoadedFor === selectedTenant?.id}
+        onRetry={() => { if (selectedTenant) void handleOpenSettings(selectedTenant); }}
         tenant={selectedTenant}
         settingsDraft={settingsDraft}
         setSettingsDraft={setSettingsDraft}

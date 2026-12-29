@@ -28,6 +28,7 @@ class PaymentReconciliationServiceTest {
     @Mock private NamedParameterJdbcTemplate jdbc;
     @Mock private PaymentWebhookSignatureVerifier verifier;
     @Mock private PaymentGatewayCredentialsResolver credentialsResolver;
+    @Mock private InstallmentSettlementPort settlement;
 
     @Test
     void invalidSignatureDoesNotPersistOrReserveProviderEventId() {
@@ -51,7 +52,7 @@ class PaymentReconciliationServiceTest {
                 .thenReturn(false);
 
         PaymentReconciliationService service = new PaymentReconciliationService(
-                jdbc, new ObjectMapper(), verifier, credentialsResolver);
+                jdbc, new ObjectMapper(), verifier, credentialsResolver, settlement);
         byte[] raw = """
                 {"id":"evt_test_123","type":"checkout.session.completed","data":{"object":{
                   "id":"cs_test_123","payment_intent":"pi_test_123","payment_status":"paid",
@@ -69,5 +70,6 @@ class PaymentReconciliationServiceTest {
         verify(jdbc, times(1)).query(anyString(), any(MapSqlParameterSource.class), any(ResultSetExtractor.class));
         verify(jdbc).queryForObject(anyString(), any(MapSqlParameterSource.class), org.mockito.ArgumentMatchers.eq(Boolean.class));
         verifyNoMoreInteractions(jdbc);
+        org.mockito.Mockito.verifyNoInteractions(settlement);
     }
 }

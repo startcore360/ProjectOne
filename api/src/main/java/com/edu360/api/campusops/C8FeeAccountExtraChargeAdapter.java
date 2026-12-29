@@ -1,6 +1,9 @@
 package com.edu360.api.campusops;
 
 import java.math.BigDecimal;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.stereotype.Component;
@@ -22,6 +25,16 @@ public final class C8FeeAccountExtraChargeAdapter implements CampusOperationsSer
     @Override
     public boolean postReversalCredit(UUID tenantId,String sourceType,UUID sourceId,UUID referenceId,UUID actorUserId) {
         return fees.postReversalCredit(tenantId,sourceType,sourceId,referenceId,actorUserId);
+    }
+
+    @Override
+    public Map<UUID, CampusOperationsService.LinkedInstallment> linkedInstallments(UUID tenantId, String sourceType,
+            Collection<UUID> sourceIds) {
+        Map<UUID, CampusOperationsService.LinkedInstallment> linked = new HashMap<>();
+        fees.findExtraChargeInstallments(tenantId, sourceType, sourceIds).forEach((source, installment) ->
+                linked.put(source, new CampusOperationsService.LinkedInstallment(
+                        installment.installmentId(), installment.status())));
+        return linked;
     }
 
     @Override

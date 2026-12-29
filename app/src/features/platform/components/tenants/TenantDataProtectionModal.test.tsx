@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
@@ -163,5 +163,100 @@ describe("TenantDataProtectionModal", () => {
 
     await waitFor(() => expect(service.listDeletionRequests).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("button", { name: "Confirm request" })).not.toBeInTheDocument();
+  });
+});
+
+describe("TenantDataProtectionModal: one tenant's data never shows under another", () => {
+  const other = { id: "tenant-2", name: "Southfield School" } as Tenant;
+  const request = (id: string, tenantId: string) => ({
+    deletionRequestId: id, tenantId, tenantName: tenantId, origin: "PRODUCT_OWNER", status: "REQUESTED",
+    createdAt: "2026-11-01T00:00:00Z", rowVersion: 3,
+  });
+  const later = <T,>() => {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => { resolve = done; });
+    return { promise, resolve };
+  };
+
+  function renderSwitchable() {
+    const store = configureStore({ reducer: { auth: authReducer } });
+    store.dispatch(setUser({
+      id: "platform-user-1", displayName: "Platform User", tenantId: null, userType: null, platformRole: "PRODUCT_OWNER",
+      roleCode: null, roleName: null, photoUrl: null, mustChangePassword: false,
+    }));
+    const view = (shown: Tenant | null, isOpen = true) =>
+      <Provider store={store}><TenantDataProtectionModal isOpen={isOpen} onClose={vi.fn()} tenant={shown} /></Provider>;
+    const { rerender } = render(view(tenant));
+    return (shown: Tenant | null, isOpen = true) => rerender(view(shown, isOpen));
+  }
+
+  it("drops the open confirmation when another tenant is opened", async () => {
+    service.listDeletionRequests.mockResolvedValue({ data: [request("del-1", "tenant-1")] } as never);
+    const show = renderSwitchable();
+    fireEvent.click(screen.getByRole("tab", { name: /Tenant Deletion/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm request" }));
+    expect(screen.getByRole("button", { name: "Confirm deletion request" })).toBeInTheDocument();
+
+    show(tenant, false);
+    show(other);
+    expect(await screen.findByText(/Southfield School/, { selector: "h2" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm deletion request" })).not.toBeInTheDocument();
+    await waitFor(() => expect(service.listDeletionRequests).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("button", { name: "Confirm request" })).not.toBeInTheDocument();
+    expect(service.confirmTenantDeletion).not.toHaveBeenCalled();
+  });
+
+  it("clears the typed name and the confirmation when the same tenant is closed and opened again", async () => {
+    service.listDeletionRequests.mockResolvedValue({ data: [request("del-1", "tenant-1")] } as never);
+    const show = renderSwitchable();
+    fireEvent.click(screen.getByRole("tab", { name: /Tenant Deletion/i }));
+    fireEvent.change(screen.getByPlaceholderText("Northfield School"), { target: { value: "Northfield School" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm request" }));
+
+    show(tenant, false);
+    show(tenant);
+    expect(screen.getByPlaceholderText("Northfield School")).toHaveValue("");
+    expect(screen.queryByRole("button", { name: "Confirm deletion request" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Confirm request" })).toBeInTheDocument();
+  });
+
+  it("ignores a list that arrives after another tenant was opened", async () => {
+    const slow = later<unknown>();
+    service.listDeletionRequests.mockReturnValueOnce(slow.promise as never).mockResolvedValue({ data: [] } as never);
+    const show = renderSwitchable();
+    fireEvent.click(screen.getByRole("tab", { name: /Tenant Deletion/i }));
+    show(other);
+    await waitFor(() => expect(service.listDeletionRequests).toHaveBeenCalledTimes(2));
+    await act(async () => { slow.resolve({ data: [request("del-1", "tenant-1")] }); });
+    expect(screen.queryByRole("button", { name: "Confirm request" })).not.toBeInTheDocument();
+  });
+
+  it("ignores the refresh after a confirmation when another tenant is open by then", async () => {
+    const confirmed = later<unknown>();
+    service.listDeletionRequests.mockResolvedValue({ data: [request("del-1", "tenant-1")] } as never);
+    service.confirmTenantDeletion.mockReturnValue(confirmed.promise as never);
+    const show = renderSwitchable();
+    fireEvent.click(screen.getByRole("tab", { name: /Tenant Deletion/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Confirm request" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm deletion request" }));
+
+    show(other);
+    await act(async () => { confirmed.resolve({ data: { status: "PO_CONFIRMED" } }); });
+    await waitFor(() => expect(service.listDeletionRequests).toHaveBeenCalledTimes(3));
+    expect(screen.queryByText(/Deletion request confirmed/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm request" })).not.toBeInTheDocument();
+  });
+
+  it("ignores an export answer when another tenant is open by then", async () => {
+    const exported = later<unknown>();
+    service.exportTenant.mockReturnValue(exported.promise as never);
+    const show = renderSwitchable();
+    fireEvent.click(screen.getByRole("button", { name: "Trigger New Export" }));
+    show(other);
+    expect(screen.getByRole("button", { name: "Trigger New Export" })).toBeEnabled();
+    service.listExports.mockResolvedValue({ data: [{ exportRequestId: "exp-1-of-first", requestedByKind: "PRODUCT_OWNER", status: "REQUESTED" }] } as never);
+    await act(async () => { exported.resolve({ data: { exportRequestId: "exp-1", status: "REQUESTED" } }); });
+    expect(screen.queryByText(/Export request created/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/exp-1-of/)).not.toBeInTheDocument();
   });
 });

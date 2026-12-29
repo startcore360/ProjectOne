@@ -27,12 +27,35 @@ interface TenantDataProtectionModalProps {
   tenant: Tenant | null;
 }
 
-export function TenantDataProtectionModal({
-  isOpen,
-  onClose,
-  tenant,
-}: TenantDataProtectionModalProps) {
-  const [activeTab, setActiveTab] = useState<"export" | "retention" | "deletion">("export");
+type DataProtectionTab = "export" | "retention" | "deletion";
+
+/**
+ * Only the chosen tab is kept here. Everything that belongs to one tenant lives in the content below, which is
+ * mounted per tenant and only while the window is open. So a deletion request, a confirmation or a late answer
+ * of one tenant can never appear under another tenant's name.
+ */
+export function TenantDataProtectionModal({ isOpen, onClose, tenant }: TenantDataProtectionModalProps) {
+  const [activeTab, setActiveTab] = useState<DataProtectionTab>("export");
+  if (!isOpen || !tenant) return null;
+  return (
+    <TenantDataProtectionContent
+      key={tenant.id}
+      onClose={onClose}
+      tenant={tenant}
+      activeTab={activeTab}
+      setActiveTab={setActiveTab}
+    />
+  );
+}
+
+interface TenantDataProtectionContentProps {
+  onClose: () => void;
+  tenant: Tenant;
+  activeTab: DataProtectionTab;
+  setActiveTab: (tab: DataProtectionTab) => void;
+}
+
+function TenantDataProtectionContent({ onClose, tenant, activeTab, setActiveTab }: TenantDataProtectionContentProps) {
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "danger" | "info"; message: string } | null>(null);
 
@@ -59,12 +82,11 @@ export function TenantDataProtectionModal({
   const [waiveRetentionWait, setWaiveRetentionWait] = useState(false);
   const [waiverReason, setWaiverReason] = useState("");
 
-  const tenantId = tenant?.id;
+  const tenantId = tenant.id;
   const { can } = usePlatformAccess();
   const canConfirmDeletion = can("TENANT_DELETION_CONFIRM");
 
   useEffect(() => {
-    if (!isOpen || !tenantId) return;
     setNotice(null);
     setConfirmName("");
 
@@ -90,10 +112,9 @@ export function TenantDataProtectionModal({
         .catch(() => setNotice({ tone: "danger", message: "Failed to load tenant deletion requests." }))
         .finally(() => setLoading(false));
     }
-  }, [isOpen, tenantId, activeTab]);
+  }, [tenantId, activeTab]);
 
   const handleTriggerExport = async () => {
-    if (!tenantId) return;
     setExporting(true);
     setNotice(null);
     try {
@@ -114,7 +135,6 @@ export function TenantDataProtectionModal({
 
   const handleSubmitRetentionChange = async (e: FormEvent) => {
     e.preventDefault();
-    if (!tenantId) return;
     setSubmittingRetention(true);
     setNotice(null);
     try {
@@ -136,7 +156,6 @@ export function TenantDataProtectionModal({
 
   const handleConfirmDeletion = async (e: FormEvent) => {
     e.preventDefault();
-    if (!tenant || !tenantId) return;
     if (confirmName !== tenant.name) {
       setNotice({ tone: "danger", message: `Please type exact institution name "${tenant.name}" to confirm.` });
       return;
@@ -190,11 +209,9 @@ export function TenantDataProtectionModal({
     }
   };
 
-  if (!tenant) return null;
-
   return (
     <Modal
-      isOpen={isOpen}
+      isOpen
       onClose={onClose}
       title={`Data protection and retention: ${tenant.name}`}
       description="How long this school's data is kept, plus exports and deletion requests."
@@ -220,7 +237,7 @@ export function TenantDataProtectionModal({
           ]}
           activeId={activeTab}
           onChange={(id) => {
-            setActiveTab(id as "export" | "retention" | "deletion");
+            setActiveTab(id as DataProtectionTab);
             setNotice(null);
           }}
           ariaLabel="Tenant data protection sections"

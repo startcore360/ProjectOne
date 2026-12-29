@@ -34,6 +34,8 @@ export type Circulation = {
 export type LibraryFine = {
   id: string; circulation_id: string; amount: number; amount_paid: number;
   outstanding: number; status: string; assessed_at: string; borrower_user_id: string | null; title: string;
+  /** Set when the fine is on the student's fee account: the status of that fee installment. */
+  fee_installment_status?: "UNPAID" | "PAID" | "CANCELLED" | null;
   borrower_student_profile_id?: string | null; borrower_name?: string | null;
 };
 export type LibraryReservation = {

@@ -28,6 +28,7 @@ public class OfflinePaymentService {
     private final NamedParameterJdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
     private final AuditLogService audit;
+    private final InstallmentSettlementPort settlement;
 
     @Transactional
     public Map<String, Object> record(UUID tenantId, TenantPrincipal actor, OfflinePaymentRequest request) {
@@ -72,6 +73,7 @@ public class OfflinePaymentService {
                     "Only an active student fee account can receive an offline payment.");
         }
 
+        settlement.lockSources(tenantId, installmentIds);
         List<Installment> installments = jdbc.query("""
             SELECT si.student_installment_id, si.institution_id, si.student_fee_account_id,
                    fs.academic_session_id, nd.net_due, si.status
@@ -205,6 +207,7 @@ public class OfflinePaymentService {
              WHERE tenant_id=:tenantId AND student_installment_id IN (:installmentIds) AND status='UNPAID'
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("installmentIds", installmentIds).addValue("actorId", actor.userAccountId()));
+        int libraryFinesPaid = settlement.installmentsPaid(tenantId, installmentIds);
 
         Map<UUID, BigDecimal> bySession = new HashMap<>();
         installments.forEach(i -> bySession.merge(i.academicSessionId(), i.netDue(), BigDecimal::add));
@@ -287,6 +290,10 @@ public class OfflinePaymentService {
 
         audit.record(AuditEventType.CREATE, null, actor.userAccountId().toString(), tenantId.toString(),
                 "Offline " + request.method() + " payment " + paymentId + " recorded; receipt " + receiptLabel + ".");
+        if (libraryFinesPaid > 0) {
+            audit.record(AuditEventType.EDIT, null, actor.userAccountId().toString(), tenantId.toString(),
+                    libraryFinesPaid + " library fine(s) marked paid by offline payment " + paymentId + ".");
+        }
         return Map.of("paymentId", paymentId, "receiptId", receiptId, "receiptLabel", receiptLabel,
                 "amount", total, "status", "PAID");
     }

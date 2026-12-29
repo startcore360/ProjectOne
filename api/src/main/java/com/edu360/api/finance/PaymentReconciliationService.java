@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -19,11 +21,13 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PaymentReconciliationService {
+    private static final Logger log = LoggerFactory.getLogger(PaymentReconciliationService.class);
     private static final ZoneId FINANCIAL_ZONE = ZoneId.of("Asia/Kolkata");
     private final NamedParameterJdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final PaymentWebhookSignatureVerifier verifier;
     private final PaymentGatewayCredentialsResolver credentialsResolver;
+    private final InstallmentSettlementPort settlement;
 
     @Transactional
     public WebhookResult process(UUID tenantId, String provider, byte[] rawBody,
@@ -201,6 +205,12 @@ public class PaymentReconciliationService {
         if (payment == null || !"PENDING".equals(payment.get("status"))
                 || capturedAmount.compareTo((BigDecimal) payment.get("quotedAmount")) != 0) return null;
 
+        List<UUID> quotedInstallments = jdbc.query("""
+            SELECT student_installment_id FROM app.payment_intent_item
+             WHERE tenant_id=:tenantId AND payment_id=:paymentId
+            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("paymentId", paymentId),
+                (rs, n) -> rs.getObject(1, UUID.class));
+        withoutRiskToPayment(paymentId, () -> settlement.lockSources(tenantId, quotedInstallments));
         List<SettlementItem> items = jdbc.query("""
             SELECT si.student_installment_id, si.institution_id, si.student_fee_account_id,
                    si.installment_no, si.due_date, nd.net_due, fs.academic_session_id,
@@ -271,6 +281,8 @@ public class PaymentReconciliationService {
             """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                     .addValue("installmentIds", items.stream().map(SettlementItem::installmentId).toList())
                     .addValue("actorId", actorId));
+        withoutRiskToPayment(paymentId, () -> settlement.installmentsPaid(tenantId,
+                items.stream().map(SettlementItem::installmentId).toList()));
 
         Map<UUID, BigDecimal> bySession = new HashMap<>();
         items.forEach(i -> bySession.merge(i.academicSessionId(), i.netDue(), BigDecimal::add));
@@ -313,6 +325,23 @@ public class PaymentReconciliationService {
 
         issueReceipt(tenantId, institutionId, paymentId, capturedAmount, actorId, today, financialYear);
         return transactionId;
+    }
+
+    /**
+     * Runs the update of the charge's source (a library fine) inside a savepoint. The gateway has already taken the
+     * money, so a problem there must never undo the payment: only this step is rolled back, and it is logged. The
+     * library then shows the fine as paid under Fees and can close it by hand.
+     */
+    private void withoutRiskToPayment(UUID paymentId, Runnable step) {
+        var plain = jdbc.getJdbcOperations();
+        plain.execute("SAVEPOINT charge_source");
+        try {
+            step.run();
+        } catch (RuntimeException ex) {
+            plain.execute("ROLLBACK TO SAVEPOINT charge_source");
+            log.error("Payment {} is kept, but the source of a paid charge could not be updated.", paymentId, ex);
+        }
+        plain.execute("RELEASE SAVEPOINT charge_source");
     }
 
     private boolean markPaymentFailed(UUID tenantId, UUID paymentId, UUID orderId, UUID institutionId,
