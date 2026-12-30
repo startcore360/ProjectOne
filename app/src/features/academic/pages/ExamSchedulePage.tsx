@@ -77,7 +77,7 @@ function formatExamDate(value: string | null | undefined): string {
 export default function ExamSchedulePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
 
-  const { can } = useTenantAccess();
+  const { can, permissions } = useTenantAccess();
   const canPrepare = can("EXAM_SCHEDULE_INTERNAL");
   const canPlanUniversity = can("EXAM_SCHEDULE_UNIVERSITY");
 
@@ -260,6 +260,9 @@ export default function ExamSchedulePage() {
         ? "Final exam"
         : item.label,
   }));
+  // UD-58: the Admin publishes. The Examination Clerk prepares the timetable only.
+  const publisherName = isSchool ? "School Admin" : "College Admin";
+  const canPublish = permissions?.activeRoleCode === (isSchool ? "SCHOOL_ADMIN" : "COLLEGE_ADMIN");
   const isUniversityExam = (item?: ExamCycleRow) => item?.schedule_owner === "CONTROLLER";
   const canChange = (item?: ExamCycleRow) =>
     isUniversityExam(item) ? canPlanUniversity : canPrepare;
@@ -270,10 +273,7 @@ export default function ExamSchedulePage() {
   const cycleIsDraft = openCycleRow?.status === "DRAFT";
   const approvedCycle =
     openCycleRow?.status === "SCHEDULED" && Boolean(openCycleRow.approval_required);
-  const canAddPaper =
-    canPrepare &&
-    !isUniversityExam(openCycleRow) &&
-    (cycleIsDraft || (openCycleRow?.status === "SCHEDULED" && !approvedCycle));
+  const canAddPaper = canPrepare && !isUniversityExam(openCycleRow) && cycleIsDraft;
   const canEditPapers = cycleIsDraft && canChange(openCycleRow);
   const paperHeaders = [
     ...PAPER_HEADERS,
@@ -358,6 +358,30 @@ export default function ExamSchedulePage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function publishCycle(item: ExamCycleRow) {
+    if (!tenantId) return;
+    const ok = await confirm({
+      title: `Publish "${item.cycle_name}"?`,
+      message:
+        "Students and parents will see the exam dates. After publishing, the timetable cannot be changed or deleted.",
+      confirmLabel: "Publish exam",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await api.post(
+        `/api/tenants/${tenantId}/academic/exams/cycles/${item.exam_cycle_id}/publish`,
+      );
+      toast.success(`"${item.cycle_name}" was published.`);
+    } catch (error) {
+      toast.error(error, { title: "Could not publish the exam timetable" });
+    }
+    await loadCycles();
+    setBusy(false);
   }
 
   async function openCycle(id: string) {
@@ -727,6 +751,23 @@ export default function ExamSchedulePage() {
                         Send for approval
                       </Button>
                     )}
+                    {canPrepare &&
+                      !item.approval_required &&
+                      !isUniversityExam(item) &&
+                      item.status === "DRAFT" &&
+                      (canPublish ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Publish ${item.cycle_name}`}
+                          disabled={busy}
+                          onClick={() => void publishCycle(item)}
+                        >
+                          Publish
+                        </Button>
+                      ) : (
+                        <span className="app-approval-muted">{publisherName} publishes it</span>
+                      ))}
                     {item.status === "DRAFT" && canChange(item) && (
                       <>
                         <Button
@@ -770,7 +811,9 @@ export default function ExamSchedulePage() {
             ? `"${openCycleRow.cycle_name}" is waiting for approval, so its timetable is locked. To change it, cancel the request under Approvals, My requests, or ask the approver to send it back.`
             : approvedCycle
               ? `"${openCycleRow.cycle_name}" is already approved, so no paper can be added. To add one, create a new exam cycle and send it for approval.`
-              : `"${openCycleRow.cycle_name}" is closed, so its timetable cannot be changed.`}
+              : openCycleRow.status === "SCHEDULED"
+                ? `"${openCycleRow.cycle_name}" is published, so its timetable cannot be changed. Students and parents can see the dates.`
+                : `"${openCycleRow.cycle_name}" is closed, so its timetable cannot be changed.`}
         </Notice>
       )}
 

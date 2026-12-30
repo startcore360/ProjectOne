@@ -35,7 +35,7 @@ import org.springframework.transaction.annotation.Transactional;
  * PQ-42; action MARKS_EXTERNAL_UPLOAD, Examination Clerk).
  *
  * HOW: a check answers every row problem and writes nothing. Saving is all-or-nothing: it stores the marks and sends
- * them for approval (MARKS_EXTERNAL: Head of Department, then Principal) in one transaction. The file must hold every
+ * them for approval (MARKS_EXTERNAL: Head of Department, then the final approver) in one transaction. The file must hold every
  * current student of the section, because an approved section cannot be sent a second time.
  *
  * A paper with an exam pattern has one column per part, named after the part, and the total is added up here. Any other
@@ -152,7 +152,7 @@ public class ExternalMarksUploadService {
                     marks.size(), "P", "SUCCESS"));
         }
         result.put("message", marks.size() + (marks.size() == 1 ? " mark was" : " marks were") + " saved and sent "
-                + (chain.skipReason() == null ? "to the Head of Department, then the Principal." : "to the Principal."));
+                + chain.route() + ".");
         return result;
     }
 

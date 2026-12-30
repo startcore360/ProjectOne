@@ -187,6 +187,9 @@ export const examSetupApi = {
   createUniversityExam: async (tenantId: string, input: UniversityExamInput) =>
     (await api.post<{ created: unknown[]; notMatched: NotMatched[] }>(university(tenantId), input))
       .data,
+  publishUniversityExam: async (tenantId: string, universityExamId: string) => {
+    await api.post(`${university(tenantId)}/${universityExamId}/publish`);
+  },
   deleteUniversityExam: async (tenantId: string, universityExamId: string) => {
     await api.delete(`${university(tenantId)}/${universityExamId}`);
   },

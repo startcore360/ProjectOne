@@ -250,7 +250,7 @@ export default function ResultsAndMarksheetPage() {
     const ok = await confirm({
       title: `Publish ${row.cycle_name} for ${classLabel}?`,
       message:
-        "Students and guardians of this class will see their marks for every subject in this exam. Only a Principal can withdraw a published result.",
+        "Students and guardians of this class will see their marks for every subject in this exam. To change them later, the result must be withdrawn first.",
       confirmLabel: "Publish results",
       confirmTone: "primary",
     });
@@ -297,7 +297,7 @@ export default function ResultsAndMarksheetPage() {
       setMessage(
         response.data.status === "EXECUTED"
           ? "The result has been withdrawn. You can publish a new version after the marks and approvals are ready."
-          : "The withdrawal request was sent to the Principal for approval. The result remains published until approval is complete.",
+          : "The withdrawal request was sent for approval. The result remains published until approval is complete.",
       );
       setWithdrawReason("");
       await loadInstitutionData();
@@ -571,7 +571,7 @@ export default function ResultsAndMarksheetPage() {
       </Panel>
       <Panel
         title="Published results"
-        description="Withdrawals require a reason. Standalone or external-university College Admin requests go to the Principal; other designated publishers act directly."
+        description="A withdrawal needs a reason. When a College Admin asks for it, the Principal must approve, or the person who approves when there is no Principal. The School Principal and the Controller of Examinations withdraw directly."
       >
         {loading && publications.length === 0 ? (
           <SkeletonCard />

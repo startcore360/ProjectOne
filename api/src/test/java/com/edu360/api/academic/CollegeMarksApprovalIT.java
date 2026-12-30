@@ -3,6 +3,7 @@ package com.edu360.api.academic;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -10,6 +11,7 @@ import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -31,6 +33,8 @@ import com.edu360.api.approval.ApprovalRouting;
 import com.edu360.api.approval.ApprovalScopeResolver;
 import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.approval.DelegationRepository;
+import com.edu360.api.approval.StandaloneCollegeApprovals;
+import com.edu360.api.approval.StandaloneSchoolApprovals;
 import com.edu360.api.approval.dto.DecideApprovalRequestDto;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
@@ -41,6 +45,9 @@ import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.guardian.StudentGuardianLinkRepository;
 import com.edu360.api.identity.UserType;
 import com.edu360.api.institution.InstitutionRepository;
+import com.edu360.api.institution.InstitutionService;
+import com.edu360.api.institution.dto.InstitutionResponse;
+import com.edu360.api.platform.PlanRepository;
 import com.edu360.api.institution.LeaveApproverSettingRepository;
 import com.edu360.api.institution.StaffAssignmentRepository;
 import com.edu360.api.institution.StaffProfileRepository;
@@ -48,12 +55,16 @@ import com.edu360.api.rbac.ActionCatalogRepository;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RoleActionRepository;
 import com.edu360.api.rbac.RoleDefinitionRepository;
+import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.rbac.UserRoleAssignmentRepository;
 import com.edu360.api.rolldown.RoleRolldownDefaultRepository;
 import com.edu360.api.rolldown.RoleRolldownOverrideRepository;
 import com.edu360.api.tenant.IsolationMode;
+import com.edu360.api.tenant.StandaloneCollegePolicy;
+import com.edu360.api.tenant.Tenant;
 import com.edu360.api.tenant.TenantContext;
+import com.edu360.api.tenant.TenantRepository;
 
 import jakarta.persistence.EntityManager;
 
@@ -78,6 +89,7 @@ class CollegeMarksApprovalIT {
     private ExternalMarksUploadService uploads;
     private ApprovalInboxService inbox;
     private ResultPublicationService results;
+    private InstitutionService setup;
     private UUID physics, arts, section, offering, cycle, paper;
     private UUID asha, bala;
     private int number;
@@ -122,6 +134,21 @@ class CollegeMarksApprovalIT {
         marks = new CollegeMarksSubmissionService(jdbc, permissions);
         uploads = new ExternalMarksUploadService(jdbc, permissions, marks, new ExamPatternService(jdbc, null, null, audit));
         results = new ResultPublicationService(jdbc, permissions, requests, steps);
+        TenantRepository tenants = mock(TenantRepository.class);
+        when(tenants.findById(tenant)).thenAnswer(call -> {
+            Tenant row = mock(Tenant.class);
+            String type = jdbc.queryForObject("SELECT tenant_type FROM app.tenant_local WHERE tenant_id=?", String.class, tenant);
+            when(row.getTenantType()).thenReturn(type);
+            return Optional.of(row);
+        });
+        StandaloneCollegePolicy policy = new StandaloneCollegePolicy(tenants);
+        routing.setStandaloneCollegePolicy(policy);
+        marks.setStandaloneCollegePolicy(policy);
+        StandaloneSchoolApprovals stepWriter = new StandaloneSchoolApprovals(mock(com.edu360.api.tenant.StandaloneSchoolPolicy.class), routing);
+        stepWriter.setDataSource(source);
+        results.setStandaloneCollegeApprovals(new StandaloneCollegeApprovals(policy, routing, stepWriter));
+        setup = new InstitutionService(institutions, repositories.getRepository(LeaveApproverSettingRepository.class), tenants,
+                mock(PlanRepository.class), permissions, audit, requests, steps, inbox);
         inbox.setOutcomeHandlers(List.of(new SchoolMarksApprovalOutcomeHandler(jdbc), new CollegeMarksApprovalOutcomeHandler(jdbc), results));
     }
 
@@ -296,6 +323,147 @@ class CollegeMarksApprovalIT {
                 .isEqualTo("WITHDRAWN");
     }
 
+    // ---------------------------------------------------------------- NB-16: who publishes is chosen per college
+
+    private UUID publishAs(Actor who) {
+        return (UUID) as(who, () -> results.publishExamCycle(tenant, who.principal(), college, cycle, section)).get("result_publication_id");
+    }
+
+    /** The version is read as the login user would see it: a real change always carries the current one. */
+    private InstitutionResponse choose(Actor who, String publisher) {
+        String version = "\"" + jdbc.queryForObject("SELECT row_version FROM app.institution WHERE institution_id=?", Integer.class, college) + "\"";
+        return as(who, () -> setup.setResultPublisher(new RbacPrincipal(tenant, who.user()), college, version, publisher));
+    }
+
+    /** The gate in the database, asked directly: a server bug could not publish as the wrong post. */
+    private void databaseRefusesPublisher(String basis) {
+        jdbc.execute("SAVEPOINT gate");
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO app.result_publication(tenant_id,result_publication_id,institution_id,exam_cycle_id,section_id,published_by_user_id,published_active_role,publisher_basis,created_by,updated_by) VALUES (?,gen_random_uuid(),?,?,?,?,?,?,?,?)",
+                tenant, college, cycle, section, office, basis, basis, office, office)).hasMessageContaining("WRONG_PUBLISHER_FOR_MODE");
+        jdbc.execute("ROLLBACK TO SAVEPOINT gate");
+    }
+
+    @Test
+    void theUniversityChoosesWhoPublishesTheResultsOfACollege() {
+        seed("UNIVERSITY_GROUP", false);
+        Actor admin = staff("COLLEGE_ADMIN", null);
+        Actor university = person("UNIVERSITY_ADMIN", UserType.STAFF, ScopeType.TENANT, null, null);
+        mark(asha, "61", admin, "APPROVED");
+        mark(bala, "48", admin, "APPROVED");
+        asApplication();
+
+        // Default: the College Admin, as before. No Controller yet, so the choice is refused.
+        refused("NO_CONTROLLER_OF_EXAMINATIONS", () -> choose(university, "CONTROLLER"));
+        asOwner();
+        Actor controller = person("CONTROLLER_OF_EXAMINATIONS", UserType.STAFF, ScopeType.TENANT, null, null);
+        asApplication();
+        refused("WRONG_PUBLISHER_FOR_MODE", () -> publishAs(controller));
+        databaseRefusesPublisher("CONTROLLER");
+        denied(() -> choose(admin, "CONTROLLER"));
+
+        assertThat(choose(university, "CONTROLLER").resultPublisher()).isEqualTo("CONTROLLER");
+        refused("VERSION_CONFLICT", () -> as(university, () -> setup.setResultPublisher(new RbacPrincipal(tenant, university.user()), college, "\"1\"", "COLLEGE_ADMIN")));
+        refused("WRONG_PUBLISHER_FOR_MODE", () -> publishAs(admin));
+        databaseRefusesPublisher("COLLEGE_ADMIN");
+        UUID first = publishAs(controller);
+        refused("WRONG_WITHDRAWER_FOR_MODE", () -> as(admin, () -> results.withdraw(tenant, admin.principal(), first, "Wrong total")));
+        as(controller, () -> results.withdraw(tenant, controller.principal(), first, "Wrong total"));
+        refused("WRONG_PUBLISHER_FOR_MODE", () -> as(admin, () -> results.republish(tenant, admin.principal(), first)));
+        assertThat(as(controller, () -> results.republish(tenant, controller.principal(), first))).containsEntry("status", "PUBLISHED");
+
+        // Staff leave still reads its own mark, which this choice never changes.
+        assertThat(jdbc.queryForObject("SELECT under_university FROM app.institution WHERE institution_id=?", Boolean.class, college)).isFalse();
+
+        // An outside university: always the College Admin, whatever was chosen before.
+        asOwner();
+        jdbc.update("UPDATE app.institution SET external_university_mode=true WHERE institution_id=?", college);
+        asApplication();
+        refused("RESULT_PUBLISHER_NOT_ALLOWED", () -> choose(university, "COLLEGE_ADMIN"));
+        databaseRefusesPublisher("CONTROLLER");
+        UUID live = jdbc.queryForObject("SELECT result_publication_id FROM app.result_publication WHERE tenant_id=? AND status='PUBLISHED'", UUID.class, tenant);
+        refused("WRONG_WITHDRAWER_FOR_MODE", () -> as(controller, () -> results.withdraw(tenant, controller.principal(), live, "Wrong total")));
+    }
+
+    @Test
+    void aStandaloneCollegeCannotChooseTheController() {
+        seed("STANDALONE_COLLEGE", false);
+        Actor admin = person("COLLEGE_ADMIN", UserType.STAFF, ScopeType.TENANT, null, null);
+        asApplication();
+        refused("RESULT_PUBLISHER_NOT_ALLOWED", () -> choose(admin, "CONTROLLER"));
+    }
+
+    // ---------------------------------------------------------------- NB-17: a standalone college without a Principal
+
+    @Test
+    void withoutAPrincipalManagementDecidesMarksAndWithdrawal() { finishedBy("MANAGEMENT", "Management"); }
+
+    @Test
+    void withoutAPrincipalOrManagementTheGoverningBodyDecides() { finishedBy("GOVERNING_BODY_APPROVER", "the Governing Body Approver"); }
+
+    private void finishedBy(String role, String words) {
+        seed("STANDALONE_COLLEGE", false);
+        Actor teacher = teacher();
+        Actor hod = staff("HEAD_OF_DEPARTMENT", physics);
+        Actor admin = staff("COLLEGE_ADMIN", null);
+        mark(asha, "61", teacher, "ENTERED");
+        mark(bala, "48", teacher, "ENTERED");
+        asApplication();
+        refused("NO_APPROVER_AVAILABLE", () -> as(teacher, () -> marks.submit(tenant, teacher.principal(), paper)));
+        asOwner();
+        Actor owner = person(role, UserType.STAFF, ScopeType.TENANT, null, null);
+        asApplication();
+        assertThat(String.valueOf(as(teacher, () -> marks.submit(tenant, teacher.principal(), paper)).get("message")))
+                .contains("to the Head of Department, then " + words);
+        UUID request = onlyRequest();
+        assertThat(inboxOf(owner)).isEmpty();
+        denied(() -> decide(owner, request, 1, "APPROVED", null));
+        decide(hod, request, 1, "APPROVED", null);
+        assertThat(status(teacher)).containsEntry("waitingFor", words);
+        denied(() -> decide(admin, request, 2, "APPROVED", null));
+        assertThat(inboxOf(owner)).containsExactly(request);
+        decide(owner, request, 2, "APPROVED", null);
+        assertThat(markStatuses()).containsOnly("APPROVED");
+
+        UUID publication = publishAs(admin);
+        as(admin, () -> results.withdraw(tenant, admin.principal(), publication, "Wrong total"));
+        UUID withdrawal = inboxOf(owner).get(0);
+        denied(() -> decide(admin, withdrawal, 1, "APPROVED", null));
+        denied(() -> decide(hod, withdrawal, 1, "APPROVED", null));
+        decide(owner, withdrawal, 1, "APPROVED", null);
+        assertThat(jdbc.queryForObject("SELECT status FROM app.result_publication WHERE result_publication_id=?", String.class, publication))
+                .isEqualTo("WITHDRAWN");
+    }
+
+    @Test
+    void withAPrincipalManagementIsNotAskedAndNobodyApprovesTheirOwnMarks() {
+        seed("STANDALONE_COLLEGE", false);
+        Actor teacher = teacher();
+        Actor owner = person("MANAGEMENT", UserType.STAFF, ScopeType.TENANT, null, null);
+        Actor principal = staff("PRINCIPAL_COLLEGE", null);
+        mark(asha, "61", teacher, "ENTERED");
+        mark(bala, "48", teacher, "ENTERED");
+        asApplication();
+        as(teacher, () -> marks.submit(tenant, teacher.principal(), paper));
+        UUID request = onlyRequest();
+        assertThat(inboxOf(owner)).isEmpty();
+        denied(() -> decide(owner, request, 2, "APPROVED", null));
+        denied(() -> decide(teacher, request, 2, "APPROVED", null));
+        assertThat(inboxOf(principal)).containsExactly(request);
+        decide(principal, request, 2, "APPROVED", null);
+        assertThat(markStatuses()).containsOnly("APPROVED");
+    }
+
+    @Test
+    void aUniversityCollegeWithoutAPrincipalStillCannotSendMarks() {
+        seed("UNIVERSITY_GROUP", false);
+        Actor teacher = teacher();
+        person("MANAGEMENT", UserType.STAFF, ScopeType.TENANT, null, null);
+        mark(asha, "61", teacher, "ENTERED");
+        mark(bala, "48", teacher, "ENTERED");
+        asApplication();
+        refused("NO_APPROVER_AVAILABLE", () -> as(teacher, () -> marks.submit(tenant, teacher.principal(), paper)));
+    }
+
     @Test
     void outsideMarksOfAPaperWithPartsKeepEveryPart() {
         seed("UNIVERSITY_GROUP", true);
@@ -452,8 +620,8 @@ class CollegeMarksApprovalIT {
         jdbc.update("INSERT INTO app.tenant_local(tenant_id,tenant_type) VALUES (?,?)", tenant, tenantType);
         jdbc.update("INSERT INTO app.user_account(tenant_id,user_account_id,user_type,display_name,email,status,created_by,updated_by) VALUES (?,?,'STAFF','Office',?,'ACTIVE',?,?)",
                 tenant, office, office + "@example.test", office, office);
-        jdbc.update("INSERT INTO app.institution(tenant_id,institution_id,institution_type,institution_code,institution_name,status,under_university,created_by,updated_by) VALUES (?,?,'COLLEGE','COL01','College','DRAFT',?,?,?)",
-                tenant, college, underUniversity, office, office);
+        jdbc.update("INSERT INTO app.institution(tenant_id,institution_id,institution_type,institution_code,institution_name,status,under_university,result_publisher,created_by,updated_by) VALUES (?,?,'COLLEGE','COL01','College','DRAFT',?,?,?,?)",
+                tenant, college, underUniversity, underUniversity ? "CONTROLLER" : "COLLEGE_ADMIN", office, office);
         UUID year = insert("academic_session", "academic_session_id", "institution_id,session_label,start_date,end_date,academic_year,status",
                 college, "Year now", today.minusMonths(6), today.plusMonths(5), today.minusMonths(6).getYear(), "ACTIVE");
         physics = insert("department", "department_id", "institution_id,department_code,department_name", college, "PHY", "Physics");

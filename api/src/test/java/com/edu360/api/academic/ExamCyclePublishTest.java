@@ -47,7 +47,7 @@ class ExamCyclePublishTest {
         TenantContext.set(tenant, IsolationMode.SHARED, null, "ALL", java.util.Set.of(institution), activeRole, ScopeType.INSTITUTION);
         when(jdbc.queryForObject(anyString(), eq(Integer.class), any(Object[].class))).thenReturn(1);
         when(jdbc.queryForMap(contains("FROM app.institution"), any(Object[].class))).thenReturn(Map.of(
-                "institution_type", "SCHOOL", "under_university", false, "external_university_mode", false));
+                "institution_type", "SCHOOL", "result_publisher", "COLLEGE_ADMIN", "external_university_mode", false));
         ResultPublicationService service = new ResultPublicationService(jdbc, mock(PermissionEvaluatorService.class),
                 mock(ApprovalRequestRepository.class), mock(ApprovalStepRepository.class));
         service.setAuditLogService(audit);
@@ -83,7 +83,7 @@ class ExamCyclePublishTest {
 
         assertThatThrownBy(() -> service.publishExamCycle(tenant, principal, institution, cycle, section))
                 .isInstanceOf(BusinessRuleViolationException.class)
-                .hasMessageContaining("not the designated publisher");
+                .hasMessageContaining("The School Principal or the School Admin publishes");
         verify(jdbc, never()).update(contains("INSERT INTO app.result_publication"), any(Object[].class));
     }
 

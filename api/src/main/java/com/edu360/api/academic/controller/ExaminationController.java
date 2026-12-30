@@ -43,6 +43,12 @@ public class ExaminationController {
         return ResponseEntity.ok(service.submitForApproval(tenantId, principal(auth, tenantId), cycleId));
     }
 
+    @PostMapping("/cycles/{cycleId}/publish")
+    public ResponseEntity<Map<String, Object>> publish(@PathVariable UUID tenantId,
+            @PathVariable UUID cycleId, Authentication auth) {
+        return ResponseEntity.ok(service.publishCycle(tenantId, principal(auth, tenantId), cycleId));
+    }
+
     @GetMapping("/cycles/{cycleId}/schedules")
     public List<Map<String, Object>> schedules(@PathVariable UUID tenantId, @PathVariable UUID cycleId, Authentication auth) {
         return service.schedules(tenantId, principal(auth, tenantId), cycleId);

@@ -35,6 +35,7 @@ export function UniversityExamsPanel({
   const [denied, setDenied] = useState<PermissionDenialDetails | null>(null);
   const [planning, setPlanning] = useState(false);
   const [deletingId, setDeletingId] = useState("");
+  const [publishingId, setPublishingId] = useState("");
 
   const load = useCallback(
     () =>
@@ -75,6 +76,26 @@ export function UniversityExamsPanel({
     }
     await load();
     setDeletingId("");
+  }
+
+  async function publish(exam: UniversityExam) {
+    const ok = await confirm({
+      title: `Publish "${exam.name}"?`,
+      message: `Students and parents of ${exam.colleges.length === 1 ? "1 college" : `${exam.colleges.length} colleges`} will see the exam dates. After publishing, the exam cannot be changed or deleted.`,
+      confirmLabel: "Publish exam",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
+    setPublishingId(exam.universityExamId);
+    try {
+      await examSetupApi.publishUniversityExam(tenantId, exam.universityExamId);
+      feedback.success(`"${exam.name}" was published.`);
+      onChanged();
+    } catch (cause) {
+      feedback.error(getApiErrorMessage(cause));
+    }
+    await load();
+    setPublishingId("");
   }
 
   const ready = Boolean(options && options.colleges.length > 0 && options.courses.length > 0);
@@ -141,16 +162,30 @@ export function UniversityExamsPanel({
               </td>
               <td>
                 {exam.colleges.every((college) => college.status === "DRAFT") && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="tertiary"
-                    aria-label={`Delete ${exam.name} for all colleges`}
-                    busy={deletingId === exam.universityExamId}
-                    onClick={() => void remove(exam)}
-                  >
-                    Delete
-                  </Button>
+                  <div className="app-inline-actions">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      aria-label={`Publish ${exam.name} for all colleges`}
+                      busy={publishingId === exam.universityExamId}
+                      disabled={Boolean(publishingId || deletingId)}
+                      onClick={() => void publish(exam)}
+                    >
+                      Publish
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="tertiary"
+                      aria-label={`Delete ${exam.name} for all colleges`}
+                      busy={deletingId === exam.universityExamId}
+                      disabled={Boolean(publishingId || deletingId)}
+                      onClick={() => void remove(exam)}
+                    >
+                      Delete
+                    </Button>
+                  </div>
                 )}
               </td>
             </tr>

@@ -57,7 +57,7 @@ class ExternalMarksUploadServiceTest {
         paperIs("COLLEGE", LocalDate.of(2026, 1, 1), null);
         sectionIs(new Section(sectionId, "A", 2, 2, 0, 0, 0));
         doReturn(null).when(college).latest(any(), any(), any());
-        doReturn(new Chain(List.of(UUID.randomUUID()), null)).when(college).chain(any(), any(), any());
+        doReturn(new Chain(List.of(UUID.randomUUID()), null, "PRINCIPAL_COLLEGE")).when(college).chain(any(), any(), any());
         students("S1", "Asha", "=cmd()", "@Bala \"B\"");
         when(jdbc.queryForList(contains("INSERT INTO app.exam_mark"), eq(UUID.class), any(Object[].class))).thenReturn(List.of(markId));
     }

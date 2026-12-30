@@ -20,6 +20,7 @@ import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.tenant.IsolationMode;
+import com.edu360.api.tenant.StandaloneCollegePolicy;
 import com.edu360.api.tenant.TenantContext;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -90,7 +91,7 @@ class CollegeMarksSubmissionServiceTest {
 
     @Test
     void theHeadOfDepartmentStepIsSkippedOnlyWithAReason() {
-        assertThat(service.chain(tenant, paper, teacher)).isEqualTo(new Chain(List.of(hod), null));
+        assertThat(service.chain(tenant, paper, teacher)).isEqualTo(new Chain(List.of(hod), null, "PRINCIPAL_COLLEGE"));
         assertThat(service.chain(tenant, paper, hod).skipReason()).isEqualTo(CollegeMarksSubmissionService.SKIP_SENT_BY_HOD);
         assertThat(service.chain(tenant, paper("COLLEGE", null), teacher).skipReason()).isEqualTo(CollegeMarksSubmissionService.SKIP_NO_HOD);
         world(List.of(ready), Set.of(), null, List.of(), List.of(principal));
@@ -110,6 +111,43 @@ class CollegeMarksSubmissionServiceTest {
                 any(), any(), any(), any());
         verify(jdbc).update(contains("VALUES (?,?,?,1,"), any(), any(), any(), any(), eq("SKIPPED"),
                 eq(CollegeMarksSubmissionService.SKIP_NO_HOD), any(), any(), any(), any(), any());
+    }
+
+    private final Map<String, List<UUID>> posts = new java.util.HashMap<>();
+
+    /** A standalone college whose posts are the ones in {@code posts}. */
+    @SuppressWarnings("unchecked")
+    private void standalone(boolean standalone) {
+        when(jdbc.query(contains("DISTINCT ura.user_account_id"), any(RowMapper.class), any(Object[].class))).thenAnswer(call ->
+                posts.getOrDefault((String) call.getArguments()[3], List.of()));
+        StandaloneCollegePolicy policy = mock(StandaloneCollegePolicy.class);
+        when(policy.isStandaloneCollege(tenant)).thenReturn(standalone);
+        service.setStandaloneCollegePolicy(policy);
+    }
+
+    @Test
+    void aStandaloneCollegeWithoutAPrincipalAsksManagementThenTheGoverningBody() {
+        UUID owner = UUID.randomUUID(), trustee = UUID.randomUUID();
+        standalone(true);
+        posts.putAll(Map.of("HEAD_OF_DEPARTMENT", List.of(hod), "MANAGEMENT", List.of(owner), "GOVERNING_BODY_APPROVER", List.of(trustee)));
+        assertThat(service.chain(tenant, paper, teacher)).isEqualTo(new Chain(List.of(hod), null, "MANAGEMENT"));
+        assertThat(service.chain(tenant, paper, teacher).route()).isEqualTo("to the Head of Department, then Management");
+        assertThat(service.chain(tenant, paper, owner).finalRole()).isEqualTo("GOVERNING_BODY_APPROVER"); // never the sender
+        posts.put("HEAD_OF_DEPARTMENT", List.of(owner));
+        assertThat(service.chain(tenant, paper, teacher).skipReason()).isEqualTo(CollegeMarksSubmissionService.SKIP_SAME_PERSON_NO_PRINCIPAL);
+        posts.remove("MANAGEMENT");
+        assertThat(service.chain(tenant, paper, hod).route()).isEqualTo("to the Head of Department, then the Governing Body Approver");
+        posts.put("PRINCIPAL_COLLEGE", List.of(principal));
+        assertThat(service.chain(tenant, paper, teacher).finalRole()).isEqualTo("PRINCIPAL_COLLEGE");
+        posts.clear();
+        refused("NO_APPROVER_AVAILABLE", "Management");
+    }
+
+    @Test
+    void aUniversityCollegeWithoutAPrincipalIsStillRefused() {
+        standalone(false);
+        posts.putAll(Map.of("HEAD_OF_DEPARTMENT", List.of(hod), "MANAGEMENT", List.of(UUID.randomUUID())));
+        refused("NO_APPROVER_AVAILABLE", "Principal");
     }
 
     @Test

@@ -259,6 +259,63 @@ public class InstitutionService {
         return InstitutionResponse.fromEntity(saved);
     }
 
+    /**
+     * NB-16: chooses who publishes and withdraws the results of one college of a university: its College Admin (the
+     * default) or the Controller of Examinations. Not for a school, a standalone tenant or a college that uses an
+     * external university. The database gate (sql/173) reads the same column.
+     */
+    @Transactional
+    public InstitutionResponse setResultPublisher(RbacPrincipal principal, UUID institutionId, String ifMatch, String resultPublisher) {
+        Objects.requireNonNull(principal, "principal is required");
+        Objects.requireNonNull(institutionId, "institutionId is required");
+        permissionEvaluatorService.authorize(principal, "INSTITUTION_CREATE_DRAFT", RbacScope.tenant(), RbacTarget.NONE);
+        boolean controller = Institution.PUBLISHER_CONTROLLER.equals(resultPublisher);
+        if (!controller && !Institution.PUBLISHER_COLLEGE_ADMIN.equals(resultPublisher)) {
+            throw new BusinessRuleViolationException("VALIDATION_FAILED",
+                    "Choose the College Admin or the Controller of Examinations.", "resultPublisher");
+        }
+
+        UUID tenantId = principal.tenantId();
+        int expectedVersion = parseIfMatchVersion(ifMatch);
+        Institution current = institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution " + institutionId + " was not found."));
+        String tenantType = tenantRepository.findById(tenantId).map(Tenant::getTenantType).orElse(null);
+        if (!"UNIVERSITY_GROUP".equals(tenantType) || !"COLLEGE".equalsIgnoreCase(current.getInstitutionType())) {
+            throw new BusinessRuleViolationException("RESULT_PUBLISHER_NOT_ALLOWED",
+                    "Only a college of a university can choose who publishes its results.");
+        }
+        if (current.isExternalUniversityMode()) {
+            throw new BusinessRuleViolationException("RESULT_PUBLISHER_NOT_ALLOWED",
+                    "This college follows an outside university, so its College Admin always publishes the results.");
+        }
+        if ("ARCHIVED".equalsIgnoreCase(current.getStatus())) {
+            throw new BusinessRuleViolationException("INSTITUTION_ARCHIVED", "Archived institutions cannot be edited.");
+        }
+        int actualVersion = current.getRowVersion() == null ? 1 : current.getRowVersion();
+        if (expectedVersion != actualVersion) {
+            throw new BusinessRuleViolationException("VERSION_CONFLICT",
+                    "This college was changed by someone else. Reload the page and try again.");
+        }
+        String before = current.getResultPublisher();
+        if (resultPublisher.equals(before)) {
+            return InstitutionResponse.fromEntity(current);
+        }
+        if (controller && !institutionRepository.hasActiveController(tenantId, institutionId)) {
+            throw new BusinessRuleViolationException("NO_CONTROLLER_OF_EXAMINATIONS",
+                    "Nobody is an active Controller of Examinations yet, so nobody could publish. Give someone that role first, then try again.");
+        }
+        if (institutionRepository.updateResultPublisher(tenantId, institutionId, expectedVersion, resultPublisher,
+                principal.userAccountId()) != 1) {
+            throw new BusinessRuleViolationException("VERSION_CONFLICT",
+                    "This college was changed by someone else. Reload the page and try again.");
+        }
+        auditLogService.record(new com.edu360.api.audit.AuditEntry(AuditEventType.INSTITUTION_UPDATED,
+                "INSTITUTION_CREATE_DRAFT", "INSTITUTION", institutionId, institutionId,
+                java.util.Map.of("result_publisher", before), java.util.Map.of("result_publisher", resultPublisher), 1, "P", "SUCCESS"));
+        return InstitutionResponse.fromEntity(institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Institution " + institutionId + " was not found after update.")));
+    }
+
     private int parseIfMatchVersion(String ifMatch) {
         if (ifMatch == null || ifMatch.isBlank()) {
             throw new BusinessRuleViolationException("IF_MATCH_REQUIRED", "This record may have changed since you opened it. Reload the page and try the change again.");

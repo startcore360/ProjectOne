@@ -53,6 +53,11 @@ public class ExaminationService {
 
     private com.edu360.api.time.TenantClock tenantClock;
 
+    private com.edu360.api.audit.AuditLogService auditLog;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAuditLogService(com.edu360.api.audit.AuditLogService auditLog) { this.auditLog = auditLog; }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setTenantClock(com.edu360.api.time.TenantClock clock) { this.tenantClock = clock; }
 
@@ -118,7 +123,7 @@ public class ExaminationService {
         if (rows.isEmpty()) throw new ResourceNotFoundException("Exam cycle not found.");
         Map<String, Object> cycle = rows.get(0);
         authorizeChange(tenantId, actor, cycle);
-        requireEditable(String.valueOf(cycle.get("status")), false);
+        requireEditable(tenantId, String.valueOf(cycle.get("status")), "CONTROLLER".equals(cycle.get("schedule_owner")));
         requireVersion(cycle, expectedVersion);
         return cycle;
     }
@@ -141,12 +146,17 @@ public class ExaminationService {
     }
 
     /** EX-05: says why the timetable is locked, instead of "not found". */
-    private static void requireEditable(String status, boolean addingPaper) {
-        if ("DRAFT".equals(status) || (addingPaper && "SCHEDULED".equals(status))) return;
+    private void requireEditable(UUID tenantId, String status, boolean university) {
+        // Once approved or published, families have the dates, so not even a paper may be added.
+        if ("DRAFT".equals(status)) return;
         throw new BusinessRuleViolationException("EXAM_CYCLE_LOCKED", switch (status) {
             case "PENDING_APPROVAL" -> "This timetable is waiting for approval, so it is locked. "
                     + "To change it, cancel the request in Approvals or ask the approver to send it back.";
-            case "SCHEDULED" -> "This timetable is already approved, so it cannot be changed or deleted.";
+            case "SCHEDULED" -> university
+                    ? "This university exam is published and families can see its dates, so it cannot be changed or deleted."
+                    : standaloneSchool(tenantId) || standaloneCollege(tenantId)
+                            ? "This timetable is already approved, so it cannot be changed or deleted."
+                            : "This timetable is published and families can see its dates, so it cannot be changed or deleted.";
             default -> "This exam cycle is closed, so its timetable cannot be changed.";
         });
     }
@@ -361,7 +371,7 @@ public class ExaminationService {
                     "This timetable is already approved, so no paper can be added. "
                             + "Create a new exam cycle for the paper and send it for approval.");
         }
-        requireEditable(status, true);
+        requireEditable(tenantId, status, "CONTROLLER".equals(cycles.get(0).get("schedule_owner")));
         ExamPatternService.Totals totals = totals(tenantId, (UUID) cycles.get(0).get("institution_id"), request.examPatternId(),
                 null, request.maxMarks(), request.passMarks());
         checkPaper(request.examDate(), request.startTime(), request.endTime(), totals.maxMarks(), totals.passMarks());
@@ -473,6 +483,59 @@ public class ExaminationService {
                 "message", "The exam timetable was sent for approval to "
                         + com.edu360.api.approval.StandaloneSchoolApprovals.chainWords(roles)
                         + ". It is locked until they decide.");
+    }
+
+    /**
+     * NB-18: where exam timetables are not sent for approval, publishing shows the dates to students and parents.
+     * Standalone schools and colleges keep their approval (UD-46). A published cycle cannot be changed or deleted.
+     */
+    @Transactional
+    public Map<String, Object> publishCycle(UUID tenantId, TenantPrincipal actor, UUID cycleId) {
+        List<Map<String, Object>> rows = jdbc.queryForList("""
+                SELECT institution_id, status, schedule_owner FROM app.exam_cycle WHERE tenant_id = ? AND exam_cycle_id = ? FOR UPDATE
+                """, tenantId, cycleId);
+        if (rows.isEmpty()) throw new ResourceNotFoundException("Exam cycle not found.");
+        UUID institutionId = (UUID) rows.get(0).get("institution_id");
+        authorize(tenantId, actor, "EXAM_SCHEDULE_INTERNAL", institutionId);
+        if (standaloneSchool(tenantId) || standaloneCollege(tenantId)) {
+            throw new BusinessRuleViolationException("EXAM_PUBLISH_NEEDS_APPROVAL",
+                    "Your institution sends exam timetables for approval. Use Send for approval instead.");
+        }
+        // UD-58: the Examination Clerk prepares the timetable, but only the Admin shows it to families.
+        String role = com.edu360.api.tenant.TenantContext.currentActiveRoleCode();
+        if (role == null || role.isBlank()) {
+            throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED", "Select your active role before publishing the timetable.");
+        }
+        if (!(isSchoolInstitution(tenantId, institutionId) ? "SCHOOL_ADMIN" : "COLLEGE_ADMIN").equalsIgnoreCase(role)) {
+            throw new BusinessRuleViolationException("WRONG_PUBLISHER_FOR_MODE",
+                    "The College Admin or School Admin publishes the exam timetable.");
+        }
+        if ("CONTROLLER".equals(rows.get(0).get("schedule_owner"))) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_IS_UNIVERSITY",
+                    "This is a university exam. The Controller of Examinations publishes it.");
+        }
+        String status = String.valueOf(rows.get(0).get("status"));
+        if ("SCHEDULED".equals(status)) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_ALREADY_PUBLISHED", "This exam timetable is already published.");
+        }
+        if (!"DRAFT".equals(status)) {
+            throw new BusinessRuleViolationException("EXAM_CYCLE_NOT_DRAFT",
+                    "Only a draft exam timetable can be published. Refresh to see its current status.");
+        }
+        Integer papers = jdbc.queryForObject("SELECT count(*) FROM app.exam_schedule WHERE tenant_id = ? AND exam_cycle_id = ?",
+                Integer.class, tenantId, cycleId);
+        if (papers == null || papers == 0) {
+            throw new BusinessRuleViolationException("EXAM_TIMETABLE_EMPTY", "Add at least one exam paper before publishing the timetable.");
+        }
+        jdbc.update("""
+                UPDATE app.exam_cycle SET status='SCHEDULED', updated_at=now(), updated_by=?, row_version=row_version+1
+                 WHERE tenant_id=? AND exam_cycle_id=? AND status='DRAFT'
+                """, actor.userAccountId(), tenantId, cycleId);
+        if (auditLog != null) {
+            auditLog.record(new com.edu360.api.audit.AuditEntry(com.edu360.api.audit.AuditEventType.EDIT, "EXAM_SCHEDULE_INTERNAL", "EXAM_CYCLE",
+                    cycleId, institutionId, Map.of("status", "DRAFT"), Map.of("status", "SCHEDULED", "papers", papers), 1, "N", "SUCCESS"));
+        }
+        return Map.of("examCycleId", cycleId, "status", "SCHEDULED");
     }
 
     @Transactional
@@ -1027,31 +1090,24 @@ public class ExaminationService {
                    AND (?::uuid IS NULL OR s.semester_id=?::uuid)
                  ORDER BY p.student_code
                 """,tenantId,institutionId,cycle.get("academic_session_id"),cycle.get("semester_id"),cycle.get("semester_id"));
-        int issued=0,withheld=0;
+        // Tickets already made: true = eligible (also released or overridden, never touched again), false = withheld.
+        Map<Object,Boolean> made=new java.util.HashMap<>();
+        for(Map<String,Object> row:jdbc.queryForList("SELECT student_profile_id,is_eligible FROM app.hall_ticket WHERE tenant_id=? AND exam_cycle_id=?",tenantId,cycleId))
+            made.put(row.get("student_profile_id"),Boolean.TRUE.equals(row.get("is_eligible")));
+        int issued=0,withheld=0,released=0,stillWithheld=0;
         for(Map<String,Object> student:students) {
             UUID studentId=(UUID)student.get("student_profile_id");
-            Boolean exists=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.hall_ticket WHERE tenant_id=? AND exam_cycle_id=? AND student_profile_id=?)",Boolean.class,tenantId,cycleId,studentId);
-            if(Boolean.TRUE.equals(exists)) continue;
-            boolean eligible=true; String reason="ELIGIBLE";
-            if(Boolean.TRUE.equals(policy.get("attendance_check_enabled"))) {
-                try {
-                    Map<String,Object> attendance=jdbc.queryForMap("SELECT eligible FROM app.fn_attendance_exam_eligibility(?,?,(SELECT enrollment_id FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND student_profile_id=? AND academic_session_id=? AND outcome='IN_PROGRESS' LIMIT 1))",
-                            tenantId,institutionId,tenantId,institutionId,studentId,cycle.get("academic_session_id"));
-                    if(!Boolean.TRUE.equals(attendance.get("eligible"))) {eligible=false;reason="ATTENDANCE_SHORTAGE";}
-                } catch(Exception ex) { eligible=false;reason="ATTENDANCE_DATA_UNAVAILABLE"; }
-            }
-            if(eligible && Boolean.TRUE.equals(policy.get("fee_check_enabled"))) {
-                try {
-                    // UD-42: only overdue fees hold a ticket, the same rule as report cards. fn_fee_balance answers 0 when there
-                    // is no fee account, so the account row is read too: no account gives no row, and the ticket is withheld.
-                    Boolean overdue=jdbc.queryForObject("SELECT app.fn_fee_balance(a.tenant_id,a.student_profile_id)>0 FROM app.student_fee_account a WHERE a.tenant_id=? AND a.student_profile_id=?",Boolean.class,tenantId,studentId);
-                    if(overdue==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
-                    else if(overdue) {eligible=false;reason="FEE_DUES";}
-                } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
-                    eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
-                } catch(DataAccessException ex) {
-                    eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
-                }
+            Boolean current=made.get(studentId);
+            if(Boolean.TRUE.equals(current)) continue;
+            String reason=holdReason(tenantId,institutionId,cycle.get("academic_session_id"),studentId,policy);
+            boolean eligible="ELIGIBLE".equals(reason);
+            if(current!=null) {
+                // Withheld before: checked again. "AND is_eligible=false" so a release made meanwhile is never undone.
+                if(eligible) released+=jdbc.update("UPDATE app.hall_ticket SET is_eligible=true,ineligible_reason='ELIGIBLE',issued_at=? WHERE tenant_id=? AND exam_cycle_id=? AND student_profile_id=? AND is_eligible=false",
+                        java.sql.Timestamp.from(Instant.now()),tenantId,cycleId,studentId);
+                else stillWithheld+=jdbc.update("UPDATE app.hall_ticket SET ineligible_reason=? WHERE tenant_id=? AND exam_cycle_id=? AND student_profile_id=? AND is_eligible=false",
+                        reason,tenantId,cycleId,studentId);
+                continue;
             }
             UUID ticketId=UUID.randomUUID();
             String hash=sha256(tenantId+":"+cycleId+":"+studentId+":"+UUID.randomUUID());
@@ -1063,7 +1119,37 @@ public class ExaminationService {
                     """,tenantId,ticketId,cycleId,studentId,number,eligible,reason,hash,eligible?java.sql.Timestamp.from(Instant.now()):null,actor.userAccountId());
             if(eligible) issued++; else withheld++;
         }
-        return Map.of("generated",issued+withheld,"issued",issued,"withheld",withheld);
+        if(released>0 && auditLog!=null) {
+            auditLog.record(new com.edu360.api.audit.AuditEntry(com.edu360.api.audit.AuditEventType.EDIT,"HALL_TICKET_GENERATE","EXAM_CYCLE",cycleId,
+                    institutionId,null,Map.of("released",released,"stillWithheld",stillWithheld),released,"N","SUCCESS"));
+        }
+        return Map.of("generated",issued+withheld,"issued",issued,"withheld",withheld,"released",released,"stillWithheld",stillWithheld);
+    }
+
+    /** ELIGIBLE, or why the ticket is withheld under the institution's check settings. A check that cannot be read withholds. */
+    private String holdReason(UUID tenantId,UUID institutionId,Object sessionId,UUID studentId,Map<String,Object> policy) {
+        boolean eligible=true; String reason="ELIGIBLE";
+        if(Boolean.TRUE.equals(policy.get("attendance_check_enabled"))) {
+            try {
+                Map<String,Object> attendance=jdbc.queryForMap("SELECT eligible FROM app.fn_attendance_exam_eligibility(?,?,(SELECT enrollment_id FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND student_profile_id=? AND academic_session_id=? AND outcome='IN_PROGRESS' LIMIT 1))",
+                        tenantId,institutionId,tenantId,institutionId,studentId,sessionId);
+                if(!Boolean.TRUE.equals(attendance.get("eligible"))) {eligible=false;reason="ATTENDANCE_SHORTAGE";}
+            } catch(Exception ex) { eligible=false;reason="ATTENDANCE_DATA_UNAVAILABLE"; }
+        }
+        if(eligible && Boolean.TRUE.equals(policy.get("fee_check_enabled"))) {
+            try {
+                // UD-42: only overdue fees hold a ticket, the same rule as report cards. fn_fee_balance answers 0 when there
+                // is no fee account, so the account row is read too: no account gives no row, and the ticket is withheld.
+                Boolean overdue=jdbc.queryForObject("SELECT app.fn_fee_balance(a.tenant_id,a.student_profile_id)>0 FROM app.student_fee_account a WHERE a.tenant_id=? AND a.student_profile_id=?",Boolean.class,tenantId,studentId);
+                if(overdue==null) {eligible=false;reason="FEE_BALANCE_UNAVAILABLE";}
+                else if(overdue) {eligible=false;reason="FEE_DUES";}
+            } catch(org.springframework.dao.EmptyResultDataAccessException ex) {
+                eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
+            } catch(DataAccessException ex) {
+                eligible=false;reason="FEE_BALANCE_UNAVAILABLE";
+            }
+        }
+        return reason;
     }
 
     @Transactional(readOnly = true)
@@ -1104,7 +1190,9 @@ public class ExaminationService {
         UUID institutionId=(UUID)ticket.get("institution_id");
         authorize(tenantId,actor,"HALL_TICKET_OVERRIDE",institutionId);
         if(Boolean.TRUE.equals(ticket.get("is_eligible"))) throw new BusinessRuleViolationException("HALL_TICKET_ALREADY_ELIGIBLE","This hall ticket is already released.");
-        jdbc.update("UPDATE app.hall_ticket SET is_eligible=true,ineligible_reason='ELIGIBLE',issued_at=now() WHERE tenant_id=? AND hall_ticket_id=? AND is_eligible=false",tenantId,ticketId);
+        int changed=jdbc.update("UPDATE app.hall_ticket SET is_eligible=true,ineligible_reason='ELIGIBLE',issued_at=now() WHERE tenant_id=? AND hall_ticket_id=? AND is_eligible=false",tenantId,ticketId);
+        // Generating again may have released it since it was read: no override is recorded for that.
+        if(changed==0) throw new BusinessRuleViolationException("HALL_TICKET_ALREADY_ELIGIBLE","This hall ticket is already released.");
         jdbc.update("""
                 INSERT INTO app.hall_ticket_override
                 (tenant_id,hall_ticket_override_id,institution_id,hall_ticket_id,reason,overridden_by_user_id,created_by)

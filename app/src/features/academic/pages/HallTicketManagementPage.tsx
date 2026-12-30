@@ -16,6 +16,7 @@ import {
 import { useConfirm, useInstitutions } from "../../../hooks";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
+import { formatDay } from "../../../utils/dateUtils";
 type Cycle = {
   exam_cycle_id: string;
   cycle_name: string;
@@ -117,7 +118,7 @@ export default function HallTicketManagementPage() {
         feeCheckEnabled: feesEnabled === "true",
       });
       setMessage(
-        "Hall-ticket checks saved. New tickets will use these settings; withheld tickets remain withheld until an authorized override.",
+        "Hall-ticket checks saved. Generate hall tickets again to apply these settings to new and withheld tickets.",
       );
     } catch (cause) {
       setError(getApiErrorMessage(cause));
@@ -131,7 +132,7 @@ export default function HallTicketManagementPage() {
     const ok = await confirm({
       title: "Generate hall tickets?",
       message:
-        "A ticket is created for every active student in this exam cycle. Students who fail the checks are withheld until an authorized person releases them.",
+        "A ticket is created for every active student who does not have one. Withheld tickets are checked again and released if the student now passes. Students who fail the checks stay withheld.",
       confirmLabel: "Generate tickets",
       confirmTone: "primary",
     });
@@ -143,8 +144,9 @@ export default function HallTicketManagementPage() {
       const response = await api.post(
         `/api/tenants/${tenantId}/academic/exams/cycles/${cycleId}/hall-tickets/generate`,
       );
+      const { issued, withheld, released = 0, stillWithheld = 0 } = response.data;
       setMessage(
-        `Generation complete: ${response.data.issued} issued and ${response.data.withheld} withheld. Withheld tickets need an authorized decision.`,
+        `Generation complete. New tickets: ${issued} issued, ${withheld} withheld. Earlier withheld tickets: ${released} released, ${stillWithheld} still withheld.`,
       );
       await loadTickets();
     } catch (cause) {
@@ -188,102 +190,109 @@ export default function HallTicketManagementPage() {
       {message && <Notice tone="info">{message}</Notice>}
       <Panel
         title="Institution and eligibility checks"
-        description="Both checks default to enabled. Missing attendance or fee-balance data fails closed and withholds the ticket."
+        description="Both checks are on unless you turn them off. If attendance or fee details are missing, the ticket is withheld."
       >
-        <div className="app-form-grid">
-          <SelectField
-            autoSingle
-            id="hall-ticket-institution"
-            label="School or college"
-            required
-            value={institutionId}
-            onChange={(event) => {
-              setInstitutionId(event.target.value);
-              setCycleId("");
-              setTickets([]);
-            }}
-          >
-            <option value="">Choose an institution</option>
-            {institutions.map((item) => (
-              <option key={item.institutionId} value={item.institutionId}>
-                {item.institutionName}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            id="hall-ticket-attendance-check"
-            label="Attendance check"
-            value={attendanceEnabled}
-            onChange={(event) => setAttendanceEnabled(event.target.value)}
-          >
-            <option value="true">Enabled</option>
-            <option value="false">Disabled</option>
-          </SelectField>
-          <SelectField
-            id="hall-ticket-fee-check"
-            label="Fee-balance check"
-            value={feesEnabled}
-            onChange={(event) => setFeesEnabled(event.target.value)}
-          >
-            <option value="true">Enabled</option>
-            <option value="false">Disabled</option>
-          </SelectField>
+        <div className="app-panel__body app-stack">
+          <div className="app-form-grid">
+            <SelectField
+              autoSingle
+              id="hall-ticket-institution"
+              label="School or college"
+              required
+              value={institutionId}
+              onChange={(event) => {
+                setInstitutionId(event.target.value);
+                setCycleId("");
+                setTickets([]);
+              }}
+            >
+              <option value="">Choose an institution</option>
+              {institutions.map((item) => (
+                <option key={item.institutionId} value={item.institutionId}>
+                  {item.institutionName}
+                </option>
+              ))}
+            </SelectField>
+            <SelectField
+              id="hall-ticket-attendance-check"
+              label="Attendance check"
+              value={attendanceEnabled}
+              onChange={(event) => setAttendanceEnabled(event.target.value)}
+            >
+              <option value="true">Enabled</option>
+              <option value="false">Disabled</option>
+            </SelectField>
+            <SelectField
+              id="hall-ticket-fee-check"
+              label="Fee-balance check"
+              value={feesEnabled}
+              onChange={(event) => setFeesEnabled(event.target.value)}
+            >
+              <option value="true">Enabled</option>
+              <option value="false">Disabled</option>
+            </SelectField>
+          </div>
+          <div className="app-inline-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!institutionId || busy}
+              busy={busy}
+              onClick={() => void savePolicy()}
+            >
+              Save check settings
+            </Button>
+          </div>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={!institutionId || busy}
-          busy={busy}
-          onClick={() => void savePolicy()}
-        >
-          Save check settings
-        </Button>
       </Panel>
       <Panel
         title="Generate for an exam cycle"
-        description="Choose a cycle to generate a ticket for each active student enrolled in its academic session and semester."
+        description="Choose a cycle to generate a ticket for each active student enrolled in its academic session and semester. Generate again after fees or attendance are cleared: withheld tickets that now pass are released."
       >
-        <div className="app-form-grid">
-          <SelectField
-            id="hall-ticket-cycle"
-            label="Exam cycle"
-            value={cycleId}
-            onChange={(event) => {
-              setCycleId(event.target.value);
-              setTickets([]);
-            }}
-          >
-            <option value="">Choose an exam cycle</option>
-            {cycles.map((cycle) => (
-              <option key={cycle.exam_cycle_id} value={cycle.exam_cycle_id}>
-                {cycle.cycle_name} · {humanizeStatus(cycle.cycle_type)} · {cycle.start_date}
-              </option>
-            ))}
-          </SelectField>
-        </div>
-        <div className="app-inline-actions">
-          <Button
-            type="button"
-            disabled={!cycleId || busy || loading}
-            busy={busy}
-            onClick={() => void generate()}
-          >
-            Generate hall tickets
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={!cycleId || loading}
-            busy={loading}
-            onClick={() => void loadTickets()}
-          >
-            Refresh tickets
-          </Button>
+        <div className="app-panel__body app-stack">
+          <div className="app-form-grid">
+            <SelectField
+              id="hall-ticket-cycle"
+              label="Exam cycle"
+              value={cycleId}
+              onChange={(event) => {
+                setCycleId(event.target.value);
+                setTickets([]);
+              }}
+            >
+              <option value="">Choose an exam cycle</option>
+              {cycles.map((cycle) => (
+                <option key={cycle.exam_cycle_id} value={cycle.exam_cycle_id}>
+                  {cycle.cycle_name} · {humanizeStatus(cycle.cycle_type)} ·{" "}
+                  {formatDay(cycle.start_date)}
+                </option>
+              ))}
+            </SelectField>
+          </div>
+          <div className="app-inline-actions">
+            <Button
+              type="button"
+              disabled={!cycleId || busy || loading}
+              busy={busy}
+              onClick={() => void generate()}
+            >
+              Generate hall tickets
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!cycleId || loading}
+              busy={loading}
+              onClick={() => void loadTickets()}
+            >
+              Refresh tickets
+            </Button>
+          </div>
         </div>
       </Panel>
       <Panel
         title="Ticket register"
-        description="Student names and eligibility reasons are shown; internal record IDs are not displayed."
+        description="Every ticket in the chosen exam cycle, and why it is withheld."
       >
         <DataTable
           headers={["Student", "Admission number", "Ticket", "Eligibility", "Reason"]}
@@ -307,7 +316,7 @@ export default function HallTicketManagementPage() {
       </Panel>
       <Panel
         title="Release a withheld ticket"
-        description="Only the Principal or another authorized role can release a withheld ticket. A reason is mandatory."
+        description="For a student who still fails a check, only the Principal or another authorized role can release the ticket, and a reason is mandatory. If the cause is cleared, generate hall tickets again instead."
       >
         {withheld.length === 0 ? (
           <EmptyState
@@ -315,7 +324,7 @@ export default function HallTicketManagementPage() {
             description="There are no withheld tickets in the currently loaded cycle."
           />
         ) : (
-          <>
+          <div className="app-panel__body app-stack">
             <SelectField
               id="hall-ticket-override-student"
               label="Student"
@@ -336,15 +345,17 @@ export default function HallTicketManagementPage() {
               value={reason}
               onChange={(event) => setReason(event.target.value)}
             />
-            <Button
-              type="button"
-              disabled={!selectedTicketId || !reason.trim() || busy}
-              busy={busy}
-              onClick={() => void override()}
-            >
-              Release ticket
-            </Button>
-          </>
+            <div className="app-inline-actions">
+              <Button
+                type="button"
+                disabled={!selectedTicketId || !reason.trim() || busy}
+                busy={busy}
+                onClick={() => void override()}
+              >
+                Release ticket
+              </Button>
+            </div>
+          </div>
         )}
       </Panel>
       {dialog}

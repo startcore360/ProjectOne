@@ -207,9 +207,49 @@ class ExamCycleRulesTest {
     }
 
     @Test
-    void withoutAnApprovalStepAPaperCanStillBeAddedToAScheduledCycle() {
+    void aPublishedTimetableTakesNoMorePapers() {
         cycleIs("SCHEDULED");
-        service.schedule(tenant, actor, newPaper("09:00", "12:00", "50", "20"));
-        verify(jdbc).update(contains("INSERT INTO app.exam_schedule"), any(Object[].class));
+        assertThatThrownBy(() -> service.schedule(tenant, actor, newPaper("09:00", "12:00", "50", "20")))
+                .hasMessageContaining("published");
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    private void signedInAs(String role) {
+        com.edu360.api.tenant.TenantContext.set(tenant, com.edu360.api.tenant.IsolationMode.SHARED, null, "ALL", java.util.Set.of(), role,
+                com.edu360.api.rbac.ScopeType.INSTITUTION, UUID.randomUUID(), false);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void signOut() { com.edu360.api.tenant.TenantContext.clear(); }
+
+    @Test
+    void publishingSchedulesADraftThatHasAPaper() {
+        signedInAs("COLLEGE_ADMIN");
+        cycleIs("DRAFT");
+        when(jdbc.queryForObject(contains("FROM app.exam_schedule"), eq(Integer.class), any(Object[].class))).thenReturn(1);
+        assertThat(service.publishCycle(tenant, actor, cycle)).containsEntry("status", "SCHEDULED");
+        verify(jdbc).update(contains("SET status='SCHEDULED'"), any(Object[].class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SCHEDULED,EXAM_CYCLE_ALREADY_PUBLISHED", "PENDING_APPROVAL,EXAM_CYCLE_NOT_DRAFT", "COMPLETED,EXAM_CYCLE_NOT_DRAFT",
+            "DRAFT,EXAM_TIMETABLE_EMPTY"})
+    void publishingIsRefused(String status, String code) {
+        signedInAs("COLLEGE_ADMIN");
+        cycleIs(status);
+        assertThatThrownBy(() -> service.publishCycle(tenant, actor, cycle))
+                .asInstanceOf(type(BusinessRuleViolationException.class))
+                .satisfies(e -> assertThat(e.getErrorCode()).isEqualTo(code));
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
+    }
+
+    @Test
+    void aStandaloneCollegeCannotPublishPastItsApproval() {
+        var college = mock(com.edu360.api.approval.StandaloneCollegeApprovals.class);
+        when(college.isStandaloneCollege(tenant)).thenReturn(true);
+        service.setStandaloneCollegeApprovals(college);
+        cycleIs("DRAFT");
+        assertThatThrownBy(() -> service.publishCycle(tenant, actor, cycle)).hasMessageContaining("Send for approval");
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 }

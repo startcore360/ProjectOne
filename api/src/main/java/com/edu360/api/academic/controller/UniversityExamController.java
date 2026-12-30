@@ -38,6 +38,11 @@ public class UniversityExamController {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.create(tenantId, LearningAccess.principal(auth, tenantId), request));
     }
 
+    @PostMapping("/{universityExamId}/publish")
+    public Map<String, Object> publish(@PathVariable UUID tenantId, @PathVariable UUID universityExamId, Authentication auth) {
+        return service.publish(tenantId, LearningAccess.principal(auth, tenantId), universityExamId);
+    }
+
     @DeleteMapping("/{universityExamId}")
     public ResponseEntity<Void> delete(@PathVariable UUID tenantId, @PathVariable UUID universityExamId, Authentication auth) {
         service.delete(tenantId, LearningAccess.principal(auth, tenantId), universityExamId);

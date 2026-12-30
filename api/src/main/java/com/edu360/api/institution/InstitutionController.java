@@ -24,6 +24,7 @@ import com.edu360.api.institution.dto.InstitutionBlockResponse;
 import com.edu360.api.institution.dto.InstitutionPageResponse;
 import com.edu360.api.institution.dto.InstitutionHierarchyResponse;
 import com.edu360.api.institution.dto.InstitutionResponse;
+import com.edu360.api.institution.dto.ResultPublisherRequest;
 import com.edu360.api.institution.dto.UpdateInstitutionRequest;
 import com.edu360.api.rbac.RbacPrincipal;
 
@@ -72,6 +73,19 @@ public class InstitutionController {
             Authentication authentication) {
         RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
         InstitutionResponse response = institutionService.updateInstitution(principal, institutionId, ifMatch, request);
+        return ResponseEntity.ok().eTag("\"" + response.rowVersion() + "\"").body(response);
+    }
+
+    @PutMapping("/{institutionId}/result-publisher")
+    @Operation(summary = "Choose who publishes the results of a university's college, using If-Match (INSTITUTION_CREATE_DRAFT)")
+    public ResponseEntity<InstitutionResponse> setResultPublisher(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID institutionId,
+            @RequestHeader("If-Match") String ifMatch,
+            @Valid @RequestBody ResultPublisherRequest request,
+            Authentication authentication) {
+        RbacPrincipal principal = extractTenantPrincipal(tenantId, authentication);
+        InstitutionResponse response = institutionService.setResultPublisher(principal, institutionId, ifMatch, request.resultPublisher());
         return ResponseEntity.ok().eTag("\"" + response.rowVersion() + "\"").body(response);
     }
 

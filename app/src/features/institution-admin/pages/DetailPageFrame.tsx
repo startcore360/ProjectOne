@@ -23,6 +23,8 @@ type DetailFrameProps = {
   fields: string[];
   /** Page actions, shown beside the back button. */
   actions?: ReactNode;
+  /** More panels below the details, once the record is loaded. */
+  extra?: (record: DetailRecord, reload: () => void) => ReactNode;
 };
 
 /** Internal ids, version numbers and raw settings mean nothing to a person, so they are never shown. */
@@ -57,6 +59,7 @@ export function DetailFrame({
   load,
   fields,
   actions,
+  extra,
 }: DetailFrameProps) {
   const [state, setState] = useState<{ data: DetailRecord | null; error: string; busy: boolean }>({
     data: null,
@@ -137,6 +140,7 @@ export function DetailFrame({
           </dl>
         </Panel>
       )}
+      {!busy && !error && data && extra?.(data, retry)}
     </div>
   );
 }

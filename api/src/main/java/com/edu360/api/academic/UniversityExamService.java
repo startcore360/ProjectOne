@@ -179,6 +179,44 @@ public class UniversityExamService {
         return Map.of("universityExamId", examId, "created", created, "notMatched", plan.problems());
     }
 
+    /**
+     * Publishes the exam in every college, so students and parents see the dates. All or nothing: every college must
+     * still be a draft and have at least one paper. A published exam cannot be changed or deleted.
+     */
+    @Transactional
+    public Map<String, Object> publish(UUID tenantId, TenantPrincipal actor, UUID universityExamId) {
+        List<Map<String, Object>> cycles = jdbc.queryForList("""
+                SELECT exam_cycle_id, institution_id, status FROM app.exam_cycle WHERE tenant_id=? AND university_exam_id=? ORDER BY exam_cycle_id FOR UPDATE
+                """, tenantId, universityExamId);
+        if (cycles.isEmpty()) throw new ResourceNotFoundException("University exam not found.");
+        for (Map<String, Object> cycle : cycles) access.authorize(tenantId, actor, ACTION, (UUID) cycle.get("institution_id"));
+        if (cycles.stream().allMatch(cycle -> "SCHEDULED".equals(cycle.get("status")))) {
+            throw new BusinessRuleViolationException("EXAM_UNIVERSITY_ALREADY_PUBLISHED", "This university exam is already published.");
+        }
+        if (cycles.stream().anyMatch(cycle -> !"DRAFT".equals(cycle.get("status")))) {
+            throw new BusinessRuleViolationException("EXAM_UNIVERSITY_NOT_DRAFT",
+                    "Nothing was published. The exam is no longer a draft in every college. Reload the page to see its status.");
+        }
+        // Read after the locks, so a paper removed a moment ago is seen.
+        List<String> empty = jdbc.queryForList("""
+                SELECT i.institution_name FROM app.exam_cycle c JOIN app.institution i ON i.tenant_id=c.tenant_id AND i.institution_id=c.institution_id
+                 WHERE c.tenant_id=? AND c.university_exam_id=?
+                   AND NOT EXISTS (SELECT 1 FROM app.exam_schedule es WHERE es.tenant_id=c.tenant_id AND es.exam_cycle_id=c.exam_cycle_id)
+                 ORDER BY i.institution_name
+                """, String.class, tenantId, universityExamId);
+        if (!empty.isEmpty()) {
+            throw new BusinessRuleViolationException("EXAM_UNIVERSITY_NO_PAPERS",
+                    "Nothing was published. Add at least one paper for: " + String.join(", ", empty) + ".");
+        }
+        jdbc.update("""
+                UPDATE app.exam_cycle SET status='SCHEDULED', updated_at=now(), updated_by=?, row_version=row_version+1
+                 WHERE tenant_id=? AND university_exam_id=? AND status='DRAFT'
+                """, actor.userAccountId(), tenantId, universityExamId);
+        audit.record(new AuditEntry(AuditEventType.EDIT, ACTION, "UNIVERSITY_EXAM", universityExamId, null,
+                Map.of("status", "DRAFT"), Map.of("status", "SCHEDULED", "colleges", cycles.size()), cycles.size(), "N", "SUCCESS"));
+        return Map.of("universityExamId", universityExamId, "status", "SCHEDULED", "colleges", cycles.size());
+    }
+
     /** Removes the exam from every college, while all of them are drafts and none has marks, hall tickets or results. */
     @Transactional
     public void delete(UUID tenantId, TenantPrincipal actor, UUID universityExamId) {

@@ -294,7 +294,7 @@ export default function MarksEntrySheetPage() {
     if (!tenantId || !scheduleId) return;
     const ok = await confirm({
       title: "Send this paper for approval?",
-      message: `Each section goes to ${isSchool ? "its class teacher to review" : "the Head of Department"}, then to the Principal. You cannot change these marks while they wait. If they are sent back, you can correct them.`,
+      message: `Each section goes to ${isSchool ? "its class teacher to review" : "the Head of Department"}, then to the Principal${isSchool ? "" : " (or the person who approves when there is no Principal)"}. You cannot change these marks while they wait. If they are sent back, you can correct them.`,
       confirmLabel: "Send for approval",
       confirmTone: "primary",
     });
@@ -528,8 +528,8 @@ export default function MarksEntrySheetPage() {
           isSchool
             ? "Enter students’ marks for an exam, then send the paper for approval. The class teacher reviews it, then the Principal approves it in Approvals."
             : uploadOnly
-              ? "Upload marks that come from outside the college. The Head of Department approves them, then the Principal."
-              : "Enter students’ marks for an exam, then send the paper for approval. The Head of Department approves it, then the Principal."
+              ? "Upload marks that come from outside the college. The Head of Department approves them, then the Principal, or the person who approves when there is no Principal."
+              : "Enter students’ marks for an exam, then send the paper for approval. The Head of Department approves it, then the Principal, or the person who approves when there is no Principal."
         }
       />
       <Panel
@@ -910,7 +910,7 @@ export default function MarksEntrySheetPage() {
               ? "Where each section of this paper stands."
               : isSchool
                 ? "When every student in a section has marks, send the paper. The section's class teacher reviews it, then the Principal approves it."
-                : "When every student in a section has marks, send the paper. The Head of Department approves it, then the Principal."
+                : "When every student in a section has marks, send the paper. The Head of Department approves it, then the Principal, or the person who approves when there is no Principal."
           }
           action={
             !uploadOnly && approval && approval.length > 0 ? (

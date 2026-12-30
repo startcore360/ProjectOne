@@ -11,11 +11,13 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.identity.UserType;
+import com.edu360.api.portal.RolePortalReadController;
 import com.edu360.api.rbac.ActionCatalog;
 import com.edu360.api.rbac.ActionCatalogRepository;
 import com.edu360.api.rbac.AssignmentStatus;
@@ -31,6 +33,9 @@ import com.edu360.api.rbac.UserRoleAssignment;
 import com.edu360.api.rbac.UserRoleAssignmentId;
 import com.edu360.api.rbac.UserRoleAssignmentRepository;
 import com.edu360.api.selfservice.InAppNotifier;
+import com.edu360.api.guardian.GuardianChildReadGuard;
+import com.edu360.api.identity.StudentProfile;
+import com.edu360.api.identity.StudentProfileRepository;
 import com.edu360.api.tenant.IsolationMode;
 import com.edu360.api.tenant.TenantContext;
 import java.math.BigDecimal;
@@ -47,8 +52,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 
 /**
  * Exam rules, exam patterns, marks by part and university exams on a real Postgres. The data is written by the login
@@ -69,6 +76,9 @@ class ExamFeaturesIT {
     private ExamPatternService patterns;
     private ExaminationService exams;
     private UniversityExamService university;
+    private AuditLogService audit;
+    private RolePortalReadController portal;
+    private final StudentProfileRepository students = mock(StudentProfileRepository.class);
     private int number;
     private UUID year, scheme, northSemester, northSection, northPhysics;
 
@@ -81,13 +91,15 @@ class ExamFeaturesIT {
         connection.setAutoCommit(false);
         jdbc = new JdbcTemplate(new SingleConnectionDataSource(connection, true));
         PermissionEvaluatorService permissions = evaluator();
-        AuditLogService audit = mock(AuditLogService.class);
+        audit = mock(AuditLogService.class);
+        portal = new RolePortalReadController(jdbc, permissions, students, mock(GuardianChildReadGuard.class));
         ExamSetupAccess access = new ExamSetupAccess(jdbc, permissions);
         access.setInAppNotifier(notifier);
         rules = new ExamRuleService(jdbc, access, audit);
         patterns = new ExamPatternService(jdbc, access, rules, audit);
         exams = new ExaminationService(jdbc, permissions);
         exams.setExamPatterns(patterns);
+        exams.setAuditLogService(audit);
         university = new UniversityExamService(jdbc, access, exams, audit);
         seed();
     }
@@ -366,6 +378,175 @@ class ExamFeaturesIT {
         exams.deleteCycle(tenant, admin.principal(), cycle, null);
         as(other);
         denied(() -> exams.cycles(tenant, other.principal(), north));
+    }
+
+    // ---------------------------------------------------------------- publishing a university exam
+
+    @Test
+    void familiesSeeAUniversityExamOnlyAfterTheControllerPublishesItForEveryCollege() {
+        Actor controller = person("CONTROLLER_OF_EXAMINATIONS", null), admin = person("COLLEGE_ADMIN", north), child = person("STUDENT_COLLEGE", north);
+        UUID profile = student();
+        TenantPrincipal login = signIn(child, profile);
+        asApplication();
+        as(controller);
+        Map<String, Object> made = university.create(tenant, controller.principal(), exam(false, List.of(north, south), "PHY"));
+        UUID examId = (UUID) made.get("universityExamId");
+        UUID northCycle = (UUID) rows(made, "created").get(0).get("examCycleId"), southCycle = (UUID) rows(made, "created").get(1).get("examCycleId");
+        UUID southPaper = (UUID) exams.schedules(tenant, controller.principal(), southCycle).get(0).get("exam_schedule_id");
+        UUID northPaper = (UUID) exams.schedules(tenant, controller.principal(), northCycle).get(0).get("exam_schedule_id");
+
+        as(child);
+        assertThat(upcoming(login)).isEmpty();
+        as(admin);
+        denied(() -> university.publish(tenant, admin.principal(), examId));
+        as(controller);
+        assertThatThrownBy(() -> inSavepoint(() -> {
+            exams.deleteSchedule(tenant, controller.principal(), southPaper, null);
+            university.publish(tenant, controller.principal(), examId);
+        })).isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("Add at least one paper for: South.");
+        assertThat(statuses(examId)).containsExactly("DRAFT", "DRAFT");
+
+        assertThat(university.publish(tenant, controller.principal(), examId)).containsEntry("status", "SCHEDULED").containsEntry("colleges", 2);
+        assertThat(statuses(examId)).containsExactly("SCHEDULED", "SCHEDULED");
+        refused("EXAM_UNIVERSITY_ALREADY_PUBLISHED", () -> university.publish(tenant, controller.principal(), examId));
+        refused("EXAM_CYCLE_LOCKED", () -> university.delete(tenant, controller.principal(), examId));
+        refused("EXAM_CYCLE_LOCKED", () -> exams.deleteSchedule(tenant, controller.principal(), northPaper, null));
+        refused("EXAM_CYCLE_LOCKED", () -> exams.updateCycle(tenant, controller.principal(), northCycle,
+                new ExaminationService.ExamCycleUpdateRequest("Later", null, today, today.plusDays(10), null)));
+        assertThatThrownBy(() -> inSavepoint(() -> exams.schedule(tenant, controller.principal(), paper(northCycle))))
+                .hasMessageContaining("university exam is published");
+
+        as(child);
+        assertThat(upcoming(login)).singleElement().satisfies(row -> assertThat(row).containsEntry("exam_name", "End exam"));
+    }
+
+    @Test
+    void aUniversityCollegePublishesItsOwnExamAndTheStudentThenSeesIt() {
+        Actor admin = person("COLLEGE_ADMIN", north), other = person("COLLEGE_ADMIN", south), child = person("STUDENT_COLLEGE", north);
+        Actor registrar = person("REGISTRAR", null), teacher = person("PROFESSOR", north), clerk = person("EXAMINATION_CLERK", north);
+        teaches(teacher, northPhysics, northSection);
+        UUID profile = student();
+        TenantPrincipal login = signIn(child, profile);
+        asApplication();
+        as(admin);
+        UUID cycle = cycle(admin, "Internal one");
+        refused("EXAM_TIMETABLE_EMPTY", () -> exams.publishCycle(tenant, admin.principal(), cycle));
+        UUID paper = (UUID) exams.schedule(tenant, admin.principal(), paper(cycle)).get("exam_schedule_id");
+
+        as(child);
+        assertThat(upcoming(login)).isEmpty();
+        as(other);
+        // Another college's admin cannot even see the cycle: row security hides it.
+        assertThatThrownBy(() -> inSavepoint(() -> exams.publishCycle(tenant, other.principal(), cycle)))
+                .isInstanceOf(com.edu360.api.exception.ResourceNotFoundException.class);
+        as(registrar);
+        denied(() -> exams.publishCycle(tenant, registrar.principal(), cycle));
+
+        as(clerk);
+        // No savepoint: the refusal must come before anything is written, so the status read below proves it.
+        assertThatThrownBy(() -> exams.publishCycle(tenant, clerk.principal(), cycle)).isInstanceOfSatisfying(BusinessRuleViolationException.class,
+                refused -> assertThat(refused.getErrorCode()).isEqualTo("WRONG_PUBLISHER_FOR_MODE"));
+        assertThat(jdbc.queryForObject("SELECT status FROM app.exam_cycle WHERE exam_cycle_id=?", String.class, cycle)).isEqualTo("DRAFT");
+
+        as(admin);
+        assertThat(exams.publishCycle(tenant, admin.principal(), cycle)).containsEntry("status", "SCHEDULED");
+        refused("EXAM_CYCLE_ALREADY_PUBLISHED", () -> exams.publishCycle(tenant, admin.principal(), cycle));
+        assertThatThrownBy(() -> inSavepoint(() -> exams.deleteCycle(tenant, admin.principal(), cycle, null))).hasMessageContaining("is published");
+        refused("EXAM_CYCLE_LOCKED", () -> exams.deleteSchedule(tenant, admin.principal(), paper, null));
+        refused("EXAM_CYCLE_LOCKED", () -> exams.schedule(tenant, admin.principal(), paper(cycle)));
+
+        as(child);
+        assertThat(upcoming(login)).singleElement().satisfies(row -> assertThat(row).containsEntry("exam_name", "Internal one"));
+        // Marks and hall tickets work on a published cycle as they did on a draft.
+        as(teacher);
+        assertThat((BigDecimal) marks(teacher, paper, profile, "33", false).get("marks_obtained")).isEqualByComparingTo("33");
+        as(admin);
+        assertThat(exams.generateHallTickets(tenant, admin.principal(), cycle)).containsEntry("generated", 1);
+    }
+
+    @Test
+    void aStandaloneCollegeKeepsItsApprovalAndCannotPublish() {
+        standalone();
+        var approvals = mock(com.edu360.api.approval.StandaloneCollegeApprovals.class);
+        when(approvals.isStandaloneCollege(tenant)).thenReturn(true);
+        exams.setStandaloneCollegeApprovals(approvals);
+        Actor admin = person("COLLEGE_ADMIN", north);
+        asApplication();
+        as(admin);
+        UUID cycle = cycle(admin, "Internal one");
+        exams.schedule(tenant, admin.principal(), paper(cycle));
+        refused("EXAM_PUBLISH_NEEDS_APPROVAL", () -> exams.publishCycle(tenant, admin.principal(), cycle));
+        assertThat(exams.cycles(tenant, admin.principal(), north)).singleElement().satisfies(row -> assertThat(row).containsEntry("status", "DRAFT"));
+    }
+
+    /** Gives the student record a sign-in account that the student portal can find. */
+    private TenantPrincipal signIn(Actor child, UUID profile) {
+        jdbc.update("UPDATE app.user_account SET user_type='STUDENT' WHERE user_account_id=?", child.user());
+        jdbc.update("UPDATE app.student_profile SET user_account_id=? WHERE student_profile_id=?", child.user(), profile);
+        StudentProfile self = new StudentProfile();
+        self.setTenantId(tenant);
+        self.setStudentProfileId(profile);
+        self.setInstitutionId(north);
+        self.setUserAccountId(child.user());
+        self.setStatus("ACTIVE");
+        when(students.findByTenantIdAndUserAccountId(tenant, child.user())).thenReturn(java.util.Optional.of(self));
+        return new TenantPrincipal(tenant, child.user(), UserType.STUDENT, "STUDENT_COLLEGE", false);
+    }
+
+    // ---------------------------------------------------------------- hall tickets made again
+
+    @Test
+    void generatingAgainReleasesAWithheldTicketThatNowPassesAndLeavesTheOthersAlone() {
+        Actor admin = person("COLLEGE_ADMIN", north), principal = person("PRINCIPAL_COLLEGE", north);
+        UUID clears = student(), stays = student(), overridden = student(), paid = student();
+        feeAccount(paid);
+        asApplication();
+        as(admin);
+        UUID cycle = cycle(admin, "Internal one");
+        exams.updateHallTicketPolicy(tenant, admin.principal(), north, false, true);
+        assertThat(exams.generateHallTickets(tenant, admin.principal(), cycle))
+                .containsEntry("issued", 1).containsEntry("withheld", 3).containsEntry("released", 0);
+        as(principal);
+        exams.overrideHallTicket(tenant, principal.principal(), (UUID) ticket(cycle, overridden).get("hall_ticket_id"), "Family asked");
+
+        jdbc.execute("RESET ROLE");
+        feeAccount(clears);
+        jdbc.update("UPDATE app.hall_ticket SET ineligible_reason='FEE_DUES' WHERE exam_cycle_id=? AND student_profile_id=?", cycle, stays);
+        // An eligible ticket stays as it is, even when the student would fail the checks today.
+        jdbc.update("DELETE FROM app.student_fee_account WHERE student_profile_id=?", paid);
+        Map<String, Object> before = ticket(cycle, clears), overrideBefore = ticket(cycle, overridden), paidBefore = ticket(cycle, paid);
+        asApplication();
+        as(admin);
+        assertThat(exams.generateHallTickets(tenant, admin.principal(), cycle))
+                .containsEntry("issued", 0).containsEntry("withheld", 0).containsEntry("released", 1).containsEntry("stillWithheld", 1);
+
+        assertThat(ticket(cycle, clears)).containsEntry("is_eligible", true).containsEntry("ineligible_reason", "ELIGIBLE")
+                .containsEntry("ticket_number", before.get("ticket_number")).extractingByKey("issued_at").isNotNull();
+        assertThat(ticket(cycle, stays)).containsEntry("is_eligible", false).containsEntry("ineligible_reason", "FEE_BALANCE_UNAVAILABLE")
+                .containsEntry("issued_at", null);
+        assertThat(ticket(cycle, overridden)).isEqualTo(overrideBefore);
+        assertThat(ticket(cycle, paid)).isEqualTo(paidBefore);
+        ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(audit).record(entry.capture());
+        assertThat(entry.getValue().newValues()).containsEntry("released", 1);
+        assertThat(exams.generateHallTickets(tenant, admin.principal(), cycle)).containsEntry("released", 0).containsEntry("stillWithheld", 1);
+    }
+
+    private List<Map<String, Object>> upcoming(TenantPrincipal login) {
+        return portal.studentExams(tenant, new UsernamePasswordAuthenticationToken(login, null, List.of())).getBody();
+    }
+
+    private List<String> statuses(UUID examId) {
+        return jdbc.queryForList("SELECT status FROM app.exam_cycle WHERE university_exam_id=?", String.class, examId);
+    }
+
+    private Map<String, Object> ticket(UUID cycle, UUID student) {
+        return jdbc.queryForMap("SELECT hall_ticket_id,ticket_number,is_eligible,ineligible_reason,issued_at FROM app.hall_ticket WHERE exam_cycle_id=? AND student_profile_id=?", cycle, student);
+    }
+
+    private void feeAccount(UUID student) {
+        jdbc.update("INSERT INTO app.student_fee_account(tenant_id,student_fee_account_id,student_profile_id,created_by,updated_by) VALUES (?,?,?,?,?)",
+                tenant, UUID.randomUUID(), student, office, office);
     }
 
     // ---------------------------------------------------------------- short forms

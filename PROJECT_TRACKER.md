@@ -1,7 +1,7 @@
 # EDU 360 Project Tracker
 
 **This is the only tracker.** Progress, features, open work, bugs, retests, decisions and go-live items are all here.
-**Last updated:** 2026-12-29 | **Branch:** `manoj_feature` @ `8b2b5a6ce`
+**Last updated:** 2026-12-30 | **Branch:** `manoj_feature` @ `8b2b5a6ce`
 
 It replaces these files, removed on 2026-12-29. Their full text is in git at commit `da2daa26d`:
 `PHASE1_PROGRESS_CHECKLIST.md`, `TODO_CHECKLIST.md`, and in `docs/`: `OPEN_ITEMS_AND_DECISIONS.md`,
@@ -22,15 +22,15 @@ It replaces these files, removed on 2026-12-29. Their full text is in git at com
 
 ## 1. Progress
 
-Checked feature by feature in the code on 2026-12-29. A feature counts as **built** only when both the
+Checked feature by feature in the code on 2026-12-29, and updated on 2026-12-30. A feature counts as **built** only when both the
 server part and the screen exist. Partly built counts as half.
 
 | Phase | Features | Built | Partly | Not built | Score | **Ready** | Server only |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Phase 1: main school and college system | 238 | 167 | 26 | 45 | 180 | **76%** | 78% |
+| Phase 1: main school and college system | 238 | 168 | 25 | 45 | 180.5 | **76%** | 78% |
 | Phase 2: payroll, library, admissions, placement | 32 | 12 | 10 | 10 | 17 | **53%** | 55% |
 | Phase 3: transport, hostel, alumni, research, API and integrations | 12 | 0 | 3 | 9 | 1.5 | **12%** | 12% |
-| **All 3 phases** | **282** | **179** | **39** | **64** | **198.5** | **70%** | **73%** |
+| **All 3 phases** | **282** | **180** | **38** | **64** | **199** | **71%** | **73%** |
 
 There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
@@ -59,7 +59,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | 1 | Results | 5 | 5 | 0 | 0 | 100% |
 | 1 | Student notes | 5 | 4 | 0 | 1 | 80% |
 | 1 | Data and records | 9 | 5 | 3 | 1 | 72% |
-| 1 | Exams | 20 | 16 | 1 | 3 | 83% |
+| 1 | Exams | 20 | 17 | 0 | 3 | 85% |
 | 1 | Communication | 13 | 5 | 4 | 4 | 54% |
 | 1 | Governance and data protection | 16 | 7 | 3 | 6 | 53% |
 | 1 | Reports and dashboards | 6 | 1 | 4 | 1 | 50% |
@@ -80,7 +80,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 **100% built** means every feature below works on the server and on a screen. **100% ready** also needs steps 2 to 7.
 
-1. **Finish the features: 103 left** (60 to build from the start, 43 to finish). Listed below. The reason for each one is in section 2.
+1. **Finish the features: 102 left** (60 to build from the start, 42 to finish). Listed below. The reason for each one is in section 2.
    The table above says 64 not built because it also counts 4 features that have some server code but no screen.
 2. **Fix the bugs:** section 3.2 first, then 3.3, 3.5 and the audit findings in section 10.
 3. **Check on a live system and retest:** section 4.
@@ -89,7 +89,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 6. **Complete the production setup:** section 8.
 7. **Product Owner accepts each feature.** Accepted today: 0 of 282.
 
-**Phase 1: 71 left** (41 to build, 30 to finish)
+**Phase 1: 70 left** (41 to build, 29 to finish)
 
 - [ ] **Platform** (1). Finish: Upload, test, deploy and roll back releases.
 - [ ] **Complaints** (1). Finish: Review escalated complaints.
@@ -97,7 +97,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 - [ ] **Attendance** (2). Finish: Set attendance rules (minimums, formula, school marking pattern); Assign a substitute teacher for a date.
 - [ ] **Student notes** (1). Build: Turn parents' view of health notes on or off.
 - [ ] **Data and records** (4). Build: Correct many records at once. Finish: Import students, staff, parents, fee dues or past results from templates; See own student record; Request a certificate, TC or record correction.
-- [ ] **Exams** (4). Build: Download a hall ticket; Track backlogs and run supplementary exam registration; See own backlogs and register for supplementary exams. Finish: Create university exam schedules (no publish step yet).
+- [ ] **Exams** (3). Build: Download a hall ticket; Track backlogs and run supplementary exam registration; See own backlogs and register for supplementary exams.
 - [ ] **Communication** (8). Build: Handle messages sent to the office; Tick which optional notifications the institution sends; Set up SMS sender ID and templates (DLT), email and meeting tools; See SMS, email and meeting-tool settings and status (read-only). Finish: Publish a university notice; Send an emergency notice; Send a one-way broadcast to a class; See failed SMS / email and wrong numbers.
 - [ ] **Governance and data protection** (9). Build: Record audit findings; Prepare compliance reports and statutory returns (AISHE, UDISE+ and the like); Upload accreditation documents and map evidence; Approve or reject items in own governance area; Ask for own personal data, a correction or deletion; Handle personal-data requests. Finish: See audit logs; Export audit logs; Record a parent's consent with its date.
 - [ ] **Reports and dashboards** (5). Build: Export UDISE+, AISHE and affiliating-university files. Finish: See fixed reports with filters; See the buyer dashboard (fees, attendance, results); Export ID card data (photo + details); See every tenant area read-only (oversight).
@@ -143,6 +143,11 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | Batch 2: real database tests (exams 8, college marks 6, results 4, learning 15, fees 7, staff approvals 3) | 29 Dec | **Passed.** 43 of 43 |
 | Batch 2: database bundle with SQL 172 | 29 Dec | **Passed.** 212 checks, and 170, 171 and 172 can be rolled back |
 | Batch 2: new screens looked at in a browser with sample data (laptop, phone, light, dark) | 29 Dec | 9 layout faults found and fixed. Not tried with a real login |
+| Exam decisions (NB-15 to NB-18, university publish): backend unit tests | 30 Dec | **Passed.** 2,799 tests, 0 failed, 3 skipped |
+| Exam decisions: frontend tests, type check, lint, build | 30 Dec | **Passed.** 1,901 tests, 0 failed. A first run on a busy computer did not start 4 test files and failed 1 test; the second run was clean |
+| Exam decisions: real database tests | 30 Dec | **Passed.** 53 of 53 |
+| Exam decisions: database bundle with SQL 173 | 30 Dec | **Passed.** 213 checks, and 173 can be rolled back |
+| Exam decisions: changed screens looked at in a browser with sample data | 30 Dec | Hall tickets page: spacing, date style and wording fixed. Not tried with a real login |
 | Older database tests | 29 Dec | 2 fail: `LibraryOverdueFineIT` (its test data has no tenant) and `DispatchWorkerIT` (cause not found). Not checked without the fixes |
 | Tenant separation tests (`*IT`) | not run on 29 Dec | The normal build does not run them |
 
@@ -152,7 +157,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
-### 2.1 Phase 1: main school and college system (180 of 238, 76%)
+### 2.1 Phase 1: main school and college system (180.5 of 238, 76%)
 
 **Community and events: 8 of 8**
 
@@ -313,7 +318,7 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| Approve a College Admin's result withdrawal (`RESULT_WITHDRAW_APPROVE`) | Built | Built | Goes to the real Principal role. A standalone college with no Principal still has nobody who can decide (NB-17). |
+| Approve a College Admin's result withdrawal (`RESULT_WITHDRAW_APPROVE`) | Built | Built | Goes to the real Principal role. In a standalone college with no Principal: Management, else the Governing Body Approver (UD-50). |
 | See results and analysis (`RESULT_VIEW`) | Built | Built | Marksheets, lists and a Results analysis page by subject and class. |
 | Publish results (`RESULT_PUBLISH`) | Built | Built | Publish and republish. |
 | Withdraw a published result (`RESULT_WITHDRAW`) | Built | Built | Reason and mode rules. |
@@ -353,7 +358,7 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | Track backlogs and run supplementary exam registration (`SUPPLEMENTARY_EXAM_MANAGE`) | Not built | Not built | No backlog or supplementary code. |
 | See own backlogs and register for supplementary exams (`SUPPLEMENTARY_REGISTER`) | Not built | Not built | No endpoint or screen. |
 | Set exam patterns and grade bands (`EXAM_PATTERN_SET`) | Built | Built | Papers made of parts, with versions; grade bands. |
-| Create university exam schedules (`EXAM_SCHEDULE_UNIVERSITY`) | Built | Partly | One exam planned for many colleges. It stays a draft: there is no publish step, so families do not see it yet (being built, EXAM-4). |
+| Create university exam schedules (`EXAM_SCHEDULE_UNIVERSITY`) | Built | Built | One exam planned for many colleges. After "Publish", students and parents see the dates (UD-51). |
 | Upload external / paper marks (`MARKS_EXTERNAL_UPLOAD`) | Built | Built | CSV file per section, with a check first, then HOD and Principal. |
 | Approve or reject results (`MARKS_APPROVE_PRINCIPAL`) | Built | Built | Schools as before; colleges after the HOD. |
 | See exam schedules and marks status (`EXAM_VIEW`) | Built | Built | Read-only exam page. An HOD or department teacher sees own department and own papers. |
@@ -603,8 +608,7 @@ Reporting a community post is already built early (section 11.1).
 - [ ] PERF-1 the 500 ID card test takes about 60 seconds, right at its limit, so it passes on some runs and fails on others. Make it faster or change the limit.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
-- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. 8 of the 9 are complete; university exams need a publish step (EXAM-4). 40 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Being built, not tested yet.**
-- [ ] EXAM-4 (approved by the user, 29 Dec) four exam changes: held hall tickets checked again (NB-15, UD-48), who publishes results chosen for each college (NB-16, UD-49), standalone college without a Principal (NB-17, UD-50), and a "Publish" step for university exams (UD-51). **Being built, not tested yet.**
+- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. All 9 are complete since 30 Dec. 39 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Being built, not tested yet.**
 - [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
 - [ ] Features marked "Not built" in section 2.
 
@@ -612,15 +616,13 @@ Reporting a community post is already built early (section 11.1).
 Status on 29 December. **Confirmed** means the fault was read in the code twice. None was tried on a live system. Each fix needs approval first.
 
 **Serious**
-- [ ] NB-15 (found 29 Dec, read in the code) **A held hall ticket stays held after the student pays.** "Generate" skips students who already have a ticket (`ExaminationService.java`, `generateHallTickets`), so only the Principal can release it. Matters more once families see the status (batch 2). Proposed fix: "Generate" checks held tickets again, and never takes back a ticket already given or released. **Approved on 29 Dec (UD-48). Being built.**
-- [ ] NB-16 (found 29 Dec, read in the code) **In a university, every college publishes its own results; the Controller of Examinations never does.** The mark that says "this college is under a university" is always saved as "no" (`InstitutionService.java`, `TenantManagementService.java`) and no screen can change it. Fixing it changes who publishes, for old colleges too. **Decided on 29 Dec (UD-49): chosen for each college, College Admin until someone chooses. Being built.**
-- [ ] NB-17 (found 29 Dec, read in the code) **A standalone college without a Principal is stuck on two approvals.** Result withdrawal: Management or the Governing Body should decide (TPA-23) but do not have the right. College marks: sending is refused with "Nobody is set up as Principal". **Decided on 29 Dec (UD-50): Management, else the Governing Body Approver. Being built.**
-- [ ] NB-18 (found 29 Dec, read in the code) **In a university's colleges, students and parents never see the dates of the college's own exams.** Those exams always stay in draft (`ExaminationService.java`). **Approved on 29 Dec (UD-58): a "Publish" button for the College Admin. Being built.**
 - [ ] NB-19 (found 29 Dec, read in the code) **A substitute teacher cannot mark attendance.** The server never saves who the substitute is, and nothing writes `app.substitute_assignment` (`AttendanceService.java`). In the batch 3 plan.
 - [ ] NB-20 (found 29 Dec, read in the code) **Unpaid leave is confirmed by whoever approves the leave, and payroll never checks it.** The rule says HR confirms before payroll (LV-10). `StaffLeaveApprovalOutcomeHandler.java`, `StaffLeaveReadService.java`. In the batch 3 plan.
 - [ ] NB-21 (found 29 Dec, read in the code) **Staff leave always treats Saturday and Sunday as off**, even in a school that works on Saturday (`StaffLeaveService.java`, `workingDays`). In the batch 3 plan.
 - [ ] NB-22 (found 29 Dec, read in the code) **A new attendance minimum with a future date switches off today's minimum at once** (`AttendanceService.java`, `updateThreshold`). No screen uses it yet. In the batch 3 plan.
 - [ ] NB-23 (found 29 Dec, read in the code) **A student with no attendance taken yet shows 0%**, and registers not yet submitted are counted (SQL 114, `v_attendance_percentage`). In the batch 3 plan.
+- [ ] NB-24 (found 30 Dec, read in the code) **A result withdrawal can get stuck.** The approver is chosen by role, not by person. If the College Admin who asks is also the only Principal or Management person, nobody can decide it (`ResultPublicationService.java`). Not approved yet.
+- [ ] NB-25 (found 30 Dec, read in the code) **A college code in capital letters shows wrongly on the detail page**, for example "NBC" shows as "Nbc" (`DetailPageFrame.tsx`). Small. Not approved yet.
 - [ ] NB-10 old library fines already marked paid at the library may still show as unpaid on the student's fee account. Needs a decision on old records.
 - [ ] DASH-8 Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
 - [ ] AUTH-C01 (confirmed) changing a password does not end the user's other sessions. `AuthService.java`, `changeTenantPassword`.
@@ -686,13 +688,13 @@ Moved here from the old problem lists and test logs. 60 of 86 points there are f
 
 ## 4. Built, needs a live check or retest
 
-**Do this first:** run `.\dev-up.ps1`. It applies the waiting database changes (167 to 172 and any earlier ones) and restarts the backend.
+**Do this first:** run `.\dev-up.ps1`. It applies the waiting database changes (167 to 173 and any earlier ones) and restarts the backend.
 Never build `api/` while the backend runs from the same folder. That caused the TC-30 timetable error.
 
 ### 4.1 Live checks by the team
 - [ ] NB-1 (fixed 29 Dec) tenant settings: open one school, make the next one fail to load. Save must stay off, with "Try again".
 - [ ] NB-2 (fixed 29 Dec) Data Protection window: switch schools. No request of the first school may show.
-- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 to 172). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
+- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 to 173). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
 - [ ] LEDGER-1 (fixed 29 Dec) give fees to a student: the fee ledger shows the charges. Give them again: nothing is added. In a locked month the whole step is refused with a message. Old students' balances stay too low, because old records are not changed (UD-41).
 - [ ] Hall tickets (UD-42, 29 Dec): a student with an overdue fee gets no ticket. A student whose next instalment is not yet due gets one. **In practice overdue fees now hold tickets; before, they never did.**
 - [ ] NB-8 (fixed 29 Dec) return a late book: it always works. The fine goes to the fee account, or stays in the library with the reason.
@@ -708,7 +710,11 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] College marks (29 Dec, SQL 172, COL-S3, UD-47): a teacher sends a paper. The HOD of that department approves, then the Principal, then it can be published. Another department's HOD does not see it. Send one back and check the reason shows. School marks work as before.
 - [ ] Outside marks (29 Dec): the Examination Clerk picks a section, downloads the template, checks the file, then uploads. Try a wrong student code and AB for absent. The file itself is not kept or virus-scanned; only its name and the marks are saved.
 - [ ] Exam rules and patterns (29 Dec): make a rule active, make a pattern with Theory and Practical, use it on a paper, enter marks by part. The total adds up by itself.
-- [ ] University exams (29 Dec): the Controller plans one exam for two colleges. A college cannot change it.
+- [ ] University exams (29 Dec, publish added 30 Dec, UD-51): the Controller plans one exam for two colleges. A college cannot change it. Before "Publish" no student sees it. After it, students and parents of both colleges see the dates, and it is locked.
+- [ ] NB-15 (fixed 30 Dec, UD-48) a held hall ticket: clear the fee, click Generate again, the ticket is released. A ticket already given stays given.
+- [ ] NB-16 (fixed 30 Dec, SQL 173, UD-49) open a college of a university, choose who publishes results. With the Controller chosen, the College Admin is refused, and the other way round. The choice is refused when nobody is Controller.
+- [ ] NB-17 (fixed 30 Dec, SQL 173, UD-50) standalone college without a Principal: Management decides college marks and a result withdrawal. With no Management person, the Governing Body Approver decides. With a Principal nothing changes.
+- [ ] NB-18 (fixed 30 Dec, UD-58) a university's college: the College Admin publishes its own exam, then students and parents see the dates. The Examination Clerk cannot publish. A published exam cannot be changed or taken back.
 - [ ] Exams page read-only (29 Dec): an HOD and a department teacher open Exams. They see their own department's papers and no edit buttons.
 - [ ] Hall ticket status (29 Dec): the student and the parent see ready, held (with the reason) or not made.
 - [ ] Results analysis (29 Dec): a teacher sees only own subjects and classes; the Principal sees all.
@@ -782,6 +788,8 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] **Study material rights:** School Admin and College Admin have no study material right. Management can see the list but not open the files. An HOD can only list subject groups. This may conflict with "top post holds all authority". Give them the rights, or keep it so?
 - [ ] **Homework compliance:** it counts only work handed in online, so a school that marks homework by hand shows 0%. Count the teacher's marks too?
 - [ ] **University exams:** may college staff choose the invigilators?
+- [ ] **Undo publish for exam dates** (asked 30 Dec): today nobody can change or take back published dates. Add an undo for the person who may publish, only until the first hall ticket or mark?
+- [ ] **NB-24 and NB-25** (asked 30 Dec): fix both after batch 3?
 - [ ] **Passing a paper with parts:** pass on the total only (today), or in each part too?
 - [ ] **Vice Chancellor and exam rules:** the authority list gives this right, but it is not given yet. Give it?
 - [ ] **Late cutoff:** is a person arriving exactly at the cutoff present or late? The code says present (`StaffAttendanceEndOfDayJob.java:205`). Confirm that is what you want.

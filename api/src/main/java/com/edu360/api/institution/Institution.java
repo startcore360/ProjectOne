@@ -26,6 +26,9 @@ import lombok.Setter;
 @Builder
 public class Institution {
 
+    public static final String PUBLISHER_COLLEGE_ADMIN = "COLLEGE_ADMIN";
+    public static final String PUBLISHER_CONTROLLER = "CONTROLLER";
+
     @EmbeddedId
     private InstitutionId id;
 
@@ -49,6 +52,11 @@ public class Institution {
     @Column(name = "under_university", nullable = false)
     @Builder.Default
     private boolean underUniversity = false;
+
+    /** Who publishes a college's results: {@link #PUBLISHER_COLLEGE_ADMIN} or {@link #PUBLISHER_CONTROLLER} (NB-16, sql/173). */
+    @Column(name = "result_publisher", nullable = false)
+    @Builder.Default
+    private String resultPublisher = PUBLISHER_COLLEGE_ADMIN;
 
     @Column(name = "address_line")
     private String addressLine;

@@ -2,6 +2,10 @@ package com.edu360.api.academic;
 
 import com.edu360.api.approval.ApprovalInboxService;
 import com.edu360.api.approval.ApprovalNotifier;
+import com.edu360.api.approval.StandaloneCollegeApprovalChain;
+import com.edu360.api.approval.StandaloneSchoolApprovalChain.Holders;
+import com.edu360.api.approval.StandaloneSchoolApprovalChain.Kind;
+import com.edu360.api.approval.StandaloneSchoolApprovals;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
@@ -12,6 +16,7 @@ import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.ScopeType;
 import com.edu360.api.selfservice.InAppNotifier;
+import com.edu360.api.tenant.StandaloneCollegePolicy;
 import com.edu360.api.tenant.TenantContext;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -28,7 +33,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * WHAT: the college marks approval chain (UD-47, D1 Part II §7.1, AP-04): Faculty sends a paper, the Head of
- * Department approves it, then the Principal (College). One request per section, process MARKS_COLLEGE. Outside marks
+ * Department approves it, then the Principal (College), or in a standalone college with no active Principal the next
+ * post of its ladder: Management, else the Governing Body Approver (NB-17). One request per section, process MARKS_COLLEGE. Outside marks
  * uploaded by the Examination Clerk (MARKS_EXTERNAL, EX-01) use the same two steps.
  *
  * HOW: the department is the one that owns the paper: semester -> program year -> program -> department. The HOD step
@@ -48,11 +54,14 @@ public class CollegeMarksSubmissionService {
     static final String SKIP_NO_HOD = "This department has no Head of Department, so the Head of Department step is skipped.";
     static final String SKIP_SAME_PERSON =
             "The Head of Department is also the only Principal, so the Head of Department step is skipped.";
+    static final String SKIP_SAME_PERSON_NO_PRINCIPAL =
+            "The Head of Department is also the only person who can give the final approval, so the Head of Department step is skipped.";
 
     private final JdbcTemplate jdbc;
     private final PermissionEvaluatorService permissions;
     private ApprovalNotifier approvalNotifier;
     private InAppNotifier inAppNotifier;
+    private StandaloneCollegePolicy standaloneCollege;
 
     public CollegeMarksSubmissionService(JdbcTemplate jdbc, PermissionEvaluatorService permissions) {
         this.jdbc = jdbc;
@@ -64,6 +73,9 @@ public class CollegeMarksSubmissionService {
 
     @Autowired(required = false)
     public void setInAppNotifier(InAppNotifier inAppNotifier) { this.inAppNotifier = inAppNotifier; }
+
+    @Autowired(required = false)
+    public void setStandaloneCollegePolicy(StandaloneCollegePolicy policy) { this.standaloneCollege = policy; }
 
     /** One college exam paper and the department that owns it. */
     record Paper(UUID scheduleId, UUID institutionId, String institutionType, UUID offeringId, UUID semesterId,
@@ -221,7 +233,7 @@ public class CollegeMarksSubmissionService {
                 problems.add(label + ": the outside marks were sent back. The Examination Clerk must upload them again, or enter every mark here first");
             } else {
                 create(tenantId, paper, section, me, role, chain, ApprovalInboxService.COLLEGE_MARKS_PROCESS, null);
-                sent.add(label + (chain.skipReason() == null ? " (to the Head of Department, then the Principal)" : " (to the Principal)"));
+                sent.add(label + " (" + chain.route() + ")");
             }
         }
         if (sent.isEmpty() && problems.isEmpty()) {
@@ -263,22 +275,48 @@ public class CollegeMarksSubmissionService {
                 tenantId, scheduleId);
     }
 
-    /** Who approves: the department's HODs (empty with a reason when that step is skipped), then the Principal. */
-    record Chain(List<UUID> hods, String skipReason) {}
+    /** Who approves: the department's HODs (empty with a reason when that step is skipped), then the final approver's role. */
+    record Chain(List<UUID> hods, String skipReason, String finalRole) {
+        /** "to the Head of Department, then the Principal" */
+        String route() {
+            return "to " + (skipReason == null ? roleWords(STEP_HOD) + ", then " : "") + roleWords(finalRole);
+        }
+    }
 
     Chain chain(UUID tenantId, Paper paper, UUID sender) {
-        List<UUID> principals = holders(tenantId, STEP_PRINCIPAL, paper.institutionId(), null).stream()
-                .filter(id -> !id.equals(sender)).toList();
-        if (principals.isEmpty()) {
+        String finalRole = STEP_PRINCIPAL;
+        List<UUID> principals = holders(tenantId, STEP_PRINCIPAL, paper.institutionId(), null);
+        List<UUID> deciders = without(sender, principals);
+        if (principals.isEmpty() && standaloneCollege != null && standaloneCollege.isStandaloneCollege(tenantId)) {
+            List<UUID> management = without(sender, holders(tenantId, StandaloneCollegeApprovalChain.MANAGEMENT, paper.institutionId(), null));
+            List<UUID> governingBody = without(sender, holders(tenantId, StandaloneCollegeApprovalChain.GOVERNING_BODY, paper.institutionId(), null));
+            List<String> ladder = StandaloneCollegeApprovalChain.steps(Kind.RECORDS,
+                    TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null,
+                    new Holders(false, false, !management.isEmpty(), !governingBody.isEmpty()));
+            if (ladder.isEmpty()) {
+                throw new BusinessRuleViolationException("NO_APPROVER_AVAILABLE",
+                        "Nobody is set up to approve these marks yet. Ask the Admin to add a Principal or a Management person, then try again.");
+            }
+            finalRole = ladder.get(0);
+            deciders = StandaloneCollegeApprovalChain.MANAGEMENT.equals(finalRole) ? management : governingBody;
+        }
+        if (deciders.isEmpty()) {
             throw new BusinessRuleViolationException("NO_APPROVER_AVAILABLE",
                     "Nobody is set up as Principal to approve marks yet. Ask the Admin to add a Principal, then try again.");
         }
         List<UUID> hods = paper.departmentId() == null ? List.of()
                 : holders(tenantId, STEP_HOD, paper.institutionId(), paper.departmentId());
-        if (hods.isEmpty()) return new Chain(List.of(), SKIP_NO_HOD);
-        if (hods.contains(sender)) return new Chain(List.of(), SKIP_SENT_BY_HOD);
-        if (hods.size() == 1 && hods.equals(principals)) return new Chain(List.of(), SKIP_SAME_PERSON);
-        return new Chain(hods, null);
+        if (hods.isEmpty()) return new Chain(List.of(), SKIP_NO_HOD, finalRole);
+        if (hods.contains(sender)) return new Chain(List.of(), SKIP_SENT_BY_HOD, finalRole);
+        if (hods.size() == 1 && hods.equals(deciders)) {
+            return new Chain(List.of(), STEP_PRINCIPAL.equals(finalRole) ? SKIP_SAME_PERSON : SKIP_SAME_PERSON_NO_PRINCIPAL, finalRole);
+        }
+        return new Chain(hods, null, finalRole);
+    }
+
+    /** Nobody approves marks they sent. */
+    private static List<UUID> without(UUID sender, List<UUID> people) {
+        return people.stream().filter(id -> !id.equals(sender)).toList();
     }
 
     /** Active holders of a role: of one department, or of the whole institution (or tenant) when department is null. */
@@ -319,7 +357,7 @@ public class CollegeMarksSubmissionService {
                 INSERT INTO app.approval_step (tenant_id,approval_step_id,approval_request_id,step_no,approver_role_code,
                   decision,created_at,created_by,updated_at,updated_by,row_version)
                 VALUES (?,?,?,2,?,'PENDING',?,?,?,?,1)
-                """, tenantId, UUID.randomUUID(), requestId, STEP_PRINCIPAL, now, sender, now, sender);
+                """, tenantId, UUID.randomUUID(), requestId, chain.finalRole(), now, sender, now, sender);
         jdbc.update("""
                 INSERT INTO app.exam_paper_submission (tenant_id,exam_paper_submission_id,institution_id,exam_schedule_id,
                   section_id,approval_request_id,submitted_by_user_id,status,source,source_file_name,
@@ -329,7 +367,7 @@ public class CollegeMarksSubmissionService {
                 sourceFile == null ? "TEACHER" : "EXTERNAL", sourceFile, now, sender, now, sender);
         if (skipHod) {
             if (approvalNotifier != null) {
-                approvalNotifier.notifyApprovers(tenantId, paper.institutionId(), STEP_PRINCIPAL, requestId, process, 2, sender);
+                approvalNotifier.notifyApprovers(tenantId, paper.institutionId(), chain.finalRole(), requestId, process, 2, sender);
             }
         } else if (inAppNotifier != null) {
             String what = paper.subject() + " marks for " + paper.label(section.name()) + " (" + paper.cycle() + ")";
@@ -341,7 +379,7 @@ public class CollegeMarksSubmissionService {
         }
     }
 
-    /** UD-47: new college marks go to the HOD and the Principal, so the old first step to an examiner is closed. */
+    /** UD-47: new college marks go to the HOD and the final approver, so the old first step to an examiner is closed. */
     @Transactional(readOnly = true)
     public void requireOldPathAllowed(UUID tenantId, UUID markId) {
         Integer college = jdbc.queryForObject("""
@@ -353,7 +391,7 @@ public class CollegeMarksSubmissionService {
                 """, Integer.class, tenantId, markId);
         if (college != null && college > 0) {
             throw new BusinessRuleViolationException("MARKS_APPROVE_IN_APPROVALS",
-                    "College marks are now approved paper by paper. Send the paper for approval. It goes to the Head of Department, then the Principal.");
+                    "College marks are now approved paper by paper. Send the paper for approval. It goes to the Head of Department, then the Principal or the person who approves when there is no Principal.");
         }
     }
 
@@ -378,10 +416,6 @@ public class CollegeMarksSubmissionService {
     }
 
     static String roleWords(String role) {
-        return switch (role == null ? "" : role) {
-            case STEP_HOD -> "the Head of Department";
-            case STEP_PRINCIPAL -> "the Principal";
-            default -> "an approver";
-        };
+        return STEP_HOD.equals(role) ? "the Head of Department" : StandaloneSchoolApprovals.roleWords(role);
     }
 }

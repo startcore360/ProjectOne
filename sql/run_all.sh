@@ -297,6 +297,8 @@ run edu360_v4_test 170_v41_learning_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/170t_tests_learning_features.sql" > /dev/null
 run edu360_v4_test 172_v41_exam_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/172t_tests_exam_features.sql" > /dev/null
+run edu360_v4_test 173_v41_result_publisher.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/173t_tests_result_publisher.sql" > /dev/null
 run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -616,6 +618,15 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 172 rollback | '||CASE WHEN to_
 run edu360_v4_ref 172_v41_exam_features.sql > /dev/null
 run edu360_v4_ref 172_v41_exam_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/172t_tests_exam_features.sql" > /dev/null
+# 20 was applied again above and put the older payroll lock back; 163 restores its own version, as on a real upgrade.
+run edu360_v4_ref 163_v41_standalone_college_hierarchy.sql > /dev/null
+# 173 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 173_v41_result_publisher.sql > /dev/null
+run edu360_v4_ref 173r_v41_result_publisher_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 173 rollback | '||CASE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'institution' AND column_name = 'result_publisher') AND pg_get_functiondef('app.fn_publish_gate()'::regprocedure) LIKE '%under_university%' AND NOT EXISTS (SELECT 1 FROM app.fn_standalone_college_grants() WHERE action_code = 'MARKS_APPROVE_PRINCIPAL') THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 173_v41_result_publisher.sql > /dev/null
+run edu360_v4_ref 173_v41_result_publisher.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/173t_tests_result_publisher.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling

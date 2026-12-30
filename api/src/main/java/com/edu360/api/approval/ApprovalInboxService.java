@@ -61,7 +61,7 @@ import com.edu360.api.tenant.TenantContext;
 public class ApprovalInboxService {
     /** D1 Part II §7 / AP-15: school marks, Class Teacher review then School Principal (migration 156). */
     public static final String SCHOOL_MARKS_PROCESS = "MARKS_SCHOOL";
-    /** UD-47: college marks and outside marks, Head of Department then Principal (College). */
+    /** UD-47: college marks and outside marks, Head of Department then Principal (College), or its stand-in post (NB-17). */
     public static final String COLLEGE_MARKS_PROCESS = "MARKS_COLLEGE";
     public static final String EXTERNAL_MARKS_PROCESS = "MARKS_EXTERNAL";
 
@@ -569,7 +569,7 @@ public class ApprovalInboxService {
 
     /**
      * Student leave and college marks, every tenant type: the next approver (the named mentor / HOD / class teacher, or the
-     * Principal role) when it moves on, the student or parent who applied when it is decided.
+     * final approver's role) when it moves on, the student or parent who applied when it is decided.
      */
     private void notifyStudentLeave(UUID tenantId, ApprovalRequest request, String outcome, UUID decidedBy, String remark) {
         if (approvalNotifier == null) {
@@ -682,9 +682,14 @@ public class ApprovalInboxService {
                     ? "MARKS_REVIEW_CLASS_TEACHER" : "MARKS_APPROVE_PRINCIPAL";
         }
         if (step != null && isCollegeMarks(request)) {
-            // UD-47: step 1 the Head of Department, step 2 the Principal; an unknown step role denies (null).
+            // UD-47: step 1 the Head of Department, step 2 the Principal. NB-17: Management or the Governing Body Approver
+            // takes step 2 in a standalone college with no Principal (only there do they hold the action, sql/173).
+            // An unknown step role denies (null).
             if ("HEAD_OF_DEPARTMENT".equalsIgnoreCase(step.getApproverRoleCode())) return "MARKS_APPROVE_HOD";
-            return "PRINCIPAL_COLLEGE".equalsIgnoreCase(step.getApproverRoleCode()) ? "MARKS_APPROVE_PRINCIPAL" : null;
+            return "PRINCIPAL_COLLEGE".equalsIgnoreCase(step.getApproverRoleCode())
+                    || StandaloneCollegeApprovalChain.MANAGEMENT.equalsIgnoreCase(step.getApproverRoleCode())
+                    || StandaloneCollegeApprovalChain.GOVERNING_BODY.equalsIgnoreCase(step.getApproverRoleCode())
+                    ? "MARKS_APPROVE_PRINCIPAL" : null;
         }
         if (request != null && step != null
                 && com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) {

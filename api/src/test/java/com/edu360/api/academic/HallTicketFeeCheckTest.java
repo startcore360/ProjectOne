@@ -48,7 +48,6 @@ class HallTicketFeeCheckTest {
                 .thenReturn(Map.of("attendance_check_enabled", false, "fee_check_enabled", true));
         when(jdbc.queryForList(contains("FROM app.student_enrollment"), any(Object[].class)))
                 .thenReturn(List.of(Map.of("student_profile_id", UUID.randomUUID(), "student_code", "S-1")));
-        when(jdbc.queryForObject(contains("FROM app.hall_ticket"), eq(Boolean.class), any(Object[].class))).thenReturn(false);
     }
 
     private org.mockito.stubbing.OngoingStubbing<Boolean> overdue() {
@@ -60,6 +59,40 @@ class HallTicketFeeCheckTest {
         ArgumentCaptor<Object[]> values = ArgumentCaptor.forClass(Object[].class);
         verify(jdbc).update(contains("INSERT INTO app.hall_ticket"), values.capture());
         return List.of(values.getValue()[5], values.getValue()[6]);
+    }
+
+    private Map<String, Object> generateOver(boolean eligibleAlready) {
+        UUID student = UUID.randomUUID();
+        when(jdbc.queryForList(contains("FROM app.student_enrollment"), any(Object[].class)))
+                .thenReturn(List.of(Map.of("student_profile_id", student, "student_code", "S-1")));
+        when(jdbc.queryForList(contains("FROM app.hall_ticket"), any(Object[].class)))
+                .thenReturn(List.of(Map.of("student_profile_id", student, "is_eligible", eligibleAlready)));
+        when(jdbc.update(contains("UPDATE app.hall_ticket"), any(Object[].class))).thenReturn(1);
+        return new ExaminationService(jdbc, permissions).generateHallTickets(tenant, actor, cycle);
+    }
+
+    @Test
+    void aWithheldTicketThatNowPassesIsReleased() {
+        overdue().thenReturn(false);
+        assertThat(generateOver(false)).containsEntry("released", 1).containsEntry("generated", 0).containsEntry("stillWithheld", 0);
+        verify(jdbc).update(contains("is_eligible=true,ineligible_reason='ELIGIBLE',issued_at=? WHERE tenant_id=? AND exam_cycle_id=? AND student_profile_id=? AND is_eligible=false"),
+                any(Object[].class));
+        verify(jdbc, never()).update(contains("INSERT INTO app.hall_ticket"), any(Object[].class));
+    }
+
+    @Test
+    void aWithheldTicketThatStillFailsOnlyGetsTheNewReason() {
+        overdue().thenReturn(true);
+        assertThat(generateOver(false)).containsEntry("released", 0).containsEntry("stillWithheld", 1);
+        ArgumentCaptor<Object[]> values = ArgumentCaptor.forClass(Object[].class);
+        verify(jdbc).update(contains("SET ineligible_reason=?"), values.capture());
+        assertThat(values.getValue()[0]).isEqualTo("FEE_DUES");
+    }
+
+    @Test
+    void anEligibleTicketIsNeverTouched() {
+        assertThat(generateOver(true)).containsEntry("released", 0).containsEntry("generated", 0);
+        verify(jdbc, never()).update(anyString(), any(Object[].class));
     }
 
     @Test

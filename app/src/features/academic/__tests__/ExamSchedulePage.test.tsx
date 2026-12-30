@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, within, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../../../services/axios";
@@ -7,16 +7,18 @@ vi.mock("../../../store/hooks", () => ({
   useAppSelector: (selector: (state: unknown) => unknown) =>
     selector({ auth: { user: { tenantId: "tenant-1" } } }),
 }));
+const confirmSpy = vi.hoisted(() => vi.fn<(request: { message: string }) => Promise<boolean>>(() => Promise.resolve(true)));
 let actions = ["EXAM_SCHEDULE_INTERNAL"];
+let activeRoleCode = "SCHOOL_ADMIN";
 vi.mock("../../profile/hooks/useTenantAccess", () => ({
-  useTenantAccess: () => ({ can: (action: string) => actions.includes(action) }),
+  useTenantAccess: () => ({ can: (action: string) => actions.includes(action), permissions: { activeRoleCode } }),
 }));
 vi.mock("../../../services/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }));
 vi.mock("../../../hooks", async (original) => ({
   ...(await original<typeof import("../../../hooks")>()),
-  useConfirm: () => ({ confirm: () => Promise.resolve(true), dialog: null }),
+  useConfirm: () => ({ confirm: confirmSpy, dialog: null }),
   useInstitutions: () => ({
     institutions: [{ institutionId: "inst-1", institutionName: "Main School", institutionType: "SCHOOL" }],
     loading: false,
@@ -73,6 +75,7 @@ describe("ExamSchedulePage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     actions = ["EXAM_SCHEDULE_INTERNAL"];
+    activeRoleCode = "SCHOOL_ADMIN";
   });
 
   it("retest 22 Dec: names the class, so the same subject in two classes is not mistaken for a duplicate", async () => {
@@ -139,10 +142,35 @@ describe("ExamSchedulePage", () => {
     expect(screen.queryByRole("button", { name: "Add paper" })).not.toBeInTheDocument();
   });
 
-  it("TPA-25: a scheduled cycle without an approval step still takes papers", async () => {
+  it("NB-18: a published timetable takes no more papers and says so", async () => {
     show([cycle({ status: "SCHEDULED" })], [paper()]);
     await open();
-    expect(await screen.findByRole("button", { name: "Add paper" })).toBeInTheDocument();
+    expect(await screen.findByText(/is published, so its timetable cannot be changed/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add paper" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish Unit Test 2" })).not.toBeInTheDocument();
+  });
+
+  it("NB-18: publishing asks first and says families will see the dates", async () => {
+    show([cycle()]);
+    vi.mocked(api.post).mockResolvedValue({ data: {} });
+    fireEvent.click(await screen.findByRole("button", { name: "Publish Unit Test 2" }));
+    expect(confirmSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringMatching(/will see the exam dates.*cannot be changed/) }),
+    );
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringMatching(/\/exams\/cycles\/cy-1\/publish$/)));
+  });
+
+  it("NB-18: the Examination Clerk gets a hint instead of Publish", async () => {
+    activeRoleCode = "EXAMINATION_CLERK";
+    show([cycle()]);
+    expect(await screen.findByText("School Admin publishes it")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish Unit Test 2" })).not.toBeInTheDocument();
+  });
+
+  it("NB-18: where timetables are approved there is no Publish", async () => {
+    show([cycle({ approval_required: true })]);
+    expect(await screen.findByRole("button", { name: "Send for approval" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Publish Unit Test 2" })).not.toBeInTheDocument();
   });
 
   const pattern = {

@@ -103,6 +103,23 @@ class CollegeMarksApprovalRoutingTest {
         assertThat(applied).containsExactly(request);
     }
 
+    /** NB-17: the stand-in posts of a standalone college use the same right; any other role on the step is denied. */
+    @Test
+    void managementAndTheGoverningBodyMayTakeTheFinalStepAndNobodyElse() {
+        for (String role : List.of("MANAGEMENT", "GOVERNING_BODY_APPROVER")) {
+            UUID person = t.staff(role, role, ScopeType.TENANT, null);
+            ApprovalRequest request = t.request("MARKS_COLLEGE", "EXAM_PAPER_SUBMISSION", UUID.randomUUID(), college, teacher, "HEAD_OF_DEPARTMENT", role);
+            assertThat(ApprovalInboxService.resolveApprovalAction(request, t.step(request, 2))).isEqualTo("MARKS_APPROVE_PRINCIPAL");
+            assertThat(decide(hod, request, 1)).isEqualTo(HttpStatus.OK);
+            assertThat(decide(person, request, 2)).isEqualTo(HttpStatus.FORBIDDEN); // the register alone gives neither post the right
+            t.w.grant(t.w.standardRole(role), "MARKS_APPROVE_PRINCIPAL"); // what sql/173 does in a standalone college
+            assertThat(waitingFor(person)).isEqualTo(1);
+            assertThat(decide(person, request, 2)).isEqualTo(HttpStatus.OK);
+        }
+        ApprovalRequest odd = t.request("MARKS_COLLEGE", "EXAM_PAPER_SUBMISSION", UUID.randomUUID(), college, teacher, "HEAD_OF_DEPARTMENT", "LIBRARIAN");
+        assertThat(ApprovalInboxService.resolveApprovalAction(odd, t.step(odd, 2))).isNull();
+    }
+
     @Test
     void nobodyApprovesMarksTheySent() {
         assertThat(decide(hod, marks("MARKS_COLLEGE", hod), 1)).isEqualTo(HttpStatus.FORBIDDEN);

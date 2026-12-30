@@ -103,7 +103,7 @@ export function ExternalMarksUploadPanel({
       const ok = await confirm({
         title: "Save these marks and send them for approval?",
         message:
-          "The marks go to the Head of Department, then to the Principal. You cannot change them while they wait." +
+          "The marks go to the Head of Department, then to the Principal (or the person who approves when there is no Principal). You cannot change them while they wait." +
           (check?.replacing
             ? ` ${check.replacing} mark${check.replacing === 1 ? "" : "s"} already entered will be replaced.`
             : ""),

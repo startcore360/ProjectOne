@@ -153,8 +153,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         }
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active publishing role.");
-        Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
-        String basis=publisherBasis(role,String.valueOf(mode.get("institution_type")),Boolean.TRUE.equals(mode.get("under_university")),Boolean.TRUE.equals(mode.get("external_university_mode")));
+        String basis=publisherBasis(role,publisher(tenantId,institutionId));
         requireExamsHeld(tenantId,examCycleId,sectionId);
 
         List<Map<String,Object>> problems=jdbc.queryForList(CYCLE_PAIRS + """
@@ -403,17 +402,14 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         if(!"PUBLISHED".equals(publication.get("status"))) throw new BusinessRuleViolationException("RESULT_NOT_PUBLISHED","Only a currently published result can be withdrawn.");
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active role before withdrawing results.");
-        Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
-        boolean college="COLLEGE".equalsIgnoreCase(String.valueOf(mode.get("institution_type")));
-        boolean underUniversity=Boolean.TRUE.equals(mode.get("under_university"));
-        boolean external=Boolean.TRUE.equals(mode.get("external_university_mode"));
-        if(college && underUniversity && !external && !"CONTROLLER_OF_EXAMINATIONS".equalsIgnoreCase(role))
-            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","For a university-affiliated college, the Controller of Examinations must withdraw results.");
-        if(college && (!underUniversity || external) && !"COLLEGE_ADMIN".equalsIgnoreCase(role))
-            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","For a standalone or external-university college, the College Admin must request withdrawal.");
-        if(!college && !"SCHOOL_PRINCIPAL".equalsIgnoreCase(role))
+        Publisher publisher=publisher(tenantId,institutionId);
+        if(publisher==Publisher.CONTROLLER && !"CONTROLLER_OF_EXAMINATIONS".equalsIgnoreCase(role))
+            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","The Controller of Examinations publishes and withdraws the results of this college. Ask them to withdraw this result.");
+        if(publisher==Publisher.COLLEGE_ADMIN && !"COLLEGE_ADMIN".equalsIgnoreCase(role))
+            throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","The College Admin publishes the results of this college and must request the withdrawal.");
+        if(publisher==Publisher.SCHOOL && !"SCHOOL_PRINCIPAL".equalsIgnoreCase(role))
             throw new BusinessRuleViolationException("WRONG_WITHDRAWER_FOR_MODE","Only the School Principal can withdraw school results.");
-        boolean requiresApproval=college && "COLLEGE_ADMIN".equalsIgnoreCase(role) && (!underUniversity || external);
+        boolean requiresApproval=publisher==Publisher.COLLEGE_ADMIN;
         UUID requestId=UUID.randomUUID(),approvalId=null;
         if(requiresApproval) {
             // "Principal" was never a role, so nobody could decide these. A standalone college uses its own ladder.
@@ -450,8 +446,7 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         if(!"WITHDRAWN".equals(old.get("status"))) throw new BusinessRuleViolationException("RESULT_REPUBLISH_REQUIRES_WITHDRAWAL","Withdraw the published result before publishing it again.");
         String role=TenantContext.currentActiveRoleCode();
         if(role==null||role.isBlank()) throw new BusinessRuleViolationException("ACTIVE_ROLE_REQUIRED","Select your active publishing role.");
-        Map<String,Object> mode=jdbc.queryForMap("SELECT institution_type,under_university,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
-        String basis=publisherBasis(role,String.valueOf(mode.get("institution_type")),Boolean.TRUE.equals(mode.get("under_university")),Boolean.TRUE.equals(mode.get("external_university_mode")));
+        String basis=publisherBasis(role,publisher(tenantId,institutionId));
         requireExamsHeld(tenantId,(UUID)old.get("exam_cycle_id"),(UUID)old.get("section_id"));
         UUID newId=UUID.randomUUID();
         try {
@@ -493,15 +488,32 @@ public class ResultPublicationService implements ApprovalOutcomeHandler {
         catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Result publication not found.");}
     }
 
-    private String publisherBasis(String role,String institutionType,boolean underUniversity,boolean external) {
-        if("SCHOOL".equalsIgnoreCase(institutionType)) {
-            if("SCHOOL_PRINCIPAL".equalsIgnoreCase(role)) return "SCHOOL_PRINCIPAL";
-            if("SCHOOL_ADMIN".equalsIgnoreCase(role)) return "SCHOOL_ADMIN";
-        } else {
-            if(underUniversity&&!external&&"CONTROLLER_OF_EXAMINATIONS".equalsIgnoreCase(role)) return "CONTROLLER";
-            if((!underUniversity||external)&&"COLLEGE_ADMIN".equalsIgnoreCase(role)) return "COLLEGE_ADMIN";
+    /** Who publishes and withdraws the results of an institution. Same rule as the database gate app.fn_publish_gate(). */
+    private enum Publisher { SCHOOL, COLLEGE_ADMIN, CONTROLLER }
+
+    /** NB-16: chosen per college (institution.result_publisher). With an external university it is always the College Admin. */
+    private Publisher publisher(UUID tenantId,UUID institutionId) {
+        Map<String,Object> row=jdbc.queryForMap("SELECT institution_type,result_publisher,external_university_mode FROM app.institution WHERE tenant_id=? AND institution_id=?",tenantId,institutionId);
+        if(!"COLLEGE".equalsIgnoreCase(String.valueOf(row.get("institution_type")))) return Publisher.SCHOOL;
+        boolean controller=com.edu360.api.institution.Institution.PUBLISHER_CONTROLLER.equals(row.get("result_publisher"))
+                && !Boolean.TRUE.equals(row.get("external_university_mode"));
+        return controller?Publisher.CONTROLLER:Publisher.COLLEGE_ADMIN;
+    }
+
+    private static String publisherBasis(String role,Publisher publisher) {
+        switch(publisher) {
+            case SCHOOL -> {
+                if("SCHOOL_PRINCIPAL".equalsIgnoreCase(role)) return "SCHOOL_PRINCIPAL";
+                if("SCHOOL_ADMIN".equalsIgnoreCase(role)) return "SCHOOL_ADMIN";
+            }
+            case COLLEGE_ADMIN -> { if("COLLEGE_ADMIN".equalsIgnoreCase(role)) return "COLLEGE_ADMIN"; }
+            case CONTROLLER -> { if("CONTROLLER_OF_EXAMINATIONS".equalsIgnoreCase(role)) return "CONTROLLER"; }
         }
-        throw new BusinessRuleViolationException("WRONG_PUBLISHER_FOR_MODE","Your active role is not the designated publisher for this institution.");
+        throw new BusinessRuleViolationException("WRONG_PUBLISHER_FOR_MODE",switch(publisher) {
+            case SCHOOL -> "Your role cannot publish these results. The School Principal or the School Admin publishes the results of this school.";
+            case COLLEGE_ADMIN -> "Your role cannot publish these results. The College Admin publishes the results of this college.";
+            case CONTROLLER -> "Your role cannot publish these results. The Controller of Examinations publishes the results of this college.";
+        });
     }
 
     private BusinessRuleViolationException publishGateMessage(DataAccessException ex) {

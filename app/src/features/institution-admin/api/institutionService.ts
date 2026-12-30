@@ -58,6 +58,9 @@ export type WeeklyOffRulePayload = {
 export type InstitutionType = "COLLEGE" | "SCHOOL";
 export type InstitutionStatus = "DRAFT" | "ACTIVE" | "BLOCKED" | "ARCHIVED";
 
+/** Who publishes the results of a college (NB-16). A school does not use it. */
+export type ResultPublisher = "COLLEGE_ADMIN" | "CONTROLLER";
+
 export type InstitutionItem = {
   tenantId: string;
   institutionId: string;
@@ -67,6 +70,7 @@ export type InstitutionItem = {
   status: InstitutionStatus;
   externalUniversityMode: boolean;
   underUniversity: boolean;
+  resultPublisher: ResultPublisher;
   addressLine?: string;
   city?: string;
   stateName?: string;
@@ -442,6 +446,20 @@ export const institutionService = {
     const res = await api.put<InstitutionItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}`,
       payload,
+      { headers: { "If-Match": `"${rowVersion}"` } },
+    );
+    return res.data;
+  },
+
+  async setResultPublisher(
+    tenantId: string,
+    institutionId: string,
+    rowVersion: number,
+    resultPublisher: ResultPublisher,
+  ): Promise<InstitutionItem> {
+    const res = await api.put<InstitutionItem>(
+      `/api/tenants/${tenantId}/institutions/${institutionId}/result-publisher`,
+      { resultPublisher },
       { headers: { "If-Match": `"${rowVersion}"` } },
     );
     return res.data;
