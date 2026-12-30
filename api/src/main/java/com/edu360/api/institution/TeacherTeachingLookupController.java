@@ -45,6 +45,10 @@ public class TeacherTeachingLookupController {
     private final SubjectRepository subjectRepository;
     private final CourseOfferingRepository offeringRepository;
     private final PermissionEvaluatorService permissions;
+    private com.edu360.api.academic.service.SubstituteCovers covers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCovers(com.edu360.api.academic.service.SubstituteCovers covers) { this.covers = covers; }
 
     public TeacherTeachingLookupController(TeacherSectionAccess access, JdbcTemplate jdbc,
             SectionRepository sectionRepository, SchoolClassRepository classRepository,
@@ -69,7 +73,9 @@ public class TeacherTeachingLookupController {
         if (!access.isRestricted()) throw new UnauthorizedException("This list is for teachers. Use the academic structure screens instead.");
 
         UUID user = p.userAccountId();
-        Set<UUID> sectionIds = access.listableSections(tenantId, user);
+        Set<UUID> sectionIds = new HashSet<>(access.listableSections(tenantId, user));
+        // A substitute also needs the class in the attendance picker (UD-55); the attendance service checks the dates.
+        if (covers != null) sectionIds.addAll(covers.recentSections(tenantId, user));
         List<Section> sections = sectionRepository.findByTenantIdAndInstitutionId(tenantId, institutionId).stream()
                 .filter(s -> sectionIds.contains(s.getSectionId())).toList();
 

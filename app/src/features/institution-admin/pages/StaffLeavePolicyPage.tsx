@@ -18,6 +18,7 @@ import {
   SkeletonTable,
   TextField,
 } from "../../../design-system/components";
+import LeaveDayRulePanel from "../components/LeaveDayRulePanel";
 import {
   staffLeavePolicyService,
   type CarryForwardPreview,
@@ -684,6 +685,9 @@ export default function StaffLeavePolicyPage() {
                 ))}
               </DataTable>
             </Panel>
+          )}
+          {!loading && !denied && tenantId && institutionId && (
+            <LeaveDayRulePanel tenantId={tenantId} institutionId={institutionId} />
           )}
         </>
       )}

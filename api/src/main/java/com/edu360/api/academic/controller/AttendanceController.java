@@ -6,7 +6,7 @@ import com.edu360.api.config.TenantPrincipal;import com.edu360.api.exception.Res
 import jakarta.validation.Valid;import jakarta.validation.constraints.*;import lombok.RequiredArgsConstructor;
 @RestController @RequestMapping({"/api/tenants/{tenantId}/attendance","/v1/tenants/{tenantId}/attendance","/api/tenants/{tenantId}/academic/attendance","/v1/tenants/{tenantId}/academic/attendance"}) @RequiredArgsConstructor
 public class AttendanceController{
- private final AttendanceService service;
+ private final AttendanceService service;private final com.edu360.api.academic.service.AttendanceRulesService rules;
  @PostMapping("/sessions") public ResponseEntity<Map<String,Object>> create(@PathVariable UUID tenantId,@Valid @RequestBody SessionRequest body,Authentication auth){
   Map<String,Object> result=service.createSession(tenantId,principal(auth,tenantId),body.institutionId(),body.sectionId(),body.subjectGroupId(),body.timetableSlotId(),body.subjectAllocationId(),body.attendanceDate(),body.sessionKind(),body.notHeld(),body.toAttendanceItems());
   return ResponseEntity.status(HttpStatus.CREATED).body(result);
@@ -32,7 +32,7 @@ public class AttendanceController{
   return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=attendance-shortage.csv").contentType(MediaType.parseMediaType("text/csv; charset=UTF-8")).body(csv);
  }
  @GetMapping("/thresholds") public Map<String,Object> getThreshold(@PathVariable UUID tenantId,@RequestParam UUID institutionId,@RequestParam(required=false) UUID departmentId,Authentication auth){return service.threshold(tenantId,principal(auth,tenantId),institutionId,departmentId);}
- @PutMapping("/thresholds") public Map<String,Object> threshold(@PathVariable UUID tenantId,@Valid @RequestBody ThresholdRequest body,Authentication auth){return service.updateThreshold(tenantId,principal(auth,tenantId),body.institutionId(),body.departmentId(),body.minimumAttendancePercentage(),body.effectiveFrom());}
+ @PutMapping("/thresholds") public Map<String,Object> threshold(@PathVariable UUID tenantId,@Valid @RequestBody ThresholdRequest body,Authentication auth){return rules.setMinimum(tenantId,principal(auth,tenantId),body.institutionId(),body.departmentId(),body.minimumAttendancePercentage(),body.effectiveFrom());}
  public record EntriesRequest(@NotNull UUID institutionId,@NotNull UUID attendanceSessionId,@NotEmpty List<@Valid EntryRequest> entries){}
  public record SessionRequest(@NotNull UUID institutionId,UUID sectionId,UUID subjectGroupId,UUID timetableSlotId,UUID subjectAllocationId,@NotNull LocalDate attendanceDate,
   @NotBlank @Pattern(regexp="DAILY|PERIOD|SCHOOL_FIRST_HALF|SCHOOL_SECOND_HALF") String sessionKind,boolean notHeld,List<@Valid EntryRequest> entries){

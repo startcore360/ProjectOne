@@ -57,6 +57,7 @@ public class PayrollRunApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             throw new BusinessRuleViolationException("PAYROLL_OWN_SALARY_APPROVAL",
                     "You cannot approve a payroll month that includes your own pay. Ask a second authorised approver.");
         }
+        if (approved) UnpaidLeaveGate.requireConfirmed(jdbc, tenantId, run.id(), "approve the payroll");
         jdbc.update("""
                 INSERT INTO app.payroll_run_decision
                   (tenant_id,payroll_run_decision_id,institution_id,payroll_run_id,

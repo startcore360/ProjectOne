@@ -81,10 +81,12 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Mentors", to: "/admin/setup/mentor", icon: "edit", important: false, group: GROUP.classes, anyOf: A.mentorAssignment }),
   T({ label: "Timetable", to: "/academic/timetable", icon: "calendar", important: true, group: GROUP.classes, anyOf: A.timetable }),
   T({ label: "Attendance", to: "/academic/attendance", icon: "check-circle", important: true, group: GROUP.classes, anyOf: A.attendance }),
+  T({ label: "Student leave", to: "/academic/student-leave", icon: "calendar", important: false, group: GROUP.classes, anyOf: A.studentLeave }),
   T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.classes, anyOf: A.staffCheckInReview }),
   T({ label: "Assignments", to: "/academic/assignments", icon: "book", important: false, group: GROUP.classes, anyOf: A.assignments }),
   T({ label: "Study material", to: "/academic/study-material", icon: "file-text", important: false, group: GROUP.classes, anyOf: A.studyMaterial }),
   T({ label: "Syllabus", to: "/academic/syllabus", icon: "book", important: false, group: GROUP.classes, anyOf: A.syllabus }),
+  T({ label: "Students at risk", to: "/academic/risk", icon: "alert", important: false, group: GROUP.classes, anyOf: A.studentsAtRisk }),
 
   // exams
   T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.exams, anyOf: A.exams }),
@@ -109,6 +111,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Fee invoices", to: "/finance/invoices", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.feeInvoices }),
   T({ label: "Pay fees", to: "/finance/payments", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feePayments }),
   T({ label: "Salary & payroll", to: "/admin/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
+  T({ label: "Unpaid leave", to: "/admin/unpaid-leave", icon: "calendar", important: false, group: GROUP.finance, anyOf: ["LOSS_OF_PAY_CONFIRM"] }),
 
   // documents
   T({ label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.documents, anyOf: A.certificates }),
@@ -128,7 +131,9 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.setup }),
   T({ label: "Leave policy", to: "/admin/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
   T({ label: "Student login", to: "/admin/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
+  T({ label: "Attendance rules", to: "/admin/setup/attendance-rules", icon: "check-circle", important: false, group: GROUP.setup, anyOf: ["ATTENDANCE_RULES_SET"] }),
   T({ label: "Term lock", to: "/admin/setup/term-lock", icon: "lock", important: false, group: GROUP.setup, anyOf: A.termLock }),
+  T({ label: "Risk limits", to: "/admin/setup/risk-limits", icon: "alert", important: false, group: GROUP.setup, anyOf: A.riskLimits }),
   T({ label: "Check-in location", to: "/admin/setup/check-in-location", icon: "building", important: false, group: GROUP.setup, anyOf: A.staffCheckInLocation }),
 
   // governance
@@ -179,6 +184,7 @@ export const studentNavigation: NavItem[] = [
   { label: "Study material", to: "/student/portal?view=materials", icon: "file-text", important: false, group: GROUP.none, anyOf: ["STUDY_MATERIAL_VIEW"] },
   { label: "Syllabus", to: "/student/portal?view=syllabus", icon: "book", important: false, group: GROUP.none, anyOf: ["SYLLABUS_VIEW"] },
   { label: "Results", to: "/student/portal?view=results", icon: "chart", important: true, group: GROUP.none, anyOf: ["RESULT_VIEW_OWN"] },
+  { label: "Support", to: "/student/portal?view=support", icon: "help", important: false, group: GROUP.none, anyOf: ["RISK_VIEW_OWN"] },
   { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: true, group: GROUP.none },
   { label: "Leave requests", to: STUDENT_LEAVE_PATH, icon: "calendar", important: false, group: GROUP.none, anyOf: ["STUDENT_LEAVE_APPLY"] },
 ];
@@ -193,6 +199,7 @@ export const guardianNavigation: NavItem[] = [
   { label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.yourChild },
   { label: "Attendance", to: "/guardian/portal?view=attendance", icon: "check-circle", important: true, group: GROUP.yourChild, anyOf: ["ATTENDANCE_VIEW_OWN"] },
   { label: "Results", to: "/guardian/portal?view=results", icon: "chart", important: true, group: GROUP.yourChild, anyOf: ["RESULT_VIEW_OWN"] },
+  { label: "Support", to: "/guardian/portal?view=support", icon: "help", important: false, group: GROUP.yourChild, anyOf: ["RISK_VIEW_OWN"] },
   { label: "Fees & receipts", to: "/guardian/portal?view=fees", icon: "wallet", important: true, group: GROUP.yourChild, anyOf: ["FEE_VIEW_OWN"] },
   { label: "Homework", to: "/guardian/portal?view=homework", icon: "book", important: true, group: GROUP.yourChild, anyOf: ["ASSIGNMENT_VIEW_OWN"] },
   { label: "Study material", to: "/guardian/portal?view=materials", icon: "file-text", important: false, group: GROUP.yourChild, anyOf: ["STUDY_MATERIAL_VIEW"] },

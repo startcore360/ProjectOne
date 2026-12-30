@@ -93,11 +93,11 @@ public class StudentLeaveService {
                 .toList();
     }
 
-    private static final String SECTION_LABEL = """
+    static final String SECTION_LABEL = """
             COALESCE(sc.class_name || '-' || sec.section_name,
                      NULLIF(concat_ws(' · ', pr.program_name, sm.label, sec.section_name), ''), 'Section')""";
 
-    private static final String SECTION_JOINS = """
+    static final String SECTION_JOINS = """
               LEFT JOIN app.section sec ON sec.tenant_id=e.tenant_id AND sec.section_id=e.section_id
               LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.class_id=sec.class_id
               LEFT JOIN app.semester sm ON sm.tenant_id=sec.tenant_id AND sm.semester_id=sec.semester_id
@@ -308,11 +308,13 @@ public class StudentLeaveService {
                     "The attached document did not pass the safety check. Upload another file.", "documentFileId");
         }
         Boolean used = jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM app.leave_request WHERE tenant_id=? AND document_file_id=?)",
-                Boolean.class, tenantId, fileId);
+                """
+                SELECT EXISTS (SELECT 1 FROM app.leave_request WHERE tenant_id=? AND document_file_id=?)
+                    OR EXISTS (SELECT 1 FROM app.attendance_medical_exemption WHERE tenant_id=? AND document_ref=?)
+                """, Boolean.class, tenantId, fileId, tenantId, fileId);
         if (Boolean.TRUE.equals(used)) {
             throw new BusinessRuleViolationException("LEAVE_DOCUMENT_ALREADY_ATTACHED",
-                    "This document is already attached to another leave request. Upload a new copy.", "documentFileId");
+                    "This document is already used for another request. Upload a new copy.", "documentFileId");
         }
     }
 

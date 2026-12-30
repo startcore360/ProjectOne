@@ -120,7 +120,7 @@ export default function AttendanceShortagePage() {
     <div className="app-page">
       <PageHeader
         title="Attendance shortage list"
-        description="Find students below their institution or department attendance threshold. The default threshold is 75%; configured class/program policies are applied automatically."
+        description="Find students below their institution or department attendance threshold. The minimum is set under Attendance rules. Students with no attendance yet are not listed."
       />
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="info">{message}</Notice>}

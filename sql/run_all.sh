@@ -299,6 +299,12 @@ run edu360_v4_test 172_v41_exam_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/172t_tests_exam_features.sql" > /dev/null
 run edu360_v4_test 173_v41_result_publisher.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/173t_tests_result_publisher.sql" > /dev/null
+run edu360_v4_test 174_v41_leave_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/174t_tests_leave_features.sql" > /dev/null
+run edu360_v4_test 175_v41_attendance_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/175t_tests_attendance_features.sql" > /dev/null
+run edu360_v4_test 176_v41_risk_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/176t_tests_risk_features.sql" > /dev/null
 run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -627,6 +633,27 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 173 rollback | '||CASE WHEN NOT
 run edu360_v4_ref 173_v41_result_publisher.sql > /dev/null
 run edu360_v4_ref 173_v41_result_publisher.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/173t_tests_result_publisher.sql" > /dev/null
+# 174 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 174_v41_leave_features.sql > /dev/null
+run edu360_v4_ref 174r_v41_leave_features_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 174 rollback | '||CASE WHEN to_regclass('app.staff_leave_rule') IS NULL AND to_regprocedure('app.fn_student_leave_undo_attendance(uuid,uuid,uuid)') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'leave_request' AND column_name IN ('loss_of_pay_confirm_required','cancel_reason')) THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 174_v41_leave_features.sql > /dev/null
+run edu360_v4_ref 174_v41_leave_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/174t_tests_leave_features.sql" > /dev/null
+# 175 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 175_v41_attendance_features.sql > /dev/null
+run edu360_v4_ref 175r_v41_attendance_features_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 175 rollback | '||CASE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'substitute_assignment' AND column_name IN ('section_id','ended_at','ended_by')) AND to_regclass('app.uq_attendance_threshold_scope_active') IS NOT NULL AND pg_get_viewdef('app.v_attendance_percentage'::regclass) NOT LIKE '%submitted_at%' THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 175_v41_attendance_features.sql > /dev/null
+run edu360_v4_ref 175_v41_attendance_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/175t_tests_attendance_features.sql" > /dev/null
+# 176 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
+run edu360_v4_ref 176r_v41_risk_features_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 176 rollback | '||CASE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name IN ('risk_flag','risk_remark') AND column_name IN ('absent_days_in_row','low_mark_subjects','level_alerted_at','shared_with_family')) AND NOT EXISTS (SELECT 1 FROM ref.notification_template WHERE trigger_code = 'RISK_LEVEL_CHANGED') THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
+run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/176t_tests_risk_features.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling

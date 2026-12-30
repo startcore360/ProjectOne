@@ -10,6 +10,7 @@ import { useConfirm, useInstitutions } from "../../../hooks";
 import { staffService, type StaffProfile } from "../../institution-admin/api/staffService";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryTemplateComponent, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
+import { TENANT_ROUTE_ACTIONS } from "../../../routes/tenantRouteActions";
 import "./PayrollPage.css";
 import { getLocalDateString } from "../../../utils/dateUtils";
 
@@ -33,7 +34,7 @@ const humanize = (value: string) => value.replaceAll("_", " ").toLowerCase()
 
 export default function PayrollPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const { can, loading: permissionsLoading } = useTenantAccess();
+  const { can, canAny, loading: permissionsLoading } = useTenantAccess();
   const activeRoleCode = useAppSelector((state) => state.tenantPermissions.current?.activeRoleCode);
   const isOwnerPost = ["MANAGEMENT", "UNIVERSITY_ADMIN", "SCHOOL_ADMIN", "COLLEGE_ADMIN"].includes(activeRoleCode ?? "");
   const canManageStructure = can("SALARY_STRUCTURE_EDIT") || (isOwnerPost && can("STAFF_RECORD_MANAGE"));
@@ -637,6 +638,7 @@ export default function PayrollPage() {
                   <Button onClick={createDraft} busy={working}>Create draft preview</Button>
                   <Button variant="secondary" onClick={() => void loadPreview()} busy={working} disabled={!preview}>Refresh preview</Button>
                 </div>
+                {canAny(TENANT_ROUTE_ACTIONS.unpaidLeave) && <p className="app-note">A payroll cannot be sent for approval while unpaid leave of that month is not confirmed. <Link className="app-link" to="/admin/unpaid-leave">Open unpaid leave to confirm</Link></p>}
                 {!preview ? <EmptyState title="No payroll preview loaded" description="Choose a month and create a draft to calculate staff pay from approved salary revisions, attendance and leave." /> : <>
                   <div className="kpi-grid app-form">
                     <Kpi label="Run status" value={humanize(preview.status)} icon="clock" showSparkline={false} />

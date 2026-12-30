@@ -284,6 +284,10 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
     @Autowired(required = false)
     private ApprovalScopeResolver approvalScopeResolver;
 
+    // UD-54: who may open the medical paper of a student leave. Missing -> only the person who uploaded it.
+    @Autowired(required = false)
+    private com.edu360.api.studentleave.StudentLeavePaperAccess studentLeavePapers;
+
     public JdbcFileAccessPolicy(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
@@ -293,6 +297,9 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
         UUID tenantId = principal.tenantId();
         UUID userId = principal.userAccountId();
         UUID fileId = file.getId().getFileId();
+        if (isStudentLeavePaper(file)) {
+            return canOpenStudentLeavePaper(file, principal);
+        }
         return switch (FilePurpose.valueOf(file.getPurpose())) {
             case STUDY_MATERIAL -> exists(STUDY_MATERIAL, tenantId, fileId, userId, userId, userId, userId)
                     || canStaffViewStudyMaterial(file, principal);
@@ -328,6 +335,37 @@ public class JdbcFileAccessPolicy implements FileAccessPolicy {
             case BRANDING -> false;
             case COMMUNITY_MEDIA -> canAccessCommunityMedia(file, principal);
         };
+    }
+
+    /**
+     * A student may upload the paper as a leave document or as a medical paper, so the leave link decides, not the
+     * purpose of the file. Otherwise the wider rules of the other purpose would open it too.
+     */
+    @Override
+    public boolean isStudentLeavePaper(FileObject file) {
+        FilePurpose purpose = FilePurpose.valueOf(file.getPurpose());
+        return (purpose == FilePurpose.LEAVE_DOCUMENT || purpose == FilePurpose.ATTENDANCE_MEDICAL_EXEMPTION)
+                && exists("""
+                    SELECT EXISTS (SELECT 1 FROM app.leave_request
+                                    WHERE tenant_id=? AND document_file_id=? AND for_enrollment_id IS NOT NULL)
+                    """, file.getId().getTenantId(), file.getId().getFileId());
+    }
+
+    private boolean canOpenStudentLeavePaper(FileObject file, TenantPrincipal principal) {
+        UUID tenantId = principal.tenantId();
+        UUID userId = principal.userAccountId();
+        UUID fileId = file.getId().getFileId();
+        if (userId != null && userId.equals(file.getUploadedBy())) return true;
+        if (studentLeavePapers != null
+                && studentLeavePapers.mayOpen(tenantId, userId, studentLeavePapers.paperOf(tenantId, fileId))) return true;
+        // Before UD-54 one paper could be used for a leave and for a medical exemption. While that exemption still
+        // waits, the person who decides it must be able to read it. New papers cannot be used twice.
+        return FilePurpose.ATTENDANCE_MEDICAL_EXEMPTION.name().equals(file.getPurpose())
+                && exists("""
+                    SELECT EXISTS (SELECT 1 FROM app.attendance_medical_exemption
+                                    WHERE tenant_id=? AND document_ref=? AND status='PENDING')
+                    """, tenantId, fileId)
+                && canViewMedicalExemption(file, principal);
     }
 
     /**

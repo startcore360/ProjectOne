@@ -20,6 +20,12 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
         this.jdbc = jdbc;
     }
 
+    private UnpaidLeaveService unpaidLeave;
+
+    /** Tells HR that unpaid days wait for them (UD-52). Optional: the approval never depends on it. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setUnpaidLeaveService(UnpaidLeaveService unpaidLeave) { this.unpaidLeave = unpaidLeave; }
+
     @Override
     public boolean supports(ApprovalRequest request) {
         return request != null && "LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())
@@ -36,7 +42,7 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
         Map<String, Object> leave;
         try {
             leave = jdbc.queryForMap("""
-                    SELECT leave_request_id,institution_id,for_staff_profile_id,leave_type_id,
+                    SELECT leave_request_id,institution_id,for_staff_profile_id,leave_type_id,requested_by_user_id,
                            start_date,end_date,days_counted,loss_of_pay_days,loss_of_pay_confirmed_at,
                            designated_delegate_staff_profile_id,status
                       FROM app.leave_request
@@ -57,16 +63,12 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
         BigDecimal days = (BigDecimal) leave.get("days_counted");
         BigDecimal existingLop = (BigDecimal) leave.get("loss_of_pay_days");
         boolean confirmed = leave.get("loss_of_pay_confirmed_at") != null;
-        boolean needsConfirmation = false;
         Map<String, Object> type = jdbc.queryForMap("""
                 SELECT tracks_balance,is_loss_of_pay FROM app.leave_type
                  WHERE tenant_id=? AND leave_type_id=?
                 """, tenantId, leave.get("leave_type_id"));
-        if (Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
-            // QA-085: no screen exists for a separate HR confirmation, so the final approver's decision confirms
-            // the unpaid days. It is recorded below with the approver's id.
-            needsConfirmation = !confirmed;
-        } else if (Boolean.TRUE.equals(type.get("tracks_balance"))) {
+        BigDecimal confirmedLop = confirmed ? existingLop : null;
+        if (Boolean.TRUE.equals(type.get("tracks_balance")) && !Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
             LocalDate startDate = ((java.sql.Date) leave.get("start_date")).toLocalDate();
             String staffCategory = jdbc.queryForObject("""
                     SELECT staff_category FROM app.staff_profile
@@ -127,7 +129,6 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                     : ((BigDecimal) balance.get("credited_days")).subtract((BigDecimal) balance.get("used_days"));
             BigDecimal debit = canGoNegative ? days : days.min(available.max(BigDecimal.ZERO));
             BigDecimal shortage = canGoNegative ? BigDecimal.ZERO : days.subtract(debit).max(BigDecimal.ZERO);
-            if (shortage.signum() > 0 && !confirmed) needsConfirmation = true;
             if (debit.signum() > 0 && balance != null) {
                 jdbc.update("""
                         UPDATE app.leave_balance SET used_days=used_days+?,updated_by=?
@@ -136,16 +137,18 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             }
             existingLop = shortage;
         }
+        // UD-52: approving never confirms unpaid days and never waits for HR. HR confirms them afterwards, and the
+        // payroll of that month waits (UnpaidLeaveGate). A confirmation given while the leave was still waiting (possible
+        // before migration 174) stays valid only for the same number of days.
+        boolean waitsForHr = existingLop.signum() > 0
+                && (confirmedLop == null || confirmedLop.compareTo(existingLop) != 0);
         jdbc.update("""
-                UPDATE app.leave_request SET status='APPROVED',loss_of_pay_days=?,updated_by=?
+                UPDATE app.leave_request SET status='APPROVED',loss_of_pay_days=?,updated_by=?,
+                       loss_of_pay_confirm_required=?,
+                       loss_of_pay_confirmed_by=CASE WHEN ? THEN NULL ELSE loss_of_pay_confirmed_by END,
+                       loss_of_pay_confirmed_at=CASE WHEN ? THEN NULL ELSE loss_of_pay_confirmed_at END
                  WHERE tenant_id=? AND leave_request_id=?
-                """, existingLop, actorId, tenantId, approval.getSubjectId());
-        if (needsConfirmation) {
-            jdbc.update("""
-                    UPDATE app.leave_request SET loss_of_pay_confirmed_by=?,loss_of_pay_confirmed_at=now()
-                     WHERE tenant_id=? AND leave_request_id=? AND loss_of_pay_confirmed_at IS NULL
-                    """, actorId, tenantId, approval.getSubjectId());
-        }
+                """, existingLop, actorId, waitsForHr, waitsForHr, waitsForHr, tenantId, approval.getSubjectId());
 
         Object delegate = leave.get("designated_delegate_staff_profile_id");
         if (delegate != null) {
@@ -175,6 +178,10 @@ public class StaffLeaveApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                     """, tenantId, UUID.randomUUID(), leave.get("institution_id"), approval.getSubjectId(),
                     leave.get("for_staff_profile_id"), delegate, leave.get("start_date"), leave.get("end_date"),
                     "Approved leave cover", actorId, actorId);
+        }
+        if (waitsForHr && unpaidLeave != null) {
+            unpaidLeave.notifyConfirmers(tenantId, (UUID) leave.get("institution_id"), approval.getSubjectId(),
+                    (UUID) leave.get("requested_by_user_id"), actorId);
         }
     }
 }

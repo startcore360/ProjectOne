@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { Link } from "react-router-dom";
 import api from "../../../services/axios";
 import { getApiErrorMessage, getPermissionDenialDetails } from "../../../services/apiHelper";
+import { attendanceRulesApi, type MarkingPattern } from "../api/attendanceRulesApi";
 import { StepInDialog } from "../components/StepInDialog";
 import {
   AttendanceRosterRow,
@@ -117,6 +118,28 @@ export default function AttendanceRegisterPage() {
     if (institutionType === "SCHOOL") setSessionKind("DAILY");
     else if (institutionType === "COLLEGE") setSessionKind("PERIOD");
   }, [institutionId, institutionType]);
+
+  // The school may fix how the daily register is taken (attendance rules). If that cannot be read, every choice stays;
+  // the server refuses a wrong one.
+  const [pattern, setPattern] = useState<MarkingPattern>("TEACHER_CHOICE");
+  useEffect(() => {
+    setPattern("TEACHER_CHOICE");
+    if (!tenantId || !institutionId || institutionType !== "SCHOOL") return;
+    let cancelled = false;
+    attendanceRulesApi
+      .pattern(tenantId, institutionId)
+      .then((saved) => {
+        if (cancelled || !saved) return;
+        setPattern(saved);
+        if (saved === "TWICE_DAILY") {
+          setSessionKind((kind) => (kind === "DAILY" ? "SCHOOL_FIRST_HALF" : kind));
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, institutionId, institutionType]);
 
   // Load available sections for the chosen institution
   useEffect(() => {
@@ -404,8 +427,10 @@ export default function AttendanceRegisterPage() {
             onChange={(e) => setSessionKind(e.target.value as SessionKind)}
             options={[
               ...(institutionType !== "SCHOOL" ? [{ value: "PERIOD", label: "Period" }] : []),
-              { value: "DAILY", label: isSchool ? "Full day" : "Daily attendance" },
-              ...(institutionType !== "COLLEGE"
+              ...(pattern !== "TWICE_DAILY"
+                ? [{ value: "DAILY", label: isSchool ? "Full day" : "Daily attendance" }]
+                : []),
+              ...(institutionType !== "COLLEGE" && pattern !== "FULL_DAY"
                 ? [
                     { value: "SCHOOL_FIRST_HALF", label: "First half" },
                     { value: "SCHOOL_SECOND_HALF", label: "Second half" },

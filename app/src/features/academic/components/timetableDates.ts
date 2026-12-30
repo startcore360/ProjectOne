@@ -25,3 +25,10 @@ export function appliesOn(
   if (slot.valid_to && slot.valid_to.slice(0, 10) < day) return false;
   return true;
 }
+
+/** The first day on or after `from` (yyyy-mm-dd) that is this weekday (1 = Monday, 7 = Sunday). */
+export function nextWeekday(weekday: number, from: string): string {
+  const day = new Date(from + "T12:00:00");
+  day.setDate(day.getDate() + ((weekday - (day.getDay() || 7) + 7) % 7));
+  return localToday(day);
+}

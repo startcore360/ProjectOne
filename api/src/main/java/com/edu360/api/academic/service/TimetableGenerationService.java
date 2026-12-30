@@ -1291,7 +1291,7 @@ public class TimetableGenerationService {
         Set<UUID> onLeave = leaveReadPort.approvedLeavePeriods(tenantId, institutionId, date, date).stream()
                 .map(StaffLeaveReadPort.ApprovedLeavePeriod::staffProfileId).collect(java.util.stream.Collectors.toSet());
         List<Map<String, Object>> candidates = jdbc.queryForList("""
-            SELECT DISTINCT sp.staff_profile_id,sp.user_account_id,sp.full_name,st.designation,st.department_id
+            SELECT DISTINCT sp.staff_profile_id,sp.user_account_id,sp.full_name,st.designation,st.department_id,st.staff_assignment_id
               FROM app.subject_allocation sa
               JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id
                AND co.course_offering_id=sa.course_offering_id
@@ -1331,7 +1331,7 @@ public class TimetableGenerationService {
                 """, tenantId, suggestionId, suggestionBatchId, institutionId, sessionId,
                     subjectAllocationId, date, periodNo, profileId, actor.userAccountId(), actor.userAccountId());
             suggestions.add(Map.of("suggestionId", suggestionId, "suggestionBatchId", suggestionBatchId,
-                    "staffProfileId", profileId, "fullName", candidate.get("full_name"),
+                    "staffProfileId", profileId, "staffAssignmentId", candidate.get("staff_assignment_id"), "fullName", candidate.get("full_name"),
                     "designation", candidate.get("designation"), "availability", "Available for this period"));
         }
         return suggestions;

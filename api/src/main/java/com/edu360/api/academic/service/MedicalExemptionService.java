@@ -72,6 +72,12 @@ public class MedicalExemptionService {
               ))
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,institutionId,enrollmentId,actor.userAccountId(),actor.userAccountId());
         if(studentId==null)throw new ResourceNotFoundException("The enrolment is not an active enrolment for this student or primary guardian.");
+        // UD-54: a student leave paper has its own, stricter list of readers, so it is not reused here.
+        if(documentRef!=null&&Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM app.leave_request WHERE tenant_id=? AND document_file_id=?)",
+                Boolean.class,tenantId,documentRef)))
+            throw new BusinessRuleViolationException("DOCUMENT_ALREADY_ATTACHED",
+                "This paper is already attached to a leave request. Upload it again for the medical exemption.");
         UUID id=UUID.randomUUID();
         jdbc.update("""
             INSERT INTO app.attendance_medical_exemption(tenant_id,attendance_medical_exemption_id,institution_id,

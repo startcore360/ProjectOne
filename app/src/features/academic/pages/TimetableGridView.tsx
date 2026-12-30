@@ -49,10 +49,12 @@ import {
   type SubjectAllocationItem,
 } from "../../institution-admin/api/academicService";
 import { TimetableGenerationPanel } from "../components/TimetableGenerationPanel";
+import { SubstitutesPanel } from "../components/SubstitutesPanel";
+import { JoinClassButton } from "../components/JoinClassButton";
+import { OnlinePeriodSettings } from "../components/OnlinePeriodSettings";
 import { WeeklyPeriodsGrid } from "../components/WeeklyPeriodsGrid";
-import { appliesOn, localToday, startInside } from "../components/timetableDates";
+import { appliesOn, localToday, nextWeekday, startInside } from "../components/timetableDates";
 import { TimetableProblems, type TimetableProblem } from "../components/TimetableProblems";
-import { getLocalDateString } from "../../../utils/dateUtils";
 
 type Slot = {
   timetable_slot_id: string;
@@ -74,6 +76,8 @@ type Slot = {
   valid_to: string | null;
   /** Set when the period came from "Make timetable" (or an edit copy); such periods publish only all together. */
   generation_run_id?: string | null;
+  /** Online and published: this person may join the class (teacher, today's substitute, student, builder). */
+  can_join?: boolean;
 };
 const ROOM_TYPE_LABEL: Record<string, string> = {
   CLASSROOM: "Classroom",
@@ -99,6 +103,8 @@ export default function TimetableGridView() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId);
   const { canAny } = useTenantAccess();
   const canBuild = canAny(["TIMETABLE_BUILD"]);
+  const canAssignSubstitute = canAny(["SUBSTITUTE_ASSIGN"]);
+  const canSetOnline = canAny(["ONLINE_PERIOD_SET"]);
   const canListAllocations = canAny(["SUBJECT_ALLOCATE"]);
   const canManageStructure = canAny(["STRUCTURE_MANAGE"]);
   const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
@@ -144,10 +150,15 @@ export default function TimetableGridView() {
   const [isOnline, setIsOnline] = useState(false);
   const [meetingUrl, setMeetingUrl] = useState("");
   const [meetingProvider, setMeetingProvider] = useState("ZOOM");
-  const [occurrenceDate, setOccurrenceDate] = useState(getLocalDateString());
-  const [tokenExpiry, setTokenExpiry] = useState(() =>
-    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 16),
-  );
+  const [occurrenceDate, setOccurrenceDate] = useState(localToday());
+  const [tokenExpiry, setTokenExpiry] = useState(() => localToday() + "T23:59");
+  // The link of a new period is for its first class, and the code works until the end of that day.
+  const today = localToday();
+  const firstClass = nextWeekday(Number(day), validFrom > today ? validFrom : today);
+  useEffect(() => {
+    setOccurrenceDate(firstClass);
+    setTokenExpiry(firstClass + "T23:59");
+  }, [firstClass]);
   const [dragged, setDragged] = useState<Slot | null>(null);
   const [toast, setToast] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -357,6 +368,7 @@ export default function TimetableGridView() {
     setBusy(true);
     setToast("");
     setFeedback("");
+    let done = "Draft timetable slot created.";
     try {
       const allocation = allocations.find(
         (item) => item.subjectAllocationId === subjectAllocationId,
@@ -411,18 +423,18 @@ export default function TimetableGridView() {
               tokenExpiresAt: new Date(tokenExpiry).toISOString(),
             },
           );
-          setFeedback(
-            "Draft timetable slot created. One-time student meeting token: " +
-              meeting.data.accessToken,
-          );
+          done =
+            "Draft timetable slot created. Give the students this code, it is shown only now: " +
+            meeting.data.accessToken;
         } catch {
-          setFeedback(
-            "Draft timetable slot created, but the online meeting link could not be saved. Open the period and add the meeting link again.",
-          );
+          done =
+            "Draft timetable slot created, but the online meeting link could not be saved. Open the period and add the meeting link again.";
         }
-      } else setFeedback("Draft timetable slot created.");
+      }
       setPeriodOpen(false);
       await load();
+      // After the reload, which clears the message: the code above is never shown again.
+      setFeedback(done);
     } catch (e) {
       const failure = e as { response?: { data?: { code?: string; message?: string } } };
       const code = failure.response?.data?.code ?? "";
@@ -695,7 +707,7 @@ export default function TimetableGridView() {
     (teacherByAssignment.get(allocation.staffAssignmentId) ?? "Teacher");
 
   // ---- layout state
-  type TimetableTab = "week" | "teachers" | "rooms" | "online";
+  type TimetableTab = "week" | "substitutes" | "teachers" | "rooms" | "online";
   // The Exams page links straight to the Rooms tab (?tab=rooms). Without the right to build, it stays on the week.
   const { search: addressSearch } = useLocation();
   const [tab, setTab] = useState<TimetableTab>("week");
@@ -703,6 +715,10 @@ export default function TimetableGridView() {
   useEffect(() => {
     if (openRooms) setTab("rooms");
   }, [openRooms]);
+  // The search box links to the substitutes (?tab=substitutes); they are shown with the finished timetable.
+  const openSubstitutes =
+    canAssignSubstitute && new URLSearchParams(addressSearch).get("tab") === "substitutes";
+  const [substitutesKey, setSubstitutesKey] = useState(0);
   const [periodOpen, setPeriodOpen] = useState(false);
   // On a phone the seven-column grid would scroll sideways, so the week is shown one day at a time.
   const [narrow, setNarrow] = useState(
@@ -860,6 +876,11 @@ export default function TimetableGridView() {
     setStepChosen(true);
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   }, []);
+  useEffect(() => {
+    if (!openSubstitutes) return;
+    setTab("substitutes");
+    goToStep(3);
+  }, [openSubstitutes, goToStep]);
   // "Problems to fix": found by the server, so the list and the red cards always agree.
   const [problems, setProblems] = useState<TimetableProblem[]>([]);
   const [problemsLoading, setProblemsLoading] = useState(false);
@@ -1185,6 +1206,34 @@ export default function TimetableGridView() {
           Change
         </Button>
       )}
+      {canSetOnline && slot.status === "PUBLISHED" && (
+        <Button
+          size="sm"
+          variant="secondary"
+          className="timetable-slot-card__change"
+          aria-label={
+            "Online class: " +
+            subjectName(slot.course_offering_id) +
+            " on " +
+            DAYS[slot.day_of_week - 1]
+          }
+          onClick={() => setOpenSlotId(slot.timetable_slot_id)}
+        >
+          Online class
+        </Button>
+      )}
+      {tenantId &&
+        slot.can_join &&
+        nextWeekday(slot.day_of_week, today) === today &&
+        appliesOn(slot, today) && (
+          <JoinClassButton
+            tenantId={tenantId}
+            slotId={slot.timetable_slot_id}
+            title={
+              subjectName(slot.course_offering_id) + ", today at " + slot.start_time.slice(0, 5)
+            }
+          />
+        )}
     </div>
   );
   /** The side panel for one period: move it, publish it (added by hand) or remove it. */
@@ -1705,6 +1754,7 @@ export default function TimetableGridView() {
             ariaLabel="Timetable sections"
             items={[
               { id: "week", label: "Weekly timetable" },
+              ...(canAssignSubstitute ? [{ id: "substitutes", label: "Substitutes" }] : []),
               ...(canListAllocations ? [{ id: "teachers", label: "Subject teachers" }] : []),
               ...(canBuild
                 ? [
@@ -1988,9 +2038,39 @@ export default function TimetableGridView() {
                 onRefresh={() => {
                   void load();
                 }}
+                canAssignSubstitute={canAssignSubstitute}
+                onSubstituteAssigned={() => {
+                  setSubstitutesKey((key) => key + 1);
+                  setTab("substitutes");
+                }}
               />
             )}
           </div>
+
+          {canAssignSubstitute && (
+            <div
+              id="panel-substitutes"
+              role="tabpanel"
+              aria-labelledby="tab-substitutes"
+              hidden={tab !== "substitutes"}
+              className="app-stack"
+            >
+              {tab === "substitutes" &&
+                (tenantId && institutionId ? (
+                  <SubstitutesPanel
+                    key={institutionId + substitutesKey}
+                    tenantId={tenantId}
+                    institutionId={institutionId}
+                  />
+                ) : (
+                  <EmptyState
+                    title="Choose an institution"
+                    icon="building"
+                    description="Its substitute teachers are shown here."
+                  />
+                ))}
+            </div>
+          )}
 
           {canListAllocations && (
             <div
@@ -2206,7 +2286,7 @@ export default function TimetableGridView() {
         </>
       )}
 
-      {canBuild &&
+      {(canBuild || canSetOnline) &&
         (() => {
           const slot = slots.find((item) => item.timetable_slot_id === openSlotId);
           return (
@@ -2240,11 +2320,24 @@ export default function TimetableGridView() {
                       {problemOf(slot)}
                     </Notice>
                   )}
-                  <p className="app-hint">
-                    Pick a new time: each choice says if the class is free then. You can also drag
-                    the card to another cell.
-                  </p>
-                  {slotActions(slot)}
+                  {canBuild && slot.status === "DRAFT" && (
+                    <>
+                      <p className="app-hint">
+                        Pick a new time: each choice says if the class is free then. You can also
+                        drag the card to another cell.
+                      </p>
+                      {slotActions(slot)}
+                    </>
+                  )}
+                  {canSetOnline && tenantId && (
+                    <OnlinePeriodSettings
+                      key={slot.timetable_slot_id}
+                      tenantId={tenantId}
+                      institutionId={institutionId}
+                      slotId={slot.timetable_slot_id}
+                      onChanged={() => void load()}
+                    />
+                  )}
                 </>
               )}
             </Drawer>
@@ -2440,8 +2533,12 @@ export default function TimetableGridView() {
                   label="Class date"
                   type="date"
                   required
+                  hint={"Must be a " + DAYS[Number(day) - 1] + "."}
                   value={occurrenceDate}
-                  onChange={(e) => setOccurrenceDate(e.target.value)}
+                  onChange={(e) => {
+                    setOccurrenceDate(e.target.value);
+                    if (e.target.value) setTokenExpiry(e.target.value + "T23:59");
+                  }}
                 />
                 <TextField
                   id="period-token-expiry"

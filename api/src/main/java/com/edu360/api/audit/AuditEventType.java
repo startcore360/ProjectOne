@@ -99,6 +99,10 @@ public enum AuditEventType {
     ATTENDANCE_CORRECTION_APPLIED,
     ATTENDANCE_CORRECTION_SELF_APPROVED,
     SUBSTITUTE_ASSIGNED,
+    SUBSTITUTE_ENDED,
+    ATTENDANCE_RULES_CHANGED,
+    /** ONLINE_PERIOD_SET: a period was switched online or back to the classroom, or its class link was made. */
+    ONLINE_PERIOD_CHANGED,
     ASSIGNMENT_PUBLISHED,
     FILE_UPLOADED,
     STAFF_DOCUMENT_ATTACHED,

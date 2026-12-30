@@ -23,7 +23,7 @@ const SECTION = "sec-8a";
 const OFFERING = "off-1";
 const ASSIGNMENT = "assign-1";
 
-function renderPage(actions: string[]) {
+function renderPage(actions: string[], address = "/academic/timetable") {
   const store = configureStore({
     reducer: { auth: authReducer, tenantPermissions: tenantPermissionsReducer },
   });
@@ -53,7 +53,7 @@ function renderPage(actions: string[]) {
   );
   return render(
     <Provider store={store}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[address]}>
         <TimetableGridView />
       </MemoryRouter>
     </Provider>,
@@ -81,6 +81,41 @@ const monday9 = {
 };
 
 describe("TimetableGridView", () => {
+  it("lets a Principal reach the substitutes without the right to build", async () => {
+    renderPage(["TIMETABLE_VIEW", "SUBSTITUTE_ASSIGN"], "/academic/timetable?tab=substitutes");
+    expect(await screen.findByRole("tab", { name: "Substitutes" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByRole("button", { name: "Assign a substitute" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Rooms" })).not.toBeInTheDocument();
+  });
+
+  it("opens the online settings of a published period and offers Join only today", async () => {
+    const weekday = new Date().getDay() || 7;
+    const online = { ...monday9, status: "PUBLISHED", is_online: true, can_join: true, day_of_week: weekday, valid_from: "2020-01-01" };
+    const usual = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url.endsWith("/academic/timetable/slots")
+        ? Promise.resolve({
+            data: [online, { ...online, timetable_slot_id: "slot-2", day_of_week: (weekday % 7) + 1 }],
+          })
+        : url.endsWith("/slots/slot-1/online")
+          ? Promise.resolve({ data: { online: true, connected: false, nextDate: null, links: [] } })
+          : usual(url),
+    );
+    renderPage(["TIMETABLE_VIEW", "ONLINE_PERIOD_SET"]);
+    expect(await screen.findAllByRole("button", { name: /^Join: / })).toHaveLength(1);
+    const buttons = screen.getAllByRole("button", { name: /^Online class: / });
+    expect(buttons).toHaveLength(2);
+    fireEvent.click(document.querySelector<HTMLElement>("#slot-card-slot-1 .timetable-slot-card__change")!);
+    expect(await screen.findByRole("switch", { name: "Online class" })).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Remove this period" })).not.toBeInTheDocument();
+  });
+
+  it("hides the substitutes from people who may not set them", async () => {
+    renderPage(["TIMETABLE_VIEW"], "/academic/timetable?tab=substitutes");
+    expect(await screen.findByRole("tab", { name: "Weekly timetable" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByRole("tab", { name: "Substitutes" })).not.toBeInTheDocument();
+  });
+
   beforeEach(() => {
     vi.spyOn(institutionService, "listInstitutions").mockResolvedValue({
       items: [

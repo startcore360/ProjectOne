@@ -39,6 +39,11 @@ public class TimetableService {
         this.permissions = permissions;
     }
 
+    private SubstituteCovers covers;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setCovers(SubstituteCovers covers) { this.covers = covers; }
+
     private static final String[] DAY_NAMES={"","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"};
 
     /**
@@ -153,7 +158,19 @@ public class TimetableService {
             """,dayOfWeek,periodNo,LocalTime.parse(startTime),LocalTime.parse(endTime),roomId,
             actor.userAccountId(),tenantId,institutionId,slotId);
         if(updated==0)throw new ResourceNotFoundException("Draft timetable slot not found.");
+        // Moved to another weekday: links for the old day would open on a day without this class.
+        jdbc.update("""
+            UPDATE app.meeting_link SET status='CANCELLED',updated_by=? WHERE tenant_id=? AND timetable_slot_id=?
+             AND status='CREATED' AND occurrence_date>=CURRENT_DATE AND EXTRACT(ISODOW FROM occurrence_date)<>?
+            """,actor.userAccountId(),tenantId,slotId,dayOfWeek);
         return slot(tenantId,slotId);
+    }
+
+    /** A link is for one class, so its date must be a day on which the period is held. */
+    void requireClassDay(int weekday,LocalDate date){
+        if(date.getDayOfWeek().getValue()!=weekday)
+            throw new BusinessRuleViolationException("MEETING_DATE_WRONG_DAY","This class is held on "+DAY_NAMES[weekday]+", but the chosen date is a "
+                +DAY_NAMES[date.getDayOfWeek().getValue()]+". Choose a "+DAY_NAMES[weekday]+".","occurrenceDate");
     }
 
     /** The problems the timetable builder must fix, in plain words; see {@link TimetableProblemFinder}. */
@@ -299,6 +316,12 @@ public class TimetableService {
     @Transactional(readOnly=true)
     public List<Map<String,Object>> list(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID sectionId,
             UUID subjectGroupId,UUID academicSessionId) {
+        return list(tenantId,actor,institutionId,sectionId,subjectGroupId,academicSessionId,null);
+    }
+
+    /** With a day, a teacher also sees the periods they cover as substitute on that day (UD-55). */
+    private List<Map<String,Object>> list(UUID tenantId,TenantPrincipal actor,UUID institutionId,UUID sectionId,
+            UUID subjectGroupId,UUID academicSessionId,LocalDate day) {
         UserRoleAssignment active=permissions.activeAssignment(rbac(tenantId,actor))
             .orElseThrow(()->new UnauthorizedException("An active role is required for timetable access."));
         String roleCode=jdbc.queryForObject("SELECT role_code FROM app.role_definition WHERE tenant_id=? AND role_definition_id=?",
@@ -309,7 +332,11 @@ public class TimetableService {
             :subjectGroupId!=null?departmentForGroup(tenantId,institutionId,subjectGroupId):null;
         if(active.getScopeType().name().equals("DEPARTMENT")&&departmentId==null)
             throw new UnauthorizedException("The selected section or subject group is outside your department scope.");
-        authorize(tenantId,actor,"TIMETABLE_VIEW",institutionId,departmentId);
+        boolean covering=covers!=null&&day!=null&&(sectionId!=null||subjectGroupId!=null)
+            &&covers.mayOpen(tenantId,actor.userAccountId(),sectionId,subjectGroupId,day);
+        // A substitute may come from another department: the right is then checked where the substitute works.
+        authorize(tenantId,actor,"TIMETABLE_VIEW",institutionId,covering&&active.getDepartmentId()!=null?active.getDepartmentId():departmentId);
+        UUID[] covered=covering?covers.allocationsOn(tenantId,actor.userAccountId(),day).toArray(new UUID[0]):new UUID[0];
 
         String visibilitySql="";
         List<Object> params=new ArrayList<>();
@@ -357,9 +384,9 @@ public class TimetableService {
             case "PROFESSOR","ASSOCIATE_PROFESSOR","ASSISTANT_PROFESSOR","SUBJECT_TEACHER" -> {
                 
                 visibilitySql="""
-                  AND sp.user_account_id=? AND sp.employment_status='ACTIVE'
+                  AND ((sp.user_account_id=? AND sp.employment_status='ACTIVE') OR ts.subject_allocation_id=ANY(?::uuid[]))
                 """;
-                params.add(actor.userAccountId());
+                params.add(actor.userAccountId());params.add(covered);
             }
             case "CLASS_TEACHER" -> {
                 
@@ -367,9 +394,9 @@ public class TimetableService {
                   AND ((sp.user_account_id=? AND sp.employment_status='ACTIVE')
                    OR EXISTS (SELECT 1 FROM app.section s WHERE s.tenant_id=ts.tenant_id
                     AND s.institution_id=ts.institution_id AND s.section_id=ts.section_id
-                    AND s.class_teacher_user_id=?))
+                    AND s.class_teacher_user_id=?) OR ts.subject_allocation_id=ANY(?::uuid[]))
                 """;
-                params.add(actor.userAccountId());params.add(actor.userAccountId());
+                params.add(actor.userAccountId());params.add(actor.userAccountId());params.add(covered);
             }
             default -> { }
         }
@@ -398,7 +425,18 @@ public class TimetableService {
                AND (?::uuid IS NULL OR ts.subject_group_id=?)
                AND (?::uuid IS NULL OR ts.academic_session_id=?)
         """+statusFilter+" "+visibilitySql+" ORDER BY ts.day_of_week,ts.start_time,ts.period_no";
-        return jdbc.queryForList(sql,params.toArray());
+        List<Map<String,Object>> rows=jdbc.queryForList(sql,params.toArray());
+        // Online periods say who gets a Join button; OnlinePeriodService checks it again when it is used.
+        List<Map<String,Object>> onlineRows=rows.stream()
+            .filter(row->Boolean.TRUE.equals(row.get("is_online"))&&"PUBLISHED".equals(row.get("status"))).toList();
+        if(!onlineRows.isEmpty()){
+            boolean everyClass=buildView||roleCode.startsWith("STUDENT_");
+            List<UUID> own=jdbc.queryForList("SELECT staff_profile_id FROM app.staff_profile WHERE tenant_id=? AND user_account_id=?",
+                UUID.class,tenantId,actor.userAccountId());
+            for(Map<String,Object> row:onlineRows)row.put("can_join",everyClass||own.contains(row.get("teacher_id"))
+                ||List.of(covered).contains(row.get("subject_allocation_id")));
+        }
+        return rows;
     }
 
     @Transactional(readOnly=true)
@@ -415,10 +453,12 @@ public class TimetableService {
                 String.class, tenantId, active.getRoleDefinitionId());
         effectiveTeacherFilter = teacherFilterForRole(roleCode, teacherId);
         final UUID teacherFilter = effectiveTeacherFilter;
-        return list(tenantId,actor,institutionId,sectionId,subjectGroupId,academicSessionId).stream()
+        return list(tenantId,actor,institutionId,sectionId,subjectGroupId,academicSessionId,date).stream()
             .filter(row -> teacherFilter==null || teacherFilter.equals(row.get("teacher_id")))
             .filter(row -> roomId==null || roomId.equals(row.get("room_id")))
             .filter(row -> dayOfWeek==null || dayOfWeek.equals(((Number)row.get("day_of_week")).intValue()))
+            // A day has only the periods of its own weekday; before, the register offered every period of the week.
+            .filter(row -> date==null || ((Number)row.get("day_of_week")).intValue()==date.getDayOfWeek().getValue())
             .filter(row -> date==null || (!date.isBefore(asLocalDate(row.get("valid_from")))
                 && (row.get("valid_to")==null || !date.isAfter(asLocalDate(row.get("valid_to"))))))
             .toList();
@@ -448,7 +488,7 @@ public class TimetableService {
             LocalDate occurrenceDate,String provider,String joinUrl,String externalMeetingId,Instant expiresAt) {
         Map<String,Object> existing;
         try{existing=jdbc.queryForMap("""
-            SELECT section_id,subject_group_id,subject_allocation_id,academic_session_id,valid_from,valid_to,status
+            SELECT section_id,subject_group_id,subject_allocation_id,academic_session_id,valid_from,valid_to,status,day_of_week
               FROM app.timetable_slot WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?
             """,tenantId,institutionId,slotId);}
         catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Timetable slot not found.");}
@@ -461,16 +501,21 @@ public class TimetableService {
         if(occurrenceDate.isBefore(asLocalDate(existing.get("valid_from")))
           || (existing.get("valid_to")!=null && occurrenceDate.isAfter(asLocalDate(existing.get("valid_to")))))
             throw new BusinessRuleViolationException("MEETING_DATE_OUTSIDE_SLOT","Meeting date is outside the timetable slot validity.");
+        requireClassDay(((Number)existing.get("day_of_week")).intValue(),occurrenceDate);
         if(!expiresAt.isAfter(Instant.now()))throw new BusinessRuleViolationException("MEETING_TOKEN_EXPIRY_INVALID","Meeting access token expiry must be in the future.");
         byte[] tokenBytes=new byte[32];random.nextBytes(tokenBytes);
         String token=Base64.getUrlEncoder().withoutPadding().encodeToString(tokenBytes);
         String tokenHash=sha256(token);
-        UUID id=UUID.randomUUID();
-        jdbc.update("""
+        // One link per class: saving again replaces the link and its code (also after the period was switched off and on).
+        UUID id=jdbc.queryForObject("""
             INSERT INTO app.meeting_link(tenant_id,meeting_link_id,institution_id,timetable_slot_id,occurrence_date,
              provider,join_url,external_meeting_id,status,access_token_hash,token_expires_at,created_by,updated_by)
             VALUES (?,?,?,?,?,?,?,?,'CREATED',?,?,?,?)
-            """,tenantId,id,institutionId,slotId,occurrenceDate,provider,joinUrl,externalMeetingId,
+            ON CONFLICT (tenant_id,timetable_slot_id,occurrence_date) DO UPDATE SET provider=EXCLUDED.provider,
+             join_url=EXCLUDED.join_url,external_meeting_id=EXCLUDED.external_meeting_id,status='CREATED',
+             access_token_hash=EXCLUDED.access_token_hash,token_expires_at=EXCLUDED.token_expires_at,updated_by=EXCLUDED.updated_by
+            RETURNING meeting_link_id
+            """,UUID.class,tenantId,UUID.randomUUID(),institutionId,slotId,occurrenceDate,provider,joinUrl,externalMeetingId,
             tokenHash,java.sql.Timestamp.from(expiresAt),actor.userAccountId(),actor.userAccountId());
         jdbc.update("UPDATE app.timetable_slot SET is_online=true,updated_by=? WHERE tenant_id=? AND institution_id=? AND timetable_slot_id=?",
             actor.userAccountId(),tenantId,institutionId,slotId);
@@ -642,7 +687,7 @@ public class TimetableService {
             .map(UserRoleAssignment::getDepartmentId).orElse(null);
     }
 
-    private void authorize(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId,UUID departmentId){
+    void authorize(UUID tenantId,TenantPrincipal actor,String action,UUID institutionId,UUID departmentId){
         RbacPrincipal principal=rbac(tenantId,actor);
         UserRoleAssignment active=permissions.activeAssignment(principal)
             .orElseThrow(()->new UnauthorizedException("An active role is required for timetable access."));
@@ -657,7 +702,7 @@ public class TimetableService {
         permissions.authorize(principal,action,scope,RbacTarget.NONE);
     }
 
-    private UUID departmentForSection(UUID tenantId,UUID institutionId,UUID sectionId){
+    UUID departmentForSection(UUID tenantId,UUID institutionId,UUID sectionId){
         return jdbc.query("""
             SELECT pr.department_id FROM app.section s
               LEFT JOIN app.semester sm ON sm.tenant_id=s.tenant_id AND sm.semester_id=s.semester_id
@@ -667,7 +712,7 @@ public class TimetableService {
             """,rs->rs.next()?rs.getObject(1,UUID.class):null,tenantId,institutionId,sectionId);
     }
 
-    private UUID departmentForAllocation(UUID tenantId,UUID institutionId,UUID allocationId){
+    UUID departmentForAllocation(UUID tenantId,UUID institutionId,UUID allocationId){
         return jdbc.query("""
             SELECT pr.department_id FROM app.subject_allocation sa
               JOIN app.course_offering co ON co.tenant_id=sa.tenant_id AND co.institution_id=sa.institution_id

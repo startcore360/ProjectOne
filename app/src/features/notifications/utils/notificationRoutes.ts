@@ -40,6 +40,14 @@ export function routeForNotification(target: NotificationTarget, reader: Notific
       const mine = target.triggerCode === "APPROVAL_APPROVED" || target.triggerCode === "APPROVAL_REJECTED";
       return gated(A.approvalsInbox, withItem(mine ? "/approvals?view=mine" : "/approvals", "request", target.entityId));
     }
+    case "LEAVE_REQUEST":
+      return "/self-service?tab=leaves";
+    case "STUDENT_LEAVE_REQUEST":
+      return gated(["STUDENT_LEAVE_APPLY"], "/self-service/leave-requests");
+    case "APPROVED_LEAVE":
+      return gated(A.approvedLeave, "/approvals?tab=leave");
+    case "UNPAID_LEAVE":
+      return gated(A.unpaidLeave, "/admin/unpaid-leave");
     case "NOTICE_BULLETIN":
       // Parents and students read notices under Self-service, not on the staff Notices page.
       if (student || guardian) return "/self-service?tab=notices";
@@ -48,6 +56,10 @@ export function routeForNotification(target: NotificationTarget, reader: Notific
       if (student) return "/student/portal?view=homework";
       if (guardian) return "/guardian/portal?view=homework";
       return gated(A.assignments, "/academic/assignments");
+    case "RISK_FLAG":
+      if (student) return "/student/portal?view=support";
+      if (guardian) return "/guardian/portal?view=support";
+      return gated(A.studentsAtRisk, "/academic/risk");
     case "RESULT_PUBLICATION":
       return student ? "/student/portal" : guardian ? "/guardian/portal" : gated(RESULT_ACTIONS, "/academic/results");
     case "STUDENT_INSTALLMENT":

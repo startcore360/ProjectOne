@@ -27,8 +27,6 @@ import com.edu360.api.selfservice.dto.LeaveRequestResponse;
 import com.edu360.api.selfservice.dto.StaffLeaveBalanceResponse;
 import com.edu360.api.tenant.TenantContext;
 import java.math.BigDecimal;
-import java.math.RoundingMode;
-import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -353,7 +351,7 @@ public class StaffLeaveService {
         }
         StaffLeavePolicyService.validateHalfDayPolicy(
                 Boolean.TRUE.equals(policy.get("half_day_allowed")), "HALF_DAY".equals(unit));
-        BigDecimal days = workingDays(tenantId, institutionId, request.startDate(), request.endDate(),
+        BigDecimal days = StaffLeaveDays.count(jdbc, tenantId, institutionId, request.startDate(), request.endDate(),
                 Boolean.TRUE.equals(policy.get("count_weekends")), Boolean.TRUE.equals(policy.get("count_holidays")));
         if ("HALF_DAY".equals(unit)) days = days.subtract(BigDecimal.ONE).add(new BigDecimal("0.5"));
         if (days.signum() <= 0) {
@@ -495,130 +493,6 @@ public class StaffLeaveService {
                 blocked ? "BLOCKED" : "PENDING", approvalId, java.time.Instant.now());
     }
 
-    @Transactional
-    public void confirmLossOfPay(UUID tenantId, UUID actorId, UUID leaveRequestId) {
-        Map<String, Object> row = leaveRequest(tenantId, leaveRequestId);
-        UUID institutionId = (UUID) row.get("institution_id");
-        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
-        permissions.authorize(actor, "LOSS_OF_PAY_CONFIRM",
-                institutionId == null ? RbacScope.tenant() : permissions.targetScope(actor, institutionId, null),
-                RbacTarget.of((UUID) row.get("requested_by_user_id")));
-        if (!"PENDING".equals(row.get("status"))) {
-            throw new BusinessRuleViolationException("LOSS_OF_PAY_NOT_PENDING", "Only a pending leave request can be confirmed.");
-        }
-        Map<String, Object> type = leaveType(tenantId, (UUID) row.get("leave_type_id"));
-        BigDecimal days = (BigDecimal) row.get("days_counted");
-        BigDecimal lossDays = Boolean.TRUE.equals(type.get("is_loss_of_pay")) ? days : BigDecimal.ZERO;
-        if (Boolean.TRUE.equals(type.get("tracks_balance")) && !Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
-            Map<String, Object> policy = staffPolicy(tenantId, institutionId,
-                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"));
-            if (Boolean.TRUE.equals(policy.get("can_go_negative"))) {
-                throw new BusinessRuleViolationException("LOSS_OF_PAY_NOT_REQUIRED",
-                        "This policy allows a negative leave balance, so no unpaid days need confirmation. Ask your Admin if this looks incorrect.");
-            }
-            LocalDate startDate = ((java.sql.Date) row.get("start_date")).toLocalDate();
-            int leaveYear = leaveYear(startDate, ((Number) policy.get("leave_year_start_month")).intValue());
-            ensureBalanceResolved(tenantId, (UUID) row.get("for_staff_profile_id"),
-                    (UUID) row.get("leave_type_id"), leaveYear);
-            BigDecimal available = BigDecimal.ZERO;
-            List<BigDecimal> balances = jdbc.query("""
-                    SELECT credited_days-used_days FROM app.leave_balance
-                     WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE' FOR UPDATE
-                    """, (rs, rowNum) -> rs.getBigDecimal(1), tenantId, row.get("for_staff_profile_id"),
-                    row.get("leave_type_id"), leaveYear);
-            if (!balances.isEmpty()) available = balances.get(0).max(BigDecimal.ZERO);
-            lossDays = days.subtract(available).max(BigDecimal.ZERO);
-        }
-        if (lossDays.signum() <= 0) {
-            throw new BusinessRuleViolationException("LOSS_OF_PAY_NOT_REQUIRED", "This request has no loss-of-pay portion to confirm.");
-        }
-        jdbc.update("""
-                UPDATE app.leave_request SET loss_of_pay_days=?,loss_of_pay_confirmed_by=?,loss_of_pay_confirmed_at=now(),
-                       updated_by=? WHERE tenant_id=? AND leave_request_id=?
-                """, lossDays, actorId, actorId, tenantId, leaveRequestId);
-    }
-
-    @Transactional
-    public void cancelOwn(UUID tenantId, UUID actorId, UUID leaveRequestId) {
-        Map<String, Object> row = leaveRequest(tenantId, leaveRequestId);
-        if (!actorId.equals(row.get("requested_by_user_id"))) {
-            throw new ResourceNotFoundException("Leave request not found");
-        }
-        if (!List.of("PENDING", "BLOCKED", "APPROVED").contains(row.get("status"))) {
-            throw new BusinessRuleViolationException("LEAVE_NOT_CANCELLABLE", "Only a pending, blocked or approved leave request can be cancelled.");
-        }
-        LocalDate start = ((java.sql.Date) row.get("start_date")).toLocalDate();
-        if (!start.isAfter(LocalDate.now())) {
-            throw new BusinessRuleViolationException("FINAL_APPROVER_REQUIRED", "After the leave start date, cancellation requires the final approver.");
-        }
-        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
-        permissions.authorize(actor, "LEAVE_CANCEL_OWN", permissions.ownScope(actor), RbacTarget.NONE);
-        cancelRows(tenantId, leaveRequestId, actorId, (UUID) row.get("approval_request_id"));
-    }
-
-    @Transactional
-    public void cancelByFinalApprover(UUID tenantId, UUID actorId, UUID leaveRequestId) {
-        Map<String, Object> row = leaveRequest(tenantId, leaveRequestId);
-        if (!List.of("PENDING", "APPROVED").contains(row.get("status"))) {
-            throw new BusinessRuleViolationException("LEAVE_NOT_CANCELLABLE", "Only pending or approved leave can be cancelled by the final approver.");
-        }
-        UUID institutionId = (UUID) row.get("institution_id");
-        UUID approvalId = (UUID) row.get("approval_request_id");
-        var approval = approvalRequests.findByIdTenantIdAndIdApprovalRequestId(tenantId, approvalId)
-                .orElseThrow(() -> new ResourceNotFoundException("Approval request not found"));
-        List<com.edu360.api.approval.ApprovalStep> allSteps =
-                approvalSteps.findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, approvalId);
-        var step = approvalSteps.findByIdTenantIdAndApprovalRequestIdAndStepNo(
-                tenantId, approvalId, approval.getCurrentStepNo())
-                .orElseThrow(() -> new ResourceNotFoundException("Final approval step not found"));
-        if (allSteps.isEmpty() || step.getStepNo() != allSteps.get(allSteps.size() - 1).getStepNo()) {
-            throw new BusinessRuleViolationException("FINAL_APPROVER_REQUIRED", "Only the final approver may cancel leave after its start date.");
-        }
-        String action = com.edu360.api.approval.ApprovalInboxService.resolveApprovalAction(approval, step);
-        if (action == null) throw new BusinessRuleViolationException("FINAL_APPROVER_REQUIRED", "The current leave approval step has no configured final-approver action.");
-        RbacPrincipal actor = new RbacPrincipal(tenantId, actorId);
-        permissions.authorize(actor, action,
-                institutionId == null ? RbacScope.tenant() : permissions.targetScope(actor, institutionId, null),
-                row.get("requested_by_user_id") == null ? RbacTarget.NONE : RbacTarget.of((UUID) row.get("requested_by_user_id")));
-        cancelRows(tenantId, leaveRequestId, actorId, approvalId);
-    }
-
-    private void cancelRows(UUID tenantId, UUID leaveRequestId, UUID actorId, UUID approvalId) {
-        Map<String, Object> row = leaveRequest(tenantId, leaveRequestId);
-        if ("APPROVED".equals(row.get("status"))) {
-            Map<String, Object> type = leaveType(tenantId, (UUID) row.get("leave_type_id"));
-            if (Boolean.TRUE.equals(type.get("tracks_balance")) && !Boolean.TRUE.equals(type.get("is_loss_of_pay"))) {
-                BigDecimal debited = ((BigDecimal) row.get("days_counted"))
-                        .subtract((BigDecimal) row.get("loss_of_pay_days")).max(BigDecimal.ZERO);
-                if (debited.signum() > 0) {
-                    ensureBalanceResolved(tenantId, (UUID) row.get("for_staff_profile_id"),
-                            (UUID) row.get("leave_type_id"),
-                            policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
-                                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
-                                    ((java.sql.Date) row.get("start_date")).toLocalDate()));
-                    jdbc.update("""
-                            UPDATE app.leave_balance SET used_days=GREATEST(0,used_days-?),updated_by=?
-                             WHERE tenant_id=? AND staff_profile_id=? AND leave_type_id=? AND leave_year=? AND balance_state='ACTIVE'
-                            """, debited, actorId, tenantId, row.get("for_staff_profile_id"), row.get("leave_type_id"),
-                            policyLeaveYear(tenantId, (UUID) row.get("institution_id"),
-                                    (UUID) row.get("for_staff_profile_id"), (UUID) row.get("leave_type_id"),
-                                    ((java.sql.Date) row.get("start_date")).toLocalDate()));
-                }
-            }
-        }
-        jdbc.update("UPDATE app.leave_delegation SET status='CANCELLED',updated_by=? WHERE tenant_id=? AND leave_request_id=? AND status='ACTIVE'",
-                actorId, tenantId, leaveRequestId);
-        jdbc.update("UPDATE app.leave_request SET status='CANCELLED',cancelled_at=now(),cancelled_by=?,updated_by=? WHERE tenant_id=? AND leave_request_id=?",
-                actorId, actorId, tenantId, leaveRequestId);
-        jdbc.update("UPDATE app.approval_request SET status='CANCELLED',final_decided_at=now(),updated_by=? WHERE tenant_id=? AND approval_request_id=? AND status IN ('PENDING','BLOCKED','APPROVED')",
-                actorId, tenantId, approvalId);
-        jdbc.update("""
-                UPDATE app.approval_step SET decision='SKIPPED',skip_reason='Leave request cancelled',
-                       acted_by_user_id=?,acted_active_role=?,decided_at=now(),updated_by=?
-                 WHERE tenant_id=? AND approval_request_id=? AND decision='PENDING'
-                """, actorId, TenantContext.currentActiveRoleCode(), actorId, tenantId, approvalId);
-    }
-
     private void ensureBalanceResolved(UUID tenantId, UUID staffProfileId, UUID leaveTypeId, int leaveYear) {
         Boolean reviewRequired = jdbc.queryForObject("""
                 SELECT EXISTS (
@@ -630,44 +504,6 @@ public class StaffLeaveService {
         if (Boolean.TRUE.equals(reviewRequired)) {
             throw new BusinessRuleViolationException("LEAVE_BALANCE_REVIEW_REQUIRED",
                     "This leave balance has duplicate records that need Admin review before it can be used. Contact your institution Admin.");
-        }
-    }
-
-    private Map<String, Object> staffPolicy(UUID tenantId, UUID institutionId,
-            UUID staffProfileId, UUID leaveTypeId) {
-        String staffCategory = jdbc.queryForObject("""
-                SELECT staff_category FROM app.staff_profile
-                 WHERE tenant_id=? AND staff_profile_id=?
-                """, String.class, tenantId, staffProfileId);
-        staffCategory = StaffLeavePolicyService.requireStaffCategory(staffCategory);
-        return jdbc.queryForMap("""
-                SELECT can_go_negative,leave_year_start_month
-                  FROM app.staff_leave_policy
-                 WHERE tenant_id=? AND institution_id=? AND leave_type_id=?
-                   AND staff_category=? AND is_active
-                """, tenantId, institutionId, leaveTypeId, staffCategory);
-    }
-
-    private int policyLeaveYear(UUID tenantId, UUID institutionId, UUID staffProfileId,
-            UUID leaveTypeId, LocalDate date) {
-        Map<String, Object> policy = staffPolicy(tenantId, institutionId, staffProfileId, leaveTypeId);
-        return leaveYear(date, ((Number) policy.get("leave_year_start_month")).intValue());
-    }
-
-    private static int leaveYear(LocalDate date, int startMonth) {
-        return date.getMonthValue() >= startMonth ? date.getYear() : date.getYear() - 1;
-    }
-
-    private Map<String, Object> leaveRequest(UUID tenantId, UUID requestId) {
-        try {
-            return jdbc.queryForMap("""
-                    SELECT leave_request_id,institution_id,requested_by_user_id,for_staff_profile_id,
-                           leave_type_id,start_date,end_date,days_counted,loss_of_pay_days,
-                           loss_of_pay_confirmed_at,approval_request_id,status,designated_delegate_staff_profile_id
-                      FROM app.leave_request WHERE tenant_id=? AND leave_request_id=?
-                    """, tenantId, requestId);
-        } catch (EmptyResultDataAccessException ex) {
-            throw new ResourceNotFoundException("Leave request not found");
         }
     }
 
@@ -779,27 +615,6 @@ public class StaffLeaveService {
         String value = role.toUpperCase();
         return value.equals("UNIVERSITY_HR_MANAGER") || value.equals("FINANCE_DIRECTOR")
                 || value.equals("CONTROLLER_OF_EXAMINATIONS");
-    }
-
-    private BigDecimal workingDays(UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
-            boolean countWeekends, boolean countHolidays) {
-        List<java.sql.Date[]> holidays = jdbc.query("""
-                SELECT start_date,end_date FROM app.academic_calendar_event
-                 WHERE tenant_id=? AND (institution_id=? OR (institution_id IS NULL AND source_level='UNIVERSITY'))
-                   AND event_type IN ('LOCAL_HOLIDAY','UNIVERSITY_HOLIDAY')
-                   AND start_date<=? AND end_date>=?
-                """, (rs, row) -> new java.sql.Date[] { rs.getDate(1), rs.getDate(2) }, tenantId, institutionId, end, start);
-        BigDecimal days = ZERO;
-        for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
-            LocalDate currentDate = date;
-            boolean weekend = currentDate.getDayOfWeek() == DayOfWeek.SATURDAY
-                    || currentDate.getDayOfWeek() == DayOfWeek.SUNDAY;
-            if (!countWeekends && weekend) continue;
-            boolean holiday = holidays.stream().anyMatch(range ->
-                    !currentDate.isBefore(range[0].toLocalDate()) && !currentDate.isAfter(range[1].toLocalDate()));
-            if (countHolidays || !holiday) days = days.add(BigDecimal.ONE);
-        }
-        return days.setScale(1, RoundingMode.HALF_UP);
     }
 
     private record StepSpec(String roleCode, UUID userId) {}

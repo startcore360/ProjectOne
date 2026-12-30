@@ -352,7 +352,7 @@ public class GuardianLinkController {
                AND orig.status='ACTIVE' AND orig.effective_from<=current_date AND (orig.effective_to IS NULL OR orig.effective_to>=current_date)
               JOIN app.staff_profile osp ON osp.tenant_id=orig.tenant_id AND osp.staff_profile_id=orig.staff_profile_id
               LEFT JOIN app.substitute_assignment suba ON suba.tenant_id=sa.tenant_id
-                AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date
+                AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date AND suba.ended_at IS NULL
               LEFT JOIN app.staff_assignment subas ON subas.tenant_id=suba.tenant_id AND subas.staff_assignment_id=suba.substitute_staff_assignment_id AND subas.status='ACTIVE'
                AND subas.effective_from<=current_date AND (subas.effective_to IS NULL OR subas.effective_to>=current_date)
               LEFT JOIN app.staff_profile ssp ON ssp.tenant_id=subas.tenant_id AND ssp.staff_profile_id=subas.staff_profile_id
@@ -380,7 +380,7 @@ public class GuardianLinkController {
                AND orig.effective_from<=current_date AND (orig.effective_to IS NULL OR orig.effective_to>=current_date)
               JOIN app.staff_profile osp ON osp.tenant_id=orig.tenant_id AND osp.staff_profile_id=orig.staff_profile_id
               LEFT JOIN app.substitute_assignment suba ON suba.tenant_id=sa.tenant_id
-                AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date
+                AND suba.subject_allocation_id=sa.subject_allocation_id AND current_date BETWEEN suba.start_date AND suba.end_date AND suba.ended_at IS NULL
               LEFT JOIN app.staff_assignment subas ON subas.tenant_id=suba.tenant_id AND subas.staff_assignment_id=suba.substitute_staff_assignment_id AND subas.status='ACTIVE'
                AND subas.effective_from<=current_date AND (subas.effective_to IS NULL OR subas.effective_to>=current_date)
               LEFT JOIN app.staff_profile ssp ON ssp.tenant_id=subas.tenant_id AND ssp.staff_profile_id=subas.staff_profile_id

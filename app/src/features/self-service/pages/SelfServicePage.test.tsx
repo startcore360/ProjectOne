@@ -26,6 +26,7 @@ vi.mock("../api/selfServiceApi", () => ({
     getStaffLeaveTypes: vi.fn(),
     submitLeaveRequest: vi.fn(),
     getLeaveRequests: vi.fn(),
+    cancelLeaveRequest: vi.fn(),
     getNotices: vi.fn(),
   },
 }));
@@ -212,6 +213,55 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
       expect(screen.getByText("Your symposium leave was approved.")).toBeInTheDocument();
     });
     expect(screen.getByRole("tab", { name: /Notifications \(1\)/i })).toBeInTheDocument();
+  });
+
+  describe("cancelling my own leave", () => {
+    const request = (id: string, status: string, startDate: string) => ({
+      leaveRequestId: id, leaveTypeId: "lt-1", unit: "FULL_DAY", startDate, endDate: startDate, reason: `Reason ${id}`,
+      daysCounted: 1, processCode: "NON_TEACHING_LEAVE_COLLEGE", status, createdAt: "2026-11-05T00:00:00Z",
+    });
+    const cancelButtons = () => screen.queryAllByRole("button", { name: /^Cancel leave for/ });
+
+    it("offers Cancel only for waiting or approved leave that has not started", async () => {
+      vi.mocked(selfServiceApi.getLeaveRequests).mockResolvedValue([
+        request("waiting", "PENDING", "2099-03-02"), request("approved", "APPROVED", "2099-03-03"),
+        request("started", "APPROVED", "2020-03-03"), request("rejected", "REJECTED", "2099-03-04"),
+      ]);
+      renderWithStore(<SelfServicePage />, "/self-service?tab=leaves");
+      expect(await screen.findByText("Reason started")).toBeInTheDocument();
+      expect(cancelButtons()).toHaveLength(2);
+      expect(screen.getByText(/ask the person who gave the last approval/)).toBeInTheDocument();
+    });
+
+    it("sends the reason, reads the list again and names the payroll to check", async () => {
+      vi.mocked(selfServiceApi.getLeaveRequests)
+        .mockResolvedValueOnce([request("l-1", "APPROVED", "2099-03-03")])
+        .mockResolvedValue([request("l-1", "CANCELLED", "2099-03-03")]);
+      vi.mocked(selfServiceApi.cancelLeaveRequest).mockResolvedValue({ payrollMonthsToCheck: ["March 2099"] });
+      renderWithStore(<SelfServicePage />, "/self-service?tab=leaves");
+      await screen.findByText("Reason l-1");
+      fireEvent.click(cancelButtons()[0]);
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByText(/days go back to your balance/)).toBeInTheDocument();
+      expect(within(dialog).getByRole("button", { name: "Cancel leave" })).toBeDisabled();
+      fireEvent.change(within(dialog).getByLabelText(/Reason for cancelling/), { target: { value: "Trip was moved" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel leave" }));
+      await waitFor(() => expect(selfServiceApi.cancelLeaveRequest).toHaveBeenCalledWith("tenant-1", "l-1", "Trip was moved"));
+      expect(await screen.findByText(/payroll for March 2099 was already prepared/)).toBeInTheDocument();
+      await waitFor(() => expect(cancelButtons()).toHaveLength(0));
+    });
+
+    it("shows the server's reason when the leave cannot be cancelled", async () => {
+      vi.mocked(selfServiceApi.getLeaveRequests).mockResolvedValue([request("l-1", "APPROVED", "2099-03-03")]);
+      vi.mocked(selfServiceApi.cancelLeaveRequest).mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error: "The payroll of that month is already approved." } } });
+      renderWithStore(<SelfServicePage />, "/self-service?tab=leaves");
+      await screen.findByText("Reason l-1");
+      fireEvent.click(cancelButtons()[0]);
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(within(dialog).getByLabelText(/Reason for cancelling/), { target: { value: "Trip was moved" } });
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel leave" }));
+      expect(await screen.findByText("The payroll of that month is already approved.")).toBeInTheDocument();
+    });
   });
 
   it("isolates API errors: campus notices still render even when leave records fail", async () => {

@@ -124,7 +124,7 @@ public final class ExportManifest {
         groups.put("communication_extra", List.of("communication_opt_out"));
         groups.put("staff_extra", List.of("staff_onboarding_checklist", "staff_daily_attendance",
                 "staff_daily_attendance_revision", "staff_attendance_rule", "staff_attendance_correction_request",
-                "staff_attendance_correction_decision", "staff_leave_policy", "staff_leave_credit_run",
+                "staff_attendance_correction_decision", "staff_leave_policy", "staff_leave_rule", "staff_leave_credit_run",
                 "staff_leave_credit_audit", "leave_balance_duplicate_report"));
         groups.put("governance_extra", List.of("grievance_escalation_policy", "disciplinary_status_timeline",
                 "certificate_no_dues_override_audit"));

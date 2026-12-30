@@ -92,6 +92,9 @@ public class ApprovalInboxService {
     /** Standalone-school notifications (decision TPA-16); both optional so existing construction is unchanged. */
     @Autowired(required = false)
     private ApprovalNotifier approvalNotifier;
+    /** UD-54: decides who may see the medical paper of a student leave. Missing = the paper is not shown. */
+    @Autowired(required = false)
+    private com.edu360.api.studentleave.StudentLeavePaperAccess studentLeavePapers;
     @Autowired(required = false)
     private com.edu360.api.tenant.StandaloneSchoolPolicy standaloneSchoolPolicy;
     @Autowired(required = false)
@@ -223,7 +226,7 @@ public class ApprovalInboxService {
         if (!allowed) {
             throw notFound(approvalRequestId);
         }
-        return toSummaryDto(request, steps);
+        return toSummaryDto(request, steps, userId);
     }
 
     /** College marks are read by the HOD of the paper's own department, never by another department's HOD. */
@@ -235,6 +238,42 @@ public class ApprovalInboxService {
         RbacPrincipal rbac = new RbacPrincipal(tenantId, checked);
         return permissionEvaluatorService.can(rbac, action, approvalScope(rbac, request),
                 RbacTarget.of(request.getRequestedByUserId())).allowed();
+    }
+
+    /**
+     * May this user decide this step now? The same rule as {@link #decideApproval}: the request is in the caller's
+     * institutions, it is not their own, the routing names them, and they (or the person they act for) hold the
+     * step's action - or the named post that needs no grant.
+     */
+    public boolean mayDecideStep(UUID tenantId, UUID userId, ApprovalRequest request, ApprovalStep step) {
+        if (userId == null || request == null || step == null || userId.equals(request.getRequestedByUserId())
+                || !inCallerScope(request.getInstitutionId())) {
+            return false;
+        }
+        String activeRole = TenantContext.isSet() ? TenantContext.currentActiveRoleCode() : null;
+        String action = resolveApprovalAction(request, step);
+        ApprovalRouting.Route route = action == null ? null
+                : approvalRouting.route(tenantId, userId, activeRole, request, step).orElse(null);
+        if (route == null) return false;
+        if (isAssignedClassTeacher(tenantId, userId, request, step, route)) return true;
+        UUID checked = route.via() == ApprovalRouting.Via.DELEGATION ? route.delegatorUserId() : userId;
+        if (checked == null) return false;
+        RbacPrincipal rbac = new RbacPrincipal(tenantId, checked);
+        return permissionEvaluatorService.can(rbac, action, approvalScope(rbac, request),
+                RbacTarget.of(request.getRequestedByUserId())).allowed();
+    }
+
+    /**
+     * Is this user the final approver of the request? True for the last step only, and while the request is still
+     * waiting only when it has reached that step.
+     */
+    public boolean isFinalApprover(UUID tenantId, UUID userId, ApprovalRequest request) {
+        List<ApprovalStep> steps = approvalStepRepository
+                .findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, request.getId().getApprovalRequestId());
+        if (steps.isEmpty()) return false;
+        ApprovalStep last = steps.get(steps.size() - 1);
+        if ("PENDING".equals(request.getStatus()) && last.getStepNo() != request.getCurrentStepNo()) return false;
+        return mayDecideStep(tenantId, userId, request, last);
     }
 
     /**
@@ -473,7 +512,7 @@ public class ApprovalInboxService {
             approvalCountPublisher.publishForUser(tenantId, userId);
         }
         notifyStandaloneSchool(tenantId, request, subjectNewStatus, userId, requestDto.remark());
-        return new DecideApprovalResponseDto(toSummaryDto(request, allSteps), subjectNewStatus, List.of());
+        return new DecideApprovalResponseDto(toSummaryDto(request, allSteps, userId), subjectNewStatus, List.of());
     }
 
     /** The caller's own requests, newest first, each with the step it is waiting at. */
@@ -536,7 +575,7 @@ public class ApprovalInboxService {
             }
         }
         return toSummaryDto(request, approvalStepRepository
-                .findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, approvalRequestId));
+                .findByIdTenantIdAndApprovalRequestIdOrderByStepNoAsc(tenantId, approvalRequestId), userId);
     }
 
     /** Standalone school or standalone college only: tell the next approver, or the requester when it is finally decided. */
@@ -1068,7 +1107,16 @@ public class ApprovalInboxService {
                 step.getActedByUserId(), step.getActedActiveRole(), step.getRemark(), step.getSkipReason(), step.getDecidedAt());
     }
 
-    private ApprovalSummaryDto.SubjectRef subjectRef(ApprovalRequest request) {
+    /** UD-54: a student leave paper is mentioned only to a person who may open it. */
+    private boolean mayKnowDocument(ApprovalRequest request, UUID userId, UUID fileId) {
+        if (fileId == null) return false;
+        if (!com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode())) return true;
+        UUID tenantId = request.getId().getTenantId();
+        return studentLeavePapers != null
+                && studentLeavePapers.mayOpen(tenantId, userId, studentLeavePapers.paperOf(tenantId, fileId));
+    }
+
+    private ApprovalSummaryDto.SubjectRef subjectRef(ApprovalRequest request, UUID userId) {
         UUID documentFileId = null;
         String documentScanStatus = null;
         if (jdbcTemplate != null && "LEAVE_REQUEST".equalsIgnoreCase(request.getSubjectType())) {
@@ -1079,7 +1127,8 @@ public class ApprovalInboxService {
                         ON fo.tenant_id=lr.tenant_id AND fo.file_id=lr.document_file_id
                      WHERE lr.tenant_id=? AND lr.leave_request_id=?
                     """, request.getId().getTenantId(), request.getSubjectId());
-            if (!documents.isEmpty()) {
+            if (!documents.isEmpty()
+                    && mayKnowDocument(request, userId, (UUID) documents.get(0).get("document_file_id"))) {
                 documentFileId = (UUID) documents.get(0).get("document_file_id");
                 documentScanStatus = (String) documents.get(0).get("scan_status");
             }
@@ -1116,10 +1165,10 @@ public class ApprovalInboxService {
         }
     }
 
-    private ApprovalSummaryDto toSummaryDto(ApprovalRequest request, List<ApprovalStep> steps) {
+    private ApprovalSummaryDto toSummaryDto(ApprovalRequest request, List<ApprovalStep> steps, UUID userId) {
         return new ApprovalSummaryDto(
                 request.getId().getApprovalRequestId(), request.getProcessCode(), request.getStatus(),
-                request.getCurrentStepNo(), subjectRef(request),
+                request.getCurrentStepNo(), subjectRef(request, userId),
                 steps.stream().map(this::toStepDto).toList());
     }
 }

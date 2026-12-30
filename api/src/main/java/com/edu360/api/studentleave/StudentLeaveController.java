@@ -1,5 +1,6 @@
 package com.edu360.api.studentleave;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.edu360.api.config.TenantPrincipal;
@@ -28,9 +30,26 @@ import com.edu360.api.studentleave.dto.StudentLeaveResponse;
 public class StudentLeaveController {
 
     private final StudentLeaveService service;
+    private final StudentLeaveListService staffList;
 
-    public StudentLeaveController(StudentLeaveService service) {
+    public StudentLeaveController(StudentLeaveService service, StudentLeaveListService staffList) {
         this.service = service;
+        this.staffList = staffList;
+    }
+
+    /** The staff list (STUDENT_LEAVE_VIEW). Reason and paper are present only for people who may open the paper. */
+    @GetMapping
+    public StudentLeaveListService.Page list(@PathVariable UUID tenantId,
+            @RequestParam(required = false) UUID institutionId, @RequestParam(required = false) String status,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) String search, @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer pageSize, Authentication auth) {
+        TenantPrincipal principal = principal(auth, tenantId);
+        if (principal.userType() != com.edu360.api.identity.UserType.STAFF) {
+            throw new UnauthorizedException("Only staff can open the student leave list.");
+        }
+        return staffList.list(tenantId, principal,
+                new StudentLeaveListService.Filter(institutionId, status, from, to, search, page, pageSize));
     }
 
     @GetMapping("/applicants")

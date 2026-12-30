@@ -53,7 +53,7 @@ const incompleteRun = {
   },
 };
 
-function renderPanel() {
+function renderPanel(more: { canAssignSubstitute?: boolean } = {}) {
   return render(
     <TimetableGenerationPanel
       tenantId={TENANT}
@@ -62,6 +62,7 @@ function renderPanel() {
       allocations={allocations}
       sections={sections}
       onRefresh={vi.fn()}
+      {...more}
     />,
   );
 }
@@ -155,6 +156,28 @@ describe("TimetableGenerationPanel", () => {
       }),
     );
     expect(document.body.textContent).not.toMatch(/suggestion-internal|batch-internal|staff-2/);
+  });
+
+  it("assigns the found teacher when the person may set substitutes", async () => {
+    (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({
+      data: [
+        { staffProfileId: "staff-2", staffAssignmentId: "assignment-2", fullName: "Asha Rao", designation: "Teacher", availability: "Free" },
+      ],
+    });
+    const usual = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((url: string) =>
+      url.endsWith("/substitutes/targets")
+        ? Promise.resolve({ data: { today: "2026-12-30", subjects: [], registers: [] } })
+        : usual(url),
+    );
+    renderPanel({ canAssignSubstitute: true });
+    fireEvent.click(await screen.findByRole("button", { name: "▸ Plan a substitute for an absent teacher" }));
+    fireEvent.change(screen.getByLabelText(/Absent teacher's subject allocation/), {
+      target: { value: "allocation-1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Find available substitutes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Assign Asha Rao" }));
+    expect(await screen.findByRole("dialog", { name: "Assign a substitute" })).toBeInTheDocument();
   });
 
   it("requires a separate Admin confirmation before publishing the generated draft", async () => {

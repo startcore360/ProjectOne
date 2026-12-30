@@ -37,6 +37,8 @@ export type WorkItem = {
   to?: string;
   action?: string;
   tone?: DashTone;
+  /** A button of its own at the end of the row, for work that is not a page to open. */
+  control?: ReactNode;
 };
 
 export type Shortcut = { label: string; description: string; to: string };
@@ -155,6 +157,7 @@ export function WorkList({ title, description, items, loading = false, error, on
                 <span className="dash-list__icon" aria-hidden="true"><Icon name={item.icon} size={18} /></span>
                 <span className="dash-list__body"><strong>{item.title}</strong>{item.detail && <small>{item.detail}</small>}</span>
                 {item.to && <ButtonLink to={item.to} aria-label={`${item.action ?? "Open"}: ${item.title}`}>{item.action ?? "Open"}</ButtonLink>}
+                {item.control}
               </li>
             ))}
           </ul>

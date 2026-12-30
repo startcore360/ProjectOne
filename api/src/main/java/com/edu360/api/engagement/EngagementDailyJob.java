@@ -347,7 +347,7 @@ public class EngagementDailyJob {
                  AND sa.institution_id=ts.institution_id AND sa.subject_allocation_id=ts.subject_allocation_id
                 LEFT JOIN app.substitute_assignment suba ON suba.tenant_id=sa.tenant_id
                  AND suba.institution_id=sa.institution_id AND suba.subject_allocation_id=sa.subject_allocation_id
-                 AND suba.start_date<=? AND suba.end_date>=?
+                 AND suba.start_date<=? AND suba.end_date>=? AND (suba.ended_at IS NULL OR suba.ended_at::date>?)
                 JOIN app.staff_assignment st ON st.tenant_id=sa.tenant_id
                  AND st.staff_assignment_id=COALESCE(suba.substitute_staff_assignment_id,sa.staff_assignment_id)
                 JOIN app.staff_profile sp ON sp.tenant_id=st.tenant_id AND sp.staff_profile_id=st.staff_profile_id
@@ -403,7 +403,7 @@ public class EngagementDailyJob {
                    greatest(previous_best,CASE WHEN class_count>0 AND class_count=on_time_count THEN previous_streak+1 ELSE 0 END)
               FROM calculated
             ON CONFLICT (tenant_id,institution_id,subject_kind,subject_id,activity_kind,activity_date) DO NOTHING
-            """,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
+            """,day,day,day,tenant,institution,day,day,day,day,day,day,day,day,day,day,day,day,day,timezone,day,
                 tenant,institution,day,tenant,institution,day);
     }
 

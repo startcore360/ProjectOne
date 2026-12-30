@@ -17,6 +17,7 @@ import { formatDay, getLocalDateString } from "../../../../utils/dateUtils";
 import { HomeworkList } from "../../../dashboard/components/HomeworkList";
 import { isStillDue } from "../../../dashboard/components/studentDay";
 import { StudyMaterialList, SyllabusList } from "../../../dashboard/components/LearningViews";
+import { FamilyRiskView } from "../../../risk/components/FamilyRiskView";
 
 export type GuardianChild = {
   studentProfileId: string;
@@ -29,11 +30,11 @@ export type GuardianChild = {
 };
 
 /** Parent menu sections (retest 22 Dec, D10 Parent "Family space"): ?view= on /guardian/portal. */
-type ParentView = "overview" | "attendance" | "results" | "fees" | "homework" | "materials" | "syllabus";
-const PARENT_VIEWS: ParentView[] = ["overview", "attendance", "results", "fees", "homework", "materials", "syllabus"];
+type ParentView = "overview" | "attendance" | "results" | "fees" | "homework" | "materials" | "syllabus" | "support";
+const PARENT_VIEWS: ParentView[] = ["overview", "attendance", "results", "fees", "homework", "materials", "syllabus", "support"];
 
 type AttendanceSummary = { marked_sessions?: number; present_sessions?: number; attendance_percentage?: number | string | null };
-type Risk = { attendance_level?: "NORMAL" | "WARNING" | "CRITICAL" | null };
+type Risk = { attendance_level?: "NORMAL" | "WARNING" | "CRITICAL" | null; academic_risk?: boolean | null };
 type FeeDue = { billed_amount?: number | string; due_date?: string; overdue?: boolean };
 type Leave = { pending?: number };
 type Homework = { due_at?: string; assignment_status?: string | null; submitted_at?: string | null };
@@ -107,6 +108,12 @@ function ChildSummary({ base, child, childCount, showFees, waiting }: { base: st
       title: "Attendance could use a little support",
       text: percent == null ? "A few regular days will help." : `${firstName} has been present ${percent}% of the time. A few regular days will help.`,
       to: view("attendance"), action: "View attendance",
+    };
+  } else if (risk.data?.academic_risk) {
+    message = {
+      title: "A little support could help",
+      text: `See how ${firstName} is doing and what may help.`,
+      to: view("support"), action: "View progress",
     };
   } else if (overdue.length > 0) {
     message = {
@@ -351,6 +358,9 @@ export function GuardianChildSwitcher({ value, onChange, tenantId, title = "Your
             ? <StudyMaterialList tenantId={tenantId} endpoint={`${base}/study-materials`} teacherLabel={staffLabel} />
             : <SyllabusList tenantId={tenantId} endpoint={`${base}/syllabus`} teacherLabel={staffLabel} />
       )}
+      {view === "support" && !permissionsLoading && (permitted && can("RISK_VIEW_OWN")
+        ? <FamilyRiskView endpoint={`/api/tenants/${tenantId}/risk/children/${selected.studentProfileId}`} teacherLabel={staffLabel} />
+        : <Notice tone="info">This page is not available for your account. Ask the {staffLabel}.</Notice>)}
       {view === "fees" && !canSeeFees && !permissionsLoading && (
         <Notice tone="info">Fees and receipts are shown to the child's main (primary) guardian. Contact the school office if that should be you.</Notice>
       )}

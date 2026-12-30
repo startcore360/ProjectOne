@@ -56,6 +56,7 @@ const ROUTE_TITLES: Array<{ pattern: RegExp; title: string }> = [
   { pattern: /^\/admin\/setup\/class-teacher\/?$/, title: "Class Teacher Assignment" },
   { pattern: /^\/admin\/setup\/student-login\/?$/, title: "Student Login Switch" },
   { pattern: /^\/admin\/setup\/calendar-events\/?$/, title: "Academic Calendar Events" },
+  { pattern: /^\/admin\/setup\/attendance-rules\/?$/, title: "Attendance Rules" },
   { pattern: /^\/admin\/setup\/weekly-off\/?$/, title: "Weekly Off Rules" },
   { pattern: /^\/admin\/setup\/term-lock\/?$/, title: "Term Lock" },
   { pattern: /^\/admin\/setup\/delegations\/?$/, title: "Delegations & Approvals" },

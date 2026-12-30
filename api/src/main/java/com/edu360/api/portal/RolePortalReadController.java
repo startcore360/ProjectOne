@@ -81,7 +81,7 @@ public class RolePortalReadController {
               JOIN app.course_offering co ON co.tenant_id=a.tenant_id AND co.institution_id=a.institution_id AND co.course_offering_id=a.course_offering_id AND co.institution_id=ts.institution_id
               JOIN app.subject subj ON subj.tenant_id=co.tenant_id AND subj.institution_id=co.institution_id AND subj.subject_id=co.subject_id AND subj.institution_id=co.institution_id
               LEFT JOIN app.substitute_assignment sub ON sub.tenant_id=a.tenant_id
-                   AND sub.institution_id=ts.institution_id AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
+                   AND sub.institution_id=ts.institution_id AND sub.subject_allocation_id=a.subject_allocation_id AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date AND sub.ended_at IS NULL
              WHERE e.tenant_id=? AND e.institution_id=? AND e.student_profile_id=? AND ts.institution_id=e.institution_id
                AND e.outcome='IN_PROGRESS' AND e.ended_on IS NULL
                AND ts.status='PUBLISHED' AND CURRENT_DATE BETWEEN ts.valid_from AND COALESCE(ts.valid_to, DATE '9999-12-31')
@@ -245,13 +245,13 @@ public class RolePortalReadController {
                    AND ts.day_of_week=EXTRACT(ISODOW FROM CURRENT_DATE)
                    AND NOT EXISTS (SELECT 1 FROM app.substitute_assignment active_sub
                         WHERE active_sub.tenant_id=ts.tenant_id AND active_sub.institution_id=ts.institution_id AND active_sub.subject_allocation_id=al.subject_allocation_id
-                          AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date)
+                          AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date AND active_sub.ended_at IS NULL)
             ), substitute_slots AS (
                 SELECT ts.timetable_slot_id AS slot_key,ts.institution_id,ts.day_of_week,ts.period_no,
                        ts.start_time,ts.end_time,ts.room_label,ts.is_online,ts.section_id,ts.subject_group_id,COALESCE(sc.class_name,sem.label,sg.group_name) AS class_or_program,COALESCE(sec.section_name,sg.group_name) AS section_name,subj.subject_name,true AS substituted
                   FROM own_staff os
                   JOIN app.substitute_assignment sub ON sub.tenant_id=? AND sub.institution_id=os.institution_id AND sub.substitute_staff_assignment_id=os.staff_assignment_id
-                       AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date
+                       AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date AND sub.ended_at IS NULL
                   JOIN app.timetable_slot ts ON ts.tenant_id=sub.tenant_id AND ts.institution_id=sub.institution_id AND ts.subject_allocation_id=sub.subject_allocation_id
                   LEFT JOIN app.section sec ON sec.tenant_id=ts.tenant_id AND sec.institution_id=ts.institution_id AND sec.section_id=ts.section_id AND sec.institution_id=ts.institution_id
                   LEFT JOIN app.school_class sc ON sc.tenant_id=sec.tenant_id AND sc.institution_id=sec.institution_id AND sc.class_id=sec.class_id AND sc.institution_id=sec.institution_id
@@ -300,11 +300,11 @@ public class RolePortalReadController {
                  AND NOT EXISTS (SELECT 1 FROM app.substitute_assignment active_sub
                             WHERE active_sub.tenant_id=ts.tenant_id AND active_sub.institution_id=ts.institution_id
                               AND active_sub.subject_allocation_id=ts.subject_allocation_id
-                              AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date))
+                              AND CURRENT_DATE BETWEEN active_sub.start_date AND active_sub.end_date AND active_sub.ended_at IS NULL))
                 OR EXISTS (SELECT 1 FROM app.substitute_assignment sub
                             WHERE sub.tenant_id=ts.tenant_id AND sub.institution_id=ts.institution_id AND sub.subject_allocation_id=ts.subject_allocation_id
                               AND sub.substitute_staff_assignment_id=os.staff_assignment_id
-                              AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date)
+                              AND CURRENT_DATE BETWEEN sub.start_date AND sub.end_date AND sub.ended_at IS NULL)
              ) AND ses.attendance_session_id IS NULL
              ORDER BY ts.start_time
             """,tenantId,p.userAccountId(),tenantId),authorizedInstitutions));

@@ -90,9 +90,10 @@ export const FIGURES = {
     task: { title: waiting("marks paper", "to approve"), detail: "Results cannot go out until marks are approved.", action: "Review" } },
   resultsAwaitingApproval: { label: "Results to publish", icon: "file-text", links: ["/academic/results"], view: count("Report cards ready"),
     task: { title: waiting("result", "ready to publish"), detail: "Families see results after you publish them.", action: "Publish" } },
-  studentsAtRisk: { label: "Students at risk", icon: "alert", links: ["/academic/attendance/shortage", "/admin/students"], view: (value) => {
+  studentsAtRisk: { label: "Students at risk", icon: "alert", links: ["/academic/risk", "/academic/attendance/shortage", "/admin/students"], view: (value) => {
     const v = (value ?? {}) as { attendance?: number; academic?: number };
-    return { value: `${num(v.attendance)} / ${num(v.academic)}`, context: `${num(v.attendance)} for attendance · ${num(v.academic)} for marks`, count: num(v.attendance) + num(v.academic) };
+    // "academic" is every student with any reason, so it already includes low attendance.
+    return { value: num(v.academic), context: `${num(v.attendance)} with low attendance`, count: num(v.academic) };
   } },
   students: { label: "Students", icon: "users", links: ["/admin/students"], view: count("Active students") },
   staff: { label: "Staff", icon: "users", links: ["/admin/staff"], view: count("Active staff") },

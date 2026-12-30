@@ -2,7 +2,15 @@ export const TENANT_ROUTE_ACTIONS = {
   // APPROVALS_INBOX is not a catalog action, so anyone who can approve or delegate opens the inbox; the server returns only their own steps.
   approvalsInbox: ["APPROVALS_INBOX", "APPROVAL_DELEGATE", "FEE_STRUCTURE_APPROVE", "CERTIFICATE_APPROVE", "MERIT_LIST_APPROVE", "PROMOTION_APPROVE",
     // EX-28: the named class teacher gets MARKS_REVIEW_CLASS_TEACHER from the server; the Principal approves marks and timetables here.
-    "MARKS_REVIEW_CLASS_TEACHER", "MARKS_APPROVE_PRINCIPAL", "EXAM_SCHEDULE_APPROVE"],
+    "MARKS_REVIEW_CLASS_TEACHER", "MARKS_APPROVE_PRINCIPAL", "EXAM_SCHEDULE_APPROVE",
+    // The governing body approver decides only the leave of the top posts.
+    "PRINCIPAL_LEAVE_APPROVE", "SENIOR_LEAVE_APPROVE"],
+  // Everyone who can give the last approval of a leave; the server lists and cancels only their own approvals.
+  approvedLeave: ["STAFF_LEAVE_APPROVE_PRINCIPAL", "STAFF_LEAVE_APPROVE_REGISTRAR", "STAFF_LEAVE_VERIFY_HR", "PRINCIPAL_LEAVE_APPROVE", "SENIOR_LEAVE_APPROVE",
+    "STUDENT_LEAVE_APPROVE_MENTOR", "STUDENT_LEAVE_APPROVE_CT", "STUDENT_LEAVE_APPROVE_HOD", "STUDENT_LEAVE_APPROVE_PRINCIPAL"],
+  studentLeave: ["STUDENT_LEAVE_VIEW"],
+  // HR confirms unpaid days. The staff-record roles may open the page as stand-ins; the server decides who can confirm.
+  unpaidLeave: ["LOSS_OF_PAY_CONFIRM", "STAFF_RECORD_VIEW", "STAFF_RECORD_MANAGE"],
   community: ["COMMUNITY_LIKE_COMMENT", "COMMUNITY_POST_DIRECT", "COMMUNITY_POST_SUBMIT", "COMMUNITY_POST_APPROVE", "COMMUNITY_COMMENT_HIDE", "EVENT_PROPOSE", "EVENT_APPROVE", "EVENT_RSVP"],
   // TPA-28. The menu and the page also need one of LOGO_ADMIN_ROLES; the server checks both.
   institutionLogo: ["ID_CARD_TEMPLATE_MANAGE"],
@@ -31,6 +39,8 @@ export const TENANT_ROUTE_ACTIONS = {
   assignments: ["ASSIGNMENT_CREATE", "ASSIGNMENT_VIEW_OWN", "ASSIGNMENT_SUBMIT", "ASSIGNMENT_EVALUATE", "HOMEWORK_COMPLIANCE_VIEW"],
   studyMaterial: ["STUDY_MATERIAL_VIEW", "STUDY_MATERIAL_UPLOAD"],
   syllabus: ["SYLLABUS_VIEW", "SYLLABUS_MANAGE"],
+  studentsAtRisk: ["RISK_LIST_VIEW"],
+  riskLimits: ["RISK_THRESHOLDS_SET"],
   // EXAM_VIEW: roles that only look (teachers and others) open the Exams page read-only.
   exams: ["EXAM_SCHEDULE_INTERNAL", "EXAM_SCHEDULE_UNIVERSITY", "HALL_TICKET_GENERATE", "EXAM_VIEW"],
   // Staff figures of published results; the server limits them to what the person teaches or manages.

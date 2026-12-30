@@ -110,6 +110,21 @@ describe("GuardianChildSwitcher", () => {
       "/api/tenants/tenant-1/portal/guardian/children/linked/results/r-1/pdf", { responseType: "blob" }));
   });
 
+  it("shows progress and shared notes of the chosen child (?view=support), and points to it from the overview", async () => {
+    get.mockImplementation((url:string) => url.endsWith("/guardian/children")
+      ? Promise.resolve({ data: [{ studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true }] })
+      : url.endsWith("/risk") ? Promise.resolve({ data: { attendance_level: "NORMAL", academic_risk: true } })
+      : url.endsWith("/risk/children/linked") ? Promise.resolve({ data: { ready:true,attendancePercent:92,level:"NORMAL",reasons:["LOW_MARKS"],lowMarkSubjects:"Maths",remarks:[] } })
+      : Promise.resolve({ data: [] }));
+    const { unmount } = renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />,
+      ["RISK_VIEW_OWN"], "/guardian/portal?view=support");
+    expect(await screen.findByText("Marks were below the pass mark in Maths.")).toBeInTheDocument();
+    unmount();
+    renderGuardian(<GuardianChildSwitcher tenantId="tenant-1" value="linked" onChange={vi.fn()} />, ["RISK_VIEW_OWN"]);
+    expect(await screen.findByText("A little support could help")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "View progress" })).toHaveAttribute("href", "/guardian/portal?view=support");
+  });
+
   it("opens only the chosen menu section (?view=attendance)", async () => {
     get.mockImplementation((url:string) => url.endsWith("/guardian/children")
       ? Promise.resolve({ data: [{ studentProfileId:"linked",institutionId:"i1",institutionType:"SCHOOL",studentCode:"S1",fullName:"Aarav Rao",status:"ACTIVE",primaryGuardian:true }] })

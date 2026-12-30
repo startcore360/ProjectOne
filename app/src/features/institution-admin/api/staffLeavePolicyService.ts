@@ -42,6 +42,8 @@ export type StaffLeavePolicyInput = Omit<
   "policyId" | "leaveCode" | "leaveName" | "plainLanguagePreview"
 >;
 
+export type StaffLeaveRule = { countDaysBetween: boolean };
+
 export type CarryForwardPreview = {
   staffCount: number;
   carryForwardDays: number;
@@ -82,6 +84,11 @@ export const staffLeavePolicyService = {
     api.patch<StaffLeaveType>(
       `/tenants/${tenantId}/institutions/${institutionId}/leave-types/${leaveTypeId}/deactivation`,
     ),
+  /** UD-53: whether off days between two leave days of one request count as leave. */
+  getLeaveRule: (tenantId: string, institutionId: string) =>
+    api.get<StaffLeaveRule>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-rule`),
+  saveLeaveRule: (tenantId: string, institutionId: string, rule: StaffLeaveRule) =>
+    api.put<StaffLeaveRule>(`/tenants/${tenantId}/institutions/${institutionId}/staff-leave-rule`, rule),
   previewCarryForward: (tenantId: string, institutionId: string, leaveYear: number) =>
     api.post<CarryForwardPreview>(
       `/tenants/${tenantId}/institutions/${institutionId}/staff-leave-policies/carry-forward-preview`,

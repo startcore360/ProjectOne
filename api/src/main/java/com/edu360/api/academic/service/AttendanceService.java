@@ -1,5 +1,5 @@
 package com.edu360.api.academic.service;
-import java.math.BigDecimal;import java.time.LocalDate;import java.util.List;import java.util.Map;import java.util.UUID;
+import java.time.LocalDate;import java.util.List;import java.util.Map;import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;import org.springframework.jdbc.core.JdbcTemplate;import org.springframework.stereotype.Service;import org.springframework.transaction.annotation.Transactional;
 import com.edu360.api.academic.calculator.AttendancePercentageCalculator;import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
@@ -9,6 +9,8 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
  private final JdbcTemplate jdbc;private final PermissionEvaluatorService permissions;private final AttendancePercentageCalculator calculator;
  private AttendanceMessagePort messagePort=AttendanceMessagePort.NO_OP;
  private com.edu360.api.student.TeacherSectionAccess teacherAccess;
+ private SubstituteCovers covers;
+ @Autowired(required=false) public void setCovers(SubstituteCovers covers){this.covers=covers;}
  @Autowired(required=false) public void setTeacherAccess(com.edu360.api.student.TeacherSectionAccess access){this.teacherAccess=access;}
  @Autowired(required=false) public void setMessagePort(AttendanceMessagePort port){this.messagePort=port==null?AttendanceMessagePort.NO_OP:port;}
  public AttendanceService(JdbcTemplate jdbc,PermissionEvaluatorService permissions,AttendancePercentageCalculator calculator){this.jdbc=jdbc;this.permissions=permissions;this.calculator=calculator;}
@@ -16,7 +18,8 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   assertRecordableDate(tenant,institution,date);
   UUID session=academicSessionForScope(tenant,institution,section,group);if(session==null)throw new ResourceNotFoundException("Active section or subject group not found.");
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
-  authorize(tenant,actor,notHeld?"ATTENDANCE_NOT_HELD":"ATTENDANCE_MARK",institution,dept);
+  Marker marker=marker(tenant,actor,allocation,section,date);
+  authorize(tenant,actor,notHeld?"ATTENDANCE_NOT_HELD":"ATTENDANCE_MARK",institution,marker.cover()!=null?ownDepartment(tenant,actor,dept):dept);
   Short year=jdbc.queryForObject("SELECT academic_year FROM app.academic_session WHERE tenant_id=? AND academic_session_id=?",Short.class,tenant,session);
   // The register for this class, slot, kind and date is unique (ux_attendance_session_1). Continue our own unsent draft;
   // refuse clearly when it is already submitted or another person started it, instead of failing on the index.
@@ -36,12 +39,13 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
     notHeld?"NOT_HELD":"HELD",actor.userAccountId(),tenant,existing,notHeld?"NOT_HELD":"HELD");
    return jdbc.queryForMap("SELECT attendance_session_id,institution_id,section_id,subject_group_id,session_kind,attendance_date,academic_year,held_status,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,existing);
   }
+  if(section!=null)assertMarkingPattern(tenant,institution,kind);
   UUID id=UUID.randomUUID();
   jdbc.update("""
    INSERT INTO app.attendance_session(tenant_id,attendance_session_id,institution_id,section_id,subject_group_id,timetable_slot_id,
-    subject_allocation_id,session_kind,attendance_date,academic_year,held_status,marked_by_user_id,marked_as,sync_source,created_by,updated_by)
-   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,'ONLINE',?,?)
-   """,tenant,id,institution,section,group,slot,allocation,kind,date,year,notHeld?"NOT_HELD":"HELD",actor.userAccountId(),markedAs(tenant,actor),actor.userAccountId(),actor.userAccountId());
+    subject_allocation_id,session_kind,attendance_date,academic_year,held_status,marked_by_user_id,marked_as,substitute_assignment_id,sync_source,created_by,updated_by)
+   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,'ONLINE',?,?)
+   """,tenant,id,institution,section,group,slot,allocation,kind,date,year,notHeld?"NOT_HELD":"HELD",actor.userAccountId(),marker.as(),marker.cover(),actor.userAccountId(),actor.userAccountId());
   if(entries!=null)for(AttendanceItem item:entries)jdbc.update("""
    INSERT INTO app.attendance_entry(tenant_id,attendance_entry_id,institution_id,attendance_session_id,enrollment_id,academic_year,
     status,recorded_via,recorded_by_user_id,created_by,updated_by) VALUES (?,?,?,?,?,?,?,'MANUAL',?,?,?)
@@ -76,13 +80,23 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   if(holiday!=null&&holiday>0)throw new BusinessRuleViolationException("ATTENDANCE_HOLIDAY",
    "Attendance cannot be recorded on a holiday. Pick a working day.");
  }
+ /** The school may fix how its daily register is taken (attendance rules). A register already open can always be finished. */
+ private void assertMarkingPattern(UUID tenant,UUID institution,String kind){
+  if("PERIOD".equals(kind))return;
+  String pattern=AttendanceRulesService.markingPattern(jdbc,tenant,institution);
+  if("FULL_DAY".equals(pattern)&&!"DAILY".equals(kind))throw new BusinessRuleViolationException("ATTENDANCE_PATTERN_FULL_DAY",
+   "Your school takes one register for the full day. Choose Full day.");
+  if("TWICE_DAILY".equals(pattern)&&"DAILY".equals(kind))throw new BusinessRuleViolationException("ATTENDANCE_PATTERN_TWICE_DAILY",
+   "Your school takes the register twice a day. Choose First half or Second half.");
+ }
  @Transactional
  public int recordEntries(UUID tenant,TenantPrincipal actor,UUID institution,UUID sessionId,List<AttendanceItem> entries){
   Map<String,Object> session;
-  try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,academic_year,held_status,submitted_at FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
+  try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,academic_year,held_status,submitted_at,marked_as,marked_by_user_id FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
   catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance session not found.");}
   UUID section=(UUID)session.get("section_id"),group=(UUID)session.get("subject_group_id");
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
+  if("SUBSTITUTE".equals(session.get("marked_as"))&&actor.userAccountId().equals(session.get("marked_by_user_id")))dept=ownDepartment(tenant,actor,dept);
   authorize(tenant,actor,"ATTENDANCE_MARK",institution,dept);
   if(session.get("submitted_at")!=null)throw new com.edu360.api.exception.BusinessRuleViolationException("ATTENDANCE_ALREADY_SUBMITTED","Submitted attendance cannot be changed.");
   if(entries==null||entries.isEmpty())throw new IllegalArgumentException("At least one attendance entry is required.");
@@ -106,11 +120,12 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
 
  @Transactional public Map<String,Object> submitSession(UUID tenant,TenantPrincipal actor,UUID institution,UUID sessionId){
   Map<String,Object> session;
-  try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,submitted_at FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
+  try{session=jdbc.queryForMap("SELECT section_id,subject_group_id,submitted_at,marked_as,marked_by_user_id FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=?",tenant,institution,sessionId);}
   catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance session not found.");}
   if(session.get("submitted_at")!=null)return jdbc.queryForMap("SELECT attendance_session_id,submitted_at,row_version FROM app.attendance_session WHERE tenant_id=? AND attendance_session_id=?",tenant,sessionId);
   UUID section=(UUID)session.get("section_id"),group=(UUID)session.get("subject_group_id");
   UUID dept=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
+  if("SUBSTITUTE".equals(session.get("marked_as"))&&actor.userAccountId().equals(session.get("marked_by_user_id")))dept=ownDepartment(tenant,actor,dept);
   authorize(tenant,actor,"ATTENDANCE_MARK",institution,dept);
   Boolean owner=jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM app.attendance_session WHERE tenant_id=? AND institution_id=? AND attendance_session_id=? AND marked_by_user_id=?)",Boolean.class,tenant,institution,sessionId,actor.userAccountId());
   if(!Boolean.TRUE.equals(owner))throw new UnauthorizedException("Only the teacher who marked this session can submit it.");
@@ -123,7 +138,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   return roster(tenant,actor,institution,section,LocalDate.now());
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> roster(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate attendanceDate){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section)); if(teacherAccess!=null)teacherAccess.requireSection(tenant,actor.userAccountId(),section);
+  authorizeReading(tenant,actor,institution,section,null,attendanceDate);
   return jdbc.queryForList("""
    SELECT e.enrollment_id,p.student_profile_id,p.student_code,p.full_name,
     EXISTS(SELECT 1 FROM app.attendance_medical_exemption mx WHERE mx.tenant_id=e.tenant_id AND mx.institution_id=e.institution_id
@@ -135,7 +150,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    """,attendanceDate,tenant,institution,section);
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> rosterForGroup(UUID tenant,TenantPrincipal actor,UUID institution,UUID group){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group)); if(teacherAccess!=null)teacherAccess.requireGroup(tenant,actor.userAccountId(),group);
+  authorizeReading(tenant,actor,institution,null,group,LocalDate.now());
   return jdbc.queryForList("""
    SELECT e.enrollment_id,p.student_profile_id,p.student_code,p.full_name FROM app.subject_group_member gm
    JOIN app.student_enrollment e ON e.tenant_id=gm.tenant_id AND e.institution_id=gm.institution_id AND e.enrollment_id=gm.enrollment_id
@@ -162,7 +177,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   }).toList();
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> registerForGroup(UUID tenant,TenantPrincipal actor,UUID institution,UUID group,LocalDate date){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForGroup(tenant,institution,group)); if(teacherAccess!=null)teacherAccess.requireGroup(tenant,actor.userAccountId(),group);
+  authorizeReading(tenant,actor,institution,null,group,date);
   return jdbc.queryForList("""
    SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,
     CASE WHEN ts.period_no IS NOT NULL THEN 'Period '||ts.period_no||' · '||to_char(ts.start_time,'HH24:MI') ELSE s.session_kind END AS session_label,
@@ -186,7 +201,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    """,tenant,institution,group,date);
  }
  @Transactional(readOnly=true) public List<Map<String,Object>> register(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,LocalDate date){
-  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,departmentForSection(tenant,institution,section)); if(teacherAccess!=null)teacherAccess.requireSection(tenant,actor.userAccountId(),section);
+  authorizeReading(tenant,actor,institution,section,null,date);
   return jdbc.queryForList("""
    SELECT s.attendance_session_id,s.session_kind,s.attendance_date,s.held_status,s.submitted_at,a.attendance_entry_id,e.enrollment_id,p.student_profile_id,
     p.student_code,p.full_name,COALESCE(correction.new_status,a.status) AS attendance_status
@@ -257,16 +272,6 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
    ORDER BY (department_id IS NOT NULL) DESC,effective_from DESC LIMIT 1
    """,tenant,institution,department);}catch(org.springframework.dao.EmptyResultDataAccessException ex){throw new ResourceNotFoundException("Attendance threshold settings not found.");}
  }
- @Transactional public Map<String,Object> updateThreshold(UUID tenant,TenantPrincipal actor,UUID institution,UUID department,BigDecimal value,LocalDate effectiveFrom){
-  authorize(tenant,actor,"ATTENDANCE_RULES_SET",institution,department);
-  if(value==null||value.compareTo(BigDecimal.ZERO)<0||value.compareTo(new BigDecimal("100"))>0)throw new IllegalArgumentException("Attendance threshold must be between 0 and 100.");
-  LocalDate from=effectiveFrom==null?LocalDate.now():effectiveFrom;
-  jdbc.update("UPDATE app.attendance_threshold_policy SET is_active=false,updated_by=? WHERE tenant_id=? AND institution_id=? AND department_id IS NOT DISTINCT FROM ? AND is_active",actor.userAccountId(),tenant,institution,department);
-  UUID id=UUID.randomUUID();
-  jdbc.update("INSERT INTO app.attendance_threshold_policy(tenant_id,attendance_threshold_policy_id,institution_id,department_id,minimum_attendance_percentage,effective_from,is_active,created_by,updated_by) VALUES (?,?,?,?,?,?,true,?,?)",
-   tenant,id,institution,department,value,from,actor.userAccountId(),actor.userAccountId());
-  return jdbc.queryForMap("SELECT * FROM app.attendance_threshold_policy WHERE tenant_id=? AND attendance_threshold_policy_id=?",tenant,id);
- }
  private UUID academicSessionForScope(UUID tenant,UUID institution,UUID section,UUID group){
   if(section!=null)return jdbc.query("SELECT academic_session_id FROM app.section WHERE tenant_id=? AND institution_id=? AND section_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,section);
   return jdbc.query("SELECT co.academic_session_id FROM app.subject_group g JOIN app.course_offering co ON co.tenant_id=g.tenant_id AND co.institution_id=g.institution_id AND co.course_offering_id=g.course_offering_id WHERE g.tenant_id=? AND g.institution_id=? AND g.subject_group_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,group);
@@ -281,13 +286,32 @@ import com.edu360.api.rbac.PermissionEvaluatorService;import com.edu360.api.rbac
   UUID section=jdbc.query("SELECT section_id FROM app.student_enrollment WHERE tenant_id=? AND institution_id=? AND enrollment_id=?",rs->rs.next()?rs.getObject(1,UUID.class):null,tenant,institution,enrollment);
   return section==null?null:departmentForSection(tenant,institution,section);
  }
- /** An owner post who stepped in (with a recorded reason, under 30 minutes) marks as STEP_IN; everyone else as ASSIGNED. */
- private String markedAs(UUID tenant,TenantPrincipal actor){
+ private record Marker(String as,UUID cover){}
+ /**
+  * Who marks: an owner post who stepped in (with a recorded reason, under 30 minutes) as STEP_IN; the substitute of this
+  * subject or of the class teacher's register, on the covered dates, as SUBSTITUTE (UD-55); everyone else as ASSIGNED.
+  * The database checks it again (fn_attendance_session_scope_guard).
+  */
+ private Marker marker(UUID tenant,TenantPrincipal actor,UUID allocation,UUID section,LocalDate date){
   Integer open=jdbc.queryForObject("""
    SELECT count(*) FROM app.tenant_step_in WHERE tenant_id=? AND actor_user_id=? AND action_code='ATTENDANCE_MARK'
     AND started_at<=now() AND expires_at>now()
    """,Integer.class,tenant,actor.userAccountId());
-  return open!=null&&open>0?"STEP_IN":"ASSIGNED";
+  if(open!=null&&open>0)return new Marker("STEP_IN",null);
+  UUID cover=covers==null?null:covers.forRegister(tenant,actor.userAccountId(),allocation,section,date);
+  return new Marker(cover==null?"ASSIGNED":"SUBSTITUTE",cover);
+ }
+ /** A substitute may come from another department: the right is then checked where the substitute works. */
+ private UUID ownDepartment(UUID tenant,TenantPrincipal actor,UUID otherwise){
+  return permissions.activeAssignment(new RbacPrincipal(tenant,actor.userAccountId())).map(UserRoleAssignment::getDepartmentId).orElse(otherwise);
+ }
+ /** Reading a class list or register: the permission, then the teacher's own classes or the ones covered that day. */
+ private void authorizeReading(UUID tenant,TenantPrincipal actor,UUID institution,UUID section,UUID group,LocalDate date){
+  UUID department=section!=null?departmentForSection(tenant,institution,section):departmentForGroup(tenant,institution,group);
+  boolean covered=covers!=null&&covers.mayOpen(tenant,actor.userAccountId(),section,group,date);
+  authorize(tenant,actor,"ATTENDANCE_VIEW",institution,covered?ownDepartment(tenant,actor,department):department);
+  if(teacherAccess==null||covered)return;
+  if(section!=null)teacherAccess.requireSection(tenant,actor.userAccountId(),section);else teacherAccess.requireGroup(tenant,actor.userAccountId(),group);
  }
  private void authorize(UUID tenant,TenantPrincipal actor,String action,UUID institution,UUID department){
   RbacPrincipal principal=new RbacPrincipal(tenant,actor.userAccountId());

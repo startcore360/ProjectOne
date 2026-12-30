@@ -95,6 +95,20 @@ describe("AttendanceRegisterPage", () => {
     expect(screen.queryByRole("link", { name: /raise an attendance correction request/ })).not.toBeInTheDocument();
   });
 
+  it("offers only the two halves when the school takes the register twice a day", async () => {
+    vi.mocked(api.get).mockImplementation(async (url: string) =>
+      (url.endsWith("/marking-pattern") ? { data: { markingPattern: "TWICE_DAILY" } } : { data: [] }) as never);
+    render(
+      <MemoryRouter>
+        <AttendanceRegisterPage />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText("Institution"), { target: { value: "institution-1" } });
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Full day" })).not.toBeInTheDocument());
+    expect(screen.getByLabelText("Session kind")).toHaveValue("SCHOOL_FIRST_HALF");
+    expect(screen.getByRole("option", { name: "Second half" })).toBeInTheDocument();
+  });
+
   it("submits school half-day attendance using canonical statuses", async () => {
     vi.mocked(api.get).mockResolvedValue({
       data: [

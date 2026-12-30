@@ -1,4 +1,5 @@
 import api from "../../../services/axios";
+import type { CancelResult } from "../../leave/api/leaveService";
 import { notificationsApi, type BellNotification } from "../../notifications/api/notificationsApi";
 
 export type NotificationItem = BellNotification;
@@ -87,6 +88,11 @@ export const selfServiceApi = {
   },
   submitLeaveRequest: async (tenantId: string, request: LeaveRequestCreateInput): Promise<void> => {
     await api.post(`/tenants/${tenantId}/me/leave-requests`, request);
+  },
+  /** Before the leave starts. The answer names payroll months that were already prepared with this leave. */
+  cancelLeaveRequest: async (tenantId: string, leaveRequestId: string, reason: string): Promise<CancelResult> => {
+    const res = await api.post<CancelResult>(`/tenants/${tenantId}/me/leave-requests/${leaveRequestId}/cancel`, { reason });
+    return res.data;
   },
   uploadLeaveDocument: async (tenantId: string, institutionId: string, file: File): Promise<StaffLeaveDocumentUpload> => {
     const form = new FormData();

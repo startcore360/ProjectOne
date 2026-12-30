@@ -20,6 +20,7 @@ import { WeeklyPeriodsGrid } from "./WeeklyPeriodsGrid";
 import type { GridAllocation } from "./weeklyPeriods";
 import "./TimetableGenerationPanel.css";
 import { startInside } from "./timetableDates";
+import { AssignSubstituteForm, type SubstituteStart } from "./SubstitutesPanel";
 
 type AllocationOption = {
   subjectAllocationId: string;
@@ -82,6 +83,7 @@ type Run = {
 };
 type Substitute = {
   staffProfileId: string;
+  staffAssignmentId: string;
   fullName: string;
   designation: string;
   availability: string;
@@ -347,6 +349,10 @@ export function TimetableGenerationPanel(props: {
   view?: "steps" | "make" | "rules" | "substitute";
   /** Builder only: open step 1 (periods a week) or step 3 (check and publish). */
   onGoToStep?: (step: 1 | 3) => void;
+  /** May set the substitute (SUBSTITUTE_ASSIGN): shows Assign next to each found teacher. */
+  canAssignSubstitute?: boolean;
+  /** Called after a substitute is saved. */
+  onSubstituteAssigned?: () => void;
   /** Builder only: open the Rules drawer. */
   onOpenRules?: () => void;
   /** Builder only: change it to read the draft again (for example after publishing from the grid). */
@@ -411,7 +417,8 @@ export function TimetableGenerationPanel(props: {
   const [substitutePeriod, setSubstitutePeriod] = useState("1"),
     [substituteResults, setSubstituteResults] = useState<Substitute[]>([]),
     [substituteLoading, setSubstituteLoading] = useState(false),
-    [substituteSearched, setSubstituteSearched] = useState(false);
+    [substituteSearched, setSubstituteSearched] = useState(false),
+    [assignStart, setAssignStart] = useState<SubstituteStart | null>(null);
   const allocationOptions = generationAllocations.length > 0 ? generationAllocations : allocations;
   const activeAllocations = useMemo(
     () => allocationOptions.filter((a) => a.status === "ACTIVE"),
@@ -1841,7 +1848,7 @@ export function TimetableGenerationPanel(props: {
       {showSubstitute && substituteOpen && (
         <Panel
           title="Plan a substitute for an absent teacher"
-          description="Suggestions use existing same-subject allocations, C5 approved leave, C13 daily attendance, teacher availability and current timetable load."
+          description="Finds teachers of the same subject who are free in one period and not on leave."
         >
           <Form onSubmit={findSubstitutes} className="app-form">
             <div className="app-form-grid">
@@ -1891,15 +1898,54 @@ export function TimetableGenerationPanel(props: {
             </div>
           </Form>
           {substituteResults.length > 0 && (
-            <DataTable headers={["Teacher", "Role", "Availability"]}>
+            <DataTable
+              headers={[
+                "Teacher",
+                "Role",
+                "Availability",
+                ...(props.canAssignSubstitute ? ["Actions"] : []),
+              ]}
+            >
               {substituteResults.map((t) => (
                 <tr key={t.staffProfileId}>
                   <td>{t.fullName}</td>
                   <td>{t.designation}</td>
                   <td>{t.availability}</td>
+                  {props.canAssignSubstitute && (
+                    <td>
+                      <Button
+                        type="button"
+                        size="sm"
+                        aria-label={"Assign " + t.fullName}
+                        onClick={() =>
+                          setAssignStart({
+                            subjectAllocationId: substituteAllocation,
+                            staffAssignmentId: t.staffAssignmentId,
+                            date: substituteDate,
+                          })
+                        }
+                      >
+                        Assign
+                      </Button>
+                    </td>
+                  )}
                 </tr>
               ))}
             </DataTable>
+          )}
+          {assignStart && (
+            <AssignSubstituteForm
+              tenantId={tenantId}
+              institutionId={institutionId}
+              start={assignStart}
+              onClose={() => setAssignStart(null)}
+              onSaved={() => {
+                setAssignStart(null);
+                setSubstituteResults([]);
+                setSubstituteSearched(false);
+                props.onSubstituteAssigned?.();
+              }}
+            />
           )}
           {!substituteLoading && substituteResults.length === 0 && (
             <EmptyState

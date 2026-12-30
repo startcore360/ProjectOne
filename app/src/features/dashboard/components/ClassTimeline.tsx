@@ -1,13 +1,14 @@
 import { Button, EmptyState, ErrorState, Panel, SkeletonText } from "../../../design-system/components";
 import { formatTime } from "../../../utils/dateUtils";
+import { JoinClassButton } from "../../academic/components/JoinClassButton";
 import type { FeedStatus } from "../hooks/useStudentFeed";
 import type { ClassState, TimedClass } from "./studentDay";
 
 const STATE_LABEL: Record<ClassState, string> = { done: "Done", now: "Now", next: "Next up", later: "Later" };
 
 /** Today's classes in time order. Each one says Done, Now, Next up or Later in words, so colour is only a hint. */
-export function ClassTimeline({ classes, status, onRetry, emptyText, missingText }: {
-  classes: TimedClass[]; status: FeedStatus; onRetry: () => void; emptyText: string; missingText: string;
+export function ClassTimeline({ classes, status, onRetry, emptyText, missingText, tenantId }: {
+  classes: TimedClass[]; status: FeedStatus; onRetry: () => void; emptyText: string; missingText: string; tenantId?: string;
 }) {
   return (
     <Panel title="Today’s classes" description="From your published timetable">
@@ -37,6 +38,9 @@ export function ClassTimeline({ classes, status, onRetry, emptyText, missingText
                   <span className="student-timeline__body">
                     <strong>{slot.subject_name ?? "Class"}</strong>
                     {detail && <small>{detail}</small>}
+                    {tenantId && slot.is_online && slot.slot_key && slot.state !== "done" && (
+                      <span><JoinClassButton tenantId={tenantId} slotId={slot.slot_key} title={`${slot.subject_name ?? "Class"}, today at ${formatTime(slot.start_time)}`} /></span>
+                    )}
                   </span>
                   <span className="student-chip">{STATE_LABEL[slot.state]}</span>
                 </li>

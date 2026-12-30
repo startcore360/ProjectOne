@@ -33,6 +33,16 @@ describe("tenant route action coverage", () => {
     }
   });
 
+  it("shows students at risk and the risk limits by their own action, and the family page to families only", () => {
+    for (const level of ["school", "college", "university"] as const) {
+      const links = tenantNavigation(level);
+      expect(links.find((item) => item.to === "/academic/risk")?.anyOf).toEqual(["RISK_LIST_VIEW"]);
+      expect(links.find((item) => item.to === "/admin/setup/risk-limits")?.anyOf).toEqual(["RISK_THRESHOLDS_SET"]);
+    }
+    expect(studentNavigation.find((item) => item.to === "/student/portal?view=support")?.anyOf).toEqual(["RISK_VIEW_OWN"]);
+    expect(guardianNavigation.find((item) => item.to === "/guardian/portal?view=support")?.anyOf).toEqual(["RISK_VIEW_OWN"]);
+  });
+
   it("lets view-only roles open Exams, with one menu entry, and keeps results analysis to staff", () => {
     expect(TENANT_ROUTE_ACTIONS.exams).toContain("EXAM_VIEW");
     for (const level of ["school", "college", "university"] as const) {

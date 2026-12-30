@@ -14,6 +14,7 @@ import {
   TextField,
 } from "../../../design-system/components";
 import { useConfirm, useFeedback } from "../../../hooks";
+import { leaveService } from "../../leave/api/leaveService";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
 import { formatDay, formatDateTime } from "../../../utils/dateUtils";
@@ -174,6 +175,7 @@ export default function ApprovalInboxPage() {
   const [remark, setRemark] = useState("");
   const [search, setSearch] = useState("");
   const [decisionError, setDecisionError] = useState("");
+  const [openingPaper, setOpeningPaper] = useState(false);
   // A notification links here with ?request=<id>, and &view=mine when it is about the reader's own request.
   const [params, setParams] = useSearchParams();
   const linkedId = params.get("request") ?? "";
@@ -405,6 +407,18 @@ export default function ApprovalInboxPage() {
       setDecisionError(
         "The request could not be cancelled because an approver may already have acted on it. Refresh to see its current status.",
       );
+    }
+  };
+  /** A plain link carries no sign-in, so the server refuses it; the shared client does. */
+  const openPaper = async (fileId?: string | null) => {
+    if (!tenantId || !fileId) return;
+    setOpeningPaper(true);
+    try {
+      await leaveService.downloadPaper(tenantId, fileId, "supporting-document");
+    } catch (cause) {
+      toast.error(cause, { title: "The document could not be opened" });
+    } finally {
+      setOpeningPaper(false);
     }
   };
   const canCancel =
@@ -674,12 +688,14 @@ export default function ApprovalInboxPage() {
                 request.subject.documentFileId &&
                 (request.subject.documentScanStatus === "CLEAN" ? (
                   <p>
-                    <a
-                      className="app-link"
-                      href={`/api/tenants/${tenantId}/files/${request.subject.documentFileId}/download`}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      busy={openingPaper}
+                      onClick={() => void openPaper(request.subject.documentFileId)}
                     >
                       Download supporting document
-                    </a>
+                    </Button>
                   </p>
                 ) : request.subject.documentScanStatus === "PENDING" ? (
                   <Notice tone="info" inline>
@@ -751,7 +767,12 @@ export default function ApprovalInboxPage() {
                   </p>
                 </div>
               )}
-              {canCancel && (
+              {canCancel && request?.subject.type === "LEAVE_REQUEST" && (
+                <p className="app-approval-muted">
+                  To cancel this leave, open <Link to="/self-service?tab=leaves">Self-service, Leave balances and history</Link>.
+                </p>
+              )}
+              {canCancel && request?.subject.type !== "LEAVE_REQUEST" && (
                 <div className="app-approval-decision__actions">
                   <Button type="button" variant="danger" disabled={Boolean(busy)} onClick={() => void cancelRequest()}>
                     Cancel request

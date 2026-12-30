@@ -15,6 +15,8 @@ import {
   SkeletonMetricCard,
   SkeletonTable,
   SkeletonText,
+  Notice,
+  useReasonDialog,
 } from "../../../design-system/components";
 import { NoStaffProfileNotice } from "../../../components/feedback/NoStaffProfileNotice";
 import { isNoStaffProfileError, isSchoolRoleCode } from "../../../components/feedback/noStaffProfile";
@@ -30,7 +32,10 @@ import {
   type LeaveRequestItem,
   type NoticeItem,
 } from "../api/selfServiceApi";
-import { formatDateTime, formatDay } from "../../../utils/dateUtils";
+import { formatDateTime, formatDay, getLocalDateString } from "../../../utils/dateUtils";
+import { useFeedback } from "../../../hooks";
+import { getApiErrorMessage } from "../../../services/apiHelper";
+import { askCancelReason, leaveDates, payrollWarning } from "../../leave/utils/leaveText";
 
 type SelfServiceTab = "notices" | "leaves" | "notifications";
 
@@ -50,6 +55,8 @@ export default function SelfServicePage() {
   const roleCode = useAppSelector((state) => state.auth.user?.roleCode);
 
   const { canAny, permissions } = useTenantAccess();
+  const toast = useFeedback();
+  const { ask, dialog: reasonDialog } = useReasonDialog();
 
   // The notification bell links here with ?tab=notifications.
   const linkedTab = asTab(useSearchParams()[0].get("tab"));
@@ -76,6 +83,9 @@ export default function SelfServicePage() {
   const [leavesLoading, setLeavesLoading] = useState(true);
   const [leavesError, setLeavesError] = useState<string | null>(null);
   const [leavesNoProfile, setLeavesNoProfile] = useState(false);
+  const [cancelling, setCancelling] = useState("");
+  const [cancelError, setCancelError] = useState("");
+  const [cancelWarning, setCancelWarning] = useState("");
 
   const {
     items: notifications,
@@ -133,6 +143,34 @@ export default function SelfServicePage() {
       setLeavesLoading(false);
     }
   }, [tenantId]);
+
+  const mayCancelLeave = userType === "STAFF" && (!permissions || canAny(["LEAVE_CANCEL_OWN"]));
+  const today = getLocalDateString();
+  const canCancel = (request: LeaveRequestItem) =>
+    ["PENDING", "BLOCKED", "APPROVED"].includes(request.status) && request.startDate > today;
+
+  async function cancelLeave(request: LeaveRequestItem) {
+    const reason = await askCancelReason(
+      ask,
+      request.status === "APPROVED"
+        ? `Your approved leave for ${leaveDates(request.startDate, request.endDate)} will be cancelled and its days go back to your balance.`
+        : `Your request for ${leaveDates(request.startDate, request.endDate)} will be withdrawn and nobody will decide on it.`,
+    );
+    if (!reason) return;
+    setCancelError("");
+    setCancelWarning("");
+    setCancelling(request.leaveRequestId);
+    try {
+      const result = await selfServiceApi.cancelLeaveRequest(tenantId, request.leaveRequestId, reason);
+      toast.success("Your leave was cancelled.");
+      setCancelWarning(payrollWarning(result?.payrollMonthsToCheck));
+    } catch (cause) {
+      setCancelError(getApiErrorMessage(cause));
+    } finally {
+      setCancelling("");
+      await loadLeaves(); // also after an error: the request may have been decided in the meantime
+    }
+  }
 
   // Load notices on mount (default tab). Load other tabs only on first activation.
   useEffect(() => { void loadNotices(); }, [loadNotices]);
@@ -264,14 +302,19 @@ export default function SelfServicePage() {
             </div>
             <div>
               <h3 className="app-section-title">Leave requests</h3>
+              {mayCancelLeave && requests.length > 0 && (
+                <p className="app-note">You can cancel a leave before it starts. After that, ask the person who gave the last approval.</p>
+              )}
+              {cancelError && <Notice tone="danger" inline>{cancelError}</Notice>}
+              {cancelWarning && <Notice tone="warning" inline>{cancelWarning}</Notice>}
               <DataTable
-                headers={["Dates", "Days", "Reason", "Status"]}
+                headers={["Dates", "Days", "Reason", "Status", ...(mayCancelLeave ? ["Actions"] : [])]}
                 empty={requests.length === 0}
                 emptyMessage="No leave requests yet."
               >
                 {requests.map((r) => (
                   <tr key={r.leaveRequestId}>
-                    <td className="ss-nowrap">{formatDay(r.startDate)} to {formatDay(r.endDate)}</td>
+                    <td className="ss-nowrap">{leaveDates(r.startDate, r.endDate)}</td>
                     <td>
                       {r.unit === "HALF_DAY" ? "Half day" : `${r.daysCounted} ${r.daysCounted === 1 ? "day" : "days"}`}
                       {r.lossOfPayDays && r.lossOfPayDays > 0 ? ` (${r.lossOfPayDays} unpaid, no balance left)` : ""}
@@ -281,6 +324,22 @@ export default function SelfServicePage() {
                       <StatusBadge status={r.status} />
                       {r.status === "REJECTED" && r.rejectionRemark && <p className="app-note">Reason: {r.rejectionRemark}</p>}
                     </td>
+                    {mayCancelLeave && (
+                      <td>
+                        {canCancel(r) ? (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            busy={cancelling === r.leaveRequestId}
+                            disabled={Boolean(cancelling)}
+                            aria-label={`Cancel leave for ${leaveDates(r.startDate, r.endDate)}`}
+                            onClick={() => void cancelLeave(r)}
+                          >
+                            Cancel
+                          </Button>
+                        ) : "—"}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </DataTable>
@@ -363,6 +422,7 @@ export default function SelfServicePage() {
           )
         )}
       </div>
+      {reasonDialog}
     </div>
   );
 }

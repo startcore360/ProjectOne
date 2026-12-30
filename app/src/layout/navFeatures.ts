@@ -1,3 +1,5 @@
+import { TENANT_ROUTE_ACTIONS } from "../routes/tenantRouteActions";
+
 /**
  * Things a person does INSIDE a page, so search can find them by what they want to do ("add a student",
  * "reset a password") and not only by page name. Each entry opens its page (and, where the page supports it,
@@ -48,6 +50,7 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Year-end promotions", to: "/admin/setup/academic-governance?tab=promotion", page: "/admin/setup/academic-governance", keywords: "promote next class year end" },
   { label: "Academic years", to: "/calendar?tab=years", page: "/calendar", keywords: "session academic year term dates", anyOf: ["CALENDAR_MASTER_SET"] },
   { label: "Delegations", to: "/approvals?tab=delegations", page: "/approvals", keywords: "delegate approver away leave hand over" },
+  { label: "Cancel approved leave", to: "/approvals?tab=leave", page: "/approvals", keywords: "approved leave staff student cancel", anyOf: TENANT_ROUTE_ACTIONS.approvedLeave },
   { label: "Grievances", to: "/governance?tab=grievances", page: "/governance", keywords: "complaint case" },
   { label: "Raise a grievance", to: "/governance?tab=raise", page: "/governance", keywords: "complaint report problem" },
   { label: "Assign a class teacher", to: "/admin/setup/class-teacher", page: "/admin/setup/class-teacher", keywords: "section in charge" },
@@ -63,6 +66,7 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Request data export or deletion", to: "/tenant/data-protection", page: "/tenant/data-protection", keywords: "privacy retention" },
   { label: "Mark attendance", to: "/academic/attendance", page: "/academic/attendance", keywords: "register present absent class" },
   { label: "Build the timetable", to: "/academic/timetable", page: "/academic/timetable", keywords: "periods schedule", anyOf: ["TIMETABLE_BUILD"] },
+  { label: "Assign a substitute teacher", to: "/academic/timetable?tab=substitutes", page: "/academic/timetable", keywords: "cover absent leave replacement", anyOf: ["SUBSTITUTE_ASSIGN"] },
   { label: "See who checked in today", to: "/attendance/check-ins/review", page: "/attendance/check-ins/review", keywords: "staff attendance late" },
   { label: "Enter marks", to: "/academic/marks", page: "/academic/marks", keywords: "grades exam score" },
   { label: "Publish report cards", to: "/academic/report-cards", page: "/academic/report-cards", keywords: "results report card marksheet", anyOf: ["RESULT_PUBLISH"] },
@@ -82,6 +86,9 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Add a holiday or event", to: "/calendar?tab=events", page: "/calendar", keywords: "calendar academic year", anyOf: ["CALENDAR_LOCAL_SET"] },
   { label: "Add or change the logo", to: "/admin/setup/logo", page: "/admin/setup/logo", keywords: "school college picture emblem branding" },
   { label: "Set the check-in location", to: "/admin/setup/check-in-location", page: "/admin/setup/check-in-location", keywords: "gps staff" },
+  { label: "Add a remark to a student at risk", to: "/academic/risk", page: "/academic/risk", keywords: "low attendance absent low marks warning critical help", anyOf: ["RISK_REMARK_ADD"] },
+  { label: "Change when a student is at risk", to: "/admin/setup/risk-limits", page: "/admin/setup/risk-limits", keywords: "threshold attendance percent warning critical absent days missed" },
+  { label: "Set the minimum attendance", to: "/admin/setup/attendance-rules", page: "/admin/setup/attendance-rules", keywords: "percentage shortage hall ticket 75 register half day" },
   { label: "Lock a term", to: "/admin/setup/term-lock", page: "/admin/setup/term-lock", keywords: "close marks" },
   { label: "Raise a support request", to: "/support", page: "/support", keywords: "help ticket problem" },
 ];

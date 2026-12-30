@@ -14,6 +14,7 @@ import { EngagementStudentPanel } from "./EngagementPanels";
 import { ExamHallTicketPanel, type ExamListPaper } from "./ExamHallTicketPanel";
 import { HomeworkList, type HomeworkItem } from "./HomeworkList";
 import { StudyMaterialList, SyllabusList } from "./LearningViews";
+import { FamilyRiskView } from "../../risk/components/FamilyRiskView";
 import { DashboardHero, DashboardShell, DashColumns, KpiRow, ShortcutGrid, WorkList, type DashboardHeroProps, type DashCard, type Shortcut, type WorkItem } from "./kit";
 import { PublishedResultsFeed, type PublishedResult } from "./PublishedResultsFeed";
 import { isStillDue, localDay, splitHomework, timeClasses, whenLabel, type ClassSlot, type TimedClass } from "./studentDay";
@@ -245,7 +246,7 @@ function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
 
       <DashColumns>
         {timetable.status !== "denied" && (
-          <ClassTimeline classes={classes} status={timetable.status} onRetry={timetable.retry}
+          <ClassTimeline classes={classes} status={timetable.status} onRetry={timetable.retry} tenantId={tenantId}
             emptyText={`Nothing is on the timetable for your ${group}. If you expected a class, ask your ${teacher}.`}
             missingText={`Your timetable will show here once your ${group} is set. Ask your ${teacher} if you need help.`} />
         )}
@@ -323,6 +324,21 @@ function StudentLearning({ tenantId, roleCode, view }: StudentDashboardProps & {
   );
 }
 
+/** Attendance level, reasons and shared remarks. College only: a school student has no RISK_VIEW_OWN (D2 173). */
+function StudentSupport({ tenantId }: StudentDashboardProps) {
+  const { can, loading, error } = useTenantAccess();
+  return (
+    <DashboardShell variant="student" title="Progress and support" subtitle="How you are doing, and who can help"
+      actions={<ButtonLink variant="tertiary" to="/dashboard">Back to overview</ButtonLink>}>
+      {loading && <div role="status" aria-busy="true"><span className="sr-only">Loading…</span><SkeletonText lines={4} /></div>}
+      {!loading && error && <ErrorState title="Could not check your access" message="Refresh the page to try again." />}
+      {!loading && !error && (can("RISK_VIEW_OWN")
+        ? <FamilyRiskView endpoint={`/api/tenants/${tenantId}/risk/me`} teacherLabel="Faculty" />
+        : <p className="app-data-note">This page is not available for your account. Ask your teacher.</p>)}
+    </DashboardShell>
+  );
+}
+
 /** EX-27: the Results menu item, and the "Open Results" notification, need a page of their own. */
 function StudentResults({ tenantId, roleCode }: StudentDashboardProps) {
   const { can, loading, error } = useTenantAccess();
@@ -351,6 +367,7 @@ export function StudentDashboard(props: StudentDashboardProps) {
   const view = params.get("view");
   if (view === "homework") return <StudentHomework {...props} />;
   if (view === "results") return <StudentResults {...props} />;
+  if (view === "support") return <StudentSupport {...props} />;
   if (view === "materials" || view === "syllabus") return <StudentLearning {...props} view={view} />;
   return <StudentOverview {...props} />;
 }

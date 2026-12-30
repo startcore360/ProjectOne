@@ -286,6 +286,35 @@ class FileServiceTest {
     }
 
     @Test
+    void everyViewOfAStudentLeavePaperIsAudited() {
+        UUID institutionId = UUID.randomUUID();
+        UUID fileId = UUID.randomUUID();
+        FileObject file = FileObject.builder()
+                .id(new FileObjectId(tenantId, fileId)).institutionId(institutionId).purpose("LEAVE_DOCUMENT")
+                .storageKey("tenants/paper.pdf").originalFilename("paper.pdf")
+                .contentType("application/pdf").sizeBytes(8).sha256("hash")
+                .scanStatus("CLEAN").status("ACTIVE").uploadedBy(UUID.randomUUID())
+                .createdBy(userId).updatedBy(userId).build();
+        when(repository.findById(new FileObjectId(tenantId, fileId))).thenReturn(Optional.of(file));
+        when(accessPolicy.canAccess(file, principal)).thenReturn(true);
+        when(accessPolicy.isStudentLeavePaper(file)).thenReturn(true);
+        when(permissions.targetScope(any(), eq(institutionId), eq(null)))
+                .thenReturn(com.edu360.api.rbac.RbacScope.institution(institutionId));
+        when(storage.openRead("tenants/paper.pdf")).thenAnswer(call -> new java.io.ByteArrayInputStream(new byte[]{1}));
+
+        service.download(principal, fileId);
+        service.download(principal, fileId);
+
+        ArgumentCaptor<AuditEntry> audit = ArgumentCaptor.forClass(AuditEntry.class);
+        verify(auditLog, org.mockito.Mockito.times(2)).record(audit.capture());
+        assertThat(audit.getAllValues()).allSatisfy(entry -> {
+            assertThat(entry.eventType().name()).isEqualTo("SENSITIVE_VIEW");
+            assertThat(entry.actionCode()).isEqualTo("STUDENT_LEAVE_VIEW");
+            assertThat(entry.entityId()).isEqualTo(fileId);
+        });
+    }
+
+    @Test
     void selfieRefusedByTheAccessPolicyIsNeverStreamed() {
         UUID fileId = UUID.randomUUID();
         FileObject file = FileObject.builder()

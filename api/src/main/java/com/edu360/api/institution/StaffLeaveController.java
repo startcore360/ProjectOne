@@ -3,7 +3,9 @@ package com.edu360.api.institution;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.identity.UserType;
+import com.edu360.api.selfservice.StaffLeaveCancelService;
 import com.edu360.api.selfservice.StaffLeaveService;
+import com.edu360.api.selfservice.UnpaidLeaveService;
 import com.edu360.api.selfservice.dto.LeaveBalanceCreditRequest;
 import com.edu360.api.selfservice.dto.StaffLeaveBalanceResponse;
 import com.edu360.api.selfservice.dto.StaffLeaveTypeResponse;
@@ -21,12 +23,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor
 public class StaffLeaveController {
     private final StaffLeaveService staffLeaveService;
+    private final UnpaidLeaveService unpaidLeaveService;
+    private final StaffLeaveCancelService cancelService;
+
+    /** Why the leave is cancelled, 5 to 500 characters. */
+    public record CancelLeaveRequest(String reason) {}
 
     @GetMapping({"/v1/tenants/{tenantId}/institutions/{institutionId}/leave-types",
                  "/api/tenants/{tenantId}/institutions/{institutionId}/leave-types"})
@@ -86,22 +94,37 @@ public class StaffLeaveController {
                 staffLeaveService.creditBalance(tenantId, principal.userAccountId(), staffProfileId, request));
     }
 
+    @GetMapping({"/v1/tenants/{tenantId}/staff-leave/unpaid-to-confirm", "/api/tenants/{tenantId}/staff-leave/unpaid-to-confirm"})
+    public ResponseEntity<List<UnpaidLeaveService.UnpaidLeave>> unpaidToConfirm(@PathVariable UUID tenantId,
+            @RequestParam(required = false) UUID institutionId, Authentication authentication) {
+        TenantPrincipal principal = principal(authentication, tenantId);
+        return ResponseEntity.ok(unpaidLeaveService.waiting(tenantId, principal.userAccountId(), institutionId));
+    }
+
+    @GetMapping({"/v1/tenants/{tenantId}/staff-leave/approved-by-me", "/api/tenants/{tenantId}/staff-leave/approved-by-me"})
+    public ResponseEntity<List<StaffLeaveCancelService.CancellableLeave>> approvedByMe(
+            @PathVariable UUID tenantId, Authentication authentication) {
+        TenantPrincipal principal = principal(authentication, tenantId);
+        return ResponseEntity.ok(cancelService.cancellableByFinalApprover(tenantId, principal.userAccountId()));
+    }
+
     @PostMapping({"/v1/tenants/{tenantId}/staff-leave/requests/{leaveRequestId}/confirm-loss-of-pay",
                   "/api/tenants/{tenantId}/staff-leave/requests/{leaveRequestId}/confirm-loss-of-pay"})
     public ResponseEntity<Void> confirmLossOfPay(
             @PathVariable UUID tenantId, @PathVariable UUID leaveRequestId, Authentication authentication) {
         TenantPrincipal principal = principal(authentication, tenantId);
-        staffLeaveService.confirmLossOfPay(tenantId, principal.userAccountId(), leaveRequestId);
+        unpaidLeaveService.confirm(tenantId, principal.userAccountId(), leaveRequestId);
         return ResponseEntity.noContent().build();
     }
 
     @PostMapping({"/v1/tenants/{tenantId}/staff-leave/requests/{leaveRequestId}/cancel-final",
                   "/api/tenants/{tenantId}/staff-leave/requests/{leaveRequestId}/cancel-final"})
-    public ResponseEntity<Void> cancelByFinalApprover(
-            @PathVariable UUID tenantId, @PathVariable UUID leaveRequestId, Authentication authentication) {
+    public ResponseEntity<StaffLeaveCancelService.CancelResult> cancelByFinalApprover(
+            @PathVariable UUID tenantId, @PathVariable UUID leaveRequestId,
+            @RequestBody(required = false) CancelLeaveRequest body, Authentication authentication) {
         TenantPrincipal principal = principal(authentication, tenantId);
-        staffLeaveService.cancelByFinalApprover(tenantId, principal.userAccountId(), leaveRequestId);
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.ok(cancelService.cancelByFinalApprover(tenantId, principal.userAccountId(), leaveRequestId,
+                body == null ? null : body.reason()));
     }
 
     private static TenantPrincipal principal(Authentication authentication, UUID tenantId) {

@@ -5,6 +5,7 @@ import { useAppSelector } from "../../../store/hooks";
 import { formatTime } from "../../../utils/dateUtils";
 import { renderGreeting } from "../../../utils/greeting";
 import { refreshNotifications, selectNotifications } from "../../notifications/hooks/useNotifications";
+import { JoinClassButton } from "../../academic/components/JoinClassButton";
 import { roleDashboardByCode } from "../../role-previews/roleDashboardCatalog";
 import { dashboardService, type DashboardMetricResult, type DashboardSummary } from "../api/dashboardService";
 import { sharedGet } from "../api/sharedGet";
@@ -377,6 +378,8 @@ export function StaffWorkspace({ name, roleCode, roleName, note }: StaffWorkspac
       key: `${text(row.slot_key)}-${index}`, icon: "calendar",
       title: joined(text(row.subject_name), className(row)) || "Class",
       detail: joined(timeRange(row), row.room_label ? `Room ${text(row.room_label)}` : "", row.is_online ? "Online" : "", row.substituted ? "You are covering this class" : ""),
+      control: tenantId && row.is_online && row.slot_key
+        ? <JoinClassButton tenantId={tenantId} slotId={text(row.slot_key)} title={joined(text(row.subject_name), className(row), timeRange(row))} /> : undefined,
     }));
 
   const todo = (

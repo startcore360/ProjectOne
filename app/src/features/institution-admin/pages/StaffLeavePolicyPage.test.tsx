@@ -17,6 +17,8 @@ vi.mock("../api/staffLeavePolicyService", () => ({
     createLeaveType: vi.fn(),
     renameLeaveType: vi.fn(),
     deactivateLeaveType: vi.fn(),
+    getLeaveRule: vi.fn(),
+    saveLeaveRule: vi.fn(),
   },
 }));
 
@@ -91,7 +93,35 @@ const openTab = (name: string) =>
   fireEvent.click(screen.getByRole("tab", { name: new RegExp(name) }));
 
 describe("StaffLeavePolicyPage", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(staffLeavePolicyService.getLeaveRule).mockResolvedValue({ data: { countDaysBetween: false } } as never);
+  });
+
+  it("switches on counting the off days between two leave days", async () => {
+    vi.mocked(staffLeavePolicyService.saveLeaveRule).mockResolvedValue({ data: { countDaysBetween: true } } as never);
+    renderPolicyPage();
+    const box = await screen.findByLabelText("Count off days between two leave days");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(box).not.toBeChecked();
+    expect(save).toBeDisabled();
+    expect(screen.getByText(/takes 2 days/)).toBeInTheDocument();
+    fireEvent.click(box);
+    expect(screen.getByText(/takes 4 days/)).toBeInTheDocument();
+    fireEvent.click(save);
+    await waitFor(() => expect(staffLeavePolicyService.saveLeaveRule).toHaveBeenCalledWith("tenant-1", "institution-1", { countDaysBetween: true }));
+    await waitFor(() => expect(save).toBeDisabled());
+    expect(box).toBeChecked();
+  });
+
+  it("shows why the off-day rule was not saved and keeps the choice", async () => {
+    vi.mocked(staffLeavePolicyService.saveLeaveRule).mockRejectedValue({ isAxiosError: true, response: { status: 409, data: { error: "The rule is locked." } } });
+    renderPolicyPage();
+    fireEvent.click(await screen.findByLabelText("Count off days between two leave days"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The rule is locked.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Count off days between two leave days")).toBeChecked();
+  });
 
   it("shows plain-language annual and monthly entitlement preview", async () => {
     renderPolicyPage();

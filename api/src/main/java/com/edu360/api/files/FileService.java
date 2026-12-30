@@ -208,6 +208,7 @@ public class FileService {
                 ? permissions.ownScope(caller)
                 : permissions.targetScope(caller, file.getInstitutionId(), null);
         FilePurpose purpose = FilePurpose.valueOf(file.getPurpose());
+        boolean studentLeavePaper = accessPolicy.isStudentLeavePaper(file);
         if ("PENDING".equals(file.getScanStatus())
                 && !principal.userAccountId().equals(file.getUploadedBy())) {
             boolean authorizedForPending = permissions.can(caller, purpose.actionCode(),
@@ -221,7 +222,7 @@ public class FileService {
                 // access policy already limited this to the routed approver / review holder.
                 authorizedForPending = true;
             }
-            if (purpose == FilePurpose.LEAVE_DOCUMENT) {
+            if (purpose == FilePurpose.LEAVE_DOCUMENT || studentLeavePaper) {
                 // The owning leave request policy has already limited this to its requester,
                 // current routed approver, or an institution staff-record administrator.
                 authorizedForPending = true;
@@ -281,7 +282,12 @@ public class FileService {
                     "FILE_OBJECT", fileId, file.getInstitutionId(), null,
                     Map.of("purpose", FilePurpose.STAFF_DOCUMENT.name()), 1, "P", "SUCCESS"));
         }
-        if (FilePurpose.LEAVE_DOCUMENT.name().equals(file.getPurpose())) {
+        if (studentLeavePaper) {
+            // UD-54: a health document. If the view cannot be recorded, the file is not opened.
+            auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STUDENT_LEAVE_VIEW",
+                    "FILE_OBJECT", fileId, file.getInstitutionId(), null,
+                    Map.of("purpose", "STUDENT_LEAVE_PAPER"), 1, "H", "SUCCESS"));
+        } else if (FilePurpose.LEAVE_DOCUMENT.name().equals(file.getPurpose())) {
             auditLog.record(new AuditEntry(AuditEventType.SENSITIVE_VIEW, "STAFF_RECORD_VIEW",
                     "FILE_OBJECT", fileId, file.getInstitutionId(), null,
                     Map.of("purpose", FilePurpose.LEAVE_DOCUMENT.name()), 1, "P", "SUCCESS"));

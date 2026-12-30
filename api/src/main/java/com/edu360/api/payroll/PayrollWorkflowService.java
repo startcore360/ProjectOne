@@ -92,6 +92,7 @@ public class PayrollWorkflowService {
             throw new BusinessRuleViolationException("PAYROLL_PREVIEW_REQUIRED",
                     "There are no staff salary lines to approve. Check approved salary assignments and attendance first.");
         }
+        UnpaidLeaveGate.requireConfirmed(jdbc, tenantId, runId, "send the payroll for approval");
         String activeRole = activeRole();
         java.util.List<String> standaloneRoles = standaloneRoles(tenantId, institutionId, activeRole);
         String approverRole = standaloneRoles != null ? standaloneRoles.get(0)

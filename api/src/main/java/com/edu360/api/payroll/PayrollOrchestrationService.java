@@ -264,7 +264,9 @@ public class PayrollOrchestrationService {
         long monthWorkingLeaveDays = monthWorkingDays.stream()
                 .filter(day -> !day.isBefore(start) && !day.isAfter(end)).count();
         if (totalWorkingLeaveDays == 0 || monthWorkingLeaveDays == 0) return ZERO;
-        return period.days().multiply(BigDecimal.valueOf(monthWorkingLeaveDays))
+        // Pay is worked out per working day, so a leave can take away at most its own working days. Leave can count more
+        // than that (weekends, holidays, UD-53); without the limit the extra days would eat other, paid leave of the month.
+        return period.days().min(BigDecimal.valueOf(totalWorkingLeaveDays)).multiply(BigDecimal.valueOf(monthWorkingLeaveDays))
                 .divide(BigDecimal.valueOf(totalWorkingLeaveDays), 4, RoundingMode.HALF_UP);
     }
 

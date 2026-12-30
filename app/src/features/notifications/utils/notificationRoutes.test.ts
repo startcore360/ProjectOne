@@ -29,8 +29,20 @@ describe("routeForNotification", () => {
       expect(at("NOTICE_BULLETIN", userType)).toBe("/self-service?tab=notices");
     expect(at("ASSIGNMENT", "STUDENT")).toBe("/student/portal?view=homework");
     expect(at("ASSIGNMENT", "GUARDIAN")).toBe("/guardian/portal?view=homework");
+    expect(at("RISK_FLAG", "STUDENT")).toBe("/student/portal?view=support");
+    expect(at("RISK_FLAG", "GUARDIAN")).toBe("/guardian/portal?view=support");
+    expect(routeForNotification({ entityType: "RISK_FLAG" }, { userType: "STAFF" })).toBe("/academic/risk");
     expect(routeForNotification({ entityType: "ASSIGNMENT" }, { userType: "STAFF", canAny: all })).toBe("/academic/assignments");
     expect(at("ASSIGNMENT", "STAFF")).toBe(ALL_NOTIFICATIONS_PATH);
+  });
+
+  it("opens leave messages where the reader can act on them", () => {
+    const at = (entityType: string, canAny = all) => routeForNotification({ entityType, entityId: "l1" }, { canAny });
+    expect(at("LEAVE_REQUEST", none)).toBe("/self-service?tab=leaves");
+    expect(at("STUDENT_LEAVE_REQUEST")).toBe("/self-service/leave-requests");
+    expect(at("APPROVED_LEAVE")).toBe("/approvals?tab=leave");
+    expect(at("UNPAID_LEAVE")).toBe("/admin/unpaid-leave");
+    for (const type of ["STUDENT_LEAVE_REQUEST", "APPROVED_LEAVE", "UNPAID_LEAVE"]) expect(at(type, none)).toBe(ALL_NOTIFICATIONS_PATH);
   });
 
   it("goes to the person's own notifications when they may not open the page or it has none", () => {

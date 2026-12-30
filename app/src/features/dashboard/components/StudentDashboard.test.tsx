@@ -223,6 +223,17 @@ describe("StudentDashboard", () => {
     expect(api.get).not.toHaveBeenCalledWith(`${BASE}/results`);
   });
 
+  it("?view=support shows a college student the own progress, and asks nothing for a school student", async () => {
+    serve({ "/risk/me": { ready: true, attendancePercent: 60, level: "CRITICAL", reasons: ["LOW_ATTENDANCE"], remarks: [] } });
+    const { unmount } = renderStudent("STUDENT_COLLEGE", ["RISK_VIEW_OWN"], "/student/portal?view=support");
+    expect(await screen.findByText("Needs support")).toBeInTheDocument();
+    unmount();
+    vi.mocked(api.get).mockClear();
+    renderStudent("STUDENT_SCHOOL", [], "/student/portal?view=support");
+    expect(await screen.findByText(/This page is not available for your account/)).toBeInTheDocument();
+    expect(vi.mocked(api.get).mock.calls.some(([url]) => String(url).includes("/risk"))).toBe(false);
+  });
+
   it("EX-27: each published result has its own PDF download", async () => {
     serve({ "/results": [{ item_key: "r-1", exam_name: "Mid-term", kind: "EXAM", published_at: "2026-12-20T09:00:00Z", total_marks: 43, max_total_marks: 50, lines: [] }] });
     const createUrl = vi.fn(() => "blob:x");

@@ -12,6 +12,7 @@ import {
   approvalDelegationService,
   type ApprovalInboxItem,
 } from "../../institution-admin/api/approvalDelegationService";
+import { leaveService } from "../../leave/api/leaveService";
 import ApprovalInboxPage from "./ApprovalInboxPage";
 
 vi.mock("../../campus-operations/api/campusOperationsApi", () => ({
@@ -212,6 +213,31 @@ describe("ApprovalInboxPage", () => {
     expect(await screen.findByText("No requests yet")).toBeInTheDocument();
     expect(screen.getByText("Requests you have raised")).toBeInTheDocument();
     expect(screen.queryByText(/assigned to your/)).not.toBeInTheDocument();
+  });
+
+  it("sends the requester of a leave to Self-service, where cancelling asks for a reason", async () => {
+    const request = await approvalDelegationService.getApprovalRequest("t1", "r1");
+    vi.mocked(approvalDelegationService.getApprovalRequest).mockResolvedValue({
+      ...request, subject: { ...request.subject, type: "LEAVE_REQUEST" },
+    });
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "My requests" }));
+    fireEvent.click(await screen.findByText("Salary change · Asha Rao · new basic 40000"));
+    expect(await screen.findByRole("link", { name: /Self-service/ })).toHaveAttribute("href", "/self-service?tab=leaves");
+    expect(screen.queryByRole("button", { name: "Cancel request" })).not.toBeInTheDocument();
+  });
+
+  it("downloads the paper of a leave with the sign-in, not through a plain link", async () => {
+    const request = await approvalDelegationService.getApprovalRequest("t1", "r1");
+    vi.mocked(approvalDelegationService.getApprovalRequest).mockResolvedValue({
+      ...request, subject: { ...request.subject, type: "LEAVE_REQUEST", documentFileId: "f1", documentScanStatus: "CLEAN" },
+    });
+    const download = vi.spyOn(leaveService, "downloadPaper").mockResolvedValue(undefined);
+    vi.mocked(approvalDelegationService.listInbox).mockResolvedValue([item()]);
+    renderPage();
+    fireEvent.click(await screen.findByText("Salary change · Asha Rao · new basic 40000"));
+    fireEvent.click(await screen.findByRole("button", { name: "Download supporting document" }));
+    await waitFor(() => expect(download).toHaveBeenCalledWith("t1", "f1", "supporting-document"));
   });
 
   it("lists my requests and lets the requester cancel an untouched one", async () => {

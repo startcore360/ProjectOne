@@ -38,6 +38,16 @@ public class SelfServiceController {
         this.staffLeaveService = staffLeaveService;
     }
 
+    private StaffLeaveCancelService leaveCancelService;
+
+    @Autowired(required = false)
+    public void setStaffLeaveCancelService(StaffLeaveCancelService leaveCancelService) {
+        this.leaveCancelService = leaveCancelService;
+    }
+
+    /** Why the leave is cancelled, 5 to 500 characters. */
+    public record CancelLeaveRequest(String reason) {}
+
     @GetMapping({"/v1/tenants/{tenantId}/me/notifications", "/api/tenants/{tenantId}/me/notifications"})
     @Operation(summary = "Get current user notifications")
     public ResponseEntity<List<NotificationDto>> getNotifications(
@@ -132,15 +142,16 @@ public class SelfServiceController {
 
     @PostMapping({"/v1/tenants/{tenantId}/me/leave-requests/{leaveRequestId}/cancel", "/api/tenants/{tenantId}/me/leave-requests/{leaveRequestId}/cancel"})
     @Operation(summary = "Cancel own leave request before its start date")
-    public ResponseEntity<Void> cancelOwnLeaveRequest(
+    public ResponseEntity<StaffLeaveCancelService.CancelResult> cancelOwnLeaveRequest(
             @PathVariable UUID tenantId,
             @PathVariable UUID leaveRequestId,
+            @RequestBody(required = false) CancelLeaveRequest body,
             Authentication authentication
     ) {
         TenantPrincipal principal = extractPrincipal(authentication, tenantId);
-        if (staffLeaveService == null) throw new IllegalStateException("Staff leave service is unavailable");
-        staffLeaveService.cancelOwn(tenantId, principal.userAccountId(), leaveRequestId);
-        return ResponseEntity.noContent().build();
+        if (leaveCancelService == null) throw new IllegalStateException("Staff leave service is unavailable");
+        return ResponseEntity.ok(leaveCancelService.cancelOwn(tenantId, principal.userAccountId(), leaveRequestId,
+                body == null ? null : body.reason()));
     }
 
     @GetMapping({"/v1/tenants/{tenantId}/me/leave-requests", "/api/tenants/{tenantId}/me/leave-requests"})
