@@ -1,7 +1,7 @@
 # EDU 360 Project Tracker
 
 **This is the only tracker.** Progress, features, open work, bugs, retests, decisions and go-live items are all here.
-**Last updated:** 2026-12-30 | **Branch:** `manoj_feature` @ `8b2b5a6ce`
+**Last updated:** 2026-12-30 | **Branch:** `manoj_feature`, batch 3 included
 
 It replaces these files, removed on 2026-12-29. Their full text is in git at commit `da2daa26d`:
 `PHASE1_PROGRESS_CHECKLIST.md`, `TODO_CHECKLIST.md`, and in `docs/`: `OPEN_ITEMS_AND_DECISIONS.md`,
@@ -27,10 +27,10 @@ server part and the screen exist. Partly built counts as half.
 
 | Phase | Features | Built | Partly | Not built | Score | **Ready** | Server only |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Phase 1: main school and college system | 238 | 168 | 25 | 45 | 180.5 | **76%** | 78% |
+| Phase 1: main school and college system | 238 | 178 | 20 | 40 | 188 | **79%** | 80% |
 | Phase 2: payroll, library, admissions, placement | 32 | 12 | 10 | 10 | 17 | **53%** | 55% |
 | Phase 3: transport, hostel, alumni, research, API and integrations | 12 | 0 | 3 | 9 | 1.5 | **12%** | 12% |
-| **All 3 phases** | **282** | **180** | **38** | **64** | **199** | **71%** | **73%** |
+| **All 3 phases** | **282** | **190** | **33** | **59** | **206.5** | **73%** | **74%** |
 
 There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
@@ -54,8 +54,8 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | 1 | Platform | 21 | 20 | 1 | 0 | 98% |
 | 1 | Timetable | 5 | 4 | 1 | 0 | 90% |
 | 1 | Complaints | 4 | 3 | 1 | 0 | 88% |
-| 1 | Leave | 17 | 13 | 3 | 1 | 85% |
-| 1 | Attendance | 10 | 8 | 1 | 1 | 85% |
+| 1 | Leave | 17 | 17 | 0 | 0 | 100% |
+| 1 | Attendance | 10 | 10 | 0 | 0 | 100% |
 | 1 | Results | 5 | 5 | 0 | 0 | 100% |
 | 1 | Student notes | 5 | 4 | 0 | 1 | 80% |
 | 1 | Data and records | 9 | 5 | 3 | 1 | 72% |
@@ -64,7 +64,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | 1 | Governance and data protection | 16 | 7 | 3 | 6 | 53% |
 | 1 | Reports and dashboards | 6 | 1 | 4 | 1 | 50% |
 | 1 | Fees | 31 | 9 | 3 | 19 | 34% |
-| 1 | Risk monitoring | 4 | 0 | 1 | 3 | 12% |
+| 1 | Risk monitoring | 4 | 4 | 0 | 0 | 100% |
 | 1 | Policies and documents | 5 | 0 | 0 | 5 | 0% |
 | 2 | Admissions | 7 | 5 | 1 | 1 | 79% |
 | 2 | Payroll | 8 | 4 | 3 | 1 | 69% |
@@ -80,8 +80,8 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 **100% built** means every feature below works on the server and on a screen. **100% ready** also needs steps 2 to 7.
 
-1. **Finish the features: 102 left** (60 to build from the start, 42 to finish). Listed below. The reason for each one is in section 2.
-   The table above says 64 not built because it also counts 4 features that have some server code but no screen.
+1. **Finish the features: 92 left** (57 to build from the start, 35 to finish). Listed below. The reason for each one is in section 2.
+   The table above says 59 not built because it also counts 2 features that have some server code but no screen.
 2. **Fix the bugs:** section 3.2 first, then 3.3, 3.5 and the audit findings in section 10.
 3. **Check on a live system and retest:** section 4.
 4. **Run the remaining tests:** section 9.
@@ -89,21 +89,18 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 6. **Complete the production setup:** section 8.
 7. **Product Owner accepts each feature.** Accepted today: 0 of 282.
 
-**Phase 1: 70 left** (41 to build, 29 to finish)
+**Phase 1: 60 left** (38 to build, 22 to finish)
 
 - [ ] **Platform** (1). Finish: Upload, test, deploy and roll back releases.
 - [ ] **Complaints** (1). Finish: Review escalated complaints.
-- [ ] **Leave** (4). Finish: Confirm flagged loss of pay; Set leave types and the sandwich rule; See student leave; Cancel own leave request.
-- [ ] **Attendance** (2). Finish: Set attendance rules (minimums, formula, school marking pattern); Assign a substitute teacher for a date.
 - [ ] **Student notes** (1). Build: Turn parents' view of health notes on or off.
 - [ ] **Data and records** (4). Build: Correct many records at once. Finish: Import students, staff, parents, fee dues or past results from templates; See own student record; Request a certificate, TC or record correction.
 - [ ] **Exams** (3). Build: Download a hall ticket; Track backlogs and run supplementary exam registration; See own backlogs and register for supplementary exams.
 - [ ] **Communication** (8). Build: Handle messages sent to the office; Tick which optional notifications the institution sends; Set up SMS sender ID and templates (DLT), email and meeting tools; See SMS, email and meeting-tool settings and status (read-only). Finish: Publish a university notice; Send an emergency notice; Send a one-way broadcast to a class; See failed SMS / email and wrong numbers.
 - [ ] **Governance and data protection** (9). Build: Record audit findings; Prepare compliance reports and statutory returns (AISHE, UDISE+ and the like); Upload accreditation documents and map evidence; Approve or reject items in own governance area; Ask for own personal data, a correction or deletion; Handle personal-data requests. Finish: See audit logs; Export audit logs; Record a parent's consent with its date.
 - [ ] **Reports and dashboards** (5). Build: Export UDISE+, AISHE and affiliating-university files. Finish: See fixed reports with filters; See the buyer dashboard (fees, attendance, results); Export ID card data (photo + details); See every tenant area read-only (oversight).
-- [ ] **Timetable** (1). Finish: Mark a period as online (meeting created automatically).
+- [ ] **Timetable** (1). Finish: Mark a period as online (meeting created automatically). Everything is built except the link to a real meeting app, which needs an account (UD-45).
 - [ ] **Fees** (22). Build: Enter fee policy data for the Finance Director; Ask for an out-of-range fee; First approval of a fee exception; Principal approval of a fee exception; Create scholarship schemes and run eligibility; Set late-fee rules; Ask to waive a late fee; Approve a late-fee waiver; Mark an online payment as paid by hand; Ask to cancel a wrong receipt; Approve a receipt cancellation; Lock a financial month; Ask to unlock a locked month; Approve unlocking a month; Send a manual fee reminder; See whether a student has dues (yes / no only); Export the ledger as a Tally-format file. Finish: Approve the scholarship list; Ask for a one-off discount for a student; Set the fee policy (heads, ranges, schemes, penalty policy); Download a receipt; See student ledgers, collections and fee reports.
-- [ ] **Risk monitoring** (4). Build: Change risk thresholds; See risk lists; Add remarks to a flagged student. Finish: See own or own child's risk status.
 - [ ] **Policies and documents** (5). Build: Draft a university policy; Publish a policy; Read and accept a policy; Upload department documents; Approve or reject a university policy.
 
 **Phase 2: 20 left** (10 to build, 10 to finish)
@@ -148,6 +145,11 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | Exam decisions: real database tests | 30 Dec | **Passed.** 53 of 53 |
 | Exam decisions: database bundle with SQL 173 | 30 Dec | **Passed.** 213 checks, and 173 can be rolled back |
 | Exam decisions: changed screens looked at in a browser with sample data | 30 Dec | Hall tickets page: spacing, date style and wording fixed. Not tried with a real login |
+| Batch 3 (leave, attendance, online periods, risk): backend unit tests | 30 Dec | 2,814 tests: all passed except the ID card speed test (PERF-1), which took 119 seconds on a very busy computer (limit 60). A second test could not start its database in time and passed when run again |
+| Batch 3: frontend tests, type check, lint, build | 30 Dec | **Passed.** 1,962 tests. One landing page test needed more than its 15 second limit on the busy computer; it passed with a longer limit |
+| Batch 3: real database tests, all parts on one database | 30 Dec | **Passed.** 99 of 99. A first run on an incomplete database failed; the database was at fault, not the code |
+| Batch 3: database bundle with SQL 174, 175 and 176 | 30 Dec | **Passed.** 213 checks, and all three can be rolled back |
+| Batch 3: new screens looked at in a browser with sample data (laptop, phone, light, dark) | 30 Dec | Layout faults found and fixed. Not tried with a real login. The student's Join button was not looked at |
 | Older database tests | 29 Dec | 2 fail: `LibraryOverdueFineIT` (its test data has no tenant) and `DispatchWorkerIT` (cause not found). Not checked without the fixes |
 | Tenant separation tests (`*IT`) | not run on 29 Dec | The normal build does not run them |
 
@@ -157,7 +159,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
-### 2.1 Phase 1: main school and college system (180.5 of 238, 76%)
+### 2.1 Phase 1: main school and college system (188 of 238, 79%)
 
 **Community and events: 8 of 8**
 
@@ -281,10 +283,10 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| Confirm flagged loss of pay (`LOSS_OF_PAY_CONFIRM`) | Built | Not built | Endpoint exists, no button |
-| Set leave types and the sandwich rule (`LEAVE_TYPES_SET`) | Partly | Partly | Leave types work; sandwich rule missing |
-| See student leave (`STUDENT_LEAVE_VIEW`) | Partly | Partly | Own and child only; no staff leave list |
-| Cancel own leave request (`LEAVE_CANCEL_OWN`) | Built | Partly | Staff cannot cancel their own leave on screen |
+| Confirm flagged loss of pay (`LOSS_OF_PAY_CONFIRM`) | Built | Built | "Unpaid leave" page. Payroll cannot be sent or approved before it (SQL 174) |
+| Set leave types and the sandwich rule (`LEAVE_TYPES_SET`) | Built | Built | Leave types, and "count the off days in between", off by default |
+| See student leave (`STUDENT_LEAVE_VIEW`) | Built | Built | Staff list by role. Reason and medical paper only for the approver and College/School Admin |
+| Cancel own leave request (`LEAVE_CANCEL_OWN`) | Built | Built | Staff cancel before the start with a reason; after that the final approver cancels |
 | Apply for student leave (`STUDENT_LEAVE_APPLY`) | Built | Built | Student or parent applies |
 | Approve or reject student leave as mentor (`STUDENT_LEAVE_APPROVE_MENTOR`) | Built | Built | Named mentor step |
 | Approve or reject student leave (`STUDENT_LEAVE_APPROVE_HOD`) | Built | Built | HOD step for longer leave |
@@ -303,8 +305,8 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| Set attendance rules (minimums, formula, school marking pattern) (`ATTENDANCE_RULES_SET`) | Partly | Not built | Only minimum percent; no formula or school pattern; no screen |
-| Assign a substitute teacher for a date (`SUBSTITUTE_ASSIGN`) | Partly | Partly | Suggests substitutes only; nothing saves an assignment for a date |
+| Set attendance rules (minimums, formula, school marking pattern) (`ATTENDANCE_RULES_SET`) | Built | Built | Minimum per institution and department with a start date; school marking pattern. The formula is fixed |
+| Assign a substitute teacher for a date (`SUBSTITUTE_ASSIGN`) | Built | Built | One subject or the daily register, on chosen dates (SQL 175) |
 | Mark student attendance (`ATTENDANCE_MARK`) | Built | Built | Register create, entries, submit |
 | Mark a period "Not held" (`ATTENDANCE_NOT_HELD`) | Built | Built | Session marked not held |
 | Ask to correct submitted attendance (`ATTENDANCE_CORRECTION_REQUEST`) | Built | Built | Entry correction and session cancel requests |
@@ -443,7 +445,7 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 |---|---|---|---|
 | See the syllabus of own or own child's subjects (`SYLLABUS_VIEW`) | Built | Built | Staff page, and student and parent pages. |
 | Create and maintain the syllabus of subjects (`SYLLABUS_MANAGE`) | Built | Built | Syllabus per subject and year, with an optional file. |
-| Mark a period as online (meeting created automatically) (`ONLINE_PERIOD_SET`) | Partly | Partly | Meeting link typed by hand, not created automatically. |
+| Mark a period as online (meeting created automatically) (`ONLINE_PERIOD_SET`) | Partly | Built | On/off per period, typed link, Join button. No real meeting app is connected yet; that needs an account |
 | Build and publish the timetable (`TIMETABLE_BUILD`) | Built | Built | Manual slots, generator and publish all work. |
 | See the timetable (`TIMETABLE_VIEW`) | Built | Built | Staff grid and student portal timetable. |
 
@@ -487,10 +489,10 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
-| Change risk thresholds (`RISK_THRESHOLDS_SET`) | Not built | Not built | Nothing found |
-| See risk lists (`RISK_LIST_VIEW`) | Not built | Not built | Nothing writes risk_flag; no list |
-| Add remarks to a flagged student (`RISK_REMARK_ADD`) | Not built | Not built | Database table only |
-| See own or own child's risk status (`RISK_VIEW_OWN`) | Partly | Partly | Parents only; no code computes risk flags |
+| Change risk thresholds (`RISK_THRESHOLDS_SET`) | Built | Built | "Risk limits" page per institution |
+| See risk lists (`RISK_LIST_VIEW`) | Built | Built | "Students at risk" page. Calculated every minute for changes, and every night |
+| Add remarks to a flagged student (`RISK_REMARK_ADD`) | Built | Built | Remarks, shared with the family only when ticked |
+| See own or own child's risk status (`RISK_VIEW_OWN`) | Built | Built | "Support" page for college students and for parents. School students do not see it |
 
 **Policies and documents: 0 of 5**
 
@@ -605,10 +607,10 @@ Reporting a community post is already built early (section 11.1).
 ## 3. Open work
 
 ### 3.1 Being built or next
-- [ ] PERF-1 the 500 ID card test takes about 60 seconds, right at its limit, so it passes on some runs and fails on others. Make it faster or change the limit.
+- [ ] PERF-1 the 500 ID card test takes about 60 seconds (119 on a busy computer, 30 Dec), right at its limit, so it passes on some runs and fails on others. Make it faster or change the limit.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
-- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. All 9 are complete since 30 Dec. 39 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Being built, not tested yet.**
+- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. All 9 are complete since 30 Dec. 39 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Built and tested on 30 Dec** (SQL 174 to 176), waiting for live checks in section 4.1. 10 of 11 are complete; the online period waits for a meeting account. 32 of the 55 left (3 of the 11 were not half-built before). Next: batch 4 (fees and scholarships), plan not sent yet.
 - [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
 - [ ] Features marked "Not built" in section 2.
 
@@ -616,13 +618,17 @@ Reporting a community post is already built early (section 11.1).
 Status on 29 December. **Confirmed** means the fault was read in the code twice. None was tried on a live system. Each fix needs approval first.
 
 **Serious**
-- [ ] NB-19 (found 29 Dec, read in the code) **A substitute teacher cannot mark attendance.** The server never saves who the substitute is, and nothing writes `app.substitute_assignment` (`AttendanceService.java`). In the batch 3 plan.
-- [ ] NB-20 (found 29 Dec, read in the code) **Unpaid leave is confirmed by whoever approves the leave, and payroll never checks it.** The rule says HR confirms before payroll (LV-10). `StaffLeaveApprovalOutcomeHandler.java`, `StaffLeaveReadService.java`. In the batch 3 plan.
-- [ ] NB-21 (found 29 Dec, read in the code) **Staff leave always treats Saturday and Sunday as off**, even in a school that works on Saturday (`StaffLeaveService.java`, `workingDays`). In the batch 3 plan.
-- [ ] NB-22 (found 29 Dec, read in the code) **A new attendance minimum with a future date switches off today's minimum at once** (`AttendanceService.java`, `updateThreshold`). No screen uses it yet. In the batch 3 plan.
-- [ ] NB-23 (found 29 Dec, read in the code) **A student with no attendance taken yet shows 0%**, and registers not yet submitted are counted (SQL 114, `v_attendance_percentage`). In the batch 3 plan.
 - [ ] NB-24 (found 30 Dec, read in the code) **A result withdrawal can get stuck.** The approver is chosen by role, not by person. If the College Admin who asks is also the only Principal or Management person, nobody can decide it (`ResultPublicationService.java`). Not approved yet.
 - [ ] NB-25 (found 30 Dec, read in the code) **A college code in capital letters shows wrongly on the detail page**, for example "NBC" shows as "Nbc" (`DetailPageFrame.tsx`). Small. Not approved yet.
+- [ ] NB-26 (found 30 Dec, read in the code) **"Odd and even Saturdays" are counted by the week of the year in the daily activity job and the engagement page.** Everywhere else they mean the 1st, 3rd and 5th of the month (`EngagementDailyJob.java`, `EngagementService.java`). Not approved yet.
+- [ ] NB-27 (found 30 Dec, read in the code) **Payroll and leave use different off days.** Payroll reads the staff attendance policy (Sunday by default), leave reads the weekly off rules. So "count the off days in between" takes leave days but does not cut pay. Needs the decision in section 6.1.
+- [ ] NB-28 (found 30 Dec, read in the code) **A prepared payroll is not worked out again** when a leave is cancelled. The screen names the month to check. Not approved yet.
+- [ ] NB-29 (found 30 Dec, read in the code) **Unpaid leave approved after that month's payroll is approved never reaches the pay.** Not approved yet.
+- [ ] NB-30 (found 30 Dec, read in the code) **The document link on the staff leave calendar probably does not open**, because it is a plain link without the sign-in (`StaffLeaveCalendarPage.tsx`). Small. Not approved yet.
+- [ ] NB-31 (found 30 Dec, read in the code) **Opening a medical exemption paper is not recorded.** Student leave papers are recorded (UD-54); these are not. Not approved yet.
+- [ ] NB-32 (found 30 Dec, read in the code) **The parent and student attendance pages can show a different percentage from staff**, because they ignore approved corrections and count registers not sent yet. Not approved yet.
+- [ ] NB-33 (found 30 Dec, read in the code) **A teacher can save marks in a register another teacher opened**, before it is sent (`AttendanceService.java`, `recordEntries`). The same department and right are still needed. Not approved yet.
+- [ ] NB-34 (found 30 Dec) **An HOD who opens the timetable without choosing a section gets an error.** Reported by the build, not tried live. Not approved yet.
 - [ ] NB-10 old library fines already marked paid at the library may still show as unpaid on the student's fee account. Needs a decision on old records.
 - [ ] DASH-8 Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
 - [ ] AUTH-C01 (confirmed) changing a password does not end the user's other sessions. `AuthService.java`, `changeTenantPassword`.
@@ -688,13 +694,13 @@ Moved here from the old problem lists and test logs. 60 of 86 points there are f
 
 ## 4. Built, needs a live check or retest
 
-**Do this first:** run `.\dev-up.ps1`. It applies the waiting database changes (167 to 173 and any earlier ones) and restarts the backend.
+**Do this first:** run `.\dev-up.ps1`. It applies the waiting database changes (167 to 176 and any earlier ones) and restarts the backend.
 Never build `api/` while the backend runs from the same folder. That caused the TC-30 timetable error.
 
 ### 4.1 Live checks by the team
 - [ ] NB-1 (fixed 29 Dec) tenant settings: open one school, make the next one fail to load. Save must stay off, with "Try again".
 - [ ] NB-2 (fixed 29 Dec) Data Protection window: switch schools. No request of the first school may show.
-- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 to 173). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
+- [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 to 176). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
 - [ ] LEDGER-1 (fixed 29 Dec) give fees to a student: the fee ledger shows the charges. Give them again: nothing is added. In a locked month the whole step is refused with a message. Old students' balances stay too low, because old records are not changed (UD-41).
 - [ ] Hall tickets (UD-42, 29 Dec): a student with an overdue fee gets no ticket. A student whose next instalment is not yet due gets one. **In practice overdue fees now hold tickets; before, they never did.**
 - [ ] NB-8 (fixed 29 Dec) return a late book: it always works. The fine goes to the fee account, or stays in the library with the reason.
@@ -715,6 +721,15 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] NB-16 (fixed 30 Dec, SQL 173, UD-49) open a college of a university, choose who publishes results. With the Controller chosen, the College Admin is refused, and the other way round. The choice is refused when nobody is Controller.
 - [ ] NB-17 (fixed 30 Dec, SQL 173, UD-50) standalone college without a Principal: Management decides college marks and a result withdrawal. With no Management person, the Governing Body Approver decides. With a Principal nothing changes.
 - [ ] NB-18 (fixed 30 Dec, UD-58) a university's college: the College Admin publishes its own exam, then students and parents see the dates. The Examination Clerk cannot publish. A published exam cannot be changed or taken back.
+- [ ] Unpaid leave (30 Dec, SQL 174, UD-52, NB-20): approve a leave with unpaid days. The payroll of that month cannot be sent until the HR Manager or School Admin confirms on "Unpaid leave". Nobody confirms their own.
+- [ ] Off days between leave days (30 Dec, UD-53, NB-21): a school that works on Saturday counts Saturday. Turn "count the off days in between" on: a new Friday to Monday leave takes 4 days with a Saturday and Sunday off. Old requests do not change.
+- [ ] Student leave list (30 Dec, UD-54): a class teacher sees dates and status only. The approver and the College or School Admin open the medical paper, and each view is in the audit log.
+- [ ] Cancel leave (30 Dec): staff cancel their own before it starts, with a reason. After that the final approver cancels in Approvals, "Approved leave". The days come back and a linked substitute ends. Refused when that month's payroll is approved.
+- [ ] Attendance rules (30 Dec, SQL 175, NB-22): set a minimum that starts next month. Today's stays in force until then. Set the school register to once a day: the teacher cannot choose half days.
+- [ ] Attendance percentage (30 Dec, NB-23): a student without any sent register shows no percentage, is not on the shortage list and gets a hall ticket. Classes before the student joined do not count.
+- [ ] Substitute teacher (30 Dec, UD-55, NB-19): assign one for a subject for one day, and one for a daily register. The substitute marks attendance on those days only. End one early.
+- [ ] Online periods (30 Dec): switch a period online, type a link for a class day. The teacher and today's substitute press Join; a student types the class code. No meeting app is connected.
+- [ ] Students at risk (30 Dec, SQL 176, UD-56, UD-57): the first calculation sends no alert. When a level changes, the parent, class teacher and mentor hear it once. Add a remark with and without "Share with family". **Set the limits before many registers are in,** because new limits can change many students at once.
 - [ ] Exams page read-only (29 Dec): an HOD and a department teacher open Exams. They see their own department's papers and no edit buttons.
 - [ ] Hall ticket status (29 Dec): the student and the parent see ready, held (with the reason) or not made.
 - [ ] Results analysis (29 Dec): a teacher sees only own subjects and classes; the Principal sees all.
@@ -789,7 +804,10 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] **Homework compliance:** it counts only work handed in online, so a school that marks homework by hand shows 0%. Count the teacher's marks too?
 - [ ] **University exams:** may college staff choose the invigilators?
 - [ ] **Undo publish for exam dates** (asked 30 Dec): today nobody can change or take back published dates. Add an undo for the person who may publish, only until the first hall ticket or mark?
-- [ ] **NB-24 and NB-25** (asked 30 Dec): fix both after batch 3?
+- [ ] **NB-24 to NB-34** (NB-24 and NB-25 asked 30 Dec): fix these small faults before batch 4?
+- [ ] **Off days in between and pay** (asked 30 Dec, NB-27): when the rule is on and the leave is unpaid, should payroll also cut pay for the off days in between? Suggested: yes, otherwise the rule changes nothing for unpaid leave.
+- [ ] **Unpaid leave stand-in** (30 Dec, built, not in UD-52): if nobody else holds the right, Management, the Admin or the Principal may confirm, so payroll is never stuck. Keep it?
+- [ ] **Risk at the start of a year** (30 Dec): with 2 classes held, one absence already gives "Critical". Wait until a number of classes is held, for example 10?
 - [ ] **Passing a paper with parts:** pass on the total only (today), or in each part too?
 - [ ] **Vice Chancellor and exam rules:** the authority list gives this right, but it is not given yet. Give it?
 - [ ] **Late cutoff:** is a person arriving exactly at the cutoff present or late? The code says present (`StaffAttendanceEndOfDayJob.java:205`). Confirm that is what you want.
