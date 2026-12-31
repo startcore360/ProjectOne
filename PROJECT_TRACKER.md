@@ -1,7 +1,7 @@
 # EDU 360 Project Tracker
 
 **This is the only tracker.** Progress, features, open work, bugs, retests, decisions and go-live items are all here.
-**Last updated:** 2026-12-30 | **Branch:** `manoj_feature`, batch 3 included
+**Last updated:** 2026-12-31 | **Branch:** `manoj_feature`, batch 3 included
 
 It replaces these files, removed on 2026-12-29. Their full text is in git at commit `da2daa26d`:
 `PHASE1_PROGRESS_CHECKLIST.md`, `TODO_CHECKLIST.md`, and in `docs/`: `OPEN_ITEMS_AND_DECISIONS.md`,
@@ -610,6 +610,7 @@ Reporting a community post is already built early (section 11.1).
 - [ ] PERF-1 the 500 ID card test takes about 60 seconds (119 on a busy computer, 30 Dec), right at its limit, so it passes on some runs and fails on others. Make it faster or change the limit.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
+- [ ] PART-1b (asked 31 Dec) batch 4, fees and scholarships: send the plan with the money questions, then build with several agents and test the edge cases too.
 - [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. All 9 are complete since 30 Dec. 39 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Built and tested on 30 Dec** (SQL 174 to 176), waiting for live checks in section 4.1. 10 of 11 are complete; the online period waits for a meeting account. 32 of the 55 left (3 of the 11 were not half-built before). Next: batch 4 (fees and scholarships), plan not sent yet.
 - [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
 - [ ] Features marked "Not built" in section 2.
@@ -621,7 +622,7 @@ Status on 29 December. **Confirmed** means the fault was read in the code twice.
 - [ ] NB-24 (found 30 Dec, read in the code) **A result withdrawal can get stuck.** The approver is chosen by role, not by person. If the College Admin who asks is also the only Principal or Management person, nobody can decide it (`ResultPublicationService.java`). Not approved yet.
 - [ ] NB-25 (found 30 Dec, read in the code) **A college code in capital letters shows wrongly on the detail page**, for example "NBC" shows as "Nbc" (`DetailPageFrame.tsx`). Small. Not approved yet.
 - [ ] NB-26 (found 30 Dec, read in the code) **"Odd and even Saturdays" are counted by the week of the year in the daily activity job and the engagement page.** Everywhere else they mean the 1st, 3rd and 5th of the month (`EngagementDailyJob.java`, `EngagementService.java`). Not approved yet.
-- [ ] NB-27 (found 30 Dec, read in the code) **Payroll and leave use different off days.** Payroll reads the staff attendance policy (Sunday by default), leave reads the weekly off rules. So "count the off days in between" takes leave days but does not cut pay. Needs the decision in section 6.1.
+- [ ] NB-27 (found 30 Dec, read in the code) **Payroll and leave use different off days.** Payroll reads the staff attendance policy (Sunday by default), leave reads the weekly off rules. So "count the off days in between" takes leave days but does not cut pay. **Decided 31 Dec (UD-59): cut the pay for those off days too. Being built.**
 - [ ] NB-28 (found 30 Dec, read in the code) **A prepared payroll is not worked out again** when a leave is cancelled. The screen names the month to check. Not approved yet.
 - [ ] NB-29 (found 30 Dec, read in the code) **Unpaid leave approved after that month's payroll is approved never reaches the pay.** Not approved yet.
 - [ ] NB-30 (found 30 Dec, read in the code) **The document link on the staff leave calendar probably does not open**, because it is a plain link without the sign-in (`StaffLeaveCalendarPage.tsx`). Small. Not approved yet.
@@ -805,7 +806,6 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] **University exams:** may college staff choose the invigilators?
 - [ ] **Undo publish for exam dates** (asked 30 Dec): today nobody can change or take back published dates. Add an undo for the person who may publish, only until the first hall ticket or mark?
 - [ ] **NB-24 to NB-34** (NB-24 and NB-25 asked 30 Dec): fix these small faults before batch 4?
-- [ ] **Off days in between and pay** (asked 30 Dec, NB-27): when the rule is on and the leave is unpaid, should payroll also cut pay for the off days in between? Suggested: yes, otherwise the rule changes nothing for unpaid leave.
 - [ ] **Unpaid leave stand-in** (30 Dec, built, not in UD-52): if nobody else holds the right, Management, the Admin or the Principal may confirm, so payroll is never stuck. Keep it?
 - [ ] **Risk at the start of a year** (30 Dec): with 2 classes held, one absence already gives "Critical". Wait until a number of classes is held, for example 10?
 - [ ] **Passing a paper with parts:** pass on the total only (today), or in each part too?

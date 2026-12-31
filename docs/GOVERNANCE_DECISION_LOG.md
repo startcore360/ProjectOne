@@ -22,7 +22,7 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 | Part | What is in it |
 |---|---|
 | Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
-| Part 2 | User decisions of December 2026 (UD-01 to UD-58), and older ones from November |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-59), and older ones from November |
 | Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
 | Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
 | Annex A to E | Full text of five rule files that were separate before |
@@ -623,6 +623,7 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-56 | 29 Dec | Risk alerts | No alerts on the first calculation. After that, only when the level changes (RK-04) |
 | UD-57 | 29 Dec | Risk remarks | Families see a teacher's remark only if the teacher ticks "Share with family". Differs from D1 §7.7, which always shows them |
 | UD-58 | 29 Dec | A university college's own exams (NB-18) | The College Admin gets a "Publish" step. Students and parents see the dates only after it. Standalone schools and colleges keep their approval |
+| UD-59 | 31 Dec | Off days in between and pay (NB-27) | When a school counts the off days between two leave days (UD-53) and the leave is unpaid, payroll also cuts pay for those off days. New requests only. Pay never goes below zero |
 
 ### Product Owner decisions, 7 November 2026
 
