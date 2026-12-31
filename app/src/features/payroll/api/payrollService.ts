@@ -20,7 +20,7 @@ export type SalaryAssignment = {
 export type PayrollAdjustment = { kind: "BONUS" | "ADVANCE_RECOVERY" | "ARREARS"; amount: number; reason: string };
 export type PayrollLine = {
   payrollLineId: string; staffProfileId: string; staffName: string; presentDays: number; halfDays: number;
-  paidLeaveDays: number; lossOfPayDays: number; workingDays: number; basic: number; earnings: number;
+  paidLeaveDays: number; lossOfPayDays: number; unpaidOffDays: number; workingDays: number; basic: number; earnings: number;
   deductions: number; lossOfPay: number; gross: number; net: number; plainBreakdown: string;
   runCreatorPayee: boolean; currentViewerPayee: boolean; adjustments: Array<{ kind: string; amount: number; reason: string }>;
 };

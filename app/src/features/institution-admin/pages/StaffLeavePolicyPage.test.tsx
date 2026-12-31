@@ -105,9 +105,9 @@ describe("StaffLeavePolicyPage", () => {
     const save = screen.getByRole("button", { name: "Save" });
     expect(box).not.toBeChecked();
     expect(save).toBeDisabled();
-    expect(screen.getByText(/takes 2 days/)).toBeInTheDocument();
+    expect(screen.getByText(/takes 2 days.*payroll cuts 2 days of pay/)).toBeInTheDocument();
     fireEvent.click(box);
-    expect(screen.getByText(/takes 4 days/)).toBeInTheDocument();
+    expect(screen.getByText(/takes 4 days.*payroll cuts 4 days of pay/)).toBeInTheDocument();
     fireEvent.click(save);
     await waitFor(() => expect(staffLeavePolicyService.saveLeaveRule).toHaveBeenCalledWith("tenant-1", "institution-1", { countDaysBetween: true }));
     await waitFor(() => expect(save).toBeDisabled());

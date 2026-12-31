@@ -51,7 +51,7 @@ public class PayrollPayslipService {
         List<Line> lines=jdbc.query("""
                 SELECT l.payroll_line_id,l.staff_profile_id,sp.full_name,sp.staff_code,
                        l.present_days,l.half_days,l.paid_leave_days,l.loss_of_pay_days,
-                       l.basic_amount,l.earnings,l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount
+                       l.basic_amount,l.earnings,l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.unpaid_off_days
                   FROM app.payroll_line l JOIN app.staff_profile sp
                     ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
                  WHERE l.tenant_id=? AND l.payroll_run_id=?
@@ -61,7 +61,8 @@ public class PayrollPayslipService {
                     rs.getBigDecimal("present_days"),rs.getBigDecimal("half_days"),rs.getBigDecimal("paid_leave_days"),
                     rs.getBigDecimal("loss_of_pay_days"),rs.getBigDecimal("basic_amount"),rs.getBigDecimal("earnings"),
                     rs.getBigDecimal("deductions"),rs.getBigDecimal("loss_of_pay_amount"),
-                    rs.getBigDecimal("gross_amount"),rs.getBigDecimal("net_amount")),tenantId,runId);
+                    rs.getBigDecimal("gross_amount"),rs.getBigDecimal("net_amount"),
+                    rs.getBigDecimal("unpaid_off_days")),tenantId,runId);
         int generated=0, alreadyPresent=0;
         for(Line line:lines) {
             Integer existing=jdbc.queryForObject("""
@@ -80,7 +81,7 @@ public class PayrollPayslipService {
                     run.institutionName(),line.staffName(),line.staffCode(),run.month().toString(),
                     "SCHOOL".equalsIgnoreCase(run.institutionType())?"School":"College",
                     line.present(),line.half(),line.paidLeave(),line.lossOfPay(),line.basic(),line.earnings(),
-                    line.deductions(),line.lossOfPayAmount(),line.gross(),line.net(),adjustments);
+                    line.deductions(),line.lossOfPayAmount(),line.gross(),line.net(),adjustments,line.unpaidOffDays());
             byte[] pdf=renderer.render(data);
             FileUploadResponse stored=files.upload(principal,
                     new GeneratedPdfMultipartFile("payslip-"+run.month()+".pdf",pdf),
@@ -105,6 +106,6 @@ public class PayrollPayslipService {
     private record Line(UUID lineId,UUID staffId,String staffName,String staffCode,
             BigDecimal present,BigDecimal half,BigDecimal paidLeave,BigDecimal lossOfPay,
             BigDecimal basic,BigDecimal earnings,BigDecimal deductions,BigDecimal lossOfPayAmount,
-            BigDecimal gross,BigDecimal net) {}
+            BigDecimal gross,BigDecimal net,BigDecimal unpaidOffDays) {}
     public record PayslipGenerationResult(UUID payrollRunId,int generated,int alreadyPresent,String message) {}
 }

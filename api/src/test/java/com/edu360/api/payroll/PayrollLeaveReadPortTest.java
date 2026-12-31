@@ -30,7 +30,7 @@ class PayrollLeaveReadPortTest {
         var approved = List.of(new StaffLeaveReadPort.ApprovedLeavePeriod(
                 staff, month.atDay(4), month.atDay(5)));
         var unpaid = List.of(new StaffLeaveReadPort.UnpaidLeaveDays(
-                staff, month.atDay(10), month.atDay(10), new BigDecimal("0.5")));
+                staff, month.atDay(10), month.atDay(10), new BigDecimal("0.5"), List.of()));
         when(c5.approvedLeavePeriods(tenant, institution, month.atDay(1), month.atEndOfMonth())).thenReturn(approved);
         when(c5.unpaidLeaveDays(tenant, institution, month.atDay(1), month.atEndOfMonth())).thenReturn(unpaid);
 

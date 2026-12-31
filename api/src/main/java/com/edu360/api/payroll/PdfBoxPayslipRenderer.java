@@ -34,6 +34,10 @@ public class PdfBoxPayslipRenderer implements PayslipPdfRenderer {
                 y = line(stream, 50, y - 8, 10, false, "Present: " + payslip.presentDays()
                         + "    Half-days: " + payslip.halfDays() + "    Paid leave: " + payslip.paidLeaveDays()
                         + "    Loss of pay: " + payslip.lossOfPayDays());
+                if (payslip.unpaidOffDays() != null && payslip.unpaidOffDays().signum() > 0) {
+                    y = line(stream, 50, y - 4, 10, false, "Loss of pay includes "
+                            + PayrollOrchestrationService.offDays(payslip.unpaidOffDays()) + " between unpaid leave days.");
+                }
                 y = line(stream, 50, y - 18, 12, true, "Earnings and deductions");
                 y = amount(stream, y, "Basic pay", payslip.basic());
                 y = amount(stream, y, "Other earnings", payslip.earnings());

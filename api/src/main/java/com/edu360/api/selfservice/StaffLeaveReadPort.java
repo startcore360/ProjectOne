@@ -17,5 +17,10 @@ public interface StaffLeaveReadPort {
             UUID tenantId, UUID institutionId, LocalDate from, LocalDate through);
 
     record ApprovedLeavePeriod(UUID staffProfileId, LocalDate startDate, LocalDate endDate) {}
-    record UnpaidLeaveDays(UUID staffProfileId, LocalDate startDate, LocalDate endDate, BigDecimal days) {}
+
+    /** offDaysBetween: the off days the institution's rule counted in this request (UD-53, UD-59). Empty when it was off. */
+    record UnpaidLeaveDays(UUID staffProfileId, LocalDate startDate, LocalDate endDate, BigDecimal days,
+            List<LocalDate> offDaysBetween) {
+        public UnpaidLeaveDays { offDaysBetween = List.copyOf(offDaysBetween); }
+    }
 }

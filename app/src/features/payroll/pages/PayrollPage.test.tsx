@@ -25,7 +25,7 @@ const run:PayrollRunPreview={
   payrollRunId:"run-1",institutionId:"inst-1",month:"2026-11",status:"DRAFT",
   grossTotal:42000,netTotal:40000,message:"Preview prepared",
   lines:[{payrollLineId:"line-1",staffProfileId:"staff-1",staffName:"Staff member",
-    presentDays:20,halfDays:1,paidLeaveDays:1,lossOfPayDays:1,workingDays:22,
+    presentDays:20,halfDays:1,paidLeaveDays:1,lossOfPayDays:1,unpaidOffDays:0,workingDays:22,
     basic:30000,earnings:5000,deductions:1000,lossOfPay:1000,gross:35000,net:33000,
     plainBreakdown:"Pay is based on attendance and approved leave.",runCreatorPayee:false,currentViewerPayee:false,adjustments:[]}],
 };
@@ -134,6 +134,19 @@ describe("PayrollPage",()=>{
     fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
     fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
     expect(await screen.findByText(/A different approver must approve the run/i)).toBeInTheDocument();
+  });
+
+  it("UD-59: says how many unpaid days are off days, only when there are some",async()=>{
+    vi.mocked(payrollService.createDraft).mockResolvedValue({
+      ...run,
+      lines:[{...run.lines[0],lossOfPayDays:4,unpaidOffDays:2},{...run.lines[0],payrollLineId:"line-2",lossOfPayDays:3,unpaidOffDays:1},{...run.lines[0],payrollLineId:"line-3"}],
+    });
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
+    fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
+    expect(await screen.findByText(/4 unpaid \(2 off days between leave days\)$/)).toBeInTheDocument();
+    expect(screen.getByText(/3 unpaid \(1 off day between leave days\)$/)).toBeInTheDocument();
+    expect(screen.getByText(/1 unpaid$/)).toBeInTheDocument();
   });
 
   it("creates an idempotent draft preview and exposes the independent approval action",async()=>{

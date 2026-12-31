@@ -17,7 +17,7 @@ class StaffLeaveDaysTest {
 
     private static int days(LocalDate from, LocalDate to, List<WeeklyOff> rules, List<Range> holidays,
             boolean weekends, boolean holidayBox, boolean between) {
-        return StaffLeaveDays.count(from, to, rules, holidays, weekends, holidayBox, between);
+        return StaffLeaveDays.count(from, to, rules, holidays, weekends, holidayBox, between).days();
     }
 
     @Test
@@ -79,6 +79,25 @@ class StaffLeaveDaysTest {
         assertThat(days(FRIDAY, MONDAY, List.of(), List.of(), false, false, true)).isEqualTo(4);
         assertThat(days(FRIDAY, FRIDAY.plusDays(2), List.of(), List.of(), false, false, true)).isEqualTo(1);
         assertThat(days(FRIDAY.plusDays(1), MONDAY, List.of(), List.of(), false, false, true)).isEqualTo(1);
+    }
+
+    /** UD-59: the dates payroll may cut. Only with the rule on, only inside the request, whatever the two boxes say. */
+    @Test
+    void theOffDaysInBetweenAreKeptAsDates() {
+        LocalDate saturday = FRIDAY.plusDays(1), sunday = FRIDAY.plusDays(2), tuesday = MONDAY.plusDays(1);
+        List<Range> mondayHoliday = List.of(new Range(MONDAY, MONDAY));
+        assertThat(between(FRIDAY, MONDAY, List.of(), List.of(), false, true)).containsExactly(saturday, sunday);
+        assertThat(between(FRIDAY, MONDAY, List.of(), List.of(), true, true)).containsExactly(saturday, sunday);
+        assertThat(between(FRIDAY, MONDAY, SUNDAY_ONLY, List.of(), false, true)).containsExactly(sunday);
+        assertThat(between(FRIDAY, tuesday, List.of(), mondayHoliday, false, true)).containsExactly(saturday, sunday, MONDAY);
+        assertThat(between(FRIDAY, MONDAY, List.of(), List.of(), true, false)).isEmpty();
+        assertThat(between(FRIDAY, sunday, List.of(), List.of(), true, true)).isEmpty();
+        assertThat(between(FRIDAY, FRIDAY, List.of(), List.of(), false, true)).isEmpty();
+    }
+
+    private static List<LocalDate> between(LocalDate from, LocalDate to, List<WeeklyOff> rules, List<Range> holidays,
+            boolean bothBoxes, boolean rule) {
+        return StaffLeaveDays.count(from, to, rules, holidays, bothBoxes, bothBoxes, rule).offDaysBetween();
     }
 
     @Test

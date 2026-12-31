@@ -652,7 +652,7 @@ export default function PayrollPage() {
                     {preview.lines.map((line) => <tr key={line.payrollLineId}>
                       <td><strong>{line.staffName}</strong><small>{line.plainBreakdown}</small>{(line.runCreatorPayee || line.currentViewerPayee) && <small className="payroll-warning-line">This line belongs to the run creator or current viewer. A different approver must approve the run.</small>}
                         {line.adjustments.map((adjustment, index) => <small key={`${adjustment.kind}-${adjustment.reason}-${index}`}>{humanize(adjustment.kind)}: {money(adjustment.amount)} · {adjustment.reason}</small>)}</td>
-                      <td>{line.presentDays} present · {line.halfDays} half · {line.paidLeaveDays} paid leave · {line.lossOfPayDays} unpaid</td>
+                      <td>{line.presentDays} present · {line.halfDays} half · {line.paidLeaveDays} paid leave · {line.lossOfPayDays} unpaid{line.unpaidOffDays > 0 && ` (${line.unpaidOffDays} off ${line.unpaidOffDays === 1 ? "day" : "days"} between leave days)`}</td>
                       <td>{money(line.basic)}</td><td>{money(line.earnings)}</td><td>{money(line.deductions)}</td>
                       <td>{money(line.lossOfPay)}</td><td>{money(line.gross)}</td><td><strong>{money(line.net)}</strong></td>
                     </tr>)}

@@ -5,11 +5,12 @@ import java.math.RoundingMode;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.YearMonth;
-import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import com.edu360.api.rbac.PermissionEvaluatorService;
 import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
+import com.edu360.api.selfservice.StaffLeaveReadPort.UnpaidLeaveDays;
 
 /** Builds one institution/month DRAFT from approved salary revisions, C13 attendance and C5 leave. */
 @Service
@@ -125,10 +127,7 @@ public class PayrollOrchestrationService {
             if (workingCount == 0) throw new BusinessRuleViolationException("NO_WORKING_DAYS",
                     "The institution calendar has no working days for one or more staff members in this month. Check the calendar before preparing payroll.");
             var eligibleDates = monthWorkingDays.stream()
-                    .filter(day -> member.joinedOn() == null || !day.isBefore(member.joinedOn()))
-                    .filter(day -> member.leftOn() == null || !day.isAfter(member.leftOn()))
-                    .filter(day -> !day.isBefore(member.assignmentFrom()))
-                    .filter(day -> member.assignmentTo() == null || !day.isAfter(member.assignmentTo()))
+                    .filter(member::employedOn)
                     .collect(java.util.stream.Collectors.toUnmodifiableSet());
             if (eligibleDates.isEmpty()) continue;
 
@@ -145,10 +144,14 @@ public class PayrollOrchestrationService {
                     .anyMatch(period -> member.id().equals(period.staffProfileId())
                             && !day.isBefore(period.startDate()) && !day.isAfter(period.endDate())))
                     .count();
-            BigDecimal unpaidLeaveDays = leaveMonth.unpaidPeriods().stream()
-                    .filter(period -> member.id().equals(period.staffProfileId()))
-                    .map(period -> proratedUnpaidDays(period, month, monthWorkingDays, member.userId(), tenantId, institutionId))
-                    .reduce(ZERO, BigDecimal::add);
+            BigDecimal unpaidLeaveDays = ZERO;
+            BigDecimal unpaidOffDays = ZERO;
+            for (var period : leaveMonth.unpaidPeriods()) {
+                if (!member.id().equals(period.staffProfileId())) continue;
+                Set<LocalDate> leaveWorkingDates = leaveWorkingDates(period, member.userId(), tenantId, institutionId);
+                unpaidLeaveDays = unpaidLeaveDays.add(proratedUnpaidDays(period, month, leaveWorkingDates));
+                unpaidOffDays = unpaidOffDays.add(unpaidOffDays(period, month, leaveWorkingDates, member::employedOn));
+            }
             BigDecimal approvedLeaveDays = BigDecimal.valueOf(Math.max(days.approvedLeaveDays(), c5ApprovedLeaveDates));
             BigDecimal paidLeaveDays = approvedLeaveDays.subtract(unpaidLeaveDays).max(ZERO);
             int present = Math.max(0, days.presentDays());
@@ -163,28 +166,31 @@ public class PayrollOrchestrationService {
 
             var result = calculator.calculate(new PayrollCalculationService.PayrollInput(
                     mix.basicMonthly(), mix.earnings(), mix.deductions(), workingCount, eligible,
-                    present, half, paidLeave, ZERO, ZERO));
+                    present, half, paidLeave, unpaidOffDays, ZERO, ZERO));
+            boolean offDaysCut = result.unpaidOffDays().signum() > 0;
             String note = "Basic pay for this month: " + RupeeFormat.format(result.basicAmount())
                     + "; other earnings: " + RupeeFormat.format(result.gross().subtract(result.basicAmount()))
                     + "; paid time: " + result.paidDays().stripTrailingZeros().toPlainString()
-                    + " days (present days, half-days counted as half, and approved paid leave). "
+                    + " days (present days, half-days counted as half, and approved paid leave"
+                    + (offDaysCut ? ", less " + offDays(result.unpaidOffDays()) + " between unpaid leave days" : "") + "). "
                     + "Component deductions: " + RupeeFormat.format(result.componentDeductions())
                     + "; loss of pay: " + result.lossOfPayDays().stripTrailingZeros().toPlainString()
-                    + " days at " + RupeeFormat.format(result.roundedDailyLossRate())
+                    + " days" + (offDaysCut ? " (" + offDays(result.unpaidOffDays()) + " included)" : "")
+                    + " at " + RupeeFormat.format(result.roundedDailyLossRate())
                     + " per working day = " + RupeeFormat.format(result.lossOfPayAmount())
                     + "; take-home pay: " + RupeeFormat.format(result.net()) + ".";
             jdbc.update("""
                     INSERT INTO app.payroll_line
                       (tenant_id,payroll_line_id,payroll_run_id,institution_id,staff_profile_id,
                        present_days,half_days,paid_leave_days,loss_of_pay_days,working_days,
-                       basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note,is_run_creator_payee)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       basic_amount,earnings,deductions,loss_of_pay_amount,gross_amount,net_amount,calculation_note,is_run_creator_payee,unpaid_off_days)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     """, tenantId, UUID.randomUUID(), runId, institutionId, member.id(),
                     present, half, paidLeave, result.lossOfPayDays(), workingCount,
                     result.basicAmount(),
                     result.gross().subtract(result.basicAmount()),
                     result.componentDeductions(), result.lossOfPayAmount(), result.gross(), result.net(), note,
-                    member.userId().equals(actor));
+                    member.userId().equals(actor), result.unpaidOffDays());
         }
     }
 
@@ -246,28 +252,59 @@ public class PayrollOrchestrationService {
                 deductions.signum()==0 ? List.of() : List.of(new PayrollCalculationService.SalaryComponent(deductions,false)));
     }
 
-    private BigDecimal proratedUnpaidDays(
-            com.edu360.api.selfservice.StaffLeaveReadPort.UnpaidLeaveDays period, YearMonth month,
-            Set<LocalDate> monthWorkingDays, UUID staffUserId, UUID tenantId, UUID institutionId) {
-        LocalDate start = period.startDate().isBefore(month.atDay(1)) ? month.atDay(1) : period.startDate();
-        LocalDate end = period.endDate().isAfter(month.atEndOfMonth()) ? month.atEndOfMonth() : period.endDate();
-        if (end.isBefore(start)) return ZERO;
-        Set<LocalDate> allWorkingDates = new java.util.HashSet<>();
-        YearMonth cursor = YearMonth.from(period.startDate());
+    /** Every working day of the leave in payroll's own calendar, also those in other months. */
+    private Set<LocalDate> leaveWorkingDates(UnpaidLeaveDays period, UUID staffUserId, UUID tenantId, UUID institutionId) {
+        Set<LocalDate> dates = new HashSet<>();
         YearMonth last = YearMonth.from(period.endDate());
-        while (!cursor.isAfter(last)) {
-            allWorkingDates.addAll(workingCalendar.workingDays(tenantId, institutionId, staffUserId, cursor));
-            cursor = cursor.plusMonths(1);
+        for (YearMonth cursor = YearMonth.from(period.startDate()); !cursor.isAfter(last); cursor = cursor.plusMonths(1)) {
+            dates.addAll(workingCalendar.workingDays(tenantId, institutionId, staffUserId, cursor));
         }
-        long totalWorkingLeaveDays = allWorkingDates.stream()
-                .filter(day -> !day.isBefore(period.startDate()) && !day.isAfter(period.endDate())).count();
-        long monthWorkingLeaveDays = monthWorkingDays.stream()
-                .filter(day -> !day.isBefore(start) && !day.isAfter(end)).count();
-        if (totalWorkingLeaveDays == 0 || monthWorkingLeaveDays == 0) return ZERO;
-        // Pay is worked out per working day, so a leave can take away at most its own working days. Leave can count more
-        // than that (weekends, holidays, UD-53); without the limit the extra days would eat other, paid leave of the month.
-        return period.days().min(BigDecimal.valueOf(totalWorkingLeaveDays)).multiply(BigDecimal.valueOf(monthWorkingLeaveDays))
-                .divide(BigDecimal.valueOf(totalWorkingLeaveDays), 4, RoundingMode.HALF_UP);
+        dates.removeIf(day -> day.isBefore(period.startDate()) || day.isAfter(period.endDate()));
+        return dates;
+    }
+
+    /** The unpaid working days of the leave that fall in this month. Off days are worked out in unpaidOffDays. */
+    static BigDecimal proratedUnpaidDays(UnpaidLeaveDays period, YearMonth month, Set<LocalDate> leaveWorkingDates) {
+        long total = leaveWorkingDates.size();
+        long inMonth = leaveWorkingDates.stream().filter(day -> YearMonth.from(day).equals(month)).count();
+        if (total == 0 || inMonth == 0) return ZERO;
+        // At most the leave's own working days. Leave can count more than that (weekends, holidays); without the limit
+        // the extra days would eat other, paid leave of the month.
+        return period.days().min(BigDecimal.valueOf(total)).multiply(BigDecimal.valueOf(inMonth))
+                .divide(BigDecimal.valueOf(total), 4, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * UD-59: the off days of this month that lose pay because the institution's rule counted them in an unpaid leave.
+     *
+     * Unpaid days are taken from the working days first (proratedUnpaidDays). Only what is left goes to the off days
+     * stored on the request, the latest first, because a leave balance pays the first days. So a leave never costs more
+     * days than its unpaid days, and each off day belongs to the month of its own date.
+     *
+     * The leave and payroll calendars can differ. A stored off day that is a working day for payroll is already part of
+     * the working days, so it is skipped here. An off day is cut only while it lies between two days of the leave on
+     * which the person was due to work, so not after they left, and not when the last leave day later became a holiday.
+     */
+    static BigDecimal unpaidOffDays(UnpaidLeaveDays period, YearMonth month, Set<LocalDate> leaveWorkingDates,
+            Predicate<LocalDate> employedOn) {
+        List<LocalDate> workDays = leaveWorkingDates.stream().filter(employedOn).sorted().toList();
+        if (workDays.isEmpty()) return ZERO;
+        LocalDate first = workDays.get(0);
+        LocalDate last = workDays.get(workDays.size() - 1);
+        BigDecimal left = period.days().subtract(BigDecimal.valueOf(leaveWorkingDates.size()));
+        BigDecimal cut = ZERO;
+        for (LocalDate day : period.offDaysBetween().stream().sorted(Comparator.reverseOrder()).toList()) {
+            if (left.signum() <= 0) break;
+            if (leaveWorkingDates.contains(day)) continue;
+            BigDecimal part = left.min(BigDecimal.ONE);
+            left = left.subtract(part);
+            if (YearMonth.from(day).equals(month) && day.isAfter(first) && day.isBefore(last)) cut = cut.add(part);
+        }
+        return cut;
+    }
+
+    static String offDays(BigDecimal days) {
+        return days.stripTrailingZeros().toPlainString() + (days.compareTo(BigDecimal.ONE) == 0 ? " off day" : " off days");
     }
 
     private PayrollRunPreview preview(UUID tenantId, UUID institutionId, YearMonth month, UUID runId, UUID viewerId) {
@@ -278,7 +315,7 @@ public class PayrollOrchestrationService {
         List<PayrollStaffLine> lines = jdbc.query("""
                 SELECT l.payroll_line_id,sp.staff_profile_id,sp.full_name,sp.staff_code,l.present_days,l.half_days,
                        l.paid_leave_days,l.loss_of_pay_days,l.working_days,l.basic_amount,l.earnings,
-                       l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note,l.is_run_creator_payee,
+                       l.deductions,l.loss_of_pay_amount,l.gross_amount,l.net_amount,l.calculation_note,l.is_run_creator_payee,l.unpaid_off_days,
                        CASE WHEN sp.user_account_id=? THEN true ELSE false END AS is_current_viewer_payee
                   FROM app.payroll_line l
                   JOIN app.staff_profile sp ON sp.tenant_id=l.tenant_id AND sp.staff_profile_id=l.staff_profile_id
@@ -292,7 +329,7 @@ public class PayrollOrchestrationService {
                     rs.getBigDecimal("earnings"), rs.getBigDecimal("deductions"),
                     rs.getBigDecimal("loss_of_pay_amount"), rs.getBigDecimal("gross_amount"),
                     rs.getBigDecimal("net_amount"), rs.getString("calculation_note"), rs.getBoolean("is_run_creator_payee"),
-                    rs.getBoolean("is_current_viewer_payee"), List.of()),
+                    rs.getBoolean("is_current_viewer_payee"), List.of(), rs.getBigDecimal("unpaid_off_days")),
                 viewerId, tenantId, runId).stream().map(line -> {
                     List<PayrollAdjustmentView> adjustments = jdbc.query("""
                             SELECT adjustment_kind,amount,reason FROM app.payroll_adjustment
@@ -303,7 +340,7 @@ public class PayrollOrchestrationService {
                     return new PayrollStaffLine(line.payrollLineId(),line.staffProfileId(),line.staffCode(),line.staffName(),
                             line.presentDays(),line.halfDays(),line.paidLeaveDays(),line.lossOfPayDays(),
                             line.workingDays(),line.basic(),line.earnings(),line.deductions(),line.lossOfPay(),
-                            line.gross(),line.net(),line.plainBreakdown(),line.runCreatorPayee(),line.currentViewerPayee(),adjustments);
+                            line.gross(),line.net(),line.plainBreakdown(),line.runCreatorPayee(),line.currentViewerPayee(),adjustments,line.unpaidOffDays());
                 }).toList();
         for (PayrollStaffLine line : lines) {
             salaryAudit.record(tenantId, institutionId, line.staffProfileId(), viewerId, "PAYROLL_LINE");
@@ -316,7 +353,12 @@ public class PayrollOrchestrationService {
     }
 
     private record StaffMember(UUID id, UUID userId, String staffCode, String fullName,
-            LocalDate joinedOn, LocalDate leftOn, LocalDate assignmentFrom, LocalDate assignmentTo) {}
+            LocalDate joinedOn, LocalDate leftOn, LocalDate assignmentFrom, LocalDate assignmentTo) {
+        boolean employedOn(LocalDate day) {
+            return (joinedOn == null || !day.isBefore(joinedOn)) && (leftOn == null || !day.isAfter(leftOn))
+                    && !day.isBefore(assignmentFrom) && (assignmentTo == null || !day.isAfter(assignmentTo));
+        }
+    }
     record SalaryRevision(UUID id,int revisionNo,LocalDate effectiveFrom,LocalDate effectiveTo,BigDecimal basicAmount) {}
     private record ComponentRule(String kind, BigDecimal amount, BigDecimal percentage) {}
     private record SalaryMix(BigDecimal basicMonthly, List<PayrollCalculationService.SalaryComponent> earnings,
@@ -326,7 +368,7 @@ public class PayrollOrchestrationService {
             BigDecimal presentDays, BigDecimal halfDays, BigDecimal paidLeaveDays, BigDecimal lossOfPayDays,
             BigDecimal workingDays, BigDecimal basic, BigDecimal earnings, BigDecimal deductions,
             BigDecimal lossOfPay, BigDecimal gross, BigDecimal net, String plainBreakdown, boolean runCreatorPayee,boolean currentViewerPayee,
-            List<PayrollAdjustmentView> adjustments) { public PayrollStaffLine { adjustments=List.copyOf(adjustments); } }
+            List<PayrollAdjustmentView> adjustments, BigDecimal unpaidOffDays) { public PayrollStaffLine { adjustments=List.copyOf(adjustments); } }
     public record PayrollAdjustmentView(String kind,BigDecimal amount,String reason) {}
     public record PayrollRunPreview(UUID payrollRunId, UUID institutionId, YearMonth month, String status,
             List<PayrollStaffLine> lines, BigDecimal grossTotal, BigDecimal netTotal, String message) {

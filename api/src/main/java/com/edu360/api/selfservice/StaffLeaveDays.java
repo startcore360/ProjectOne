@@ -1,9 +1,9 @@
 package com.edu360.api.selfservice;
 
-import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -27,6 +27,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  *      or end, and it never counts a day twice. With both boxes on it changes nothing.
  * Example, Friday to Monday with Saturday and Sunday off: 2 days; with rule 4 on: 4 days. Friday to Sunday: 1 day
  * either way, because Monday is not in the request.
+ *
+ * The off days that rule 4 covers are kept on the request too (off_days_between). Payroll cuts pay for them when they are
+ * unpaid (UD-59). They are kept as dates, so each one belongs to one month and payroll never has to guess them.
  */
 final class StaffLeaveDays {
     record WeeklyOff(int dayOfWeek, String occurrence, boolean fullDay, LocalDate from, LocalDate to) {
@@ -45,9 +48,12 @@ final class StaffLeaveDays {
         boolean contains(LocalDate date) { return !date.isBefore(from) && !date.isAfter(to); }
     }
 
+    /** The days a request takes, and the off days between its first and last working day that rule 4 covers. */
+    record Counted(int days, List<LocalDate> offDaysBetween) {}
+
     private StaffLeaveDays() {}
 
-    static BigDecimal count(JdbcTemplate jdbc, UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
+    static Counted count(JdbcTemplate jdbc, UUID tenantId, UUID institutionId, LocalDate start, LocalDate end,
             boolean countWeekends, boolean countHolidays) {
         List<Range> holidays = jdbc.query("""
                 SELECT start_date,end_date FROM app.academic_calendar_event
@@ -67,11 +73,11 @@ final class StaffLeaveDays {
         List<Boolean> between = jdbc.query(
                 "SELECT count_days_between FROM app.staff_leave_rule WHERE tenant_id=? AND institution_id=?",
                 (rs, row) -> rs.getBoolean(1), tenantId, institutionId);
-        return BigDecimal.valueOf(count(start, end, rules, holidays, countWeekends, countHolidays,
-                !between.isEmpty() && Boolean.TRUE.equals(between.get(0)))).setScale(1);
+        return count(start, end, rules, holidays, countWeekends, countHolidays,
+                !between.isEmpty() && Boolean.TRUE.equals(between.get(0)));
     }
 
-    static int count(LocalDate start, LocalDate end, List<WeeklyOff> rules, List<Range> holidays,
+    static Counted count(LocalDate start, LocalDate end, List<WeeklyOff> rules, List<Range> holidays,
             boolean countWeekends, boolean countHolidays, boolean countDaysBetween) {
         LocalDate firstWorking = null;
         LocalDate lastWorking = null;
@@ -82,13 +88,17 @@ final class StaffLeaveDays {
             }
         }
         int days = 0;
+        List<LocalDate> offDaysBetween = new ArrayList<>();
         for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
-            boolean counted = (countWeekends || !weeklyOff(date, rules)) && (countHolidays || !holiday(date, holidays));
+            boolean weeklyOff = weeklyOff(date, rules);
+            boolean holiday = holiday(date, holidays);
+            boolean counted = (countWeekends || !weeklyOff) && (countHolidays || !holiday);
             boolean inBetween = countDaysBetween && firstWorking != null
                     && date.isAfter(firstWorking) && date.isBefore(lastWorking);
             if (counted || inBetween) days++;
+            if (inBetween && (weeklyOff || holiday)) offDaysBetween.add(date);
         }
-        return days;
+        return new Counted(days, List.copyOf(offDaysBetween));
     }
 
     static boolean weeklyOff(LocalDate date, List<WeeklyOff> rules) {

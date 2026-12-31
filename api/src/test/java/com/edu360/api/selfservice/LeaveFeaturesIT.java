@@ -18,6 +18,11 @@ import com.edu360.api.approval.ApprovalScopeResolver;
 import com.edu360.api.approval.ApprovalStepRepository;
 import com.edu360.api.approval.DelegationRepository;
 import com.edu360.api.approval.dto.DecideApprovalRequestDto;
+import com.edu360.api.attendance.AcademicCalendarReadAdapter;
+import com.edu360.api.attendance.C2BellScheduleReadAdapter;
+import com.edu360.api.attendance.C5ApprovedStaffLeaveReadAdapter;
+import com.edu360.api.attendance.JdbcPayrollAttendanceReadAdapter;
+import com.edu360.api.attendance.StaffAttendancePolicyService;
 import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
@@ -37,7 +42,14 @@ import com.edu360.api.institution.InstitutionRepository;
 import com.edu360.api.institution.LeaveApproverSettingRepository;
 import com.edu360.api.institution.StaffAssignmentRepository;
 import com.edu360.api.institution.StaffProfileRepository;
+import com.edu360.api.payroll.InstitutionWorkingDayReadAdapter;
+import com.edu360.api.payroll.PayrollCalculationService;
+import com.edu360.api.payroll.PayrollLeaveReadPort;
+import com.edu360.api.payroll.PayrollOrchestrationService;
 import com.edu360.api.payroll.PayrollOwnerAccessGuard;
+import com.edu360.api.payroll.PayrollPayslipService;
+import com.edu360.api.payroll.PayrollSensitiveAccessAudit;
+import com.edu360.api.payroll.PayslipPdfRenderer;
 import com.edu360.api.payroll.PayrollRunApprovalOutcomeHandler;
 import com.edu360.api.payroll.PayrollWorkflowService;
 import com.edu360.api.academic.PromotionRunRepository;
@@ -69,6 +81,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.temporal.TemporalAdjusters;
 import java.util.List;
 import java.util.Map;
@@ -88,7 +101,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Batch 3 leave features on a real Postgres: HR confirms unpaid days and payroll waits (UD-52), off days between two
- * leave days (UD-53), the student leave list and its medical papers (UD-54), and cancelling with a reason.
+ * leave days (UD-53) and their pay (UD-59), the student leave list and its medical papers (UD-54), and cancelling with a reason.
  *
  * The approval engine, the JPA repositories, the permission check and the role grants are the real ones. The data is
  * written by the login user; every service call runs as edu_app with row security on. One transaction, rolled back.
@@ -113,6 +126,8 @@ class LeaveFeaturesIT {
     private UnpaidLeaveService unpaid;
     private SubstituteService substitutes;
     private PayrollWorkflowService payroll;
+    private PayrollOwnerAccessGuard payrollAccess;
+    private PayrollOrchestrationService orchestration;
     private StudentLeaveService studentLeave;
     private StudentLeaveListService studentList;
     private FileService files;
@@ -172,7 +187,13 @@ class LeaveFeaturesIT {
         cancels.setInAppNotifier(notifier);
         substitutes = mock(SubstituteService.class);
         cancels.setSubstituteService(substitutes);
-        payroll = new PayrollWorkflowService(jdbc, new PayrollOwnerAccessGuard(permissions, mock(TenantHandoverService.class)), audit);
+        payrollAccess = new PayrollOwnerAccessGuard(permissions, mock(TenantHandoverService.class));
+        payroll = new PayrollWorkflowService(jdbc, payrollAccess, audit);
+        StaffLeaveReadService leaveReads = new StaffLeaveReadService(jdbc);
+        orchestration = new PayrollOrchestrationService(jdbc, payrollAccess, new JdbcPayrollAttendanceReadAdapter(jdbc), new PayrollLeaveReadPort(leaveReads),
+                new InstitutionWorkingDayReadAdapter(new StaffAttendancePolicyService(jdbc, new C2BellScheduleReadAdapter(jdbc),
+                        new AcademicCalendarReadAdapter(jdbc), new C5ApprovedStaffLeaveReadAdapter(leaveReads, profiles))),
+                new PayrollCalculationService(), new PayrollSensitiveAccessAudit(jdbc));
         studentLeave = new StudentLeaveService(jdbc, permissions, requests, steps);
         studentList = new StudentLeaveListService(jdbc, permissions, new TeacherSectionAccess(jdbc), papers);
         JdbcFileAccessPolicy policy = new JdbcFileAccessPolicy(jdbc);
@@ -336,6 +357,216 @@ class LeaveFeaturesIT {
         asApplication();
         UUID id = as(clerk, () -> submit(clerk, casual, friday, friday.plusDays(3)));
         assertThat((BigDecimal) row(id).get("days_counted")).isEqualByComparingTo("3");
+    }
+
+    // ---------------------------------------------------------------- off days and pay (UD-59)
+
+    /** One payroll for the last month, basic pay 1,000 for each working day, so a lost day is always 1,000. */
+    @Test
+    void payrollCutsTheOffDaysThatTheRuleCountedInUnpaidLeave() {
+        seed(false);
+        payrollCalendar("{6,7}");
+        Actor hr = staff("HR_MANAGER", null), principal = staff("PRINCIPAL_COLLEGE", null), officer = staff("PAYROLL_OFFICER", null);
+        Actor unpaidStaff = staff("OFFICE_STAFF", null), older = staff("OFFICE_STAFF", null), partPaid = staff("OFFICE_STAFF", null);
+        Actor paid = staff("OFFICE_STAFF", null), both = staff("OFFICE_STAFF", null), cancelled = staff("OFFICE_STAFF", null);
+        Actor halfDay = staff("OFFICE_STAFF", null), leaver = staff("OFFICE_STAFF", null), wholeMonth = staff("OFFICE_STAFF", null);
+        Actor afterSwitchOff = staff("OFFICE_STAFF", null);
+        balance(partPaid, "1");
+        balance(paid, "10");
+        balance(both, "10");
+        LocalDate friday = mondayLastMonth().plusDays(4), monday = friday.plusDays(3);
+        YearMonth month = YearMonth.from(friday);
+        LocalDate first = month.atDay(1), last = month.atEndOfMonth();
+        int working = (int) first.datesUntil(last.plusDays(1)).filter(day -> day.getDayOfWeek().getValue() < 6).count();
+        for (Actor who : List.of(unpaidStaff, older, partPaid, paid, cancelled, leaver, afterSwitchOff)) salaryAndWork(who, month, working, friday, monday);
+        salaryAndWork(both, month, working, friday, monday.plusDays(2));
+        salaryAndWork(halfDay, month, working, friday, friday);
+        salaryAndWork(wholeMonth, month, working, first, last);
+        // Left on the Sunday of the leave: the Friday is lost, the off days are not between two of their work days.
+        jdbc.update("UPDATE app.staff_profile SET left_on=? WHERE tenant_id=? AND staff_profile_id=?", friday.plusDays(2), tenant, leaver.profile());
+        jdbc.update("DELETE FROM app.staff_daily_attendance WHERE tenant_id=? AND staff_user_id=? AND attendance_date>?", tenant, leaver.user(), friday);
+        jdbc.update("UPDATE app.staff_leave_policy SET half_day_allowed=true WHERE tenant_id=?", tenant);
+        asApplication();
+
+        UUID oldLeave = as(older, () -> submit(older, lossOfPay, friday, monday));
+        offDayRule(hr, true);
+        UUID newLeave = as(unpaidStaff, () -> submit(unpaidStaff, lossOfPay, friday, monday));
+        UUID partLeave = as(partPaid, () -> submit(partPaid, casual, friday, monday));
+        UUID paidLeave = as(paid, () -> submit(paid, casual, friday, monday));
+        UUID bothUnpaid = as(both, () -> submit(both, lossOfPay, friday, monday));
+        UUID bothPaid = as(both, () -> submit(both, casual, monday.plusDays(1), monday.plusDays(2)));
+        UUID cancelledLeave = as(cancelled, () -> submit(cancelled, lossOfPay, friday, monday));
+        UUID leaverLeave = as(leaver, () -> submit(leaver, lossOfPay, friday, monday));
+        UUID monthLeave = as(wholeMonth, () -> submit(wholeMonth, lossOfPay, first, last));
+        UUID half = as(halfDay, () -> leave.submit(tenant, halfDay.principal(), new LeaveRequestCreateRequest(
+                lossOfPay, friday, friday, "HALF_DAY", "FIRST_HALF", "Family work", null, null))).leaveRequestId();
+        offDayRule(hr, false);
+        UUID offLeave = as(afterSwitchOff, () -> submit(afterSwitchOff, lossOfPay, friday, monday));
+        for (UUID id : List.of(oldLeave, newLeave, partLeave, paidLeave, bothUnpaid, bothPaid, cancelledLeave, leaverLeave, monthLeave, half, offLeave)) {
+            approve(id, hr, principal);
+        }
+        assertThat(offDaysOf(newLeave)).containsExactly(friday.plusDays(1), friday.plusDays(2));
+        for (UUID none : List.of(oldLeave, bothPaid, half, offLeave)) assertThat(offDaysOf(none)).isEmpty();
+        assertThat((BigDecimal) row(partLeave).get("loss_of_pay_days")).isEqualByComparingTo("3");
+        cancelFinal(principal, cancelledLeave);
+
+        PayrollOrchestrationService.PayrollRunPreview run = as(officer, () -> orchestration.createDraft(tenant, officer.principal(), college, month));
+        pay(run, unpaidStaff, "4", "2", "0", working - 4);
+        pay(run, older, "2", "0", "0", working - 2);
+        pay(run, afterSwitchOff, "2", "0", "0", working - 2);
+        pay(run, partPaid, "3", "1", "0", working - 3);
+        pay(run, paid, "0", "0", "2", working);
+        pay(run, both, "4", "2", "2", working - 4);
+        pay(run, cancelled, "2", "0", "0", working - 2); // no leave any more, and absent on the two working days
+        pay(run, wholeMonth, String.valueOf(working), "0", "0", 0);
+        PayrollOrchestrationService.PayrollStaffLine left = line(run, leaver);
+        assertThat(left.unpaidOffDays()).isZero();
+        assertThat(left.lossOfPayDays()).isEqualByComparingTo("1");
+        PayrollOrchestrationService.PayrollStaffLine halfLine = line(run, halfDay);
+        assertThat(halfLine.lossOfPayDays()).isEqualByComparingTo("0.5");
+        assertThat(halfLine.unpaidOffDays()).isZero();
+
+        assertThat(line(run, unpaidStaff).plainBreakdown())
+                .contains("paid time: " + (working - 4) + " days (present days, half-days counted as half, and approved paid leave, less 2 off days between unpaid leave days)")
+                .contains("loss of pay: 4 days (2 off days included) at ").contains(" per working day = ");
+        assertThat(line(run, older).plainBreakdown()).doesNotContain("off day").contains("loss of pay: 2 days at ");
+        assertThat(line(run, partPaid).plainBreakdown()).contains("(1 off day included)");
+
+        // HR still has to confirm; the gate names the same days that payroll cuts.
+        refused("PAYROLL_UNPAID_LEAVE_NOT_CONFIRMED", () -> as(officer, () -> payroll.submit(tenant, officer.principal(), college, run.payrollRunId())));
+        // Opening it again, after the switch changed, gives the same sums.
+        PayrollOrchestrationService.PayrollRunPreview again = as(officer, () -> orchestration.createDraft(tenant, officer.principal(), college, month));
+        assertThat(again.netTotal()).isEqualByComparingTo(run.netTotal());
+
+        asOwner();
+        assertThat(payslipOf(run.payrollRunId(), officer, unpaidStaff).unpaidOffDays()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void aLeaveOverTwoMonthsLosesEachOffDayInItsOwnMonth() {
+        seed(false);
+        payrollCalendar("{6,7}");
+        Actor hr = staff("HR_MANAGER", null), principal = staff("PRINCIPAL_COLLEGE", null), officer = staff("PAYROLL_OFFICER", null), clerk = staff("OFFICE_STAFF", null);
+        YearMonth second = YearMonth.from(today).minusMonths(1), firstMonth = second.minusMonths(1);
+        // From a Wednesday to a Wednesday around the turn of the month, with a holiday on the first day of the second month.
+        LocalDate from = second.atDay(1).minusDays(7).with(TemporalAdjusters.previousOrSame(DayOfWeek.WEDNESDAY));
+        LocalDate to = second.atDay(1).plusDays(7).with(TemporalAdjusters.nextOrSame(DayOfWeek.WEDNESDAY));
+        insert("academic_calendar_event", "academic_calendar_event_id", "academic_session_id,institution_id,source_level,event_type,title,start_date,end_date",
+                year, college, "INSTITUTION", "LOCAL_HOLIDAY", "Founders day", second.atDay(1), second.atDay(1));
+        for (YearMonth month : List.of(firstMonth, second)) attendance(clerk, month, from, to);
+        salary(clerk, firstMonth.atDay(1), "22000");
+        asApplication();
+        offDayRule(hr, true);
+        UUID id = as(clerk, () -> submit(clerk, lossOfPay, from, to));
+        approve(id, hr, principal);
+        long inFirst = from.datesUntil(second.atDay(1)).count(), inSecond = second.atDay(1).datesUntil(to.plusDays(1)).count();
+        assertThat((BigDecimal) row(id).get("loss_of_pay_days")).isEqualByComparingTo(BigDecimal.valueOf(inFirst + inSecond));
+        assertThat(offDaysOf(id)).contains(second.atDay(1));
+
+        BigDecimal one = line(as(officer, () -> orchestration.createDraft(tenant, officer.principal(), college, firstMonth)), clerk).lossOfPayDays();
+        BigDecimal two = line(as(officer, () -> orchestration.createDraft(tenant, officer.principal(), college, second)), clerk).lossOfPayDays();
+        // Every date of the leave costs one day, in the month of its own date.
+        assertThat(one).isEqualByComparingTo(BigDecimal.valueOf(inFirst));
+        assertThat(two).isEqualByComparingTo(BigDecimal.valueOf(inSecond));
+    }
+
+    @Test
+    void aSaturdayThatOnlyPayrollWorksIsCutOnce() {
+        seed(false);
+        payrollCalendar("{7}");
+        Actor hr = staff("HR_MANAGER", null), principal = staff("PRINCIPAL_COLLEGE", null), officer = staff("PAYROLL_OFFICER", null), clerk = staff("OFFICE_STAFF", null);
+        LocalDate friday = mondayLastMonth().plusDays(4), monday = friday.plusDays(3);
+        YearMonth month = YearMonth.from(friday);
+        int working = (int) month.atDay(1).datesUntil(month.plusMonths(1).atDay(1)).filter(day -> day.getDayOfWeek() != DayOfWeek.SUNDAY).count();
+        salaryAndWork(clerk, month, working, friday, monday);
+        asApplication();
+        offDayRule(hr, true);
+        UUID id = as(clerk, () -> submit(clerk, lossOfPay, friday, monday));
+        approve(id, hr, principal);
+        assertThat(offDaysOf(id)).hasSize(2);
+        pay(as(officer, () -> orchestration.createDraft(tenant, officer.principal(), college, month)), clerk, "4", "1", "0", working - 4);
+    }
+
+    private void offDayRule(Actor by, boolean on) {
+        as(by, () -> jdbc.update("""
+                INSERT INTO app.staff_leave_rule(tenant_id,institution_id,count_days_between,created_by,updated_by) VALUES (?,?,?,?,?)
+                ON CONFLICT (tenant_id,institution_id) DO UPDATE SET count_days_between=EXCLUDED.count_days_between
+                """, tenant, college, on, office, office));
+    }
+
+    private List<LocalDate> offDaysOf(UUID leaveId) {
+        return jdbc.queryForList("SELECT unnest(off_days_between) FROM app.leave_request WHERE tenant_id=? AND leave_request_id=? ORDER BY 1",
+                java.sql.Date.class, tenant, leaveId).stream().map(java.sql.Date::toLocalDate).toList();
+    }
+
+    private static PayrollOrchestrationService.PayrollStaffLine line(PayrollOrchestrationService.PayrollRunPreview run, Actor who) {
+        return run.lines().stream().filter(item -> item.staffProfileId().equals(who.profile())).findFirst().orElseThrow();
+    }
+
+    private static void pay(PayrollOrchestrationService.PayrollRunPreview run, Actor who, String lostDays, String offDays, String paidLeave, int paidDays) {
+        PayrollOrchestrationService.PayrollStaffLine line = line(run, who);
+        assertThat(line.lossOfPayDays()).isEqualByComparingTo(lostDays);
+        assertThat(line.unpaidOffDays()).isEqualByComparingTo(offDays);
+        assertThat(line.paidLeaveDays()).isEqualByComparingTo(paidLeave);
+        assertThat(line.lossOfPay()).isEqualByComparingTo(new BigDecimal(lostDays).multiply(new BigDecimal("1000")));
+        assertThat(line.net()).isEqualByComparingTo(BigDecimal.valueOf(paidDays * 1000L));
+    }
+
+    /** What the payslip of a locked month gets. The approval steps before the lock are tested elsewhere. */
+    private PayslipPdfRenderer.PayslipData payslipOf(UUID run, Actor officer, Actor who) {
+        jdbc.execute("SET LOCAL session_replication_role = replica");
+        jdbc.update("UPDATE app.payroll_run SET status='LOCKED' WHERE tenant_id=? AND payroll_run_id=?", tenant, run);
+        PayslipPdfRenderer renderer = mock(PayslipPdfRenderer.class);
+        when(renderer.render(any())).thenReturn(new byte[] {1});
+        FileService stored = mock(FileService.class);
+        when(stored.upload(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            com.edu360.api.files.FileUploadResponse response = mock(com.edu360.api.files.FileUploadResponse.class);
+            when(response.fileId()).thenReturn(UUID.randomUUID());
+            return response;
+        });
+        as(officer, () -> new PayrollPayslipService(jdbc, payrollAccess, renderer, stored).generate(tenant, officer.principal(), college, run));
+        jdbc.execute("SET LOCAL session_replication_role = origin");
+        org.mockito.ArgumentCaptor<PayslipPdfRenderer.PayslipData> data = org.mockito.ArgumentCaptor.forClass(PayslipPdfRenderer.PayslipData.class);
+        verify(renderer, org.mockito.Mockito.atLeastOnce()).render(data.capture());
+        String code = jdbc.queryForObject("SELECT staff_code FROM app.staff_profile WHERE tenant_id=? AND staff_profile_id=?", String.class, tenant, who.profile());
+        return data.getAllValues().stream().filter(item -> item.staffCode().equals(code)).findFirst().orElseThrow();
+    }
+
+    /** Payroll's own calendar: the attendance rule. Leave uses the weekly off rules, here Saturday and Sunday. */
+    private void payrollCalendar(String weeklyOff) {
+        insert("institution_attendance_location", "institution_attendance_location_id", "institution_id,latitude,longitude", college, 12.9, 77.6);
+        UUID rule = insert("staff_attendance_rule", "staff_attendance_rule_id", "institution_id,effective_from,shift_start_time,shift_end_time",
+                college, today.minusYears(1), java.sql.Time.valueOf("09:00:00"), java.sql.Time.valueOf("17:00:00"));
+        jdbc.update("UPDATE app.staff_attendance_rule SET weekly_off_days=?::smallint[] WHERE tenant_id=? AND staff_attendance_rule_id=?", weeklyOff, tenant, rule);
+    }
+
+    private void salaryAndWork(Actor who, YearMonth month, int workingDays, LocalDate leaveFrom, LocalDate leaveTo) {
+        salary(who, month.atDay(1), String.valueOf(workingDays * 1000));
+        attendance(who, month, leaveFrom, leaveTo);
+    }
+
+    private void salary(Actor who, LocalDate from, String basic) {
+        UUID assignment = UUID.randomUUID();
+        UUID approval = insert("approval_request", "approval_request_id", "institution_id,process_code,subject_type,subject_id,requested_by_user_id,requester_active_role,status,final_decided_at",
+                college, "NON_TEACHING_LEAVE_COLLEGE", "SALARY_ASSIGNMENT", assignment, office, "HR_MANAGER", "APPROVED", java.sql.Timestamp.from(java.time.Instant.now()));
+        jdbc.update("""
+                INSERT INTO app.staff_salary_assignment(tenant_id,staff_salary_assignment_id,institution_id,staff_profile_id,revision_no,effective_from,
+                    basic_amount,approval_request_id,change_reason,created_by) VALUES (?,?,?,?,1,?,?,?,'Joining',?)
+                """, tenant, assignment, college, who.profile(), from, new BigDecimal(basic), approval, office);
+        jdbc.update("""
+                INSERT INTO app.staff_salary_assignment_decision(tenant_id,salary_assignment_decision_id,institution_id,staff_salary_assignment_id,
+                    approval_request_id,decision,decided_by) VALUES (?,?,?,?,?,'APPROVED',?)
+                """, tenant, UUID.randomUUID(), college, assignment, approval, office);
+    }
+
+    /** Present on every day of the month that payroll counts as a working day, except during the leave. */
+    private void attendance(Actor who, YearMonth month, LocalDate leaveFrom, LocalDate leaveTo) {
+        Integer[] off = jdbc.queryForObject("SELECT weekly_off_days::int[] FROM app.staff_attendance_rule WHERE tenant_id=? AND institution_id=?",
+                (rs, n) -> (Integer[]) rs.getArray(1).getArray(), tenant, college);
+        month.atDay(1).datesUntil(month.plusMonths(1).atDay(1))
+                .filter(day -> !List.of(off).contains(day.getDayOfWeek().getValue()) && (day.isBefore(leaveFrom) || day.isAfter(leaveTo)))
+                .forEach(day -> insert("staff_daily_attendance", "staff_daily_attendance_id", "institution_id,staff_user_id,attendance_date,status",
+                        college, who.user(), day, "PRESENT"));
     }
 
     // ---------------------------------------------------------------- cancelling

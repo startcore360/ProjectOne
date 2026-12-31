@@ -351,8 +351,9 @@ public class StaffLeaveService {
         }
         StaffLeavePolicyService.validateHalfDayPolicy(
                 Boolean.TRUE.equals(policy.get("half_day_allowed")), "HALF_DAY".equals(unit));
-        BigDecimal days = StaffLeaveDays.count(jdbc, tenantId, institutionId, request.startDate(), request.endDate(),
+        StaffLeaveDays.Counted counted = StaffLeaveDays.count(jdbc, tenantId, institutionId, request.startDate(), request.endDate(),
                 Boolean.TRUE.equals(policy.get("count_weekends")), Boolean.TRUE.equals(policy.get("count_holidays")));
+        BigDecimal days = BigDecimal.valueOf(counted.days()).setScale(1);
         if ("HALF_DAY".equals(unit)) days = days.subtract(BigDecimal.ONE).add(new BigDecimal("0.5"));
         if (days.signum() <= 0) {
             throw new BusinessRuleViolationException("NO_WORKING_DAYS", "The selected date range contains no working days.");
@@ -482,12 +483,13 @@ public class StaffLeaveService {
                   (tenant_id,leave_request_id,institution_id,requested_by_user_id,for_staff_profile_id,
                    leave_type_id,unit,half_day_part,start_date,end_date,reason,document_file_id,days_counted,
                    loss_of_pay_days,process_code,approval_request_id,status,submitted_at,
-                   designated_delegate_staff_profile_id,created_by,updated_by)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?,?)
+                   designated_delegate_staff_profile_id,off_days_between,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,now(),?,?::date[],?,?)
                 """, tenantId, requestId, institutionId, userId, staffId, request.leaveTypeId(),
                 unit, request.halfDayPart(), request.startDate(), request.endDate(), request.reason().trim(),
                 request.documentFileId(), days, lossOfPay, process, approvalId, blocked ? "BLOCKED" : "PENDING",
-                request.designatedDelegateStaffProfileId(), userId, userId);
+                request.designatedDelegateStaffProfileId(),
+                "{" + String.join(",", counted.offDaysBetween().stream().map(LocalDate::toString).toList()) + "}", userId, userId);
         return new LeaveRequestResponse(requestId, request.leaveTypeId(), unit, request.startDate(),
                 request.endDate(), request.reason().trim(), days, lossOfPay, process,
                 blocked ? "BLOCKED" : "PENDING", approvalId, java.time.Instant.now());

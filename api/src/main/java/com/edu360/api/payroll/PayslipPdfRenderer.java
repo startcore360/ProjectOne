@@ -8,7 +8,7 @@ public interface PayslipPdfRenderer {
             java.math.BigDecimal paidLeaveDays, java.math.BigDecimal lossOfPayDays,
             java.math.BigDecimal basic, java.math.BigDecimal earnings, java.math.BigDecimal deductions,
             java.math.BigDecimal lossOfPay, java.math.BigDecimal gross, java.math.BigDecimal net,
-            java.util.List<Adjustment> adjustments) {
+            java.util.List<Adjustment> adjustments, java.math.BigDecimal unpaidOffDays) {
         public PayslipData { adjustments = adjustments == null ? java.util.List.of() : java.util.List.copyOf(adjustments); }
     }
 

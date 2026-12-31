@@ -4,7 +4,7 @@ import { useFeedback } from "../../../hooks";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { staffLeavePolicyService } from "../api/staffLeavePolicyService";
 
-/** UD-53: one switch per institution. When on, off days between two leave days of one request count as leave. */
+/** UD-53, UD-59: one switch per institution. When on, off days between two leave days of one request count as leave and, when unpaid, lose pay. */
 export default function LeaveDayRulePanel({ tenantId, institutionId }: { tenantId: string; institutionId: string }) {
   const toast = useFeedback();
   const [saved, setSaved] = useState<boolean | null>(null);
@@ -50,7 +50,7 @@ export default function LeaveDayRulePanel({ tenantId, institutionId }: { tenantI
   return (
     <Panel
       title="Off days between leave days"
-      description="Choose whether weekly off days and holidays in the middle of one leave request are counted. This is for staff only."
+      description="Choose whether weekly off days and holidays in the middle of one leave request are counted. If the leave is unpaid, pay is cut for them too. This is for staff only."
     >
       {loadError ? (
         <ErrorState title="This rule could not be loaded" message={loadError} action={<Button variant="secondary" onClick={() => setVersion((v) => v + 1)}>Try again</Button>} />
@@ -68,9 +68,10 @@ export default function LeaveDayRulePanel({ tenantId, institutionId }: { tenantI
             />
           </div>
           <p className="app-note">
-            Example: leave from Friday to Monday, with Saturday and Sunday off, takes {on ? "4 days" : "2 days"}. Off days at the start or
-            end of a request are never counted by this rule. &ldquo;Count weekends&rdquo; and &ldquo;Count holidays&rdquo; in a leave rule
-            still count every such day. Requests already sent do not change.
+            Example: leave from Friday to Monday, with Saturday and Sunday off, takes {on ? "4 days" : "2 days"}. If that leave is unpaid,
+            payroll cuts {on ? "4 days" : "2 days"} of pay. Pay is never cut for more than the unpaid days of the leave. Off days at the
+            start or end of a request are never counted by this rule. &ldquo;Count weekends&rdquo; and &ldquo;Count holidays&rdquo; in a
+            leave rule still count every such day, but only this rule cuts pay for off days. Requests already sent do not change.
           </p>
           {saveError && <Notice tone="danger" inline>{saveError}</Notice>}
           <div className="app-policy__actions">

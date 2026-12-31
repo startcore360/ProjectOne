@@ -10,6 +10,10 @@ import org.springframework.stereotype.Service;
  * Deterministic payroll arithmetic. Data access, attendance and approval are deliberately
  * outside this class. Daily loss-of-pay rate is monthly recurring gross divided by the
  * institution working-day count, rounded to the nearest rupee using HALF_UP.
+ *
+ * Unpaid off days (UD-59) are days without work that also lose pay. They come off the paid days, one working day's pay
+ * each, and stop at zero paid days. So loss of pay is never more than the month's pay and paid + unpaid days still add
+ * up to the eligible working days.
  */
 @Service
 public final class PayrollCalculationService {
@@ -22,7 +26,8 @@ public final class PayrollCalculationService {
                 || input.eligibleWorkingDays() > input.workingDays()) {
             throw new IllegalArgumentException("Working days must be positive and eligible days must fit the month.");
         }
-        if (input.presentDays() < 0 || input.halfDays() < 0 || input.paidLeaveDays().signum() < 0) {
+        if (input.presentDays() < 0 || input.halfDays() < 0 || input.paidLeaveDays().signum() < 0
+                || input.unpaidOffDays().signum() < 0) {
             throw new IllegalArgumentException("Attendance day counts cannot be negative.");
         }
 
@@ -33,6 +38,9 @@ public final class PayrollCalculationService {
         if (paid.compareTo(eligible) > 0) {
             throw new IllegalArgumentException("Present, half-day and paid-leave days exceed eligible working days.");
         }
+
+        BigDecimal unpaidOffDays = input.unpaidOffDays().min(paid);
+        paid = paid.subtract(unpaidOffDays);
 
         BigDecimal proration = eligible.divide(BigDecimal.valueOf(input.workingDays()), 8, RoundingMode.HALF_UP);
         BigDecimal basic = money(input.monthlyBasic().multiply(proration));
@@ -52,7 +60,7 @@ public final class PayrollCalculationService {
         if (net.signum() < 0) throw new IllegalArgumentException("Deductions exceed this month's gross and adjustments; review the salary components and recovery amounts.");
 
         return new PayrollResult(input.workingDays(), input.eligibleWorkingDays(), paid,
-                lossDays, dailyLossRate, basic, gross, deductions, lossOfPay, totalDeductions, totalEarnings, net);
+                lossDays, unpaidOffDays, dailyLossRate, basic, gross, deductions, lossOfPay, totalDeductions, totalEarnings, net);
     }
 
     private static BigDecimal componentTotal(List<SalaryComponent> components, BigDecimal basic, BigDecimal proration) {
@@ -79,10 +87,10 @@ public final class PayrollCalculationService {
 
     public record PayrollInput(BigDecimal monthlyBasic, List<SalaryComponent> earnings,
             List<SalaryComponent> deductions, int workingDays, int eligibleWorkingDays,
-            int presentDays, int halfDays, BigDecimal paidLeaveDays,
+            int presentDays, int halfDays, BigDecimal paidLeaveDays, BigDecimal unpaidOffDays,
             BigDecimal adjustmentEarnings, BigDecimal adjustmentDeductions) {
         public PayrollInput {
-            if (monthlyBasic == null || monthlyBasic.signum() < 0 || paidLeaveDays == null || adjustmentEarnings == null
+            if (monthlyBasic == null || monthlyBasic.signum() < 0 || paidLeaveDays == null || unpaidOffDays == null || adjustmentEarnings == null
                     || adjustmentDeductions == null || adjustmentEarnings.signum() < 0
                     || adjustmentDeductions.signum() < 0) {
                 throw new IllegalArgumentException("Salary and adjustment amounts must be zero or greater.");
@@ -96,13 +104,13 @@ public final class PayrollCalculationService {
                 int presentDays, int halfDays, int paidLeaveDays,
                 BigDecimal adjustmentEarnings, BigDecimal adjustmentDeductions) {
             this(monthlyBasic, earnings, deductions, workingDays, eligibleWorkingDays,
-                    presentDays, halfDays, BigDecimal.valueOf(paidLeaveDays),
+                    presentDays, halfDays, BigDecimal.valueOf(paidLeaveDays), ZERO,
                     adjustmentEarnings, adjustmentDeductions);
         }
     }
 
     public record PayrollResult(int workingDays, int eligibleWorkingDays, BigDecimal paidDays,
-            BigDecimal lossOfPayDays, BigDecimal roundedDailyLossRate, BigDecimal basicAmount, BigDecimal gross,
+            BigDecimal lossOfPayDays, BigDecimal unpaidOffDays, BigDecimal roundedDailyLossRate, BigDecimal basicAmount, BigDecimal gross,
             BigDecimal componentDeductions, BigDecimal lossOfPayAmount, BigDecimal deductions,
             BigDecimal adjustmentEarnings, BigDecimal net) {}
 }
