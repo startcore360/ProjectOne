@@ -49,7 +49,8 @@ class GlobalExceptionHandlerTest {
     @Test
     void aLockedMonthIsExplainedInsteadOfLookingLikeAnOutage() {
         var response = handler.handleDataAccessFailure(new org.springframework.jdbc.UncategorizedSQLException("insert", null,
-                new java.sql.SQLException("ERROR: period_locked: 2026-12 is locked", "P0001")), null);
+                new java.sql.SQLException("ERROR: period_locked: 2026-12 is locked", "P0001")),
+                new org.springframework.mock.web.MockHttpServletRequest());
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY);
         assertThat(response.getBody()).containsEntry("code", "PERIOD_LOCKED");
         assertThat(response.getBody().get("error").toString()).contains("accounts are locked");
