@@ -28,6 +28,12 @@ class ApprovalInboxServiceActionResolutionTest {
   when(request.getProcessCode()).thenReturn("LIBRARY_FINE_WAIVER");
   assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("CONCESSION_APPROVE");
  }
+ @Test void lateFeeWaiverHasItsOwnApprovalAction(){
+  ApprovalRequest request=mock(ApprovalRequest.class);
+  when(request.getSubjectType()).thenReturn("LATE_FEE_WAIVER");
+  when(request.getProcessCode()).thenReturn("LATE_FEE_WAIVER");
+  assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("LATE_FEE_WAIVER_APPROVE");
+ }
  @Test void unknownProcessFailsClosed(){
   ApprovalRequest request=mock(ApprovalRequest.class);
   when(request.getSubjectType()).thenReturn("UNKNOWN");

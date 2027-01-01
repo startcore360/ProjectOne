@@ -20,6 +20,8 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
@@ -52,9 +54,10 @@ class ApprovalRoutingStandaloneCollegeTest {
         when(delegations.findByIdTenantIdAndDelegateUserId(TENANT, USER)).thenReturn(List.of());
     }
 
-    @Test
-    void collegeConcessionStepIsNotRewrittenToManagement() {
-        ApprovalRequest request = request("CONCESSION");
+    @ParameterizedTest
+    @ValueSource(strings = {"CONCESSION", "LATE_FEE_WAIVER"})
+    void collegeConcessionStepIsNotRewrittenToManagement(String process) {
+        ApprovalRequest request = request(process);
         ApprovalStep step = step(request, "PRINCIPAL_COLLEGE");
 
         assertThat(routing.route(TENANT, USER, "PRINCIPAL_COLLEGE", request, step))
@@ -63,12 +66,13 @@ class ApprovalRoutingStandaloneCollegeTest {
         verify(roleDefinitions, never()).findByIdTenantIdAndRoleCode(TENANT, "MANAGEMENT");
     }
 
-    @Test
-    void otherTenantsKeepThePoT04Rewrite() {
+    @ParameterizedTest
+    @ValueSource(strings = {"CONCESSION", "LATE_FEE_WAIVER"})
+    void otherTenantsKeepThePoT04Rewrite(String process) {
         when(collegePolicy.isStandaloneCollege(TENANT)).thenReturn(false);
         when(roleDefinitions.findByIdTenantIdAndRoleCode(any(), any())).thenReturn(Optional.empty());
         when(overrides.findByIdTenantIdAndStatus(TENANT, "ACTIVE")).thenReturn(List.of());
-        ApprovalRequest request = request("CONCESSION");
+        ApprovalRequest request = request(process);
         routing.route(TENANT, USER, "PRINCIPAL_COLLEGE", request, step(request, "PRINCIPAL_COLLEGE"));
         verify(roleDefinitions, org.mockito.Mockito.atLeastOnce()).findByIdTenantIdAndRoleCode(TENANT, "MANAGEMENT");
     }
