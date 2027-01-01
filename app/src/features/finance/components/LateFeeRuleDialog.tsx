@@ -64,13 +64,13 @@ export function LateFeeRuleDialog({ tenantId, institutionId, today, onClose, onS
             min={0.01} max={percent ? 100 : undefined} step="0.01" value={amount} error={fields.amountOrPercent} onChange={(event) => setAmount(event.target.value)} />
           <TextField id="late-fee-grace" label="Free days after the due date" type="number" inputMode="numeric" min={0} max={365} step="1"
             value={graceDays} error={fields.graceDays} onChange={(event) => setGraceDays(event.target.value)} />
-          <TextField id="late-fee-cap" label="Maximum for one instalment (₹, optional)" type="number" inputMode="decimal" min={0.01} step="0.01"
+          <TextField id="late-fee-cap" label="Maximum (₹, optional)" type="number" inputMode="decimal" min={0.01} step="0.01"
+            hint="For one instalment. Without a maximum the late fee grows until the fee is paid."
             value={cap} error={fields.capAmount} onChange={(event) => setCap(event.target.value)} />
         </>}
         <DateField id="late-fee-start" label="Start date" required min={today} value={start} error={fields.effectiveFrom} onChange={(event) => setStart(event.target.value)} />
       </div>
       {ready && <Notice tone="info" title={ruleSentence(terms)}>{ruleExample(terms)}</Notice>}
-      {ready && charged && !cap && <Notice tone="warning">Without a maximum the late fee keeps growing until the fee is paid.</Notice>}
     </FormModal>
   );
 }
