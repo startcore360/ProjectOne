@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { useConfirm } from "../../../../hooks/useConfirm";
 import { usePlatformAccess } from "../../platformAccess";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
@@ -6,6 +7,7 @@ import {
   Badge,
   Button,
   ConfirmDialog,
+  ErrorState,
   DataTable,
   MetricCard,
   Modal,
@@ -28,6 +30,7 @@ import {
   type PlatformLandingCmsData,
   type PlatformLandingEnquiryItem,
 } from "../../../landing/api/landingApi";
+import { formatDateTime, formatDay } from "../../../../utils/dateUtils";
 
 type CmsTab = "content" | "testimonials" | "directory" | "enquiries";
 
@@ -170,7 +173,7 @@ function FileUploadField({
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", minWidth: 0, flex: 1 }}>
-          <span style={{ fontSize: "16px", color: "var(--color-text-brand)" }} aria-hidden="true">
+          <span style={{ fontSize: "var(--fs-body-lg)", color: "var(--color-text-brand)" }} aria-hidden="true">
             📁
           </span>
           <span
@@ -239,7 +242,7 @@ function FileUploadField({
           )}
         </div>
       </div>
-      {hint && <small className="app-muted" style={{ fontSize: "11px" }}>{hint}</small>}
+      {hint && <small className="app-muted" style={{ fontSize: "var(--fs-caption)" }}>{hint}</small>}
     </div>
   );
 }
@@ -248,6 +251,7 @@ export function PlatformLandingCmsPage() {
   const navigate = useNavigate();
   const { can } = usePlatformAccess();
   const canCreateTenant = can("TENANT_CREATE");
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [tab, setTab] = useState<CmsTab>("content");
   const [cms, setCms] = useState<PlatformLandingCmsData | null>(null);
   const [enquiries, setEnquiries] = useState<PlatformLandingEnquiryItem[]>([]);
@@ -504,7 +508,12 @@ export function PlatformLandingCmsPage() {
     }
   };
 
-  const handleDeleteTestimonial = async (id: string) => {
+  const handleDeleteTestimonial = async (id: string, authorName: string) => {
+    if (!(await confirm({
+      title: "Delete this testimonial?",
+      message: `The testimonial from ${authorName} is removed from the public page. This cannot be undone.`,
+      confirmLabel: "Delete testimonial",
+    }))) return;
     try {
       await landingApi.deleteTestimonial(id);
       toast.success("Testimonial deleted.");
@@ -659,7 +668,7 @@ export function PlatformLandingCmsPage() {
             <Button
               variant="secondary"
               onClick={() => setResetDialogOpen(true)}
-              disabled={loading || savingConfig || resettingDefaults}
+              disabled={loading || !cms || savingConfig || resettingDefaults}
             >
               Reset to default
             </Button>
@@ -670,7 +679,8 @@ export function PlatformLandingCmsPage() {
         }
       />
 
-      {error && <Notice tone="danger">{error}</Notice>}
+      {confirmDialog}
+      {error && <ErrorState message="The landing page content could not be loaded." action={<Button variant="secondary" onClick={() => void loadAll()} disabled={loading}>Try again</Button>} />}
 
       {/* Primary Navigation Tabs */}
       <Tabs
@@ -1099,8 +1109,8 @@ export function PlatformLandingCmsPage() {
                       {item.authorRole} · {item.institutionName}
                     </div>
                   </td>
-                  <td style={{ maxWidth: "340px", whiteSpace: "normal" }}>
-                    {item.quoteText}
+                  <td style={{ maxWidth: "20rem", whiteSpace: "normal" }}>
+                    <div className="line-clamp-3" title={item.quoteText} style={{ overflowWrap: "anywhere" }}>{item.quoteText}</div>
                   </td>
                   <td>
                     <Badge tone={item.published ? "success" : "warning"}>
@@ -1112,7 +1122,7 @@ export function PlatformLandingCmsPage() {
                       <Button size="sm" variant="secondary" onClick={() => openEditTestimonial(item)}>
                         Edit
                       </Button>
-                      <Button size="sm" variant="danger" onClick={() => void handleDeleteTestimonial(item.testimonialId)}>
+                      <Button size="sm" variant="danger" onClick={() => void handleDeleteTestimonial(item.testimonialId, item.authorName)}>
                         Delete
                       </Button>
                     </div>
@@ -1202,7 +1212,7 @@ export function PlatformLandingCmsPage() {
                     <strong>{tenant.tenantName}</strong>
                   </td>
                   <td>
-                    <code style={{ fontSize: "12px", background: "var(--color-bg-subtle)", padding: "2px 6px", borderRadius: "4px" }}>
+                    <code style={{ fontSize: "var(--fs-caption)", background: "var(--color-bg-subtle)", padding: "2px 6px", borderRadius: "4px" }}>
                       {tenant.subdomain}
                     </code>
                   </td>
@@ -1348,7 +1358,7 @@ export function PlatformLandingCmsPage() {
                 return (
                   <tr key={item.enquiryId}>
                     <td style={{ whiteSpace: "nowrap" }}>
-                      {new Date(item.createdAt).toLocaleDateString()}
+                      {formatDay(item.createdAt)}
                     </td>
                     <td>
                       <Badge tone={item.enquiryType === "QUOTATION" ? "info" : "neutral"}>
@@ -1524,7 +1534,7 @@ export function PlatformLandingCmsPage() {
         footer={
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", flexWrap: "wrap", gap: "var(--space-2)" }}>
             <div className="app-muted" style={{ fontSize: "var(--fs-caption)" }}>
-              {selectedEnquiry && `Lead ID: ${selectedEnquiry.enquiryId.slice(0, 8)} · Received ${new Date(selectedEnquiry.createdAt).toLocaleString()}`}
+              {selectedEnquiry && `Lead ID: ${selectedEnquiry.enquiryId.slice(0, 8)} · Received ${formatDateTime(selectedEnquiry.createdAt)}`}
             </div>
             <div style={{ display: "flex", gap: "var(--space-2)" }}>
               <Button
@@ -1595,7 +1605,7 @@ export function PlatformLandingCmsPage() {
                 }}
               >
                 <div>
-                  <span className="app-muted" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                  <span className="app-muted" style={{ fontSize: "var(--fs-caption)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
                     Contact Person:
                   </span>
                   <div style={{ fontWeight: "var(--fw-semibold)", fontSize: "var(--fs-body)" }}>
@@ -1603,7 +1613,7 @@ export function PlatformLandingCmsPage() {
                   </div>
                 </div>
                 <div>
-                  <span className="app-muted" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                  <span className="app-muted" style={{ fontSize: "var(--fs-caption)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
                     Work Email:
                   </span>
                   <div>
@@ -1613,7 +1623,7 @@ export function PlatformLandingCmsPage() {
                   </div>
                 </div>
                 <div>
-                  <span className="app-muted" style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
+                  <span className="app-muted" style={{ fontSize: "var(--fs-caption)", textTransform: "uppercase", letterSpacing: "0.05em" }}>
                     Phone Number:
                   </span>
                   <div>
@@ -1659,7 +1669,7 @@ export function PlatformLandingCmsPage() {
                 )}
 
                 <div style={{ marginTop: "var(--space-1)" }}>
-                  <div className="app-muted" style={{ fontSize: "11px", marginBottom: "var(--space-1)" }}>
+                  <div className="app-muted" style={{ fontSize: "var(--fs-caption)", marginBottom: "var(--space-1)" }}>
                     Requested Modules:
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-1)" }}>
@@ -1677,7 +1687,7 @@ export function PlatformLandingCmsPage() {
 
                 {selectedEnquiry.notes && (
                   <div style={{ marginTop: "var(--space-1)" }}>
-                    <div className="app-muted" style={{ fontSize: "11px", marginBottom: "4px" }}>
+                    <div className="app-muted" style={{ fontSize: "var(--fs-caption)", marginBottom: "4px" }}>
                       Prospect Notes:
                     </div>
                     <div
@@ -1811,7 +1821,7 @@ export function PlatformLandingCmsPage() {
                                     <div style={{ fontWeight: "var(--fw-medium)" }}>
                                       {line.description || line.code || "Plan fee"}
                                     </div>
-                                    <div className="app-muted" style={{ fontSize: "11px" }}>
+                                    <div className="app-muted" style={{ fontSize: "var(--fs-caption)" }}>
                                       Qty: {Number(line.quantity ?? 1).toLocaleString()} × {curr} {Number(line.unitAmount ?? 0).toFixed(2)}
                                     </div>
                                   </div>
@@ -1865,7 +1875,7 @@ export function PlatformLandingCmsPage() {
                 </Notice>
               )}
 
-              <details style={{ marginTop: "var(--space-2)", fontSize: "11px", color: "var(--color-text-muted)" }}>
+              <details style={{ marginTop: "var(--space-2)", fontSize: "var(--fs-caption)", color: "var(--color-text-muted)" }}>
                 <summary style={{ cursor: "pointer", userSelect: "none" }}>Technical Snapshot JSON</summary>
                 <pre
                   style={{
@@ -1877,7 +1887,7 @@ export function PlatformLandingCmsPage() {
                     borderRadius: "var(--radius-sm)",
                     whiteSpace: "pre-wrap",
                     wordBreak: "break-all",
-                    fontSize: "11px",
+                    fontSize: "var(--fs-caption)",
                   }}
                 >
                   {quoteSnapshotData.rawFormatted}

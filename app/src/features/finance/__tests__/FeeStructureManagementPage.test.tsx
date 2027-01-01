@@ -46,6 +46,9 @@ describe("FeeStructureManagementPage", () => {
   });
 
   it("sets up fees in one table: names only, equal instalments, saved and sent in one click", async () => {
+    // A year that has not begun yet keeps its start date as the first due date (a past one starts from today).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-05-01T09:00:00"));
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await openNew(user);
@@ -69,6 +72,7 @@ describe("FeeStructureManagementPage", () => {
     })));
     await waitFor(() => expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/new-structure-id/submit"));
     expect(await screen.findByText(/1 sent for approval/)).toBeInTheDocument();
+    vi.useRealTimers();
   });
 
   it("copies the first class's fees to every class", async () => {
@@ -190,6 +194,8 @@ describe("FeeStructureManagementPage", () => {
     const user = userEvent.setup();
     render(<MemoryRouter><FeeStructureManagementPage /></MemoryRouter>);
     await user.click(await screen.findByRole("button", { name: "Send for approval" }));
+    expect(mocks.post).not.toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/hidden-structure-id/submit");
+    await user.click(await screen.findByRole("button", { name: "Yes, send it" }));
     expect(await screen.findByText(/must sign in once before they can approve/)).toBeInTheDocument();
     expect(mocks.post).toHaveBeenCalledWith("/tenants/tenant-123/fee-structures/hidden-structure-id/submit");
   });

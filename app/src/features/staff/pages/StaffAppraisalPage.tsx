@@ -4,6 +4,10 @@ import { Form, Button, DataTable, EmptyState, Notice, PageHeader, Panel, SelectF
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { useConfirm } from "../../../hooks";
+import { formatDay } from "../../../utils/dateUtils";
+import { staffService } from "../../institution-admin/api/staffService";
+import "./StaffAppraisalPage.css";
 import { institutionService, type AcademicSessionItem } from "../../institution-admin/api/institutionService";
 
 type Cycle = { id: string; institution_id: string; academic_year_id: string; name: string; start_date: string; end_date: string; status: string; row_version: number };
@@ -38,6 +42,16 @@ export default function StaffAppraisalPage() {
   const [principalComments, setPrincipalComments] = useState("");
   const [promotionReadiness, setPromotionReadiness] = useState("NOT_ASSESSED");
   const [kpis, setKpis] = useState<Kpi[]>(INITIAL_KPIS);
+  const [staffNames, setStaffNames] = useState<Record<string, string>>({});
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  // Each form is shown only to a role the server lets use it.
+  const actions = useAppSelector((state) => state.tenantPermissions.current?.allowedActions);
+  const can = (action: string) => Boolean(actions?.includes(action));
+  const canManageCycle = can("STAFF_APPRAISAL_CYCLE_MANAGE");
+  const canSelf = can("STAFF_APPRAISAL_SELF_SUBMIT");
+  const canPeer = can("STAFF_APPRAISAL_PEER_REVIEW");
+  const canHod = can("STAFF_APPRAISAL_HOD_SCORE");
+  const canPrincipal = can("STAFF_APPRAISAL_PRINCIPAL_REVIEW");
 
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
@@ -67,6 +81,19 @@ export default function StaffAppraisalPage() {
       .catch(() => { if (active) setSessions([]); });
     return () => { active = false; };
   }, [tenantId, institutionId]);
+
+  useEffect(() => {
+    if (!tenantId) return;
+    let active = true;
+    // Names for the submission rows. If staff records cannot be read, a short reference is shown.
+    Promise.resolve(staffService.list(tenantId))
+      .then((page) => {
+        if (active) setStaffNames(Object.fromEntries((page?.items ?? []).map((person) => [person.id, `${person.fullName} (${person.staffCode})`])));
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [tenantId]);
+  const staffName = (id: string) => staffNames[id] ?? `Staff member …${id.slice(-6)}`;
 
   const sessionLabel = (id: string) => {
     const match = sessions.find((session) => session.academicSessionId === id);
@@ -98,6 +125,13 @@ export default function StaffAppraisalPage() {
 
   const setCycleStatus = async (cycleId: string, status: "OPEN" | "CLOSED") => {
     if (!tenantId) return;
+    const opening = status === "OPEN";
+    if (!(await confirm({
+      title: opening ? "Open this appraisal cycle?" : "Close this appraisal cycle?",
+      message: opening ? "Staff can then send their self-evaluation. An open cycle cannot go back to draft." : "No more self-evaluations can be sent. A closed cycle cannot be opened again.",
+      confirmLabel: opening ? "Open cycle" : "Close cycle",
+      confirmTone: opening ? "primary" : "danger",
+    }))) return;
     await mutate(() => api.patch(`/api/tenants/${tenantId}/appraisals/cycles/${cycleId}/status`, { status }),
       `Cycle ${status.toLowerCase()}.`, load);
   };
@@ -117,9 +151,20 @@ export default function StaffAppraisalPage() {
       "Qualitative peer feedback submitted.", async () => { setPeerFeedback(""); await loadSubmissions(); });
   };
 
+  const confirmScore = (kind: string, score: string) => {
+    const row = submissions.find((item) => item.id === selectedSubmission);
+    return confirm({
+      title: `Save this ${kind} review?`,
+      message: `${row ? staffName(row.staff_id) : "The chosen staff member"}, score ${score}.`,
+      confirmLabel: "Save review",
+      confirmTone: "primary",
+    });
+  };
+
   const submitHodScore = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !selectedSubmission) return;
+    if (!(await confirmScore("HOD", hodScore))) return;
     await mutate(() => api.post(`/api/tenants/${tenantId}/appraisals/submissions/${selectedSubmission}/hod-score`, {
       score: Number(hodScore), commentsJson: JSON.stringify({ reviewComments: hodComments, provisionalKpiScore: weightedKpiScore, provisionalKpiWeights: kpis }),
     }), "HOD score saved.", loadSubmissions);
@@ -128,6 +173,7 @@ export default function StaffAppraisalPage() {
   const submitPrincipalReview = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !selectedSubmission) return;
+    if (!(await confirmScore("principal", principalScore))) return;
     await mutate(() => api.post(`/api/tenants/${tenantId}/appraisals/submissions/${selectedSubmission}/principal-review`, {
       score: Number(principalScore), commentsJson: JSON.stringify({ reviewComments: principalComments, provisionalKpiScore: weightedKpiScore, provisionalKpiWeights: kpis }),
       promotionReadiness,
@@ -139,14 +185,14 @@ export default function StaffAppraisalPage() {
   };
 
   return (
-    <div className="page-container appraisal-page">
+    <div className="app-page">
       <PageHeader title="Staff Performance & Appraisals" description="Follow the yearly appraisal process. Complete your self-evaluation, give peer feedback and track each review through to completion." />
       {error && <Notice tone="danger">{error}</Notice>}
       {feedback && <Notice tone="success">{feedback}</Notice>}
 
       <Panel title="Appraisal cycles" description="Manage the annual appraisal window.">
         <DataTable
-          headers={["Cycle", "Academic year", "Dates", "Status", "Actions"]}
+          headers={["Cycle", "Academic year", "Dates", "Status", ...(canManageCycle ? ["Actions"] : [])]}
           loading={loading}
           loadingLabel="Loading appraisal cycles"
           empty={cycles.length === 0}
@@ -157,16 +203,16 @@ export default function StaffAppraisalPage() {
           {cycles.map((cycle) => <tr key={cycle.id}>
             <td>{cycle.name}</td>
             <td>{sessionLabel(cycle.academic_year_id)}</td>
-            <td>{cycle.start_date} – {cycle.end_date}</td>
+            <td>{formatDay(cycle.start_date)} – {formatDay(cycle.end_date)}</td>
             <td><StatusBadge status={cycle.status} /></td>
-            <td>{cycle.status === "DRAFT" && <Button size="sm" busy={saving} onClick={() => void setCycleStatus(cycle.id, "OPEN")}>Open</Button>}
-              {cycle.status === "OPEN" && <Button size="sm" variant="secondary" busy={saving} onClick={() => void setCycleStatus(cycle.id, "CLOSED")}>Close</Button>}</td>
+            {canManageCycle && <td>{cycle.status === "DRAFT" && <Button size="sm" busy={saving} onClick={() => void setCycleStatus(cycle.id, "OPEN")}>Open</Button>}
+              {cycle.status === "OPEN" && <Button size="sm" variant="secondary" busy={saving} onClick={() => void setCycleStatus(cycle.id, "CLOSED")}>Close</Button>}</td>}
           </tr>)}
         </DataTable>
       </Panel>
 
-      <Panel title="Create annual cycle">
-        <Form onSubmit={(event) => void createCycle(event)} className="form-grid">
+      {canManageCycle && <Panel title="Create annual cycle">
+        <Form onSubmit={(event) => void createCycle(event)} className="app-panel__body app-form-grid">
           <SelectField
             id="academicYearId"
             label="Academic year"
@@ -186,10 +232,10 @@ export default function StaffAppraisalPage() {
           <TextField id="cycleEndDate" label="End date" type="date" value={draft.endDate} onChange={(event) => setDraft((v) => ({ ...v, endDate: event.target.value }))} required />
           <Button type="submit" disabled={saving}>{saving ? "Saving…" : "Create cycle"}</Button>
         </Form>
-      </Panel>
+      </Panel>}
 
-      <Panel title="KPI scorecard" description="Provisional, editable score dimensions. Replace KPI 1–4 with institution-approved measures when defined.">
-        <div className="appraisal-kpi-list">
+      {(canSelf || canHod || canPrincipal) && <Panel title="KPI scorecard" description="Provisional, editable score dimensions. Replace KPI 1–4 with institution-approved measures when defined.">
+        <div className="app-panel__body app-stack">
           {kpis.map((item, index) => <div className="appraisal-kpi" key={`kpi-${index}`}>
             <TextField id={`kpi-label-${index}`} label={`KPI ${index + 1} label`} value={item.label} onChange={(event) => updateKpi(index, "label", event.target.value)} />
             <label>Score: <strong>{item.score}</strong>/100
@@ -202,47 +248,46 @@ export default function StaffAppraisalPage() {
         </div>
         <p><strong>Provisional weighted KPI score:</strong> {weightedKpiScore.toFixed(2)} / 100 · <strong>Weight total:</strong> {totalWeight}%</p>
         <Notice tone="warning">KPI labels and weights are placeholders, not an approved institutional framework. The score is normalized against the entered weight total and is stored as review context; it does not replace the provisional 20/50/30 final-rating formula.</Notice>
-      </Panel>
+      </Panel>}
 
-      <Panel title="Self-evaluation">
-        <Form onSubmit={(event) => void submitSelfEvaluation(event)} className="form-grid">
+      <Panel title="Appraisal submissions" description={canSelf ? "Choose a cycle to see its submissions and send your self-evaluation." : "Choose a cycle to see its submissions."}>
+        <Form onSubmit={(event) => void submitSelfEvaluation(event)} className="app-panel__body app-form-grid">
           <SelectField id="selfCycle" label="Open cycle" value={selectedCycle} onChange={(event) => setSelectedCycle(event.target.value)} required>
             <option value="">Select a cycle</option>{cycles.filter((cycle) => cycle.status === "OPEN").map((cycle) => <option key={cycle.id} value={cycle.id}>{cycle.name}</option>)}
           </SelectField>
-          <TextField id="selfScore" label="Self score (0–100)" type="number" min="0" max="100" value={selfScore} onChange={(event) => setSelfScore(event.target.value)} required />
-          <Button type="submit" disabled={saving || !selectedCycle}>{saving ? "Submitting…" : "Submit self-evaluation"}</Button>
+          {canSelf && <><TextField id="selfScore" label="Self score (0–100)" type="number" min="0" max="100" value={selfScore} onChange={(event) => setSelfScore(event.target.value)} required />
+          <Button type="submit" disabled={saving || !selectedCycle}>{saving ? "Submitting…" : "Submit self-evaluation"}</Button></>}
         </Form>
-      </Panel>
-
-      <Panel title="Appraisal submissions" description="Select a submission to record peer feedback, HOD scoring or the principal review.">
+        <div className="app-panel__body app-stack">
         <SelectField id="submissionPick" label="Submission" value={selectedSubmission} onChange={(event) => setSelectedSubmission(event.target.value)}>
-          <option value="">Select a submission</option>{submissions.map((item) => <option key={item.id} value={item.id}>{item.staff_id} · {humanizeStatus(item.status)}</option>)}
+          <option value="">Select a submission</option>{submissions.map((item) => <option key={item.id} value={item.id}>{staffName(item.staff_id)} · {humanizeStatus(item.status)}</option>)}
         </SelectField>
         {submissions.length === 0 ? <EmptyState title="No submissions yet" description="Pick an open cycle above. Submissions appear here once staff send their self-evaluation." /> : (
-          <DataTable headers={["Staff ID", "Self", "HOD", "Principal", "Final", "Status"]} ariaLabel="Appraisal submissions" pagination={false}>
-            {submissions.map((item) => <tr key={item.id}><td>{item.staff_id}</td><td>{item.self_score ?? "—"}</td><td>{item.hod_score ?? "—"}</td><td>{item.principal_score ?? "—"}</td><td>{item.final_rating ?? "—"}</td><td><StatusBadge status={item.status} /></td></tr>)}
+          <DataTable headers={["Staff", "Self", "HOD", "Principal", "Final", "Status"]} ariaLabel="Appraisal submissions" pagination={false}>
+            {submissions.map((item) => <tr key={item.id}><td>{staffName(item.staff_id)}</td><td>{item.self_score ?? "—"}</td><td>{item.hod_score ?? "—"}</td><td>{item.principal_score ?? "—"}</td><td>{item.final_rating ?? "—"}</td><td><StatusBadge status={item.status} /></td></tr>)}
           </DataTable>
         )}
+        </div>
       </Panel>
 
-      <Panel title="Peer feedback">
-        <Form onSubmit={(event) => void submitPeerFeedback(event)} className="form-grid">
+      {canPeer && <Panel title="Peer feedback">
+        <Form onSubmit={(event) => void submitPeerFeedback(event)} className="app-panel__body app-stack">
           <TextAreaField id="peerFeedback" label="Qualitative peer feedback" value={peerFeedback} onChange={(event) => setPeerFeedback(event.target.value)} rows={4} required />
           <Button type="submit" disabled={saving || !selectedSubmission || !peerFeedback.trim()}>Submit peer feedback</Button>
         </Form>
-        <p className="muted">Peer feedback is qualitative and does not change the numeric final rating.</p>
-      </Panel>
+        <p className="app-panel__body">Peer feedback is qualitative and does not change the numeric final rating.</p>
+      </Panel>}
 
-      <Panel title="HOD KPI review">
-        <Form onSubmit={(event) => void submitHodScore(event)} className="form-grid">
+      {canHod && <Panel title="HOD KPI review">
+        <Form onSubmit={(event) => void submitHodScore(event)} className="app-panel__body app-stack">
           <TextField id="hodScore" label="HOD score (0–100)" type="number" min="0" max="100" value={hodScore} onChange={(event) => setHodScore(event.target.value)} required />
           <TextAreaField id="hodComments" label="Qualitative HOD review" value={hodComments} onChange={(event) => setHodComments(event.target.value)} rows={3} />
           <Button type="submit" disabled={saving || !selectedSubmission}>Save HOD review</Button>
         </Form>
-      </Panel>
+      </Panel>}
 
-      <Panel title="Principal review and promotion readiness">
-        <Form onSubmit={(event) => void submitPrincipalReview(event)} className="form-grid">
+      {canPrincipal && <Panel title="Principal review and promotion readiness">
+        <Form onSubmit={(event) => void submitPrincipalReview(event)} className="app-panel__body app-stack">
           <TextField id="principalScore" label="Principal score (0–100)" type="number" min="0" max="100" value={principalScore} onChange={(event) => setPrincipalScore(event.target.value)} required />
           <SelectField id="promotionReadiness" label="Promotion readiness" value={promotionReadiness} onChange={(event) => setPromotionReadiness(event.target.value)}>
             <option value="NOT_ASSESSED">Not assessed</option><option value="READY_FOR_REVIEW">Ready for review</option><option value="NOT_READY">Not ready</option>
@@ -251,13 +296,16 @@ export default function StaffAppraisalPage() {
           <Button type="submit" disabled={saving || !selectedSubmission}>Save principal review</Button>
         </Form>
         <Notice tone="warning">Promotion readiness is an explicit reviewer judgement. No numeric promotion threshold is implemented because none has been approved.</Notice>
-      </Panel>
+      </Panel>}
 
       <Panel title="Appraisal report">
-        <p>Print or save the current appraisal workspace as PDF using the browser print dialog.</p>
-        <Button variant="secondary" onClick={() => window.print()}>Export / Print to PDF</Button>
+        <div className="app-panel__body app-stack">
+          <p>Print this page, or save it as a PDF from the print window.</p>
+          <div><Button variant="secondary" onClick={() => window.print()}>Export / Print to PDF</Button></div>
+        </div>
       </Panel>
-      <p className="muted">Provisional final-rating formula: 20% self-evaluation + 50% HOD + 30% principal. This is a documented placeholder pending business-rule approval.</p>
+      <p className="app-hint">Provisional final-rating formula: 20% self-evaluation + 50% HOD + 30% principal. This is a documented placeholder pending business-rule approval.</p>
+      {confirmDialog}
     </div>
   );
 }

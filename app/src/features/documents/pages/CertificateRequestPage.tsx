@@ -7,7 +7,7 @@ import SavedDesigns from "../designer/SavedDesigns";
 import PrintableCertificate from "../components/PrintableCertificate";
 import {
   Form,
-  Button, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, Tabs,
+  Button, EmptyState, ErrorState, Notice, PageHeader, Panel, SearchBox, SelectField, SkeletonCard, SkeletonText, StatusBadge, Tabs,
   TextAreaField, TextField, humanizeStatus, useReasonDialog,
 } from "../../../design-system/components";
 import { feedback, useConfirm, useInstitutions } from "../../../hooks";
@@ -75,6 +75,7 @@ export default function CertificateRequestPage() {
   const [issuances, setIssuances] = useState<CertificateIssuance[]>([]);
   // One job per tab, so the page is no longer one very long stack of forms.
   const [tab, setTab] = useState("queue");
+  const [search, setSearch] = useState("");
   const [prepared, setPrepared] = useState<CertificatePrepared | null>(null);
   // The design screen: closed, a new design, or a saved one being changed.
   const [studio, setStudio] = useState<{ template: CertificateTemplate | null } | null>(null);
@@ -239,10 +240,16 @@ export default function CertificateRequestPage() {
   if (!tenantId) return <div className="app-page"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={2} /></SkeletonCard></div>;
   const templateOf = (id: string) => templates.find((t) => t.certificateTemplateId === id);
   const requestBlocker = !institutionId ? "Choose an institution first." : !studentId ? "Choose a student." : !templateId ? "Choose a certificate design." : !reason.trim() ? "Write the reason." : "";
+  const term = search.trim().toLowerCase();
+  const matches = (...words: Array<string | null | undefined>) => !term || words.join(" ").toLowerCase().includes(term);
+  const shownRequests = requests.filter((r) => matches(r.studentName, r.classLabel, r.reason, templateOf(r.templateId)?.name));
+  const shownIssuances = issuances.filter((i) => matches(i.studentName, i.classLabel, i.certificateNumber));
+  const refresh = <Button variant="secondary" size="sm" onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Refresh certificates</Button>;
   return <div className="app-page">
     {dialog}
     {confirmDialog}
-    <PageHeader title="Certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its number or code." />
+    <PageHeader title="Certificates" description="Request, approve and issue official certificates, such as transfer and bonafide certificates. A certificate is issued only after fees, library and transport dues, plus applicable departmental clearance, are checked. Anyone can verify an issued certificate with its number or code."
+      actions={institutions.length === 1 ? refresh : undefined} />
     {!canViewInternal && <Notice tone="warning">You do not have permission to manage certificates. You can still verify a certificate below. Ask your Admin for certificate access if you need to request or issue one.</Notice>}
     {Boolean(institutionsError) && (
       <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
@@ -250,15 +257,18 @@ export default function CertificateRequestPage() {
     )}
     {error && <Notice tone="danger">{error}</Notice>}
     {notice && <Notice tone={/not approved|on hold|not applied|still open/i.test(notice) ? "warning" : "success"}>{notice}</Notice>}
-    <Panel title="Institution">
-      <div className="app-panel__body docs-toolbar">
-        <div className="docs-toolbar__grow"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} /></div>
-        <div className="docs-form-actions">
-          <Button onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Refresh certificates</Button>
-          {!institutionId.trim() && <p className="eds-field__hint">Choose an institution first.</p>}
+    {institutions.length === 1
+      // One school or college: nothing to choose. The picker still selects it and tells screen readers which.
+      ? <InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+      : <Panel title="Institution">
+        <div className="app-panel__body docs-toolbar">
+          <div className="docs-toolbar__grow"><InstitutionPicker id="certificate-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} /></div>
+          <div className="docs-form-actions">
+            {refresh}
+            {!institutionId.trim() && <p className="eds-field__hint">Choose an institution first.</p>}
+          </div>
         </div>
-      </div>
-    </Panel>
+      </Panel>}
     <Tabs ariaLabel="Certificate sections" activeId={tab} onChange={setTab} items={[
       { id: "queue", label: "Requests and issued" },
       ...(canRequest ? [{ id: "request", label: "New request" }] : []),
@@ -292,17 +302,6 @@ export default function CertificateRequestPage() {
         </div>
       </Form>
     </Panel>}
-    {tab === "request" && canRequest && canSearchStudents && <Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the normal approval and issuing steps. Unpaid fees, library fines or transport charges block issuing unless an override is recorded with a reason.">
-      <Form className="app-form-grid" onSubmit={requestYearEndTransfer} noValidate>
-        <StudentPicker id="year-end-transfer-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={yearEndStudentId} onChange={setYearEndStudentId} />
-        <div className="docs-span-all"><TextAreaField id="year-end-details" label="Transfer or withdrawal details" required maxLength={1000} value={yearEndDetails} error={fieldErrors.details} onChange={(e) => setYearEndDetails(e.target.value)} /></div>
-        {canOverride && <div className="docs-span-all"><TextAreaField id="year-end-override" label="Override reason (only if dues are outstanding)" maxLength={1000} value={yearEndOverrideReason} error={fieldErrors.noDuesOverrideReason} onChange={(e) => setYearEndOverrideReason(e.target.value)} /></div>}
-        <div className="docs-form-actions">
-          <Button type="submit" busy={busy} disabled={!institutionId || !yearEndStudentId || !yearEndDetails.trim()}>Request transfer certificate</Button>
-          {(!institutionId || !yearEndStudentId || !yearEndDetails.trim()) && <p className="eds-field__hint">Choose an institution and a student, and describe the transfer.</p>}
-        </div>
-      </Form>
-    </Panel>}
     {tab === "request" && canRequest && <Panel title="Request a certificate" description={"Every request waits until Fees, Library and Transport confirm there are no dues, and department clearance is checked where it applies. This is checked again at approval and at issue. The authorised " + clearanceAuthority + " can override with a reason."}>
       <Form className="app-form-grid" onSubmit={submit} noValidate>
         {canSearchStudents
@@ -320,13 +319,37 @@ export default function CertificateRequestPage() {
         </div>
       </Form>
     </Panel>}
+    {tab === "request" && canRequest && canSearchStudents && <Panel title="Year-end transfer certificate" description="This creates a transfer-certificate request in the normal approval and issuing steps. Unpaid fees, library fines or transport charges block issuing unless an override is recorded with a reason.">
+      <Form className="app-form-grid" onSubmit={requestYearEndTransfer} noValidate>
+        <StudentPicker id="year-end-transfer-student" tenantId={tenantId ?? ""} institutionId={institutionId || undefined} required value={yearEndStudentId} onChange={setYearEndStudentId} />
+        <div className="docs-span-all"><TextAreaField id="year-end-details" label="Transfer or withdrawal details" required maxLength={1000} value={yearEndDetails} error={fieldErrors.details} onChange={(e) => setYearEndDetails(e.target.value)} /></div>
+        {canOverride && <div className="docs-span-all"><TextAreaField id="year-end-override" label="Override reason (only if dues are outstanding)" maxLength={1000} value={yearEndOverrideReason} error={fieldErrors.noDuesOverrideReason} onChange={(e) => setYearEndOverrideReason(e.target.value)} /></div>}
+        <div className="docs-form-actions">
+          <Button type="submit" busy={busy} disabled={!institutionId || !yearEndStudentId || !yearEndDetails.trim()}>Request transfer certificate</Button>
+          {(!institutionId || !yearEndStudentId || !yearEndDetails.trim()) && <p className="eds-field__hint">Choose an institution and a student, and describe the transfer.</p>}
+        </div>
+      </Form>
+    </Panel>}
+    {tab === "queue" && prepared && <Panel title="Verification code">
+      <div className="app-panel__body">
+        <p className="docs-code">{prepared.verificationCode}</p>
+        <div className="docs-item__actions">
+          <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(prepared.verificationCode)}>Copy code</Button>
+          <a className="eds-button eds-button--tertiary eds-button--sm" href={`/verify/certificate?code=${encodeURIComponent(prepared.verificationCode)}`} target="_blank" rel="noreferrer">Public verification</a>
+        </div>
+      </div>
+    </Panel>}
+    {tab === "queue" && printHtml && <PrintableCertificate html={printHtml} title={printTitle} />}
+    {tab === "queue" && (requests.length > 0 || issuances.length > 0) && <SearchBox label="Find" placeholder="Student name or certificate number" value={search} onChange={setSearch} />}
     {tab === "queue" && (canRequest || canApprove || canPrepare || canOverride) && <Panel title="Certificate requests" description="Students and parents raise requests. An approver approves a request here, then Prepare / issue creates the certificate. Nobody can approve their own request.">
       <div className="app-panel__body">
         {listLoading && requests.length === 0 ? (
           <div role="status" aria-label="Loading certificate requests"><SkeletonText lines={3} height="3rem" /></div>
         ) : requests.length === 0 ? (
           <EmptyState icon="file-text" title="No certificate requests yet" description="A request appears here after a student or parent submits it." />
-        ) : <ul className="docs-list">{requests.map((r) => {
+        ) : shownRequests.length === 0 ? (
+          <p className="app-hint">No request matches your search.</p>
+        ) : <ul className="docs-list">{shownRequests.map((r) => {
           let blockers: Array<{ source?: string; code?: string; description?: string }> = [];
           try { blockers = JSON.parse(r.duesJson) as typeof blockers; } catch { /* show request status only */ }
           const template = templateOf(r.templateId);
@@ -358,7 +381,9 @@ export default function CertificateRequestPage() {
       <div className="app-panel__body">
         {issuances.length === 0 ? (
           <EmptyState icon="file-text" title="No certificates issued yet" description="Approve a request and issue it, and the certificate will be listed here." />
-        ) : <ul className="docs-list">{issuances.map((i) => <li key={i.issuanceId} className="docs-item">
+        ) : shownIssuances.length === 0 ? (
+          <p className="app-hint">No certificate matches your search.</p>
+        ) : <ul className="docs-list">{shownIssuances.map((i) => <li key={i.issuanceId} className="docs-item">
           <div className="docs-item__main">
             <p className="docs-item__title">{i.certificateNumber}</p>
             {i.studentName && <p className="docs-item__meta">Student: {forStudent(i.studentName, i.classLabel)}</p>}
@@ -373,16 +398,6 @@ export default function CertificateRequestPage() {
         </li>)}</ul>}
       </div>
     </Panel>}
-    {tab === "queue" && prepared && <Panel title="Verification code">
-      <div className="app-panel__body">
-        <p className="docs-code">{prepared.verificationCode}</p>
-        <div className="docs-item__actions">
-          <Button size="sm" variant="secondary" onClick={() => void navigator.clipboard.writeText(prepared.verificationCode)}>Copy code</Button>
-          <a className="eds-button eds-button--tertiary eds-button--sm" href={`/verify/certificate?code=${encodeURIComponent(prepared.verificationCode)}`} target="_blank" rel="noreferrer">Public verification</a>
-        </div>
-      </div>
-    </Panel>}
-    {tab === "queue" && printHtml && <PrintableCertificate html={printHtml} title={printTitle} />}
     {tab === "verify" && <Panel title="Verify a certificate" description="Enter the certificate number or the verification code. Only the status and a few public details are shown.">
       <div className="app-panel__body docs-toolbar">
         <div className="docs-toolbar__grow"><TextField id="verify-code" label="Certificate number or verification code" placeholder="For example CERT-2026-12-15-3E41223B" value={verificationCode} onChange={(e) => setVerificationCode(e.target.value)} /></div>

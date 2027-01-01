@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { roleAssignmentService } from "../../features/institution-admin/api/roleAssignmentService";
 import { PersonRolesCard } from "./PersonRolesCard";
 
 const mocks = vi.hoisted(() => ({
@@ -32,6 +33,12 @@ describe("PersonRolesCard", () => {
     fireEvent.click(screen.getByText("pick place"));
     fireEvent.change(screen.getByLabelText("Give or change a role"), { target: { value: "ACCOUNTANT" } });
     expect(screen.getByText("This replaces the current role here")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Change role" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Change role" }));
+    // ADM-07: nothing changes until the person confirms.
+    expect(roleAssignmentService.assignRole).not.toHaveBeenCalled();
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("Class Teacher will be replaced by Accountant at Main School");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change role" }));
+    await waitFor(() => expect(roleAssignmentService.assignRole).toHaveBeenCalledTimes(1));
   });
 });

@@ -8,6 +8,7 @@ import {
   EmptyState,
   ErrorState,
   Modal,
+  Notice,
   PageHeader,
   Panel,
   SelectField,
@@ -20,6 +21,7 @@ import {
 } from "../../../../design-system/components";
 import { MetricCard } from "../../../../design-system/components/MetricCard";
 import { usePlatformAccess } from "../../platformAccess";
+import { formatDay, formatDateTime } from "../../../../utils/dateUtils";
 import {
   platformDataProtectionService,
   platformDelegationService,
@@ -30,10 +32,14 @@ import type { DeletionRequestDto, ExportRequestDto } from "../../api/platformTen
 import { RbacMappingCheckView } from "./RbacMappingCheckView";
 
 type QueueTab = "exports" | "deletions" | "retention" | "rbac";
-type DecisionTarget =
-  | { kind: "export"; id: string; tenantId: string; tenantName: string; rowVersion: number }
-  | { kind: "deletion"; id: string; tenantId: string; tenantName: string; waiverReason?: string }
-  | { kind: "retention"; id: string; tenantId: string; tenantName: string };
+type DecisionTarget = { id: string; tenantId: string; tenantName: string; facts: [string, string][] } & (
+  | { kind: "export"; rowVersion: number }
+  | { kind: "deletion"; waiverReason?: string }
+  | { kind: "retention" }
+);
+
+const KIND_LABELS = { export: "Export", deletion: "Deletion", retention: "Retention change" };
+const words = (value?: string | null) => value ? value.replace(/_/g, " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase()) : "—";
 
 const TAB_LABELS: Record<QueueTab, string> = {
   exports: "Export requests",
@@ -56,7 +62,7 @@ export function DataProtectionWorkspacePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [target, setTarget] = useState<DecisionTarget | null>(null);
-  const [decision, setDecision] = useState<DataProtectionDecision>("APPROVED");
+  const [decision, setDecision] = useState<DataProtectionDecision | "">("");
   const [remark, setRemark] = useState("");
   const [saving, setSaving] = useState(false);
   const [delegateCandidates,setDelegateCandidates]=useState<Array<{userId:string;fullName:string;email:string}>>([]);
@@ -89,13 +95,13 @@ export function DataProtectionWorkspacePage() {
 
   const openDecision = (next: DecisionTarget) => {
     setTarget(next);
-    setDecision("APPROVED");
+    setDecision("");
     setRemark("");
   };
 
   const submitDecision = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!target || saving || (decision === "REJECTED" && !remark.trim())) return;
+    if (!target || saving || !decision || (decision === "REJECTED" && !remark.trim())) return;
 
     const permitted = target.kind === "export"
       ? canReviewExport
@@ -159,7 +165,7 @@ export function DataProtectionWorkspacePage() {
               label="Pending Decisions"
               value={
                 exports.filter((e) => e.status === "REQUESTED").length +
-                deletions.filter((d) => d.status === "REQUESTED").length +
+                deletions.filter((d) => d.status === "PENDING_DPO").length +
                 retentionChanges.filter((r) => r.status === "REQUESTED").length
               }
               note="Awaiting DPO decision"
@@ -212,10 +218,11 @@ export function DataProtectionWorkspacePage() {
                     <td><strong>{item.tenantName}</strong></td>
                     <td>{item.requestedByKind}</td>
                     <td><StatusBadge value={item.status} status={item.status} /></td>
-                    <td>{item.createdAt ? new Date(item.createdAt).toLocaleString() : "—"}</td>
+                    <td>{item.createdAt ? formatDateTime(item.createdAt) : "—"}</td>
                     <td>{item.status === "REQUESTED" ? reviewButton(canReviewExport, {
                       kind: "export", id: item.exportRequestId, tenantId: item.tenantId,
                       tenantName: item.tenantName, rowVersion: item.rowVersion,
+                      facts: [["Requested by", words(item.requestedByKind)], ["Requested", item.createdAt ? formatDateTime(item.createdAt) : "—"]],
                     }) : "—"}</td>
                   </tr>
                 ))}
@@ -229,14 +236,19 @@ export function DataProtectionWorkspacePage() {
                     <td><strong>{item.tenantName}</strong></td>
                     <td>{item.origin}</td>
                     <td><StatusBadge value={item.status} status={item.status} /></td>
-                    <td>{item.poConfirmedAt ? new Date(item.poConfirmedAt).toLocaleString() : "—"}</td>
+                    <td>{item.poConfirmedAt ? formatDateTime(item.poConfirmedAt) : "—"}</td>
                     <td>{item.status === "EXPORT_DONE" && item.retentionEndsAt
-                      ? `Waiting: retention ends ${item.retentionEndsAt}`
-                      : item.retentionEndsAt ?? "Not set"}
+                      ? `Waiting: retention ends ${formatDay(item.retentionEndsAt)}`
+                      : item.retentionEndsAt ? formatDay(item.retentionEndsAt) : "Not set"}
                       {item.retentionWaivedAt ? " (wait waived by Product Owner)" : ""}</td>
                     <td>{item.status === "PENDING_DPO" ? reviewButton(canReviewDeletion, {
                       kind: "deletion", id: item.deletionRequestId, tenantId: item.tenantId,
                       tenantName: item.tenantName, waiverReason: item.retentionWaiverReason,
+                      facts: [
+                        ["Raised by", words(item.origin)],
+                        ["Product Owner confirmed", item.poConfirmedAt ? formatDateTime(item.poConfirmedAt) : "Not yet"],
+                        ["Retention ends", item.retentionEndsAt ? formatDay(item.retentionEndsAt) : "Not set"],
+                      ],
                     }) : "—"}</td>
                   </tr>
                 ))}
@@ -256,6 +268,11 @@ export function DataProtectionWorkspacePage() {
                     <td>{item.status === "REQUESTED" ? reviewButton(canReviewRetention, {
                       kind: "retention", id: item.retentionChangeRequestId, tenantId: item.tenantId,
                       tenantName: item.tenantName,
+                      facts: [
+                        ["Data class", words(item.dataClassCode)],
+                        ["Change", `${item.currentMonths == null ? "Not set" : `${item.currentMonths} months`} to ${item.requestedMonths} months`],
+                        ["Reason given", item.reason],
+                      ],
                     }) : "—"}</td>
                   </tr>
                 ))}
@@ -332,8 +349,8 @@ export function DataProtectionWorkspacePage() {
                 </div>
               </Form>
             )}
-            {delegationError && <p role="alert" className="app-feedback-error" style={{ marginTop: "var(--space-3)" }}>{delegationError}</p>}
-            {delegationSuccess && <p role="status" className="app-feedback-success" style={{ marginTop: "var(--space-3)" }}>DPO delegation saved.</p>}
+            {delegationError && <Notice tone="danger" inline style={{ marginTop: "var(--space-3)" }}>{delegationError}</Notice>}
+            {delegationSuccess && <Notice tone="success" inline style={{ marginTop: "var(--space-3)" }}>DPO delegation saved.</Notice>}
           </div>
         </Panel>
       )}
@@ -349,10 +366,10 @@ export function DataProtectionWorkspacePage() {
             <Button
               type="submit"
               form="data-protection-decision-form"
-              disabled={saving || (decision === "REJECTED" && !remark.trim())}
+              disabled={saving || !decision || (decision === "REJECTED" && !remark.trim())}
               busy={saving}
             >
-              {decision === "APPROVED" ? "Approve request" : "Reject request"}
+              {decision === "APPROVED" ? "Approve request" : decision === "REJECTED" ? "Reject request" : "Save decision"}
             </Button>
           </div>
         }
@@ -361,8 +378,8 @@ export function DataProtectionWorkspacePage() {
           <Form id="data-protection-decision-form" className="data-protection-workspace__decision-form" onSubmit={submitDecision}>
             <div className="data-protection-workspace__request-details">
               <p><strong>Tenant:</strong> {target.tenantName}</p>
-              <p><strong>Request ID:</strong> <code>{target.id}</code></p>
-              <p><strong>Request type:</strong> {target.kind}</p>
+              <p><strong>Request type:</strong> {KIND_LABELS[target.kind]}</p>
+              {target.facts.map(([label, value]) => <p key={label}><strong>{label}:</strong> {value}</p>)}
               {target.kind === "deletion" && target.waiverReason && (
                 <p><strong>Retention wait waived by the Product Owner:</strong> {target.waiverReason}</p>
               )}
@@ -373,6 +390,7 @@ export function DataProtectionWorkspacePage() {
               value={decision}
               onChange={(event) => setDecision(event.target.value as DataProtectionDecision)}
               options={[
+                { value: "", label: "Choose a decision", disabled: true },
                 { value: "APPROVED", label: "Approve" },
                 { value: "REJECTED", label: "Reject" },
               ]}

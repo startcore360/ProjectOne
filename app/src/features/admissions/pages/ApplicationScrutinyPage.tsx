@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
+import { formatDay } from "../../../utils/dateUtils";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
@@ -26,6 +27,11 @@ type Applicant = {
   documents_json?: string | AdmissionDocument[];
   application_fee_receipt_file_id?: string | null;
   fee_status?: string;
+  email?: string;
+  phone?: string;
+  date_of_birth?: string | null;
+  category?: string;
+  submitted_at?: string | null;
 };
 type Decision = "VERIFIED" | "DEFECTIVE" | "REJECTED";
 
@@ -54,6 +60,13 @@ const DECISION_COPY: Record<
     tone: "danger",
     done: "Application rejected.",
   },
+};
+
+const DOCUMENT_NAMES: Record<string, string> = {
+  PHOTO: "Photo",
+  SUPPORTING_DOCUMENT: "Supporting document",
+  APPLICATION_FEE_RECEIPT: "Application fee receipt",
+  ADMISSION_FEE_RECEIPT: "Admission fee receipt",
 };
 
 const documents = (raw: Applicant["documents_json"]): AdmissionDocument[] => {
@@ -240,6 +253,18 @@ export default function ApplicationScrutinyPage() {
                 <span className="app-hint">
                   {a.application_number} · {a.qualifying_marks_percent}%
                 </span>
+                <details>
+                  <summary>Applicant details</summary>
+                  <span className="app-hint break-words">
+                    {[
+                      a.email,
+                      a.phone,
+                      a.date_of_birth && `Born ${formatDay(a.date_of_birth)}`,
+                      a.category && `Category: ${a.category.charAt(0) + a.category.slice(1).toLowerCase()}`,
+                      a.submitted_at && `Applied ${formatDay(a.submitted_at.slice(0, 10))}`,
+                    ].filter(Boolean).join(" · ") || "No other details were given."}
+                  </span>
+                </details>
               </td>
               <td>
                 <StatusBadge status={a.verification_status} />
@@ -259,7 +284,7 @@ export default function ApplicationScrutinyPage() {
                       busy={busy === doc.fileId}
                       onClick={() => void download(doc.fileId, doc.documentType)}
                     >
-                      {doc.documentType} · Download
+                      {DOCUMENT_NAMES[doc.documentType] ?? doc.documentType} · Download
                     </Button>
                   ))}
                 </div>

@@ -178,6 +178,13 @@ export default function FeeStructureManagementPage() {
         setApprovalBlocked("Fees need a second person to approve. Add your Principal or Management under Users, then come back and press Send for approval.");
         return;
       }
+      const go = await confirm({
+        title: "Send these fees for approval?",
+        message: "Once sent, they cannot be changed. To change them you set up a new version.",
+        confirmLabel: "Yes, send it",
+        confirmTone: "primary",
+      });
+      if (!go) return;
       await api.post("/tenants/" + tenantId + "/fee-structures/" + id + "/submit");
       setNotice("Sent for approval. A second person checks it in Approvals; you cannot approve your own request. "
         + (ready.data.approverPendingSignIn ? ready.data.message : "Contact your Principal or Management if approval is delayed."));
@@ -210,7 +217,7 @@ export default function FeeStructureManagementPage() {
     try {
       const result = await api.post("/tenants/" + tenantId + "/fee-structures/" + id + "/assign-all");
       setNotice("Assignment complete: " + result.data.enrollmentsAssigned + " new student assignments and " +
-        result.data.invoicesCreated + " invoices created. Repeating this action creates no duplicates.");
+        result.data.invoicesCreated + (Number(result.data.invoicesCreated) === 1 ? " invoice" : " invoices") + " created. Repeating this action creates no duplicates.");
       setAssignmentPreviews((old) => ({ ...old, [id]: { ...old[id], eligibleStudents: 0 } }));
     } catch (e) { setError(errorMessage(e, "Assignments were not completed. Existing records remain unchanged; refresh the preview and contact your Accountant if this continues.")); }
     finally { setBusyAssignment(""); }

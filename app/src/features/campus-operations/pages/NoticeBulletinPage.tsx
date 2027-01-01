@@ -160,12 +160,21 @@ export default function NoticeBulletinPage() {
   const publish = async () => {
     if (!tenant || !effectiveInstitution || !title.trim() || !body.trim()) { setError("Add a title and message before publishing."); return; }
     if (["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind) && !audienceId) { setError("Choose the target audience before publishing."); return; }
+    const needsApproval = submitOnly || approvalRequired || (classOnlyPublisher && !["CLASS", "SECTION", "DEPARTMENT", "PROGRAM", "SEMESTER"].includes(audienceKind));
+    if (!needsApproval && !(await confirmPublish(title.trim(), noticeAudienceOptions.find((option) => option.value === audienceKind)?.label ?? ""))) return;
     setBusy(true); setError(""); setSuccessMsg("");
     try { const draft = await campusOperationsApi.saveNoticeDraft(tenant, payload()); const result = await campusOperationsApi.publishNoticeDraft(tenant, effectiveInstitution, draft.noticeId); resetForm(); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The notice was submitted for approval. It will go out once another person with notice-publishing access (not you) approves it under “Waiting for approval”." : "The notice was published to its selected audience."); await load(); }
     // PDF-SA-4: load() clears the error banner on entry, so set the message AFTER reloading, or the failure would flash and vanish.
     catch (err) { const msg = feedback.formError(err, "The notice could not be published. It may still be saved as a draft. Check the audience, then try again."); await load(); setError(msg); }
     finally { setBusy(false); }
   };
+  /** Publishing goes out at once and cannot be taken back, so it is confirmed first. */
+  const confirmPublish = (noticeTitle: string, audience: string) => confirm({
+    title: "Publish this notice now?",
+    message: `"${noticeTitle}" goes to its audience (${audience}) straight away.`,
+    confirmLabel: "Publish now",
+    confirmTone: "primary",
+  });
   const approve = async (notice: NoticeType, reasonText: string) => {
     if (!tenant || !effectiveInstitution) return;
     const reason = reasonText; if (!reason?.trim()) return;
@@ -215,6 +224,7 @@ export default function NoticeBulletinPage() {
   };
   const publishSavedDraft = async (notice: NoticeType) => {
     if (!tenant || !effectiveInstitution) return;
+    if (!draftNeedsApproval(notice) && !(await confirmPublish(notice.title, audienceText(notice)))) return;
     setBusy(true); setError(""); setSuccessMsg("");
     try { const result = await campusOperationsApi.publishNoticeDraft(tenant, effectiveInstitution, notice.notice_id); setSuccessMsg(result.status === "PENDING_APPROVAL" ? "The draft was submitted for approval." : "The draft was published."); await load(); }
     catch (err) { setError(feedback.formError(err, "The draft could not be published. Check its status and your access, then try again.")); }

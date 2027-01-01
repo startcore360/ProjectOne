@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { Form, Button, EmptyState, Notice, PageHeader, Panel, TextAreaField, TextField } from "../../../design-system/components";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../services/apiHelper";
@@ -193,9 +193,15 @@ export function StaffAttendanceCheckInPage() {
           <TextField id="correctionCheckIn" label="Correct check-in time" type="time" value={correctionIn} onChange={(e) => setCorrectionIn(e.target.value)} />
           <TextField id="correctionCheckOut" label="Correct check-out time" type="time" value={correctionOut} onChange={(e) => setCorrectionOut(e.target.value)} />
           <TextAreaField id="correctionReason" label="Reason for correction" rows={3} value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} required />
-          <div className="staff-attendance-form-actions"><Button type="submit" disabled={busy || !correctionIn || correctionReason.trim().length < 10}>{busy ? "Submitting…" : "Submit correction request"}</Button></div>
+          <div className="staff-attendance-form-actions">
+            <Button type="submit" disabled={busy || !correctionIn || correctionReason.trim().length < 10}>{busy ? "Submitting…" : "Submit correction request"}</Button>
+            {!busy && (!correctionIn || correctionReason.trim().length < 10) && (
+              <span className="eds-field__hint">{!correctionIn ? "Enter the correct check-in time." : "Write a reason of at least 10 characters."}</span>
+            )}
+          </div>
         </Form>
       </Panel>
+      <p>If your check-in is still waiting for approval, check-out opens after it is approved. You can also see your check-ins and check out on <Link to="/attendance/check-in">My check-in</Link>.</p>
       <p className="muted">If you are denied access, cannot use location services, or your institution area appears incorrect, contact your School Admin or College Admin.</p>
     </div>
   );

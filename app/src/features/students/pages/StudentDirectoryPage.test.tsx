@@ -408,4 +408,25 @@ describe("StudentDetailPage guardians access (CT-04)", () => {
       expect(screen.queryByText(/Guardian g1/)).not.toBeInTheDocument();
     }
   });
+
+  it("saves a cleared optional field as empty, so the old value does not come back", async () => {
+    vi.mocked(studentApi.get).mockResolvedValue({
+      data: { full_name: "Asha Rao", student_code: "S-001", status: "ACTIVE", email: "old@example.com" },
+    } as never);
+    render(
+      <Provider store={store}>
+        <MemoryRouter initialEntries={["/admin/students/student-1"]}>
+          <Routes>
+            <Route path="/admin/students/:studentId" element={<StudentDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </Provider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Edit profile" }));
+    fireEvent.change(screen.getByLabelText("Email"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await waitFor(() =>
+      expect(studentApi.update).toHaveBeenCalledWith("tenant-1", "student-1", expect.objectContaining({ email: "" })),
+    );
+  });
 });

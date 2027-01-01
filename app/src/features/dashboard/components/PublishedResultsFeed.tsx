@@ -149,7 +149,7 @@ export function PublishedResultsFeed({ endpoint, title = "Published results", de
                 </header>
                 {lines.length > 0 && (
                   <DataTable headers={[...(isReportCard ? ["Exam"] : []), "Subject", "Marks", "Out of", ...(showGrade ? ["Grade"] : []), "Result"]}
-                    ariaLabel={`${row.exam_name ?? "Result"} marks by subject`} pagination={false} mobileCards={false}>
+                    ariaLabel={`${row.exam_name ?? "Result"} marks by subject`} pagination={false} mobileCards={false} tableClassName="app-table--fit">
                     {lines.map((line, i) => {
                       const r = lineResult(line);
                       return (

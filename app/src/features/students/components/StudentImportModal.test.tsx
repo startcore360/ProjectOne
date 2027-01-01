@@ -34,17 +34,18 @@ const job = (over: Record<string, unknown> = {}) => ({
 
 function renderModal() {
   const onImportComplete = vi.fn();
+  const onClose = vi.fn();
   render(
     <MemoryRouter>
       <StudentImportModal
         tenantId="t1"
         isOpen
-        onClose={vi.fn()}
+        onClose={onClose}
         onImportComplete={onImportComplete}
       />
     </MemoryRouter>,
   );
-  return { onImportComplete };
+  return { onImportComplete, onClose };
 }
 
 async function paste(text: string) {
@@ -204,5 +205,24 @@ describe("StudentImportModal", () => {
     fireEvent.click(screen.getByRole("button", { name: /Check my file/i }));
     expect(await screen.findByText(/Nothing was added to your school yet/i)).toBeInTheDocument();
     expect(screen.getByText(/contact EDU 360 support from the Support page/i)).toBeInTheDocument();
+  });
+
+  it("asks before closing while the sign-in sheet has not been downloaded", async () => {
+    vi.mocked(userManagementService.createUserImport).mockResolvedValue({ data: job() } as never);
+    vi.mocked(userManagementService.startImport).mockResolvedValue({
+      data: job({ status: "COMPLETED", signInSheetAvailable: true }),
+    } as never);
+    const { onClose } = renderModal();
+    await waitFor(() =>
+      expect((screen.getByLabelText("School or college") as HTMLSelectElement).value).toBe("inst-1"),
+    );
+    await paste("studentName\nAsha\n");
+    fireEvent.click(screen.getByRole("button", { name: /Check my file/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Add 2 students/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Done" }));
+    expect(screen.getByText("Download the sign-in sheet first?")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close anyway" }));
+    expect(onClose).toHaveBeenCalled();
   });
 });

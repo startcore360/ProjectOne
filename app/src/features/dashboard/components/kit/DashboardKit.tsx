@@ -4,6 +4,7 @@ import { Icon, type IconName } from "../../../../components/ui/Icon";
 import { Button, EmptyState, ErrorState, Kpi, PageHeader, Panel, SkeletonCard, SkeletonText } from "../../../../design-system/components";
 import { formatDay } from "../../../../utils/dateUtils";
 import { campusOperationsApi } from "../../../campus-operations/api/campusOperationsApi";
+import { selfServiceApi } from "../../../self-service/api/selfServiceApi";
 import { ButtonLink } from "../ButtonLink";
 import "./dashboardKit.css";
 
@@ -191,6 +192,19 @@ export function ShortcutGrid({ items, title = "Quick actions", description = "St
 type NoticeState = { key: string; items: WorkItem[]; error: boolean };
 
 /** The three newest published notices. The server already limits them to the person's own audience. */
+/** Parents may not read the notice board list; for them the signed-in person's own list is used. */
+async function publishedNotices(tenantId: string, institutionId: string) {
+  try {
+    return await campusOperationsApi.notices(tenantId, institutionId);
+  } catch (failure) {
+    if ((failure as { response?: { status?: number } }).response?.status !== 403) throw failure;
+    const own = await selfServiceApi.getNotices(tenantId);
+    return own
+      .filter((notice) => !notice.institutionId || notice.institutionId === institutionId)
+      .map((notice) => ({ notice_id: notice.noticeId, title: notice.title, status: "PUBLISHED", published_at: notice.publishedAt ?? "" }));
+  }
+}
+
 export function NoticesPanel({ tenantId, institutionId, refreshKey = 0, title = "Latest notices", linkTo = "/notices" }: {
   tenantId: string; institutionId: string; refreshKey?: number; title?: string; linkTo?: string | null;
 }) {
@@ -200,7 +214,7 @@ export function NoticesPanel({ tenantId, institutionId, refreshKey = 0, title = 
   useEffect(() => {
     if (!tenantId || !institutionId) return undefined;
     let active = true;
-    campusOperationsApi.notices(tenantId, institutionId).then((rows) => {
+    publishedNotices(tenantId, institutionId).then((rows) => {
       if (!active) return;
       const items = (Array.isArray(rows) ? rows : [])
         .filter((notice) => notice.status === "PUBLISHED")

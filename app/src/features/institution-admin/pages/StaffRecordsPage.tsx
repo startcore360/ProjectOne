@@ -25,6 +25,7 @@ import {
   validateEmail,
   validatePhoneNumber,
   isPhoneBlank,
+  useReasonDialog,
 } from "../../../design-system/components";
 import { getApiErrorMessage, getApiFieldErrors } from "../../../services/apiHelper";
 import { useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
@@ -630,6 +631,7 @@ export default function StaffRecordsPage() {
 
   /** Saves only the status (and the leaving date), so nothing else on the profile is re-sent or cleared. */
   const { confirm: confirmStatus, dialog: statusConfirmDialog } = useConfirm();
+  const { ask: askRejectReason, dialog: rejectReasonDialog } = useReasonDialog();
   const saveStatus = async (event: FormEvent) => {
     event.preventDefault();
     if (!tenantId || !selected || !profileDraft || !etag) return;
@@ -805,12 +807,25 @@ export default function StaffRecordsPage() {
 
   const verifyDocument = async (document: StaffDocument, decision: "VERIFIED" | "REJECTED") => {
     if (!tenantId) return;
+    let remark = verifyRemark.trim() || undefined;
+    if (decision === "REJECTED") {
+      const reason = await askRejectReason({
+        title: "Reject this document",
+        description: "The reason is recorded with the document.",
+        label: "Reason for rejecting",
+        confirmLabel: "Reject document",
+        confirmTone: "danger",
+        initialValue: verifyRemark.trim(),
+      });
+      if (!reason) return;
+      remark = reason;
+    }
     setVerifyingId(document.id);
     setFeedback(null);
     try {
       await staffService.verifyDocument(tenantId, document.id, {
         verificationStatus: decision,
-        remark: verifyRemark.trim() || undefined,
+        remark,
       });
       let refreshed = true;
       try {
@@ -953,13 +968,13 @@ export default function StaffRecordsPage() {
           {onGovernanceTab
             ? canAddGovernance && <Button onClick={() => setGovernanceOpen(true)}>Add governance member</Button>
             : canManage && <Button onClick={() => { setCreateAttempted(false); setCreateOpen(true); }}>Add staff member</Button>}
-          <details className="app-menu">
-            <summary className="eds-button eds-button--secondary">Export</summary>
-            <div className="app-menu__list">
-              <Button
-                variant="tertiary"
-                disabled={onGovernanceTab ? !governanceRows.length : !shown.length}
-                onClick={() => {
+          <ActionMenu
+            label="Export"
+            items={[
+              {
+                label: "Save as PDF",
+                disabled: onGovernanceTab ? !governanceRows.length : !shown.length,
+                onSelect: () => {
                   const opened = onGovernanceTab
                     ? printAsPdf("Governance", GOVERNANCE_EXPORT, governanceRows)
                     : printAsPdf("Staff", STAFF_EXPORT, shown);
@@ -968,23 +983,18 @@ export default function StaffRecordsPage() {
                       tone: "danger",
                       message: "Allow pop-ups for this site to save the PDF.",
                     });
-                }}
-              >
-                Save as PDF
-              </Button>
-              <Button
-                variant="tertiary"
-                disabled={onGovernanceTab ? !governanceRows.length : !shown.length}
-                onClick={() =>
+                },
+              },
+              {
+                label: "Download for Excel",
+                disabled: onGovernanceTab ? !governanceRows.length : !shown.length,
+                onSelect: () =>
                   onGovernanceTab
                     ? downloadCsv("governance", GOVERNANCE_EXPORT, governanceRows)
-                    : downloadCsv("staff", STAFF_EXPORT, shown)
-                }
-              >
-                Download for Excel
-              </Button>
-            </div>
-          </details>
+                    : downloadCsv("staff", STAFF_EXPORT, shown),
+              },
+            ]}
+          />
           {/* The More items are all about staff records, so the Governance tab has none. */}
           {!onGovernanceTab && <ActionMenu
             label="More"
@@ -1026,6 +1036,7 @@ export default function StaffRecordsPage() {
   return (
     <div className="app-page">
       {statusConfirmDialog}
+      {rejectReasonDialog}
       {header}
       {staffId && summary && summary.subjects.length > 0 && (
         <p className="app-note" aria-label="Subjects handled">
@@ -1183,17 +1194,21 @@ export default function StaffRecordsPage() {
                 {shown.map((person) => (
                   <tr
                     key={person.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Open ${person.fullName}`}
                     style={{ cursor: "pointer" }}
                     onClick={() => handleSelectStaff(person.id)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") handleSelectStaff(person.id);
-                    }}
                   >
                     <td>
-                      <strong>{person.fullName}</strong>
+                      <Button
+                        variant="tertiary"
+                        size="sm"
+                        aria-label={`Open ${person.fullName}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          handleSelectStaff(person.id);
+                        }}
+                      >
+                        <strong>{person.fullName}</strong>
+                      </Button>
                     </td>
                     <td>{person.staffCode}</td>
                     <td>{person.roleNames?.length ? person.roleNames.join(", ") : "No role"}</td>
@@ -1583,8 +1598,8 @@ export default function StaffRecordsPage() {
         user={newStaffCreds ?? { displayName: "" }}
         onClose={() => setNewStaffCreds(null)}
         kicker="STAFF ACCOUNT CREATED"
-        title="Staff account provisioned"
-        description="Share this temporary password securely with the staff member. It will only be shown once."
+        title="Staff account created"
+        description="Share this temporary password securely with the staff member."
       />
 
       <Modal
@@ -1896,11 +1911,14 @@ export default function StaffRecordsPage() {
               clearFieldError={clearAssignError}
             />
           </div>
-          <div className="app-inline-actions">
-            <Button type="submit" variant="secondary" busy={savingAssignment}>
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setDialog("")} disabled={savingAssignment}>
+              Cancel
+            </Button>
+            <Button type="submit" busy={savingAssignment}>
               Add assignment
             </Button>
-          </div>
+          </footer>
         </form>
       </Modal>
       <Modal
@@ -1980,11 +1998,14 @@ export default function StaffRecordsPage() {
               </>
             )}
           </div>
-          <div className="app-inline-actions">
-            <Button type="submit" variant="secondary" busy={uploading} disabled={!documentFile}>
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setDialog("")} disabled={uploading}>
+              Cancel
+            </Button>
+            <Button type="submit" busy={uploading} disabled={!documentFile}>
               Upload and attach
             </Button>
-          </div>
+          </footer>
         </form>
       </Modal>
       <Modal
@@ -2026,11 +2047,14 @@ export default function StaffRecordsPage() {
             value={serviceDraft.details}
             onChange={(e) => setServiceDraft({ ...serviceDraft, details: e.target.value })}
           />
-          <div className="app-inline-actions">
-            <Button type="submit" variant="secondary" busy={savingService}>
+          <footer className="app-modal__footer">
+            <Button type="button" variant="secondary" onClick={() => setDialog("")} disabled={savingService}>
+              Cancel
+            </Button>
+            <Button type="submit" busy={savingService}>
               Add service record
             </Button>
-          </div>
+          </footer>
         </form>
       </Modal>
 

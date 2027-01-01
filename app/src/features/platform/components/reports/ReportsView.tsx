@@ -13,6 +13,7 @@ import { usePlatformAccess } from "../../platformAccess";
 import { generateReportCsv, generateReportPdfBlob } from "./reportExportUtils";
 import { BillingReport, OverviewReport, SupportReport } from "./ReportSections";
 import "./ReportsView.css";
+import { formatDateTime } from "../../../../utils/dateUtils";
 
 export function ReportsView() {
   const { role } = usePlatformAccess();
@@ -193,7 +194,7 @@ export function ReportsView() {
           {(reportCode === "BILLING_REVENUE" || reportCode === "REVENUE") && <BillingReport {...sectionProps} />}
           {reportCode === "SUPPORT_SLA" && <SupportReport {...sectionProps} />}
           <div className="reports-section">
-            <Panel title={sectionProps.report.reportName} description={`Generated at ${new Date(sectionProps.report.generatedAt).toLocaleString()}`}>
+            <Panel title={sectionProps.report.reportName} description={`Generated at ${formatDateTime(sectionProps.report.generatedAt)}`}>
               <div className="app-panel__body">
                 <p className="reports-note">
                   This report brings together platform telemetry, financial transactions and operational logs across all customer institutions.

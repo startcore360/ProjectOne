@@ -16,6 +16,7 @@ import {
 import { useAppSelector } from "../../../store/hooks";
 import type { TenantPermissions } from "../../../store/slices/tenantPermissionsSlice";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
+import { defaultScopeFrom } from "../defaultScope";
 import { UserLimitBanner } from "../components/users/UserLimitBanner";
 import { getApiErrorMessage, type ApiError } from "../../../services/apiHelper";
 import {
@@ -56,20 +57,6 @@ function isForbidden(error: unknown): boolean {
 /** The owner of a standalone school or college always works across the whole institution: nothing to choose. */
 const ownsStandalone = (permissions: TenantPermissions | null) =>
   Boolean(permissions && permissions.scopeType === "TENANT" && ["SCHOOL_ADMIN", "COLLEGE_ADMIN"].includes(permissions.activeRoleCode ?? ""));
-
-/** The caller's own active-role scope is the default "Acting scope". Scope matching is exact on the server,
- *  so a School/College/Department-scoped role must not default to the whole organisation. Falls back to
- *  TENANT only for genuinely organisation-wide roles or before /me/permissions has loaded. */
-function defaultScopeFrom(permissions: TenantPermissions | null): ActingScope {
-  if (!permissions || !permissions.scopeType || permissions.scopeType === "TENANT") {
-    return { scopeType: "TENANT" };
-  }
-  return {
-    scopeType: permissions.scopeType,
-    institutionId: permissions.institutionId ?? undefined,
-    departmentId: permissions.departmentId ?? undefined,
-  };
-}
 
 const NO_ROLE = "__none__";
 
@@ -295,7 +282,7 @@ export function UserListPage() {
                     <Link className="um-table-link" to={detailPath(u.userAccountId)}>{u.displayName}</Link>
                   </td>
                   <td>{u.roleNames?.length ? u.roleNames.join(", ") : "No role"}</td>
-                  <td>{u.email}</td>
+                  <td className="um-cell-email">{u.email}</td>
                   <td>{u.mobile}</td>
                   <td>{humanizeCode(u.userType)}</td>
                   <td>

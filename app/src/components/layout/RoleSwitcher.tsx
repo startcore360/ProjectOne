@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Badge } from "../ui";
+import { toast } from "../../design-system/components/toastRegistry";
 import { meService, type UserRoleOption } from "../../features/profile/api/meService";
 import { useAppDispatch, useAppSelector } from "../../store/hooks";
 import { switchActiveRole } from "../../store/slices/authSlice";
@@ -76,7 +77,7 @@ export function RoleSwitcher({ layout = "inline" }: RoleSwitcherProps = {}) {
       await tenantPermissionsService.reload();
       goToDashboard();
     } catch {
-      // Retain prior on error
+      toast.error("Your role was not changed. Try again.");
     } finally {
       setSwitching(false);
     }

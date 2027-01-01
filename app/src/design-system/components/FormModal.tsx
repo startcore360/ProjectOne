@@ -28,6 +28,8 @@ export interface FormModalProps {
   /** A form-level error (server error, conflict). Shown as a banner above the fields. */
   error?: string | null;
   size?: ModalSize;
+  /** See Modal: closing with typed text asks first; pass a value only to decide it yourself. */
+  unsavedChanges?: boolean;
   className?: string;
 }
 
@@ -51,6 +53,7 @@ export function FormModal({
   submitDisabled = false,
   error,
   size = "md",
+  unsavedChanges,
   className,
 }: FormModalProps) {
   const formId = `form-modal-${useId()}`;
@@ -88,7 +91,8 @@ export function FormModal({
       kicker={kicker}
       size={size}
       className={className}
-      closeOnBackdrop={!working}
+      busy={working}
+      unsavedChanges={unsavedChanges}
       footer={
         <>
           <Button variant="secondary" onClick={handleClose} disabled={working}>

@@ -70,7 +70,9 @@ export function StudentPicker({
       ? "Searching…"
       : rows.length === 0
         ? "No student matches. Try part of the name, the student ID or the mobile number."
-        : "Pick the student from the list.";
+        : rows.length >= 25
+          ? "Showing the first 25. Type more of the name or ID to narrow the list."
+          : "Pick the student from the list.";
 
   return (
     <div className="app-form">

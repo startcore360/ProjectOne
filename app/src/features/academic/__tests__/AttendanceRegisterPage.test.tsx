@@ -136,7 +136,9 @@ describe("AttendanceRegisterPage", () => {
     });
     await waitFor(() => expect(screen.getByText("A Student")).toBeInTheDocument());
     fireEvent.click(screen.getByLabelText("A Student ABSENT"));
-    fireEvent.click(screen.getByRole("button", { name: "Save attendance" }));
+    fireEvent.click(screen.getByRole("button", { name: "Submit attendance" }));
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Submit" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(3));
     expect(api.post).toHaveBeenNthCalledWith(
       1,
@@ -167,7 +169,10 @@ describe("AttendanceRegisterPage", () => {
       null,
       { params: { institutionId: "institution-1" } },
     );
-    expect(await screen.findByText("Attendance session and entries saved.")).toBeInTheDocument();
+    expect(await screen.findByText("Attendance submitted.")).toBeInTheDocument();
+    // AC-03: the sent register is read-only and cannot be sent again.
+    expect(screen.getByRole("button", { name: "Submit attendance" })).toBeDisabled();
+    expect(screen.getByLabelText("A Student PRESENT")).toBeDisabled();
   });
 
   it("shows a live summary and says how many students are not marked yet", async () => {
@@ -191,7 +196,7 @@ describe("AttendanceRegisterPage", () => {
     fireEvent.change(screen.getByLabelText("Class / section"), { target: { value: "section-1" } });
     await waitFor(() => expect(screen.getByText("A Student")).toBeInTheDocument());
     expect(screen.getByText("1 not marked")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save attendance" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Submit attendance" })).toBeDisabled();
     fireEvent.click(screen.getByLabelText("A Student PRESENT"));
     expect(screen.getByText("1 present")).toBeInTheDocument();
     expect(screen.getByText("0 not marked")).toBeInTheDocument();
@@ -225,7 +230,7 @@ describe("AttendanceRegisterPage", () => {
     fireEvent.change(document.getElementById("att-section-id")!, { target: { value: "section-1" } });
     expect(await screen.findByRole("cell", { name: "Absent" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Download for Excel" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Save attendance" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit attendance" })).not.toBeInTheDocument();
     access.current = null;
   });
 
@@ -233,7 +238,7 @@ describe("AttendanceRegisterPage", () => {
     access.current = { activeRoleCode: "SCHOOL_ADMIN", allowedActions: ["ATTENDANCE_VIEW"] };
     vi.mocked(api.get).mockResolvedValue({ data: [] } as never);
     render(<MemoryRouter><AttendanceRegisterPage /></MemoryRouter>);
-    expect(screen.getByRole("button", { name: "Save attendance" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit attendance" })).toBeInTheDocument();
     access.current = null;
   });
 });

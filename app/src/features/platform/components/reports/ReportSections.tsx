@@ -347,9 +347,9 @@ export function BillingReport({ report, invoices, invoicesError }: ReportSection
               <td>{inv.tenantId.slice(0, 12)}</td>
               <td>{inv.periodStart && inv.periodEnd ? `${inv.periodStart} to ${inv.periodEnd}` : "Annual"}</td>
               <td><strong className="reports-cell-main">{formatCurrency(Number(inv.totalAmount))}</strong></td>
-              <td>{inv.dueAt ? new Date(inv.dueAt).toLocaleDateString() : "Not set"}</td>
+              <td>{inv.dueAt ? formatDay(inv.dueAt) : "Not set"}</td>
               <td><StatusBadge value={inv.overdue ? "OVERDUE" : inv.status} /></td>
-              <td>{inv.paidAt ? new Date(inv.paidAt).toLocaleDateString() : "Pending"}</td>
+              <td>{inv.paidAt ? formatDay(inv.paidAt) : "Pending"}</td>
             </tr>
           ))}
         </DataTable>
@@ -426,7 +426,7 @@ export function SupportReport({ report, tickets, ticketsError }: ReportSectionPr
               <td><StatusBadge value={tk.priority || "Normal"} /></td>
               <td>{tk.category ? tk.category.replaceAll("_", " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase()) : "General"}</td>
               <td><StatusBadge value={tk.status || "Open"} /></td>
-              <td>{tk.createdAt ? new Date(tk.createdAt).toLocaleDateString() : "Not set"}</td>
+              <td>{tk.createdAt ? formatDay(tk.createdAt) : "Not set"}</td>
             </tr>
           ))}
         </DataTable>

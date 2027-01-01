@@ -22,6 +22,8 @@ import {
   type CreateReleasePayload,
 } from "../../api/platformOpsService";
 import { usePlatformAccess } from "../../platformAccess";
+import { useConfirm } from "../../../../hooks/useConfirm";
+import { formatDay, formatDateTime } from "../../../../utils/dateUtils";
 
 const EMPTY_DRAFT: CreateReleasePayload = {
   versionLabel: "",
@@ -73,6 +75,7 @@ export function ReleasesView() {
   const { can, role } = usePlatformAccess();
   const canManageRelease = can("RELEASE_MANAGE");
   const isProductOwner = role === "PRODUCT_OWNER";
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [releases, setReleases] = useState<ReleaseItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -156,6 +159,15 @@ export function ReleasesView() {
   };
 
   const handleTransition = async (releaseId: string, versionLabel: string, targetStatus: ReleaseItem["status"]) => {
+    const rollback = targetStatus === "ROLLED_BACK";
+    if (!(await confirm({
+      title: rollback ? `Roll back release ${versionLabel}?` : `Mark ${versionLabel} as passed in staging?`,
+      message: rollback
+        ? "This records the live release as rolled back."
+        : "Do this only after it has been tested in staging. It can then be deployed.",
+      confirmLabel: rollback ? "Roll back release" : "Mark as passed",
+      confirmTone: rollback ? "danger" : "primary",
+    }))) return;
     setActionError("");
     try {
       await platformOpsService.transitionRelease(releaseId, targetStatus);
@@ -200,7 +212,7 @@ export function ReleasesView() {
       setDeployBusy(true);
       try {
         await platformOpsService.scheduleRelease(deploying.releaseId, at.toISOString());
-        setMessage(`Release ${deploying.versionLabel} is planned for ${at.toLocaleString()}.`);
+        setMessage(`Release ${deploying.versionLabel} is planned for ${formatDateTime(at.toISOString())}.`);
         closeDeploy();
         void loadReleases();
       } catch (err: unknown) {
@@ -301,15 +313,16 @@ export function ReleasesView() {
         }
       />
 
-      {message && <Notice tone="success">{message}</Notice>}
-      {actionError && <Notice tone="danger">{actionError}</Notice>}
+      {confirmDialog}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
+      {actionError && <Notice tone="danger" onDismiss={() => setActionError("")}>{actionError}</Notice>}
       {loadError && <ErrorState message={loadError} action={<Button variant="secondary" onClick={() => void loadReleases()}>Retry</Button>} />}
 
       <div className="kpi-grid">
         <MetricCard
           label="Active Version"
           value={deployed?.versionLabel ?? "None"}
-          note={deployed?.deployedAt ? `Deployed ${new Date(deployed.deployedAt).toLocaleDateString()}` : "No live deployment"}
+          note={deployed?.deployedAt ? `Deployed ${formatDay(deployed.deployedAt)}` : "No live deployment"}
           mark="check-circle"
         />
         <MetricCard label="Total Releases" value={releases.length} note="Catalogue history" mark="book" />
@@ -343,14 +356,14 @@ export function ReleasesView() {
                     </span>
                   )}
                   <small className="app-cell-sub">
-                    Created {new Date(r.createdAt).toLocaleDateString()}
+                    Created {formatDay(r.createdAt)}
                   </small>
                 </td>
                 <td>
                   <code>{r.schemaVersion}</code>
                 </td>
-                <td style={{ maxWidth: "300px" }}>
-                  <p style={{ margin: 0, fontSize: "var(--fs-body-sm)", whiteSpace: "normal" }}>
+                <td>
+                  <p className="line-clamp-3" title={r.releaseNotes} style={{ margin: 0, maxWidth: "20rem", fontSize: "var(--fs-body-sm)", whiteSpace: "normal", overflowWrap: "anywhere" }}>
                     {r.releaseNotes}
                   </p>
                 </td>
@@ -358,7 +371,7 @@ export function ReleasesView() {
                   <StatusBadge value={r.status} />
                   {r.status === "STAGING_TESTED" && r.scheduledAt && (
                     <small className="app-cell-sub">
-                      Planned for {new Date(r.scheduledAt).toLocaleString()}
+                      Planned for {formatDateTime(r.scheduledAt)}
                     </small>
                   )}
                 </td>
@@ -538,7 +551,7 @@ export function ReleasesView() {
             />
             {deploying?.scheduledAt && (
               <p className="app-cell-sub" style={{ margin: 0 }}>
-                Currently planned for {new Date(deploying.scheduledAt).toLocaleString()}.
+                Currently planned for {formatDateTime(deploying.scheduledAt)}.
               </p>
             )}
             {deployMode === "schedule" && (

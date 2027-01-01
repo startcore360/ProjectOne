@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "../../../services/axios";
+import { clearInstitutionsCache } from "../../../hooks/useInstitutions";
 
 vi.mock("../../../store/hooks", () => ({
   useAppSelector: (selector: (state: unknown) => unknown) =>
@@ -109,5 +110,38 @@ describe("ApplicantPortalPage", () => {
         "Enter a valid email address.",
       );
     });
+  });
+
+  const answers = (seats: unknown[], applied = true) => (clearInstitutionsCache(),
+    vi.mocked(api.get).mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.endsWith("/applications/mine") && applied)
+        return { data: [{ id: "application-1", application_number: "ADM-2026-001", status: "SUBMITTED", verification_status: "VERIFIED", fee_status: "CONFIRMED", admission_fee_status: "PENDING" }] } as never;
+      if (path.endsWith("/seat-allotments")) return { data: seats } as never;
+      if (path.endsWith("/institutions"))
+        return { data: { items: [{ institutionId: "college-1", institutionName: "Blue College", institutionType: "COLLEGE", institutionCode: "BC" }] } } as never;
+      if (path.endsWith("/admissions/cycles"))
+        return { data: [{ id: "cycle-1", cycle_name: "Intake", status: "OPEN", start_date: "2027-01-01", end_date: "2027-02-01", application_fee: 500 }] } as never;
+      return { data: [] } as never;
+    }));
+
+  it("lists the open admissions by itself, with readable dates and fee", async () => {
+    answers([], false);
+    render(<ApplicantPortalPage />);
+    // One institution only, so it is chosen without asking.
+    const option = await screen.findByRole("option", { name: /Intake/ }, { timeout: 10000 });
+    expect(option).toHaveTextContent("Fee ₹500");
+    expect(option).not.toHaveTextContent("2027-02-01");
+  });
+
+  it("declines a seat only after the applicant confirms", async () => {
+    answers([{ id: "seat-1", status: "OFFERED", quota_code: "GENERAL" }]);
+    vi.mocked(api.post).mockResolvedValue({ data: {} } as never);
+    render(<ApplicantPortalPage />);
+    fireEvent.click(await screen.findByRole("button", { name: /Decline/ }));
+    expect(await screen.findByText("Decline this seat?")).toBeInTheDocument();
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, decline the seat" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
   });
 });

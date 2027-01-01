@@ -11,6 +11,7 @@ import { getApiErrorMessage } from "../../../../services/apiHelper";
 import { staffService, type StaffOnboardingChecklistItem } from "../../api/staffService";
 import { formatDay } from "../../lib/formatDate";
 import "../../institutionAdmin.css";
+import { humanizeCode } from "../../../../components/common/humanize";
 
 export function StaffOnboardingChecklistPanel({
   tenantId,
@@ -125,7 +126,7 @@ export function StaffOnboardingChecklistPanel({
                   <div>
                     <strong>{item.label}</strong>
                     <div className="ia-muted">
-                      {item.owner} · {item.displayStatus.replaceAll("_", " ").toLowerCase()}
+                      {humanizeCode(item.owner)} · {humanizeCode(item.displayStatus)}
                       {item.dueDate ? " · Due " + formatDay(item.dueDate) : ""}
                       {item.waivedReason ? " · Reason: " + item.waivedReason : ""}
                     </div>

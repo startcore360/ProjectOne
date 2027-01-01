@@ -1,0 +1,43 @@
+/* Printing a receipt prints the receipt alone: not the page behind it, the dialog title or its close button. */
+@media print {
+  body:has(.fee-receipt-sheet) * {
+    visibility: hidden;
+  }
+
+  body:has(.fee-receipt-sheet) .fee-receipt-sheet,
+  body:has(.fee-receipt-sheet) .fee-receipt-sheet * {
+    visibility: visible;
+  }
+
+  body:has(.fee-receipt-sheet) .fee-receipt-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  body:has(.app-modal .fee-receipt-sheet) > #root {
+    display: none;
+  }
+
+  .app-modal-backdrop:has(.fee-receipt-sheet) {
+    position: static;
+    display: block;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+
+  .app-modal:has(.fee-receipt-sheet) {
+    max-width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body:has(.app-modal .fee-receipt-sheet) .app-modal .fee-receipt-sheet {
+    position: static;
+  }
+}

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -372,5 +372,46 @@ describe("AppLayout search (CT-18)", () => {
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "publish results" } });
     // The report-card action shows only to a role that can publish.
     expect(screen.queryAllByRole("option", { name: /Publish report cards/ })).toHaveLength(has ? 1 : 0);
+  });
+});
+
+describe("AppLayout: personal and phone entries", () => {
+  const mobile = () => screen.getByRole("navigation", { name: "Mobile navigation" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    localStorage.setItem("edu360-sidebar-collapsed", "false");
+    mockSupportSession.isSupportSession = false;
+    mockSupportSession.session = null;
+    mockCanTenantAny.mockReturnValue(false);
+  });
+
+  it("gives staff My leave, and My requests only when they have no Approvals page", () => {
+    renderLayout({ ...UNIVERSITY_ADMIN, userType: "STAFF" as const });
+    expect(within(sidebar()).getByRole("link", { name: "My leave" })).toHaveAttribute("href", "/self-service?tab=leaves");
+    expect(within(sidebar()).getByRole("link", { name: "My requests" })).toHaveAttribute("href", "/my-requests?view=mine");
+    cleanup();
+    mockCanTenantAny.mockReturnValue(true);
+    renderLayout({ ...UNIVERSITY_ADMIN, userType: "STAFF" as const });
+    expect(within(sidebar()).queryByRole("link", { name: "My requests" })).not.toBeInTheDocument();
+  });
+
+  it("hides Medical exemption from a student who may not apply for leave", () => {
+    const student = { ...UNIVERSITY_ADMIN, userType: "STUDENT" as const, roleCode: "STUDENT_SCHOOL", roleName: "Student" };
+    renderLayout(student);
+    expect(within(sidebar()).queryByRole("link", { name: /Medical exemption/i })).not.toBeInTheDocument();
+    cleanup();
+    mockCanTenantAny.mockImplementation((actions: readonly string[]) => actions.includes("STUDENT_LEAVE_APPLY"));
+    renderLayout(student);
+    expect(within(sidebar()).getByRole("link", { name: /Medical exemption/i })).toBeInTheDocument();
+  });
+
+  it("fills the phone bar with four pages, the daily work first", () => {
+    mockCanTenantAny.mockImplementation((actions: readonly string[]) => actions.includes("PAYMENT_OFFLINE_RECORD"));
+    renderLayout({ ...UNIVERSITY_ADMIN, userType: "STAFF" as const });
+    const links = within(mobile()).getAllByRole("link");
+    expect(links).toHaveLength(4);
+    expect(links[1]).toHaveTextContent("Collect fees");
   });
 });

@@ -17,6 +17,7 @@ import { platformUserService, type PlatformUserItem } from "../../api/platformUs
 import { PLATFORM_PAGE_ACTIONS, usePlatformAccess } from "../../platformAccess";
 import { renderGreeting } from "../../../../utils/greeting";
 import { useFillerCards } from "./platformFillers";
+import { formatDateTime } from "../../../../utils/dateUtils";
 
 /**
  * Product Owner platform overview (E9-S1, D10 "Platform overview").
@@ -60,6 +61,15 @@ function useSource<T>(permitted: boolean, refreshKey: number, scope: string, fet
 
 const DAY_MS = 86_400_000;
 const STATE_ORDER = ["ACTIVE", "TRIAL", "SUSPENDED", "CREATED", "ARCHIVED", "DELETED"] as const;
+// Whole class names: the CSS build drops a rule whose class it cannot find written out in the source.
+const STATE_CLASS: Record<string, string> = {
+  ACTIVE: "po-state--active", TRIAL: "po-state--trial", SUSPENDED: "po-state--suspended",
+  CREATED: "po-state--created", ARCHIVED: "po-state--archived", DELETED: "po-state--deleted",
+};
+const PILL_CLASS = { neutral: "po-pill--neutral", warning: "po-pill--warning", danger: "po-pill--danger" };
+const DOT_CLASS = { ok: "po-timeline__dot--ok", warning: "po-timeline__dot--warning", danger: "po-timeline__dot--danger" };
+const CARD_CLASS = { checking: "po-status-card--checking", warning: "po-status-card--warning", danger: "po-status-card--danger", ok: "po-status-card--ok" };
+const ITEM_CLASS = { warning: "po-attention__item--warning", danger: "po-attention__item--danger" };
 const STATE_LABEL: Record<string, string> = {
   ACTIVE: "Active", TRIAL: "Trial", SUSPENDED: "Suspended", CREATED: "Setup not finished", ARCHIVED: "Archived", DELETED: "Deleted",
 };
@@ -342,10 +352,10 @@ export function ProductOwnerDashboard() {
             </div>
             {total > 0 ? <>
               <div className="po-stack" role="img" aria-label={segments.map((segment) => `${STATE_LABEL[segment.state]} ${segment.count}`).join(", ")}>
-                {segments.map((segment) => <span key={segment.state} className={`po-stack__seg po-state--${segment.state.toLowerCase()}`} style={{ flexGrow: segment.count }} />)}
+                {segments.map((segment) => <span key={segment.state} className={`po-stack__seg ${STATE_CLASS[segment.state]}`} style={{ flexGrow: segment.count }} />)}
               </div>
               <ul className="po-legend">
-                {segments.map((segment) => <li key={segment.state}><span className={`po-dot po-state--${segment.state.toLowerCase()}`} aria-hidden="true" />{STATE_LABEL[segment.state]} {segment.count}</li>)}
+                {segments.map((segment) => <li key={segment.state}><span className={`po-dot ${STATE_CLASS[segment.state]}`} aria-hidden="true" />{STATE_LABEL[segment.state]} {segment.count}</li>)}
               </ul>
             </> : <p className="kpi__context">No tenants yet</p>}
           </>;
@@ -439,7 +449,9 @@ export function ProductOwnerDashboard() {
   const roleLabel = role ? humanize(role).replace(/\b\w/g, (letter) => letter.toUpperCase()) : "Platform";
   const today = new Date(now).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" });
   const statusTone = attentionLoading && attention.length === 0 ? "checking"
-    : attention.length ? (attention.some((item) => item.severity === "danger") ? "danger" : "warning") : "ok";
+    : attention.length ? (attention.some((item) => item.severity === "danger") ? "danger" : "warning")
+    // Never say "all clear" when a check could not be read.
+    : attentionFailed ? "warning" : "ok";
 
   return (
     <div className="app-page po-dash">
@@ -465,24 +477,24 @@ export function ProductOwnerDashboard() {
       />
 
       {/* One status card: what needs this person, then one quiet line for what waits on others */}
-      <section className={`po-status-card po-status-card--${statusTone}`} aria-labelledby="po-attention-title">
+      <section className={`po-status-card ${CARD_CLASS[statusTone]}`} aria-labelledby="po-attention-title">
         <div className="po-status-card__head">
           <span className="po-status-card__icon" aria-hidden="true">
-            <Icon name={statusTone === "checking" ? "clock" : attention.length ? "alert" : "check-circle"} size={18} />
+            <Icon name={statusTone === "checking" ? "clock" : attention.length || attentionFailed ? "alert" : "check-circle"} size={18} />
           </span>
           <h2 id="po-attention-title">
             {statusTone === "checking"
               ? "Checking what needs you…"
               : attention.length
                 ? `${attention.length} ${attention.length === 1 ? "thing needs" : "things need"} your action`
-                : "All clear — nothing needs your action"}
+                : attentionFailed ? "We could not check everything" : "All clear — nothing needs your action"}
           </h2>
           {attentionFailed && <span className="po-status-card__note">Some checks could not load.</span>}
         </div>
         {attention.length > 0 && (
           <ul className="po-attention__list" aria-label="Needs your attention">
             {attention.map((item) => (
-              <li key={item.key} className={`po-attention__item po-attention__item--${item.severity}`}>
+              <li key={item.key} className={`po-attention__item ${ITEM_CLASS[item.severity]}`}>
                 <span className="po-attention__icon" aria-hidden="true"><Icon name={item.icon} size={16} /></span>
                 <span className="po-attention__copy">
                   <strong>{item.text}</strong>
@@ -556,7 +568,7 @@ export function ProductOwnerDashboard() {
                         <Link className="po-row__name" to="/platform/tenants"><strong>{row.tenant.tenantName}</strong></Link>
                         <small>{row.meta}</small>
                       </span>
-                      <span className={`po-pill po-pill--${row.tone}`}>{row.badge}</span>
+                      <span className={`po-pill ${PILL_CLASS[row.tone]}`}>{row.badge}</span>
                     </li>
                   ))}
                 </ul>
@@ -587,10 +599,10 @@ export function ProductOwnerDashboard() {
                     const tone = event.outcome === "SUCCESS" ? "ok" : event.outcome === "DENIED" ? "warning" : "danger";
                     return (
                       <li key={event.auditOutboxId} className="po-timeline__item">
-                        <span className={`po-timeline__dot po-timeline__dot--${tone}`} aria-hidden="true" />
+                        <span className={`po-timeline__dot ${DOT_CLASS[tone]}`} aria-hidden="true" />
                         <span className="po-timeline__body">
                           <strong>{what}</strong>
-                          <small>{actor} · <time dateTime={event.occurredAt} title={new Date(event.occurredAt).toLocaleString("en-IN")}>{relativeTime(event.occurredAt, now)}</time>{event.outcome !== "SUCCESS" ? ` · ${humanize(event.outcome).toLowerCase()}` : ""}</small>
+                          <small>{actor} · <time dateTime={event.occurredAt} title={formatDateTime(event.occurredAt)}>{relativeTime(event.occurredAt, now)}</time>{event.outcome !== "SUCCESS" ? ` · ${humanize(event.outcome).toLowerCase()}` : ""}</small>
                         </span>
                       </li>
                     );

@@ -69,7 +69,7 @@ describe("DataProtectionOfficerDashboard", () => {
       data: [{ exportRequestId: "exp-1", tenantName: "Oakridge High", status: "REQUESTED", createdAt: "2026-11-20T10:00:00Z" }],
     } as never);
     service.listDeletions.mockResolvedValue({
-      data: [{ deletionRequestId: "del-1", tenantName: "St. Jude School", status: "REQUESTED", createdAt: "2026-11-20T11:00:00Z" }],
+      data: [{ deletionRequestId: "del-1", tenantName: "St. Jude School", status: "PENDING_DPO", createdAt: "2026-11-20T11:00:00Z" }],
     } as never);
     service.listRetentionChanges.mockResolvedValue({
       data: [],

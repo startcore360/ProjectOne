@@ -93,6 +93,10 @@ describe("CollectFeesPage", () => {
     await user.click(checkboxes[0]);
 
     await user.click(screen.getByRole("button", { name: "Record payment" }));
+    // Nothing is sent until the amount and the student are confirmed.
+    expect(mocks.post).not.toHaveBeenCalled();
+    expect(screen.getByText(/payment from Asha Rao/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Yes, record it" }));
 
     await waitFor(() =>
       expect(mocks.post).toHaveBeenCalledWith(
@@ -108,6 +112,25 @@ describe("CollectFeesPage", () => {
     );
     expect(await screen.findByText("Payment recorded")).toBeInTheDocument();
     expect(screen.getByText("RC-2026-0001")).toBeInTheDocument();
+  });
+
+  it("sends nothing when the confirm step is cancelled, and reopens an old receipt", async () => {
+    mocks.get.mockImplementation((url: string) => {
+      if (url.includes("/receipt")) return Promise.resolve({ data: receipt });
+      if (url.includes("/ledger"))
+        return Promise.resolve({ data: { entries: [{ entryType: "PAYMENT", paymentId: "pay-9", amount: 1000, postingDate: "2026-07-01" }] } });
+      return Promise.resolve({ data: invoices });
+    });
+    const user = userEvent.setup();
+    render(<MemoryRouter><CollectFeesPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.click((await screen.findAllByRole("checkbox"))[0]);
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(mocks.post).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "View receipt" }));
+    expect(await screen.findByText("RC-2026-0001")).toBeInTheDocument();
+    expect(mocks.get).toHaveBeenCalledWith("/tenants/tenant-1/payments/pay-9/receipt");
   });
 
   it("requires cheque details before a cheque payment can be recorded", async () => {

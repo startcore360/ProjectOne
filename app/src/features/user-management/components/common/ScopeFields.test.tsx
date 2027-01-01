@@ -38,7 +38,7 @@ describe("ScopeFields", () => {
     const onChange = vi.fn();
     render(<ScopeFields tenantId={tenantId} scope={scope} onChange={onChange} idPrefix="role-editor" />);
 
-    const select = screen.getByRole("combobox", { name: "Acting scope" });
+    const select = screen.getByRole("combobox", { name: "Show users of" });
     expect(select).toHaveAttribute("id", "role-editor-scope-type");
     expect(select).toHaveValue("TENANT");
 

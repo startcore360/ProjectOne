@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import api from "../../../services/axios";
 import {
@@ -14,6 +14,7 @@ import {
   SelectField,
   StatusBadge,
   TextField,
+  useConfirm,
 } from "../../../design-system/components";
 import { TENANT_ROUTE_ACTIONS } from "../../../routes/tenantRouteActions";
 import { useAppSelector } from "../../../store/hooks";
@@ -22,6 +23,7 @@ import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { formatDay } from "../../../utils/dateUtils";
+import PaymentHistory from "../components/PaymentHistory";
 import PrintableFeeReceipt, { type FeeReceiptDetails } from "../components/PrintableFeeReceipt";
 
 type Invoice = {
@@ -63,7 +65,9 @@ export default function CollectFeesPage() {
   const institutionId = chosenInstitutionId || activeInstitutionId;
   const { institutions } = useInstitutions(tenantId, { enabled: !activeInstitutionId });
 
-  const [search, setSearch] = useState("");
+  // A "Collect fee" link on a student record arrives with that student's code.
+  const [linkedStudent] = useState(() => new URLSearchParams(window.location.search).get("student") ?? "");
+  const [search, setSearch] = useState(linkedStudent);
   const [rows, setRows] = useState<Invoice[]>([]);
   const [loading, setLoading] = useState(false);
   const [searched, setSearched] = useState(false);
@@ -81,8 +85,8 @@ export default function CollectFeesPage() {
   const [receipt, setReceipt] = useState<FeeReceiptDetails | null>(null);
 
   const search_ = useCallback(
-    async (event: FormEvent) => {
-      event.preventDefault();
+    async (event?: FormEvent) => {
+      event?.preventDefault();
       if (!tenantId || !institutionId) return;
       setLoading(true);
       setLoadError("");
@@ -94,6 +98,9 @@ export default function CollectFeesPage() {
         });
         setRows(response.data);
         setSearched(true);
+        // Only one student matched: there is nothing to choose.
+        const found = new Set(response.data.map((row) => row.studentFeeAccountId));
+        if (found.size === 1) setAccountId(response.data[0].studentFeeAccountId);
       } catch (cause) {
         setRows([]);
         setLoadError(getApiErrorMessage(cause));
@@ -103,6 +110,13 @@ export default function CollectFeesPage() {
     },
     [tenantId, institutionId, search],
   );
+
+  const linkedSearchRef = useRef(false);
+  useEffect(() => {
+    if (!linkedStudent || !institutionId || linkedSearchRef.current) return;
+    linkedSearchRef.current = true;
+    void search_();
+  }, [linkedStudent, institutionId, search_]);
 
   // The students in the result, each shown once, so the accountant can pick whose fee to collect.
   const students = useMemo(() => {
@@ -131,25 +145,48 @@ export default function CollectFeesPage() {
 
   const chequeReady = method !== "CHEQUE" || (chequeNumber.trim() && chequeDate && chequeBank.trim());
   const canRecord = Boolean(selectedRows.length) && total > 0 && chequeReady && !busy;
+  const blocker = !selectedRows.length ? "Tick at least one instalment first." : !chequeReady ? "Fill in the cheque number, date and bank." : "";
+
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const recordingRef = useRef(false);
+  // The same payment tried again keeps the same key, so the server never records it twice.
+  const attemptRef = useRef<{ fingerprint: string; requestKey: string } | null>(null);
+  const [payments, setPayments] = useState(0);
 
   async function record() {
-    if (!canRecord) return;
+    if (!canRecord || recordingRef.current) return;
+    const student = students.find((item) => item.accountId === accountId)?.label ?? "this student";
+    const sure = await confirm({
+      title: `Record ${money(total)} received?`,
+      message: `${method === "CHEQUE" ? "Cheque" : "Cash"} payment from ${student} for ${selectedRows.length} instalment${selectedRows.length === 1 ? "" : "s"}. A recorded payment cannot be edited.`,
+      confirmLabel: "Yes, record it",
+      confirmTone: "primary",
+    });
+    if (!sure || recordingRef.current) return;
+    recordingRef.current = true;
     setBusy(true);
     setPayError("");
+    let recorded = false;
     try {
       const body: Record<string, unknown> = {
         studentFeeAccountId: accountId,
         installmentIds: selectedRows.map((row) => row.invoiceId),
         amount: total,
         method,
-        requestKey: crypto.randomUUID(),
       };
       if (method === "CHEQUE") {
         body.chequeNumber = chequeNumber.trim();
         body.chequeDate = chequeDate;
         body.chequeBank = chequeBank.trim();
       }
+      const fingerprint = JSON.stringify(body);
+      if (attemptRef.current?.fingerprint !== fingerprint) attemptRef.current = { fingerprint, requestKey: crypto.randomUUID() };
+      body.requestKey = attemptRef.current.requestKey;
       const { data } = await api.post<{ paymentId: string }>(`/tenants/${tenantId}/payments/offline`, body);
+      recorded = true;
+      attemptRef.current = null;
+      setSelected({});
+      setPayments((n) => n + 1);
       const receiptResponse = await api.get<FeeReceiptDetails>(
         `/tenants/${tenantId}/payments/${data.paymentId}/receipt`,
       );
@@ -164,8 +201,11 @@ export default function CollectFeesPage() {
       setChequeDate("");
       setChequeBank("");
     } catch (cause) {
-      setPayError(getApiErrorMessage(cause));
+      setPayError(recorded
+        ? "The payment was recorded. Do not record it again. Press Search, then open its receipt under Payments made."
+        : getApiErrorMessage(cause));
     } finally {
+      recordingRef.current = false;
       setBusy(false);
     }
   }
@@ -314,10 +354,14 @@ export default function CollectFeesPage() {
               <Button onClick={() => void record()} busy={busy} disabled={!canRecord}>
                 Record payment
               </Button>
+              {blocker && <p className="eds-field__hint">{blocker}</p>}
             </div>
           </div>
         </Panel>
       )}
+
+      {accountId && <PaymentHistory tenantId={tenantId} accountId={accountId} version={payments} />}
+      {confirmDialog}
 
       {receipt && (
         <Modal
@@ -332,9 +376,6 @@ export default function CollectFeesPage() {
           <div className="app-form">
             <PrintableFeeReceipt receipt={receipt} />
             <footer className="app-modal__footer">
-              <Button variant="secondary" onClick={() => window.print()}>
-                Print receipt
-              </Button>
               <Button onClick={() => setReceipt(null)}>Done</Button>
             </footer>
           </div>

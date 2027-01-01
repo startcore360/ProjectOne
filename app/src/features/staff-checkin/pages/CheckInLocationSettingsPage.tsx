@@ -277,18 +277,6 @@ export default function CheckInLocationSettingsPage() {
             Check-in is not set up for this institution yet. Staff cannot check in until you save a location.
           </Notice>
         )}
-        {success && <Notice tone="success" inline>{success}</Notice>}
-        {problem && (
-          <Notice tone={conflict ? "warning" : "danger"} inline>
-            <strong>{conflict ? "These settings changed while you were editing." : "Settings were not saved."}</strong>{" "}
-            {conflict ? problem.hint : <>{problem.message}{problem.hint && <> {problem.hint}</>}</>}
-            {conflict && (
-              <div className="checkin-actions">
-                <Button variant="secondary" size="sm" onClick={() => void load()}>Reload settings</Button>
-              </div>
-            )}
-          </Notice>
-        )}
         <section className="checkin-section" aria-labelledby="checkin-where">
           <h3 id="checkin-where" className="checkin-section__title">1. Where is the campus?</h3>
           <p className="checkin-muted">Search for the school, or click the map to drop the pin. Drag the pin to adjust it. The circle is the area staff can check in from.</p>
@@ -385,6 +373,18 @@ export default function CheckInLocationSettingsPage() {
           onChange={(e) => update("approverForPrincipalRole", e.target.value)}
         />
         </section>
+        {success && <Notice tone="success" inline>{success}</Notice>}
+        {problem && (
+          <Notice tone={conflict ? "warning" : "danger"} inline>
+            <strong>{conflict ? "These settings changed while you were editing." : "Settings were not saved."}</strong>{" "}
+            {conflict ? problem.hint : <>{problem.message}{problem.hint && <> {problem.hint}</>}</>}
+            {conflict && (
+              <div className="checkin-actions">
+                <Button variant="secondary" size="sm" onClick={() => void load()}>Reload settings</Button>
+              </div>
+            )}
+          </Notice>
+        )}
         <div className="checkin-actions">
           <Button type="submit" busy={saving} disabled={conflict}>{saving ? "Saving…" : "Save settings"}</Button>
           {saved && (

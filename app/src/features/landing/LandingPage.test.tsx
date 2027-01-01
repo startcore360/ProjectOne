@@ -113,8 +113,13 @@ describe("LandingPage", () => {
     );
 
     const carousel = await screen.findByRole("region", { name: "Community stories" });
+    // A plain press must not capture the mouse, or the click never reaches the video's play button.
+    const capture = vi.fn();
+    (carousel as HTMLElement).setPointerCapture = capture;
     fireEvent.pointerDown(carousel, { pointerId: 1, pointerType: "mouse", button: 0, clientX: 240 });
+    expect(capture).not.toHaveBeenCalled();
     fireEvent.pointerMove(carousel, { pointerId: 1, pointerType: "mouse", buttons: 1, clientX: 160 });
+    expect(capture).toHaveBeenCalledWith(1);
 
     expect(carousel.scrollLeft).toBe(80);
     expect(screen.getByRole("button", { name: "Resume feedback carousel" })).toBeInTheDocument();

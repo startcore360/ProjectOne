@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
-import { Form, Button, DataTable, ErrorState, Notice, Panel, TextField, humanizeStatus } from "../../../design-system/components";
+import { Form, Button, DataTable, ErrorState, Notice, Panel, TextField, StatusBadge } from "../../../design-system/components";
 import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
@@ -92,7 +92,7 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
                 <td>{money(row.netDue)}</td>
                 <td>{money(row.paidAmount)}</td>
                 <td><strong>{money(row.outstandingAmount)}</strong></td>
-                <td>{humanizeStatus(row.status)}</td>
+                <td><StatusBadge value={row.status} /></td>
               </tr>
             ))}
           </DataTable>

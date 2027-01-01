@@ -28,11 +28,13 @@ export function CreatedCredentialsModal({
   onClose,
   title = "User created successfully",
   kicker = "Sign-in details",
-  description = "Share this temporary password securely with the user. It will only be shown once.",
+  description = "Share this temporary password securely with the user.",
   summary,
 }: CreatedCredentialsModalProps) {
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
+  // The password is shown once, so X, Escape or a click outside asks first.
+  const [askClose, setAskClose] = useState(false);
   const resetTimer = useRef<number | null>(null);
 
   useEffect(() => () => { if (resetTimer.current !== null) window.clearTimeout(resetTimer.current); }, []);
@@ -51,25 +53,43 @@ export function CreatedCredentialsModal({
     });
   };
 
+  const close = () => {
+    setAskClose(false);
+    onClose();
+  };
+
   const shareText = `Your EDU360 login credentials:\nAccount: ${user.displayName}${user.email ? ` (${user.email})` : ""}\nTemporary Password: ${user.temporaryPassword ?? ""}\n\nPlease sign in and choose a new password.`;
 
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={user.temporaryPassword ? () => setAskClose(true) : close}
       kicker={kicker}
       title={title}
       titleId="created-cred-title"
       description={description}
       size="sm"
-      footer={<Button type="button" variant="primary" onClick={onClose}>I've copied it, close</Button>}
+      footer={<Button type="button" variant="primary" onClick={close}>I've copied it, close</Button>}
     >
       <div className="app-stack--sm">
+        {askClose && (
+          <Notice tone="warning" inline title="Have you copied this password?">
+            It cannot be shown again after you close.
+            <span className="app-inline-actions">
+              <Button type="button" variant="secondary" size="sm" onClick={() => setAskClose(false)}>
+                Keep this open
+              </Button>
+              <Button type="button" variant="danger" size="sm" onClick={close}>
+                Close anyway
+              </Button>
+            </span>
+          </Notice>
+        )}
         <p className="um-meta">
           {summary ?? (user.identifier ? (
             <>Student profile <strong>{user.displayName}</strong> has been created.</>
           ) : (
-            <>User <strong>{user.displayName}</strong>{user.email ? ` (${user.email})` : ""} has been provisioned.</>
+            <>User <strong>{user.displayName}</strong>{user.email ? ` (${user.email})` : ""} can now sign in.</>
           ))}
         </p>
         {user.identifier && (
@@ -106,7 +126,7 @@ export function CreatedCredentialsModal({
             </div>
             {copyFailed && <p className="um-credential__hint" role="status">We could not copy it for you. Select the password and copy it yourself.</p>}
             <p className="um-credential__hint">
-              This password will not be shown again. Share it only with the user. They will choose a new password when they first sign in.
+              You can see it again on their record until they first sign in. Share it only with the user. They then choose a new password.
             </p>
           </div>
         )}

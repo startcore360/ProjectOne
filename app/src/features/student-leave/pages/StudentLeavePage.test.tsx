@@ -115,7 +115,7 @@ describe("StudentLeavePage", () => {
     expect(await screen.findByText("With the mentor")).toBeInTheDocument();
     expect(screen.getByText("Get well soon")).toBeInTheDocument();
     expect(screen.getAllByText("2 Mar 2099 to 3 Mar 2099")).toHaveLength(2);
-    const cancels = screen.getAllByRole("button", { name: "Cancel" });
+    const cancels = screen.getAllByRole("button", { name: "Cancel request" });
     expect(cancels).toHaveLength(1);
     fireEvent.click(cancels[0]);
     const dialog = screen.getByRole("dialog");

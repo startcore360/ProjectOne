@@ -12,6 +12,9 @@ import { Form, PageHeader, ErrorState,
   TextAreaField,
   toast,
 } from "../../../../design-system/components";
+import { useConfirm } from "../../../../hooks/useConfirm";
+import { formatDay, formatDateTime } from "../../../../utils/dateUtils";
+import { useTenantNames } from "../common/useTenantNames";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   platformOpsService,
@@ -35,16 +38,16 @@ function friendlyError(err: unknown, fallback: string): string {
 
 function historyEntries(ticket: SupportTicketItem, comments: SupportTicketCommentItem[]) {
   const rows: { key: string; at: number; text: string }[] = [
-    { key: "raised", at: new Date(ticket.createdAt).getTime(), text: `Raised on ${new Date(ticket.createdAt).toLocaleString()}` },
+    { key: "raised", at: new Date(ticket.createdAt).getTime(), text: `Raised on ${formatDateTime(ticket.createdAt)}` },
   ];
   if (ticket.escalatedAt) {
-    rows.push({ key: "escalated", at: new Date(ticket.escalatedAt).getTime(), text: `Escalated on ${new Date(ticket.escalatedAt).toLocaleString()}` });
+    rows.push({ key: "escalated", at: new Date(ticket.escalatedAt).getTime(), text: `Escalated on ${formatDateTime(ticket.escalatedAt)}` });
   }
   for (const c of comments) {
     rows.push({
       key: c.supportTicketCommentId,
       at: new Date(c.createdAt).getTime(),
-      text: `${c.authorName} replied on ${new Date(c.createdAt).toLocaleString()}: ${c.body}`,
+      text: `${c.authorName} replied on ${formatDateTime(c.createdAt)}: ${c.body}`,
     });
   }
   if (ticket.resolutionNote) {
@@ -55,7 +58,7 @@ function historyEntries(ticket: SupportTicketItem, comments: SupportTicketCommen
     });
   }
   if (ticket.closedAt) {
-    rows.push({ key: "closed", at: new Date(ticket.closedAt).getTime(), text: `Closed on ${new Date(ticket.closedAt).toLocaleString()}` });
+    rows.push({ key: "closed", at: new Date(ticket.closedAt).getTime(), text: `Closed on ${formatDateTime(ticket.closedAt)}` });
   }
   return rows.sort((a, b) => a.at - b.at);
 }
@@ -64,6 +67,8 @@ export function TicketsView() {
   const { can } = usePlatformAccess();
   const canManageTickets = can("SUPPORT_TICKET_MANAGE");
   const canUseSupportSession = can("SUPPORT_ACCESS_USE");
+  const tenantName = useTenantNames();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [tickets, setTickets] = useState<SupportTicketItem[]>([]);
   const [grants, setGrants] = useState<SupportAccessGrantItem[]>([]);
@@ -159,6 +164,15 @@ export function TicketsView() {
   const [escalateError, setEscalateError] = useState("");
 
 
+  useEffect(() => {
+    if (!canManageTickets || typeof platformOpsService.listSupportAssignees !== "function") return;
+    let active = true;
+    void Promise.resolve(platformOpsService.listSupportAssignees())
+      .then((rows) => { if (active && Array.isArray(rows)) setAssignees(rows); })
+      .catch(() => { /* the Assign window loads the list again and shows the problem there */ });
+    return () => { active = false; };
+  }, [canManageTickets]);
+
   const loadData = useCallback(async () => {
     setLoading(true);
     setLoadError("");
@@ -233,7 +247,7 @@ export function TicketsView() {
         priority: triagePriority,
         category: triageCategory,
       });
-      const msg = `Ticket ${triagingTicket.ticketNumber} triaged as ${triageCategory} / ${triagePriority}.`;
+      const msg = `Ticket ${triagingTicket.ticketNumber} sorted as ${triageCategory.toLowerCase()}, ${triagePriority.toLowerCase()} priority.`;
       toast.success("Ticket triaged", msg);
       setTriagingTicket(null);
       void loadData();
@@ -270,10 +284,11 @@ export function TicketsView() {
     setSubmittingAssign(true);
     setAssignError("");
     try {
-      await platformOpsService.updateSupportTicket(assigningTicket.supportTicketId, {
-        status: "ASSIGNED",
-        assignedTo: assigneeId,
-      });
+      // Changing who has it must not move an escalated ticket back to Assigned.
+      await platformOpsService.updateSupportTicket(assigningTicket.supportTicketId,
+        assigningTicket.status === "ASSIGNED" || assigningTicket.status === "ESCALATED"
+          ? { assignedTo: assigneeId }
+          : { status: "ASSIGNED", assignedTo: assigneeId });
       toast.success("Ticket assigned", `Ticket ${assigningTicket.ticketNumber} was assigned.`);
       setAssigningTicket(null);
       void loadData();
@@ -299,6 +314,11 @@ export function TicketsView() {
   const handleEndGrant = async (ticketId: string) => {
     const grant = grants.find((g) => g.ticketId === ticketId);
     if (!grant) return;
+    if (!(await confirm({
+      title: "End support access?",
+      message: "You will not be able to open this institution for this ticket until it grants access again.",
+      confirmLabel: "End access",
+    }))) return;
     try {
       await platformOpsService.withdrawSupportGrant(grant.supportAccessGrantId);
       toast.success("Support access ended", "The tenant can grant access again if more help is needed.");
@@ -326,7 +346,7 @@ export function TicketsView() {
         status: resolveTargetStatus,
         resolutionNote: note,
       });
-      const msg = `Ticket ${resolvingTicket.ticketNumber} marked as ${resolveTargetStatus}.`;
+      const msg = `Ticket ${resolvingTicket.ticketNumber} ${resolveTargetStatus === "CLOSED" ? "closed" : "resolved"}.`;
       toast.success("Ticket updated", msg);
       setResolvingTicket(null);
       void loadData();
@@ -354,7 +374,7 @@ export function TicketsView() {
     setEscalateError("");
     try {
       await platformOpsService.escalateSupportTicket(escalatingTicket.supportTicketId, { to: escalationTarget, note });
-      const msg = `Ticket ${escalatingTicket.ticketNumber} escalated to ${escalationTarget.replace("_", " ")}.`;
+      const msg = `Ticket ${escalatingTicket.ticketNumber} escalated to ${escalationTarget === "ENGINEERING" ? "Engineering" : "the Release Manager"}.`;
       toast.success("Ticket escalated", msg);
       setEscalatingTicket(null);
       setEscalationNote("");
@@ -442,7 +462,12 @@ export function TicketsView() {
         Assign
       </Button>
     )}
-    {t.status === "CLOSED" && canManageTickets && (
+    {(t.status === "ASSIGNED" || t.status === "ESCALATED") && canManageTickets && (
+      <Button size="sm" variant="secondary" onClick={() => handleOpenAssign(t)}>
+        Reassign
+      </Button>
+    )}
+    {(t.status === "CLOSED" || t.status === "RESOLVED") && canManageTickets && (
       <Button size="sm" variant="secondary" onClick={() => void handleReopen(t)}>
         Reopen
       </Button>
@@ -473,11 +498,12 @@ export function TicketsView() {
     <>
       <Panel title="Ticket" description="Who raised it and where it stands." action={<StatusBadge value={detailTicket.status} />}>
         <dl className="app-definition-grid app-form">
+          <div><dt>Institution</dt><dd>{tenantName(detailTicket.tenantId)}</dd></div>
           <div><dt>Priority</dt><dd>{detailTicket.priority}</dd></div>
           <div><dt>Category</dt><dd>{detailTicket.category || "Not triaged"}</dd></div>
           <div><dt>Raised by</dt><dd>{detailTicket.raisedByName}</dd></div>
           <div><dt>Assigned to</dt><dd>{detailTicket.assignedTo ? assignees.find((a) => a.platformUserId === detailTicket.assignedTo)?.fullName ?? "Assigned" : "Nobody yet"}</dd></div>
-          <div><dt>Raised on</dt><dd>{new Date(detailTicket.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</dd></div>
+          <div><dt>Raised on</dt><dd>{formatDay(detailTicket.createdAt)}</dd></div>
           {detailTicket.resolutionNote && <div><dt>Resolution</dt><dd>{detailTicket.resolutionNote}</dd></div>}
         </dl>
       </Panel>
@@ -528,12 +554,13 @@ export function TicketsView() {
         />
       )}
 
-      {ticketId ? (detailTicket ? detailBody : <Notice tone="info">{loading ? "Loading the ticket…" : "This ticket was not found. Go back to the list."}</Notice>) : (
+      {confirmDialog}
+      {ticketId ? (detailTicket ? detailBody : loadError ? null : <Notice tone="info">{loading ? "Loading the ticket…" : "This ticket was not found. Go back to the list."}</Notice>) : (
       <>
       <div className="kpi-grid">
         <MetricCard label="Total Tickets" value={loadError ? "—" : tickets.length} note={loadError ? "Unavailable" : "Across all schools"} mark="book" />
         <MetricCard label="Open Tickets" value={loadError ? "—" : openTickets} note={loadError ? "Unavailable" : "Awaiting resolution"} mark="alert" />
-        <MetricCard label="Resolved Tickets" value={loadError ? "—" : resolvedTickets} note={loadError ? "Unavailable" : `Resolved on time · ${closedTickets} closed`} mark="check-circle" />
+        <MetricCard label="Resolved Tickets" value={loadError ? "—" : resolvedTickets} note={loadError ? "Unavailable" : `Not yet closed · ${closedTickets} closed`} mark="check-circle" />
         <MetricCard label="Active Grants" value={grantsError ? "—" : grants.length} note={grantsError ? "Verification unavailable" : "Tenant approved sessions"} mark="shield" />
       </div>
 
@@ -565,18 +592,6 @@ export function TicketsView() {
             onChange={(val) => setQuery(val)}
             placeholder="Search ticket #, subject, or requester..."
           />
-          <label className="app-select-label" style={{ display: "none" }}>
-            Status{" "}
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-              <option value="All">All</option>
-              <option value="NEW">New</option>
-              <option value="TRIAGED">Triaged</option>
-              <option value="ASSIGNED">Assigned</option>
-              <option value="ESCALATED">Escalated</option>
-              <option value="RESOLVED">Resolved</option>
-              <option value="CLOSED">Closed</option>
-            </select>
-          </label>
           <label className="app-select-label">
             Category{" "}
             <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
@@ -607,14 +622,15 @@ export function TicketsView() {
                   <td>
                     <strong>{t.ticketNumber}</strong>
                     <small className="app-cell-sub">
-                      {new Date(t.createdAt).toLocaleDateString()}
+                      {formatDay(t.createdAt)}
                     </small>
                   </td>
-                  <td style={{ maxWidth: "260px" }}>
+                  <td style={{ maxWidth: "16rem", overflowWrap: "anywhere" }}>
                     <button
                       type="button"
                       onClick={() => navigate(`/platform/tickets/${t.supportTicketId}`)}
                       aria-label={`Open ticket ${t.ticketNumber}: ${t.subject}`}
+                      className="line-clamp-2"
                       style={{
                         background: "none",
                         border: 0,
@@ -622,26 +638,27 @@ export function TicketsView() {
                         cursor: "pointer",
                         font: "inherit",
                         fontWeight: "bold",
-                        color: "var(--color-text-link, var(--color-brand-primary))",
+                        color: "var(--color-text-brand)",
+                        textDecoration: "underline",
                         textAlign: "left",
                       }}
                     >
                       {t.subject}
                     </button>
-                    <small className="app-cell-sub">{t.description}</small>
+                    <small className="app-cell-sub line-clamp-2">{t.description}</small>
                     <small className="app-cell-sub">Category: {t.category || "Not triaged"}</small>
                     {t.resolutionNote && (
-                      <p style={{ margin: "var(--space-1) 0 0", color: "var(--color-status-success-fg)", fontSize: "12px" }}>
+                      <p className="line-clamp-2" style={{ margin: "var(--space-1) 0 0", color: "var(--color-status-success-fg)", fontSize: "var(--fs-caption)" }}>
                         Resolution: {t.resolutionNote}
                       </p>
                     )}
                   </td>
                   <td>
                     {t.raisedByName}
-                    <small className="app-cell-sub">Tenant: {t.tenantId.substring(0, 8)}...</small>
+                    <small className="app-cell-sub">{tenantName(t.tenantId)}</small>
                   </td>
                   <td>
-                    <span style={{ fontWeight: "bold", color: t.priority === "HIGH" ? "var(--color-status-danger-fg)" : "inherit" }}>
+                    <span style={{ fontWeight: "bold", color: t.priority === "HIGH" || t.priority === "CRITICAL" ? "var(--color-status-danger-fg)" : "inherit" }}>
                       {t.priority}
                     </span>
                   </td>
@@ -650,11 +667,11 @@ export function TicketsView() {
                   </td>
                   <td>
                     {hasGrant ? (
-                      <span style={{ color: "var(--color-status-success-fg)", fontWeight: "bold", fontSize: "12px" }}>
+                      <span style={{ color: "var(--color-status-success-fg)", fontWeight: "bold", fontSize: "var(--fs-caption)" }}>
                         ✓ GRANTED
                       </span>
                     ) : (
-                      <span style={{ color: "var(--color-text-muted)", fontSize: "12px" }}>Not granted</span>
+                      <span style={{ color: "var(--color-text-muted)", fontSize: "var(--fs-caption)" }}>Not granted</span>
                     )}
                   </td>
                   <td>

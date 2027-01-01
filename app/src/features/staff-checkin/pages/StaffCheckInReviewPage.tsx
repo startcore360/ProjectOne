@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
 import {
-  Badge,
   Button,
   EmptyState,
   ErrorState,
@@ -14,6 +13,7 @@ import {
   TextAreaField,
 } from "../../../design-system/components";
 import { getPermissionDenialDetails, type PermissionDenialDetails } from "../../../services/apiHelper";
+import { useConfirm } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import {
   CHECKIN_LIMITS,
@@ -32,6 +32,7 @@ import {
   type ServerProblem,
 } from "../lib/checkInPresentation";
 import { LoadingBlock } from "../components/LoadingBlock";
+import { CheckInStatusBadge } from "../components/CheckInStatusBadge";
 import "../StaffCheckIn.css";
 
 type Decision = "APPROVED" | "REJECTED";
@@ -45,11 +46,6 @@ function staffLabel(item: StaffNamed): string {
 
 function staffSubtitle(item: { staffCode: string | null; designation: string | null; departmentName: string | null }): string {
   return [item.staffCode, item.designation, item.departmentName].filter((part) => part && part.trim()).join(" · ");
-}
-
-function StatusBadge({ status }: { status: string }) {
-  const view = statusPresentation(status);
-  return <Badge tone={view.tone}>{view.label}</Badge>;
 }
 
 const REVIEW_STATUS_NOTE: Record<string, string> = {
@@ -123,7 +119,7 @@ function CheckInFacts({ item }: { item: CheckInInboxItem | CheckInReviewedItem }
       {coordinates !== null && <div><dt>GPS position</dt><dd>{coordinates}</dd></div>}
       <div><dt>Distance from campus point</dt><dd>{formatMeters(item.distanceFromInstitutionM)}</dd></div>
       <div><dt>Location accuracy</dt><dd>± {formatMeters(item.gpsAccuracyMeters)}</dd></div>
-      <div><dt>Live-camera check score (0–1)</dt><dd>{formatScore(item.livenessConfidence)}</dd></div>
+      <div><dt>Live photo score (0 to 1)</dt><dd>{formatScore(item.livenessConfidence)}</dd></div>
     </dl>
   );
 }
@@ -149,6 +145,7 @@ export default function StaffCheckInReviewPage() {
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedReviewedId, setSelectedReviewedId] = useState("");
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const load = useCallback(async () => {
     if (!tenantId) {
@@ -247,6 +244,13 @@ export default function StaffCheckInReviewPage() {
       setRemarkError(`Keep the reason to ${CHECKIN_LIMITS.maxRemarkLength} characters or fewer.`);
       return;
     }
+    // Approval is final, so it is asked once more. Rejecting already needs a typed reason.
+    if (decision === "APPROVED" && !(await confirm({
+      title: "Approve this check-in?",
+      message: `${staffLabel(selected)}, ${formatDateTime(selected.capturedAt)}. This decision is final.`,
+      confirmLabel: "Approve check-in",
+      confirmTone: "primary",
+    }))) return;
     setBusy(decision);
     setProblem(null);
     setFeedback("");
@@ -293,7 +297,7 @@ export default function StaffCheckInReviewPage() {
             >
               <span className="app-approval-item__top">
                 <strong>{staffLabel(item)}</strong>
-                <StatusBadge status={item.status} />
+                <CheckInStatusBadge status={item.status} />
               </span>
               <span className="app-approval-item__meta">
                 Checked in {formatDateTime(item.capturedAt)} · {item.status === "REJECTED" ? "Rejected" : "Approved"} {formatDateTime(item.reviewedAt)}
@@ -336,7 +340,7 @@ export default function StaffCheckInReviewPage() {
           >
             <span className="app-approval-item__top">
               <strong>{staffLabel(item)}</strong>
-              <StatusBadge status={item.status} />
+              <CheckInStatusBadge status={item.status} />
             </span>
             {staffSubtitle(item) && <span className="app-approval-item__meta">{staffSubtitle(item)}</span>}
             <span className="app-approval-item__meta">Checked in {formatDateTime(item.capturedAt)}</span>
@@ -355,7 +359,7 @@ export default function StaffCheckInReviewPage() {
       <div className="checkin-stack">
         <div className="checkin-status-card__top">
           <h3>{staffLabel(selected)}</h3>
-          <StatusBadge status={selected.status} />
+          <CheckInStatusBadge status={selected.status} />
         </div>
         {REVIEW_STATUS_NOTE[selected.status] && <p className="checkin-muted">{REVIEW_STATUS_NOTE[selected.status]}</p>}
         <SelfiePreview key={selected.staffAttendanceCheckinId} tenantId={tenantId} fileId={selected.photoFileId} />
@@ -401,7 +405,7 @@ export default function StaffCheckInReviewPage() {
       <div className="checkin-stack" data-testid="reviewed-detail">
         <div className="checkin-status-card__top">
           <h3>{staffLabel(item)}</h3>
-          <StatusBadge status={item.status} />
+          <CheckInStatusBadge status={item.status} />
         </div>
         <p className="checkin-muted">
           {item.status === "REJECTED" ? "Rejected" : "Approved"} by {decidedBy} on {formatDateTime(item.reviewedAt)}.
@@ -434,7 +438,7 @@ export default function StaffCheckInReviewPage() {
           </Button>
         )}
       />
-      {feedback && <Notice tone="success" inline>{feedback}</Notice>}
+      {feedback && <Notice tone="success" onDismiss={() => setFeedback("")}>{feedback}</Notice>}
       <div className="app-approval-layout">
         <Panel title="Check-ins">
           <div className="checkin-stack">
@@ -457,6 +461,7 @@ export default function StaffCheckInReviewPage() {
           )}
         </Panel>
       </div>
+      {confirmDialog}
     </div>
   );
 }

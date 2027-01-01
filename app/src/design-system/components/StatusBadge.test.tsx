@@ -31,6 +31,13 @@ describe("StatusBadge (EDU-UX-022, EDU-UX-046)", () => {
     expect(getStatusTone("APPROVED")).toBe("success");
     expect(getStatusTone("REJECTED")).toBe("danger");
 
+    // Academic work and documents (AC-13)
+    expect(getStatusTone("PUBLISHED")).toBe("success");
+    expect(getStatusTone("ISSUED")).toBe("success");
+    expect(getStatusTone("ENTERED")).toBe("info");
+    expect(getStatusTone("SCHEDULED")).toBe("info");
+    expect(getStatusTone("WITHHELD")).toBe("warning");
+
     // Unknown value falls back to neutral
     expect(getStatusTone("UNKNOWN_XYZ")).toBe("neutral");
   });

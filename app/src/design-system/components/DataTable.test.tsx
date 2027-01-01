@@ -183,3 +183,31 @@ describe("DataTable row details", () => {
     expect(dialog).toHaveTextContent("Pro");
   });
 });
+
+describe("DataTable wide tables, sorting and numbers", () => {
+  it("keeps the last column in view when it holds the buttons, and lets an empty table shrink", () => {
+    const { rerender } = render(<DataTable headers={["Name", "To do"]} mobileCards={false}><tr><td>Asha</td><td><button type="button">Open</button></td></tr></DataTable>);
+    expect(screen.getByRole("table")).toHaveClass("app-table--sticky-actions");
+    rerender(<DataTable headers={["Name", "Status"]} mobileCards={false} empty emptyMessage="You have not raised a complaint." />);
+    expect(screen.getByRole("table")).toHaveClass("app-table--empty");
+    expect(screen.getByRole("table")).not.toHaveClass("app-table--sticky-actions");
+  });
+
+  it("sorts by a chosen column and lines numbers up on the right", () => {
+    render(
+      <DataTable headers={["Name", "Amount"]} sortable={["Amount"]} numeric={["Amount"]} mobileCards={false}>
+        <tr><td>Asha</td><td>₹1,200.00</td></tr>
+        <tr><td>Ravi</td><td>₹900.00</td></tr>
+      </DataTable>,
+    );
+    const names = () => screen.getAllByRole("row").slice(1).map((row) => row.firstElementChild?.textContent);
+    expect(names()).toEqual(["Asha", "Ravi"]);
+    fireEvent.click(screen.getByRole("button", { name: /Amount/ }));
+    expect(names()).toEqual(["Ravi", "Asha"]);
+    expect(screen.getByRole("columnheader", { name: /Amount/ })).toHaveAttribute("aria-sort", "ascending");
+    fireEvent.click(screen.getByRole("button", { name: /Amount/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Amount/ }));
+    expect(names()).toEqual(["Asha", "Ravi"]);
+    expect(screen.getByText("₹900.00")).toHaveClass("app-table__num");
+  });
+});

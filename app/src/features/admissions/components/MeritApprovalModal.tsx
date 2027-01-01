@@ -6,6 +6,8 @@ type Props = {
   onClose: () => void;
   onApprove: () => void;
   isSchool?: boolean;
+  /** Which list is being approved, for example "BSc intake · round 1". */
+  summary?: string;
 };
 
 export default function MeritApprovalModal({
@@ -14,17 +16,18 @@ export default function MeritApprovalModal({
   onClose,
   onApprove,
   isSchool = false,
+  summary,
 }: Props) {
   return (
     <Modal
       isOpen={open}
       onClose={onClose}
-      title="Approve master merit list"
-      description="Final approval is a controlled, individual action."
+      title="Approve merit list"
+      description={summary || "Check the list before you approve it."}
     >
       <Notice tone="warning" inline>
-        Approval cannot be delegated or done in bulk. Only a substantive Principal, Vice-Chancellor
-        or Product Owner may approve.
+        You must approve this yourself, one list at a time. Only the Principal, Vice-Chancellor or
+        Product Owner can do it.
       </Notice>
       <p>
         Confirm that you have reviewed the provisional ranking and{" "}

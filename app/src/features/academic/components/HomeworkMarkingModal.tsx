@@ -11,6 +11,7 @@ import {
   SkeletonText,
   TextField,
 } from "../../../design-system/components";
+import { DiscardPrompt } from "../../../design-system/components/Modal";
 import { useFeedback } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import api from "../../../services/axios";
@@ -56,6 +57,7 @@ export function HomeworkMarkingModal({ tenantId, assignmentId, title, onClose }:
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const version = useRef(0);
+  const [askingToClose, setAskingToClose] = useState(false);
 
   const show = (sheet: Sheet) => {
     const items = Array.isArray(sheet?.items) ? sheet.items : [];
@@ -132,7 +134,7 @@ export function HomeworkMarkingModal({ tenantId, assignmentId, title, onClose }:
       footer={
         <>
           {ready && changed.length === 0 && <span className="app-hint" role="status">No changes to save.</span>}
-          <Button variant="secondary" onClick={onClose}>Close</Button>
+          <Button variant="secondary" onClick={() => (changed.length > 0 ? setAskingToClose(true) : onClose())}>Close</Button>
           {ready && (
             <Button type="submit" form={FORM_ID} busy={busy} disabled={busy || changed.length === 0}>Save</Button>
           )}
@@ -196,6 +198,7 @@ export function HomeworkMarkingModal({ tenantId, assignmentId, title, onClose }:
           })}
         </Form>
       )}
+      <DiscardPrompt isOpen={askingToClose} onKeep={() => setAskingToClose(false)} onDiscard={onClose} />
     </Modal>
   );
 }

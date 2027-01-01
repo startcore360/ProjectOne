@@ -2,7 +2,10 @@
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/ui/Icon";
 import Kicker from "./Kicker";
+import Button from "./Button";
+import { DialogContext } from "./dialogContext";
 import { useDialogFocus } from "./useDialogFocus";
+import { useUnsavedGuard } from "./useUnsavedGuard";
 
 export type ModalSize = "sm" | "md" | "lg" | "xl";
 
@@ -18,6 +21,35 @@ export interface ModalProps {
   size?: ModalSize;
   className?: string;
   closeOnBackdrop?: boolean;
+  /** While true (saving), the X button, Escape and a click outside do nothing. */
+  busy?: boolean;
+  /**
+   * Closing with typed text asks first; the dialog works this out by itself. Pass true or false only when the
+   * caller knows better (for example true on a last step that shows no fields).
+   */
+  unsavedChanges?: boolean;
+}
+
+/** "Close without saving?", shown on top of a Modal or Drawer that still holds typed text. */
+export function DiscardPrompt({ isOpen, onKeep, onDiscard }: { isOpen: boolean; onKeep: () => void; onDiscard: () => void }) {
+  return (
+    <Modal
+      isOpen={isOpen}
+      onClose={onKeep}
+      title="Close without saving?"
+      description="What you typed here will be lost."
+      size="sm"
+      unsavedChanges={false}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onKeep}>Keep editing</Button>
+          <Button variant="danger" onClick={onDiscard}>Close without saving</Button>
+        </>
+      }
+    >
+      {null}
+    </Modal>
+  );
 }
 
 // Width is controlled exclusively by the data-size CSS attribute selectors in components.css.
@@ -35,14 +67,21 @@ export function Modal({
   size = "md",
   className = "",
   closeOnBackdrop = true,
+  busy = false,
+  unsavedChanges,
 }: ModalProps) {
   const contentRef = useRef<HTMLElement>(null);
   const reactId = useId();
   const titleId = customTitleId ?? `modal-title-${reactId}`;
   const descriptionId = `modal-description-${reactId}`;
 
+  const guard = useUnsavedGuard(contentRef, isOpen, onClose, unsavedChanges);
+  const requestClose = () => {
+    if (!busy) guard.requestClose();
+  };
+
   // Escape closes, Tab stays inside, focus moves in on open and back out on close.
-  useDialogFocus(contentRef, isOpen, onClose);
+  useDialogFocus(contentRef, isOpen, requestClose);
 
   if (!isOpen) return null;
 
@@ -52,7 +91,7 @@ export function Modal({
       role="presentation"
       onMouseDown={(e) => {
         if (closeOnBackdrop && e.target === e.currentTarget) {
-          onClose();
+          requestClose();
         }
       }}
     >
@@ -76,23 +115,28 @@ export function Modal({
             <button
               type="button"
               className="app-icon-button app-modal__close"
-              onClick={onClose}
+              onClick={requestClose}
+              disabled={busy}
               aria-label="Close"
             >
               <Icon name="x" size={16} />
             </button>
           </header>
         )}
-        <div className="app-modal__body">{children}</div>
-        {footer && <footer className="app-modal__footer">{footer}</footer>}
+        <DialogContext.Provider value={true}>
+          <div className="app-modal__body">{children}</div>
+          {footer && <footer className="app-modal__footer">{footer}</footer>}
+        </DialogContext.Provider>
       </section>
     </div>
   );
 
-  if (typeof document !== "undefined") {
-    return createPortal(modalElement, document.body);
-  }
-  return modalElement;
+  return (
+    <>
+      {typeof document !== "undefined" ? createPortal(modalElement, document.body) : modalElement}
+      {guard.asking && <DiscardPrompt isOpen onKeep={guard.keepEditing} onDiscard={guard.discard} />}
+    </>
+  );
 }
 
 export default Modal;

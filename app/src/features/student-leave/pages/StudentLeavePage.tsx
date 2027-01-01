@@ -327,7 +327,7 @@ export default function StudentLeavePage() {
                     busy={cancelling === leave.leaveRequestId}
                     onClick={() => void cancel(leave)}
                   >
-                    Cancel
+                    Cancel request
                   </Button>
                 ) : (
                   "—"

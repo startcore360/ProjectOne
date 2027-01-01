@@ -3,7 +3,7 @@ import { formatDay } from "../../institution-admin/lib/formatDate";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
-import { useFeedback, useInstitutions } from "../../../hooks";
+import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import AdmissionEnquiryPanel from "../components/AdmissionEnquiryPanel";
 import {
   Form,
@@ -65,6 +65,10 @@ export default function AdmissionCyclesPage() {
   const [management, setManagement] = useState("0");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [refused, setRefused] = useState(false);
+  const { confirm, dialog } = useConfirm();
+  // Roles limited to one school are refused a list with no school named, so name it when there is only one.
+  const onlyInstitutionId = institutions.length === 1 ? institutions[0].institutionId : "";
 
   // A school admits by class, a college by program.
   const isSchool =
@@ -100,6 +104,11 @@ export default function AdmissionCyclesPage() {
 
   async function changeCycleStatus(row: Cycle, status: "OPEN" | "CLOSED") {
     if (!tenantId) return;
+    if (status === "CLOSED" && !(await confirm({
+      title: `Close applications for ${row.cycle_name}?`,
+      message: "Nobody can apply after this, and this screen cannot open the cycle again.",
+      confirmLabel: "Yes, close applications",
+    }))) return;
     try {
       await api.put(`/tenants/${tenantId}/admissions/cycles/${row.id}`, { status });
       toast.success(status === "OPEN" ? "Applications are now open for this cycle." : "Applications are closed for this cycle.");
@@ -114,14 +123,21 @@ export default function AdmissionCyclesPage() {
     const requestId = ++loadRef.current;
     setLoading(true);
     try {
-      const r = await api.get(`/tenants/${tenantId}/admissions/cycles`);
-      if (requestId === loadRef.current) setRows(r.data);
+      const r = await api.get(`/tenants/${tenantId}/admissions/cycles`,
+        onlyInstitutionId ? { params: { institutionId: onlyInstitutionId } } : undefined);
+      if (requestId === loadRef.current) {
+        setRows(r.data);
+        setRefused(false);
+        setError("");
+      }
     } catch (e) {
-      if (requestId === loadRef.current) setError(getApiErrorMessage(e));
+      if (requestId !== loadRef.current) return;
+      if ((e as { response?: { status?: number } })?.response?.status === 403) setRefused(true);
+      else setError(getApiErrorMessage(e));
     } finally {
       if (requestId === loadRef.current) setLoading(false);
     }
-  }, [tenantId]);
+  }, [tenantId, onlyInstitutionId]);
 
   useEffect(() => {
     void load();
@@ -201,9 +217,49 @@ export default function AdmissionCyclesPage() {
           {error}
         </Notice>
       )}
+      {dialog}
+      {refused ? (
+        <Notice tone="warning" inline>
+          Your role cannot see the list of admission cycles. Ask your Admin for admission access.
+        </Notice>
+      ) : (
+        <Panel title="Configured cycles">
+          {
+            <DataTable
+              headers={["Cycle", targetHeader, "Opens", "Closes", "Seats", "Status", "Action"]}
+              loading={loading}
+              loadingLabel="Loading admission cycles"
+              empty={rows.length === 0}
+              emptyMessage="No admission cycles yet. Create a cycle to begin applicant intake."
+            >
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.cycle_name}</td>
+                  <td>{row.class_name ?? row.program_name ?? "-"}</td>
+                  <td>{formatDay(String(row.start_date ?? ""))}</td>
+                  <td>{formatDay(String(row.end_date ?? ""))}</td>
+                  <td>{row.total_seats}</td>
+                  <td>
+                    <StatusBadge status={row.status} />
+                  </td>
+                  <td>
+                    {row.status === "DRAFT" && (
+                      <Button size="sm" onClick={() => void changeCycleStatus(row, "OPEN")}>Open applications</Button>
+                    )}
+                    {row.status === "OPEN" && (
+                      <Button size="sm" variant="secondary" onClick={() => void changeCycleStatus(row, "CLOSED")}>Close applications</Button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </DataTable>
+          }
+        </Panel>
+      )}
       <Panel title="Create admission cycle">
         <Form onSubmit={submit} className="app-form-grid">
           <SelectField
+            autoSingle
             id="admission-institution"
             label="Institution"
             required
@@ -359,38 +415,6 @@ export default function AdmissionCyclesPage() {
             </Button>
           </div>
         </Form>
-      </Panel>
-      <Panel title="Configured cycles">
-        {
-          <DataTable
-            headers={["Cycle", targetHeader, "Opens", "Closes", "Seats", "Status", "Action"]}
-            loading={loading}
-            loadingLabel="Loading admission cycles"
-            empty={rows.length === 0}
-            emptyMessage="No admission cycles yet. Create a cycle to begin applicant intake."
-          >
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>{row.cycle_name}</td>
-                <td>{row.class_name ?? row.program_name ?? "-"}</td>
-                <td>{formatDay(String(row.start_date ?? ""))}</td>
-                <td>{formatDay(String(row.end_date ?? ""))}</td>
-                <td>{row.total_seats}</td>
-                <td>
-                  <StatusBadge status={row.status} />
-                </td>
-                <td>
-                  {row.status === "DRAFT" && (
-                    <Button size="sm" onClick={() => void changeCycleStatus(row, "OPEN")}>Open applications</Button>
-                  )}
-                  {row.status === "OPEN" && (
-                    <Button size="sm" variant="secondary" onClick={() => void changeCycleStatus(row, "CLOSED")}>Close applications</Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </DataTable>
-        }
       </Panel>
       {institutionId && tenantId && (
         <AdmissionEnquiryPanel

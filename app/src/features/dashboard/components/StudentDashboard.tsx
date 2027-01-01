@@ -120,10 +120,11 @@ function fillerCards({ timetable, classes, results, unread, notices, noticeCount
 
 /** Latest published result. Only published marks reach this feed. */
 function latestResultCard(results: StudentFeed<PublishedResult[]>): DashCard {
+  const to = "/student/portal?view=results";
   const latest = [...rows(results)].sort((a, b) => String(b.published_at ?? "").localeCompare(String(a.published_at ?? "")))[0];
   const percent = latest?.percentage == null || latest.percentage === "" ? null : Number(latest.percentage);
   const value = percent != null && Number.isFinite(percent) ? `${Math.round(percent * 10) / 10}%` : latest?.grade_letter ? latest.grade_letter : latest ? "Published" : "—";
-  return { key: "result", label: "Latest result", icon: "chart", value, context: latest ? latest.exam_name ?? "Published result" : "No results published yet", status: cardStatus(results), onRetry: results.retry };
+  return { key: "result", to: latest ? to : undefined, label: "Latest result", icon: "chart", value, context: latest ? latest.exam_name ?? "Published result" : "No results published yet", status: cardStatus(results), onRetry: results.retry };
 }
 
 function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
@@ -215,10 +216,13 @@ function StudentOverview({ name, tenantId, roleCode }: StudentDashboardProps) {
     })),
   ].slice(0, HOMEWORK_ROWS);
 
+  const canOpenNotices = !accessLoading && !accessError && canAny(TENANT_ROUTE_ACTIONS.notices);
   const noticeItems = ownNotices
     .slice(0, 3)
-    .map((notice): WorkItem => ({ key: notice.noticeId, icon: "bell", title: notice.title, detail: notice.publishedAt ? formatDay(notice.publishedAt) : undefined }));
-  const canOpenNotices = !accessLoading && !accessError && canAny(TENANT_ROUTE_ACTIONS.notices);
+    .map((notice): WorkItem => ({
+      key: notice.noticeId, icon: "bell", title: notice.title, detail: notice.publishedAt ? formatDay(notice.publishedAt) : undefined,
+      ...(canOpenNotices ? { to: "/notices", action: "Read" } : {}),
+    }));
 
   const shortcuts: Shortcut[] = [];
   if (allowed("ASSIGNMENT_VIEW_OWN")) shortcuts.push({ label: "Homework", description: "Everything set for you", to: HOMEWORK_PAGE });

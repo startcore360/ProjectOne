@@ -142,7 +142,7 @@ describe("DataProtectionWorkspacePage", () => {
     renderForRole("DATA_PROTECTION_OFFICER");
     fireEvent.click(await screen.findByRole("tab", { name: /Deletion requests/ }));
 
-    expect(await screen.findByText("Waiting: retention ends 2027-01-01")).toBeInTheDocument();
+    expect(await screen.findByText(/^Waiting: retention ends .*2027$/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
   });
 
@@ -200,5 +200,14 @@ describe("E5-S7 RBAC mapping check tab", () => {
     fireEvent.click(await screen.findByRole("tab", { name: "RBAC mapping check" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("RBAC mapping report unavailable");
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument();
+  });
+
+  it("PL-07: no decision is chosen in advance", async () => {
+    service.listExports.mockResolvedValue({ data: [exportRow] } as never);
+    renderForRole("DATA_PROTECTION_OFFICER");
+    await screen.findByText("Northfield School");
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("button", { name: "Save decision" })).toBeDisabled();
+    expect(service.decideExport).not.toHaveBeenCalled();
   });
 });

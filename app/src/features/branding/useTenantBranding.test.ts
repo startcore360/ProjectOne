@@ -1,6 +1,6 @@
 import { renderHook, waitFor } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { useTenantBranding, clearBrandingCache } from "./useTenantBranding";
+import { useTenantBranding, clearBrandingCache, textColorOn } from "./useTenantBranding";
 import api from "../../services/axios";
 
 vi.mock("../../services/axios");
@@ -82,6 +82,11 @@ describe("useTenantBranding", () => {
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.tenantName).toBeNull();
+  });
+
+  it("picks readable text for the tenant colour", () => {
+    expect(textColorOn("#111111")).toBe("white");
+    expect(textColorOn("#FFE680")).toBe("black");
   });
 
   it("handles tenant switching correctly", async () => {

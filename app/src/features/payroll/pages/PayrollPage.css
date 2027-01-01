@@ -54,9 +54,9 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border-divider);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--color-bg-subtle);
 }
 
 .payroll-component-row strong,
@@ -65,16 +65,16 @@
 }
 
 .payroll-component-row small {
-  margin-top: 3px;
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-caption);
 }
 
 .payroll-component-picker {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-2);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border-divider);
   border-radius: var(--radius-md);
   padding: var(--space-3);
   min-width: 0;
@@ -82,8 +82,8 @@
 
 .payroll-component-picker legend {
   padding: 0 var(--space-1);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-body-sm);
   font-weight: 600;
 }
 
@@ -92,11 +92,11 @@
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  font-size: var(--font-size-sm);
+  font-size: var(--fs-body-sm);
 }
 
 .payroll-component-picker input {
-  accent-color: var(--interactive-primary);
+  accent-color: var(--color-action-primary);
 }
 
 .payroll-history {
@@ -108,7 +108,7 @@
 .payroll-form-grid h3 {
   margin: 0;
   color: var(--text-primary);
-  font-size: var(--font-size-md);
+  font-size: var(--fs-body);
   font-weight: 650;
 }
 
@@ -137,26 +137,26 @@
   gap: var(--space-1);
   min-width: 0;
   padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border-divider);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--color-bg-subtle);
 }
 
 .payroll-run-summary small {
-  color: var(--text-secondary);
-  font-size: var(--font-size-xs);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-caption);
 }
 
 .payroll-run-summary strong {
   color: var(--text-primary);
-  font-size: var(--font-size-lg);
+  font-size: var(--fs-body-lg);
   font-variant-numeric: tabular-nums;
 }
 
 .payroll-warning-line {
   display: block;
-  color: var(--text-warning);
-  margin-top: 4px;
+  color: var(--color-status-warning-fg);
+  margin-top: var(--space-1);
   max-width: 18rem;
 }
 
@@ -167,7 +167,7 @@
   align-items: end;
   margin-top: var(--space-4);
   padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--color-border-divider);
 }
 
 .payroll-adjustment-form h3 {
@@ -246,9 +246,9 @@
 .payroll-self-bank-card {
   min-width: 0;
   padding: var(--space-3);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--color-border-divider);
   border-radius: var(--radius-md);
-  background: var(--surface-subtle);
+  background: var(--color-bg-subtle);
 }
 
 .payroll-self-bank-heading {
@@ -269,7 +269,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
   padding-top: var(--space-4);
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--color-border-divider);
 }
 
 .payroll-self-bank-form h3,
@@ -283,4 +283,9 @@
   .payroll-self-bank-form {
     grid-template-columns: 1fr;
   }
+}
+
+/* Each detail under a staff name is its own line, not run together. */
+.payroll-page td small {
+  display: block;
 }

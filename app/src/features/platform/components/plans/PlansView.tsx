@@ -169,6 +169,8 @@ function computeLocalCustomerQuote(
 export function PlansView() {
   const { role, can: canDo } = usePlatformAccess();
   const canConfigurePricing = role === "PRODUCT_OWNER";
+  // The server needs PLAN_MANAGE to create or change a plan.
+  const canManagePlans = canDo("PLAN_MANAGE");
   const canToggleFeatures = canDo("FEATURE_TOGGLE");
   const canBuildQuotes = canDo("PLAN_MANAGE") || canDo("TENANT_CREATE");
 
@@ -699,44 +701,46 @@ export function PlansView() {
                 Customer quotation
               </Button>
             )}
-            <Button
-              onClick={() => {
-                setCreateDraft({
-                  planName: "",
-                  pricingType: "PER_STUDENT_YEAR",
-                  priceAmount: 499,
-                  currencyCode: "INR",
-                  userLimit: 1000,
-                  storageLimitGb: 50,
-                  smsLimit: 5000,
-                  apiLimit: 10000,
-                  maxInstitutions: 1,
-                  maxColleges: 0,
-                  maxSchools: 0,
-                  maxStudents: 0,
-                  maxStaff: 0,
-                  customDomainAllowed: false,
-                  brandingColorsAllowed: false,
-                  billingCycleMonths: 12,
-                  smsUnitAmount: 0,
-                  storageUnitAmountPerGb: 0,
-                  setupFeeAmount: 0,
-                  discountType: "NONE",
-                  discountValue: 0,
-                  contractDurationMonths: 12,
-                  gracePeriodDays: 15,
-                  renewalMode: "AUTOMATIC",
-                });
-                void openPlanBuilder();
-              }}
-            >
-              Add subscription plan
-            </Button>
+            {canManagePlans && (
+              <Button
+                onClick={() => {
+                  setCreateDraft({
+                    planName: "",
+                    pricingType: "PER_STUDENT_YEAR",
+                    priceAmount: 499,
+                    currencyCode: "INR",
+                    userLimit: 1000,
+                    storageLimitGb: 50,
+                    smsLimit: 5000,
+                    apiLimit: 10000,
+                    maxInstitutions: 1,
+                    maxColleges: 0,
+                    maxSchools: 0,
+                    maxStudents: 0,
+                    maxStaff: 0,
+                    customDomainAllowed: false,
+                    brandingColorsAllowed: false,
+                    billingCycleMonths: 12,
+                    smsUnitAmount: 0,
+                    storageUnitAmountPerGb: 0,
+                    setupFeeAmount: 0,
+                    discountType: "NONE",
+                    discountValue: 0,
+                    contractDurationMonths: 12,
+                    gracePeriodDays: 15,
+                    renewalMode: "AUTOMATIC",
+                  });
+                  void openPlanBuilder();
+                }}
+              >
+                Add subscription plan
+              </Button>
+            )}
           </div>
         }
       />
 
-      {message && <Notice tone="success">{message}</Notice>}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
       {statusError && <Notice tone="danger">{statusError}</Notice>}
       <ConfirmDialog
         isOpen={statusPlan !== null}
@@ -750,6 +754,7 @@ export function PlansView() {
         }
         kicker={statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE" ? "RETIRE PLAN" : "REACTIVATE PLAN"}
         confirmLabel={statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE" ? "Retire plan" : "Reactivate plan"}
+        confirmTone={statusPlan && (statusPlan.status ?? "ACTIVE") === "ACTIVE" ? "danger" : "primary"}
         busy={statusBusy}
       />
       {loadError && !loading && (
@@ -905,10 +910,6 @@ export function PlansView() {
                       {formatPricingCadence(plan.pricingType, plan.billingCycleMonths)}
                     </span>
                   </div>
-                  {/* Backward compatible text for tests / screen readers */}
-                  <p style={{ margin: "var(--space-1) 0 0", fontSize: "var(--fs-body-xs)", color: "var(--color-text-muted)" }}>
-                    ₹{Number(plan.priceAmount).toLocaleString("en-IN")} {formatPricingCadence(plan.pricingType, plan.billingCycleMonths)}
-                  </p>
                 </div>
 
                 {/* Tags & Commercial Highlights */}
@@ -977,49 +978,51 @@ export function PlansView() {
                 <div className="app-plan-card__footer">
                   <div style={{ display: "flex", flexDirection: "column" }}>
                     <span>Tenant allocation</span>
-                    <small style={{ fontSize: "11px", color: "var(--color-text-muted)" }}>Enrolled institutions</small>
+                    <small style={{ fontSize: "var(--fs-caption)", color: "var(--color-text-muted)" }}>Enrolled institutions</small>
                   </div>
                   <strong>{allocationCount}</strong>
                 </div>
 
                 {/* Action Button Row */}
                 <div className="app-plan-card__actions">
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => {
-                      setCreateDraft({
-                        planName: plan.planName,
-                        pricingType: plan.pricingType,
-                        priceAmount: plan.priceAmount,
-                        currencyCode: plan.currencyCode,
-                        userLimit: plan.userLimit ?? 1000,
-                        storageLimitGb: plan.storageLimitGb ?? 50,
-                        smsLimit: plan.smsLimit ?? 5000,
-                        apiLimit: plan.apiLimit ?? 10000,
-                        maxInstitutions: plan.maxInstitutions ?? 1,
-                        maxColleges: plan.maxColleges ?? 0,
-                        maxSchools: plan.maxSchools ?? 0,
-                        maxStudents: plan.maxStudents ?? 0,
-                        maxStaff: plan.maxStaff ?? 0,
-                        customDomainAllowed: plan.customDomainAllowed,
-                        brandingColorsAllowed: plan.brandingColorsAllowed,
-                        billingCycleMonths: plan.billingCycleMonths,
-                        smsUnitAmount: plan.smsUnitAmount ?? 0,
-                        storageUnitAmountPerGb: plan.storageUnitAmountPerGb ?? 0,
-                        setupFeeAmount: plan.setupFeeAmount ?? 0,
-                        discountType: plan.discountType ?? "NONE",
-                        discountValue: plan.discountValue ?? 0,
-                        contractDurationMonths: plan.contractDurationMonths ?? 12,
-                        gracePeriodDays: plan.gracePeriodDays ?? 15,
-                        renewalMode: plan.renewalMode ?? "AUTOMATIC",
-                        selectedModules: [],
-                      });
-                      void openPlanBuilder(plan);
-                    }}
-                  >
-                    Edit plan
-                  </Button>
+                  {canManagePlans && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setCreateDraft({
+                          planName: plan.planName,
+                          pricingType: plan.pricingType,
+                          priceAmount: plan.priceAmount,
+                          currencyCode: plan.currencyCode,
+                          userLimit: plan.userLimit ?? 1000,
+                          storageLimitGb: plan.storageLimitGb ?? 50,
+                          smsLimit: plan.smsLimit ?? 5000,
+                          apiLimit: plan.apiLimit ?? 10000,
+                          maxInstitutions: plan.maxInstitutions ?? 1,
+                          maxColleges: plan.maxColleges ?? 0,
+                          maxSchools: plan.maxSchools ?? 0,
+                          maxStudents: plan.maxStudents ?? 0,
+                          maxStaff: plan.maxStaff ?? 0,
+                          customDomainAllowed: plan.customDomainAllowed,
+                          brandingColorsAllowed: plan.brandingColorsAllowed,
+                          billingCycleMonths: plan.billingCycleMonths,
+                          smsUnitAmount: plan.smsUnitAmount ?? 0,
+                          storageUnitAmountPerGb: plan.storageUnitAmountPerGb ?? 0,
+                          setupFeeAmount: plan.setupFeeAmount ?? 0,
+                          discountType: plan.discountType ?? "NONE",
+                          discountValue: plan.discountValue ?? 0,
+                          contractDurationMonths: plan.contractDurationMonths ?? 12,
+                          gracePeriodDays: plan.gracePeriodDays ?? 15,
+                          renewalMode: plan.renewalMode ?? "AUTOMATIC",
+                          selectedModules: [],
+                        });
+                        void openPlanBuilder(plan);
+                      }}
+                    >
+                      Edit plan
+                    </Button>
+                  )}
                   {canConfigurePricing && (
                     <Button variant="secondary" size="sm" onClick={() => setStatusPlan(plan)}>
                       {isActive ? "Retire plan" : "Reactivate plan"}

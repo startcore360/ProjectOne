@@ -25,6 +25,8 @@ type Props = {
   student: RosterStudent;
   mark: AttendanceStatus | undefined;
   notHeld: boolean;
+  /** A submitted register is shown but cannot be changed here. */
+  locked?: boolean;
   /** Only one row is a tab stop (roving tabindex); arrow keys move between rows. */
   isTabStop: boolean;
   onMark: (enrollmentId: string, status: AttendanceStatus) => void;
@@ -35,7 +37,7 @@ type Props = {
  * One student in the register. Memoised so marking one student does not redraw the whole class.
  * Keys: P, A, L mark the focused row; Up and Down arrows move to the previous or next student.
  */
-function Row({ student, mark, notHeld, isTabStop, onMark, onFocusRow }: Props) {
+function Row({ student, mark, notHeld, locked = false, isTabStop, onMark, onFocusRow }: Props) {
   const id = student.enrollment_id;
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     if (event.target !== event.currentTarget) return;
@@ -55,7 +57,7 @@ function Row({ student, mark, notHeld, isTabStop, onMark, onFocusRow }: Props) {
       return;
     }
     const status = HOTKEYS[event.key.toUpperCase()];
-    if (status && !notHeld) {
+    if (status && !notHeld && !locked) {
       event.preventDefault();
       onMark(id, status);
     }
@@ -82,14 +84,14 @@ function Row({ student, mark, notHeld, isTabStop, onMark, onFocusRow }: Props) {
               "att-mark att-mark--" +
               status.toLowerCase() +
               (!notHeld && mark === status ? " is-on" : "") +
-              (notHeld ? " is-disabled" : "")
+              (notHeld || locked ? " is-disabled" : "")
             }
           >
             <input
               type="radio"
               name={id}
               checked={notHeld ? false : mark === status}
-              disabled={notHeld}
+              disabled={notHeld || locked}
               onChange={() => onMark(id, status)}
               aria-label={student.full_name + " " + status}
             />

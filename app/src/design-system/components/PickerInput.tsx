@@ -35,6 +35,7 @@ import {
   type PickerKind,
   type TimeParts,
 } from "./dateTimeUtils";
+import { announceEdit } from "./useUnsavedGuard";
 
 type PickerInputProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value" | "min" | "max"> & {
   kind: PickerKind;
@@ -103,6 +104,7 @@ export default function PickerInput({
 
   const pick = (next: string) => {
     setDraft(null);
+    announceEdit(inputRef.current);
     emit(next);
   };
 

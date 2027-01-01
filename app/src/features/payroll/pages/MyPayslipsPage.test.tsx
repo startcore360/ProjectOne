@@ -73,6 +73,7 @@ describe("MyPayslipsPage",()=>{
     fireEvent.change(screen.getByLabelText(/Account holder name/i),{target:{value:"Staff member"}});
     fireEvent.change(screen.getByLabelText(/Bank name/i),{target:{value:"Example Bank"}});
     fireEvent.change(screen.getByLabelText(/Account number/i),{target:{value:"123456789012"}});
+    fireEvent.change(screen.getByLabelText(/Type the number again/i),{target:{value:"123456789012"}});
     fireEvent.change(screen.getByLabelText(/IFSC code/i),{target:{value:"ABCD0123456"}});
     fireEvent.click(screen.getByRole("button",{name:"Send for approval"}));
     expect(await screen.findByText(/sent for approval/i)).toBeInTheDocument();

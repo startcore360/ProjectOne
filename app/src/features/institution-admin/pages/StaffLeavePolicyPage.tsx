@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { useAppSelector } from "../../../store/hooks";
+import { useConfirm, useInstitutions } from "../../../hooks";
 import {
   Badge,
   Button,
   CheckboxField,
   DataTable,
   EmptyState,
+  MetricCard,
   Modal,
   Notice,
   PageHeader,
@@ -17,6 +19,7 @@ import {
   Tabs,
   SkeletonTable,
   TextField,
+  toast,
 } from "../../../design-system/components";
 import LeaveDayRulePanel from "../components/LeaveDayRulePanel";
 import {
@@ -292,7 +295,9 @@ export default function StaffLeavePolicyPage() {
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const { institutions } = useInstitutions(tenantId, { enabled: Boolean(tenantId && institutionId) });
+  const institutionName = institutions.find((item) => item.institutionId === institutionId)?.institutionName;
   const [leaveYear, setLeaveYear] = useState(new Date().getFullYear() - 1);
   const [preview, setPreview] = useState<CarryForwardPreview | null>(null);
   // FE-LEAVE-001: remember which institution and year the preview was for; it only counts while they still match.
@@ -341,9 +346,7 @@ export default function StaffLeavePolicyPage() {
 
   async function save(input: StaffLeavePolicyInput) {
     await staffLeavePolicyService.save(tenantId, institutionId, input);
-    setSuccess(
-      "The leave policy was saved. New requests and accrual runs will use the updated settings; contact your Admin if the preview looks incorrect.",
-    );
+    toast.success("Leave rule saved", "New leave requests use it from now on.");
     await load();
   }
 
@@ -364,17 +367,26 @@ export default function StaffLeavePolicyPage() {
       );
       return;
     }
+    // The server compares the hidden code, which ignores digits and symbols.
+    const clash = leaveTypes.find(
+      (item) =>
+        item.leaveName.trim().toLowerCase() === input.leaveName.toLowerCase() ||
+        item.leaveCode === input.leaveCode,
+    );
+    if (clash) {
+      setError(
+        `"${clash.leaveName}" already exists. Use a name with different letters; numbers and symbols do not count.`,
+      );
+      return;
+    }
     setTypeSaving(true);
     setError("");
-    setSuccess("");
     try {
       await staffLeavePolicyService.createLeaveType(tenantId, institutionId, input);
       setTypeName("");
       setTypeTracksBalance(true);
       setTypeIsLossOfPay(false);
-      setSuccess(
-        "The leave type was added with zero-entitlement safe policies for teaching, non-teaching and contract staff. Configure each policy before using it; contact your Admin if the defaults are unexpected.",
-      );
+      toast.success("Leave type added", "It gives 0 days until you set the days in Leave rules.");
       await load();
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
@@ -407,12 +419,11 @@ export default function StaffLeavePolicyPage() {
     const toAdd = STANDARD_LEAVE_TYPES.filter((t) => !existing.has(t.leaveName.toLowerCase()));
     if (toAdd.length === 0) {
       setError("");
-      setSuccess("The standard leave types are already present.");
+      toast.success("The standard leave types are already here.");
       return;
     }
     setTypeSaving(true);
     setError("");
-    setSuccess("");
     try {
       let added = 0;
       for (const t of toAdd) {
@@ -424,8 +435,9 @@ export default function StaffLeavePolicyPage() {
         });
         added += 1;
       }
-      setSuccess(
-        `Added ${added} standard leave type${added === 1 ? "" : "s"} with zero-entitlement safe policies. Set each type's days for teaching, non-teaching and contract staff before using it.`,
+      toast.success(
+        `Added ${added} leave type${added === 1 ? "" : "s"}`,
+        "Each gives 0 days until you set the days in Leave rules.",
       );
       await load();
     } catch (cause) {
@@ -449,9 +461,18 @@ export default function StaffLeavePolicyPage() {
       );
       return;
     }
+    if (
+      leaveTypes.some(
+        (other) =>
+          other.leaveTypeId !== item.leaveTypeId &&
+          other.leaveName.trim().toLowerCase() === leaveName.toLowerCase(),
+      )
+    ) {
+      setError(`Another leave type is already called "${leaveName}". Choose a different name.`);
+      return;
+    }
     setTypeSaving(true);
     setError("");
-    setSuccess("");
     try {
       await staffLeavePolicyService.renameLeaveType(
         tenantId,
@@ -459,9 +480,7 @@ export default function StaffLeavePolicyPage() {
         item.leaveTypeId,
         leaveName,
       );
-      setSuccess(
-        "The leave type name was updated. Existing leave history remains unchanged; contact your Admin if the name is incorrect.",
-      );
+      toast.success("Name saved", "Past leave is not changed.");
       await load();
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
@@ -477,14 +496,18 @@ export default function StaffLeavePolicyPage() {
   }
 
   async function deactivateLeaveType(item: StaffLeaveType) {
+    const ok = await confirm({
+      title: `Deactivate ${item.leaveName}?`,
+      message:
+        "Staff can no longer ask for this leave and no more days are added. Past requests and balances are kept.",
+      confirmLabel: "Deactivate",
+    });
+    if (!ok) return;
     setTypeSaving(true);
     setError("");
-    setSuccess("");
     try {
       await staffLeavePolicyService.deactivateLeaveType(tenantId, institutionId, item.leaveTypeId);
-      setSuccess(
-        "The leave type was deactivated. New requests and accruals are stopped; past leave requests and balances are retained. Contact your Admin if this was unexpected.",
-      );
+      toast.success(`${item.leaveName} deactivated`, "Past leave is kept.");
       await load();
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
@@ -502,7 +525,6 @@ export default function StaffLeavePolicyPage() {
   async function showPreview() {
     setPreviewLoading(true);
     setError("");
-    setSuccess("");
     setPreview(null);
     try {
       const result = await staffLeavePolicyService.previewCarryForward(
@@ -532,9 +554,14 @@ export default function StaffLeavePolicyPage() {
       );
       return;
     }
+    const ok = await confirm({
+      title: "Apply carry-forward?",
+      message: `For ${preview.staffCount} staff from leave year ${leaveYear}: ${preview.carryForwardDays} days carry forward and ${preview.daysForfeited} days above the limit are lost.`,
+      confirmLabel: "Yes, apply",
+    });
+    if (!ok) return;
     setApplyLoading(true);
     setError("");
-    setSuccess("");
     try {
       const result = await staffLeavePolicyService.applyCarryForward(
         tenantId,
@@ -542,10 +569,7 @@ export default function StaffLeavePolicyPage() {
         leaveYear,
       );
       setPreview(result.data);
-      setSuccess(
-        result.data.message +
-          " If a balance looks incorrect, contact your Admin or EDU 360 support.",
-      );
+      toast.success("Carry-forward applied", result.data.message);
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
       setDenied(status === 403);
@@ -587,13 +611,12 @@ export default function StaffLeavePolicyPage() {
     <div className="app-page">
       <PageHeader
         title="Staff leave policies"
-        description="Set how many leave days each kind of staff gets, and the rules for using them."
+        description={
+          (institutionName ? `${institutionName}. ` : "") +
+          "Set how many leave days each kind of staff gets, and the rules for using them."
+        }
       />
-      {success && (
-        <Notice tone="success" inline>
-          {success}
-        </Notice>
-      )}
+      {confirmDialog}
       {error && (
         <Notice tone="danger" inline>
           {error}
@@ -853,18 +876,9 @@ export default function StaffLeavePolicyPage() {
                 {preview.message}
               </Notice>
               <div className="kpi-grid">
-                <div>
-                  <strong>{preview.staffCount}</strong>
-                  <div>Staff members</div>
-                </div>
-                <div>
-                  <strong>{preview.carryForwardDays}</strong>
-                  <div>Days to carry forward</div>
-                </div>
-                <div>
-                  <strong>{preview.daysForfeited}</strong>
-                  <div>Days above the limit</div>
-                </div>
+                <MetricCard label="Staff members" value={preview.staffCount} icon="users" />
+                <MetricCard label="Days to carry forward" value={preview.carryForwardDays} icon="calendar" />
+                <MetricCard label="Days above the limit" value={preview.daysForfeited} icon="clock" />
               </div>
               <div className="app-policy__actions">
                 <Button onClick={() => void applyPreview()} disabled={applyLoading}>

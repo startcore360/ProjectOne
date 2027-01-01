@@ -132,7 +132,7 @@ export function GuardianManagerModal({
               value={relationship}
               onChange={(e) => setRelationship(e.target.value)}
             >
-              {["FATHER", "MOTHER", "LEGAL_GUARDIAN", "LOCAL_SPONSOR"].map((x) => (
+              {["FATHER", "MOTHER", "LEGAL_GUARDIAN", "LOCAL_SPONSOR", "OTHER"].map((x) => (
                 <option key={x} value={x}>
                   {x
                     .replaceAll("_", " ")

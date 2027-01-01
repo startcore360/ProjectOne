@@ -22,6 +22,8 @@ export interface SubjectCoveragePanelProps {
   institutionId: string;
   /** Change it to load the list again, e.g. after a subject was allocated. */
   reloadKey?: number;
+  /** A college calls the menu "Academic structure" and has no classes. */
+  college?: boolean;
   /** Whether to offer the Assign button. The server still checks SUBJECT_ALLOCATE. */
   canAllocate: boolean;
   onAssign: (row: CoverageRow) => void;
@@ -68,6 +70,7 @@ export function SubjectCoveragePanel({
   tenantId,
   institutionId,
   reloadKey = 0,
+  college = false,
   canAllocate,
   onAssign,
   onChangeTeacher,
@@ -125,7 +128,11 @@ export function SubjectCoveragePanel({
     return (
       <EmptyState
         title="No subjects to staff yet"
-        description="Give each class its sections and subjects in Classes & structure. Every subject in every section then appears here."
+        description={
+          college
+            ? "Add sections and subjects in Academic structure. Every subject in every section then appears here."
+            : "Give each class its sections and subjects in Classes & structure. Every subject in every section then appears here."
+        }
         icon="book"
       />
     );

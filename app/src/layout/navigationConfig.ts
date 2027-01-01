@@ -50,7 +50,7 @@ export const GROUP = {
   mySpace: "My space",
   yourChild: "Your child",
   campusLife: "Campus life",
-  platform: "Platform",
+  platform: "Customers & plans",
   access: "People & access",
   operations: "Operations",
   insight: "Insight & governance",
@@ -66,13 +66,16 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // Top level
   T({ label: "Overview", to: "/dashboard", icon: "home", important: true, group: GROUP.none }),
   T({ label: "Approvals", to: "/approvals", icon: "check-circle", important: true, group: GROUP.none, anyOf: [...A.approvalsInbox, ...A.delegations] }),
+  // Everyone may read the calendar, so it is not hidden inside Setup.
+  T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.none }),
 
   // people
   T({ label: "Students", to: "/admin/students", icon: "users", important: true, group: GROUP.people, anyOf: ["STUDENT_SEARCH"] }),
   T({ label: "Staff", to: "/admin/staff", icon: "users", important: false, group: GROUP.people, anyOf: A.staffRecords }),
+  T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.people, anyOf: A.staffCheckInReview }),
   T({ label: "Users & roles", to: "/admin/users", icon: "users", important: true, group: GROUP.people, anyOf: A.users }),
   T({ label: "Roles & permissions", to: "/admin/roles", icon: "shield", important: false, group: GROUP.people, anyOf: A.roles }),
-  T({ label: "Missing roles", to: "/admin/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
+  T({ label: "Role coverage", to: "/admin/missing-roles", icon: "alert", important: false, group: GROUP.people, anyOf: A.missingRoles }),
 
   // classes
   T({ label: "Setup guide", to: "/admin/setup/guide", icon: "check-circle", important: true, group: GROUP.classes, anyOf: A.academicStructure, levels: ["school"] }),
@@ -81,15 +84,19 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Mentors", to: "/admin/setup/mentor", icon: "edit", important: false, group: GROUP.classes, anyOf: A.mentorAssignment }),
   T({ label: "Timetable", to: "/academic/timetable", icon: "calendar", important: true, group: GROUP.classes, anyOf: A.timetable }),
   T({ label: "Attendance", to: "/academic/attendance", icon: "check-circle", important: true, group: GROUP.classes, anyOf: A.attendance }),
+  T({ label: "Attendance overview", to: "/academic/attendance/oversight", icon: "chart", important: false, group: GROUP.classes, anyOf: ["ATTENDANCE_CORRECTION_APPROVE"] }),
+  T({ label: "Attendance corrections", to: "/academic/attendance/corrections", icon: "edit", important: false, group: GROUP.classes, anyOf: ["ATTENDANCE_CORRECTION_REQUEST"] }),
+  T({ label: "Medical exemptions", to: "/academic/medical-exemptions/review", icon: "file-text", important: false, group: GROUP.classes, anyOf: ["ATTENDANCE_CORRECTION_APPROVE"] }),
   T({ label: "Student leave", to: "/academic/student-leave", icon: "calendar", important: false, group: GROUP.classes, anyOf: A.studentLeave }),
-  T({ label: "Staff check-ins", to: "/attendance/check-ins/review", icon: "check-circle", important: false, group: GROUP.classes, anyOf: A.staffCheckInReview }),
   T({ label: "Assignments", to: "/academic/assignments", icon: "book", important: false, group: GROUP.classes, anyOf: A.assignments }),
+  T({ label: "Homework check", to: "/academic/homework/compliance", icon: "check-circle", important: false, group: GROUP.classes, anyOf: ["HOMEWORK_COMPLIANCE_VIEW"] }),
   T({ label: "Study material", to: "/academic/study-material", icon: "file-text", important: false, group: GROUP.classes, anyOf: A.studyMaterial }),
   T({ label: "Syllabus", to: "/academic/syllabus", icon: "book", important: false, group: GROUP.classes, anyOf: A.syllabus }),
   T({ label: "Students at risk", to: "/academic/risk", icon: "alert", important: false, group: GROUP.classes, anyOf: A.studentsAtRisk }),
 
   // exams
   T({ label: "Exams", to: "/academic/exams", icon: "file-text", important: false, group: GROUP.exams, anyOf: A.exams }),
+  T({ label: "Hall tickets", to: "/academic/hall-tickets", icon: "file-text", important: false, group: GROUP.exams, anyOf: ["HALL_TICKET_GENERATE", "HALL_TICKET_OVERRIDE", "HALL_TICKET_CHECKS_SET"] }),
   T({ label: "Marks entry & approval", to: "/academic/marks", icon: "edit", important: false, group: GROUP.exams, anyOf: A.marks }),
   T({ label: "Results", to: "/academic/report-cards", icon: "chart", important: false, group: GROUP.exams, anyOf: A.reportCards }),
   T({ label: "Results analysis", to: "/academic/results/analysis", icon: "chart", important: false, group: GROUP.exams, anyOf: A.resultsAnalysis }),
@@ -114,11 +121,13 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Unpaid leave", to: "/admin/unpaid-leave", icon: "calendar", important: false, group: GROUP.finance, anyOf: ["LOSS_OF_PAY_CONFIRM"] }),
 
   // documents
+  T({ label: "Record corrections", to: "/academic/student-records/corrections", icon: "edit", important: false, group: GROUP.documents, anyOf: ["NOTE_CORRECT", "RECORD_CORRECTION_APPLY"] }),
   T({ label: "Certificates", to: "/documents/certificates", icon: "file-text", important: false, group: GROUP.documents, anyOf: A.certificates }),
   T({ label: "ID cards", to: "/documents/id-cards", icon: "user", important: false, group: GROUP.documents, anyOf: A.identityCards }),
 
   // communication
   T({ label: "Notices", to: "/notices", icon: "bell", important: false, group: GROUP.communication, anyOf: A.notices }),
+  T({ label: "Community", to: "/community", icon: "users", important: false, group: GROUP.communication, anyOf: A.community }),
   T({ label: "Messages", to: "/communications", icon: "send", important: false, group: GROUP.communication, anyOf: A.communications }),
 
   // campus
@@ -128,7 +137,6 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // setup
   T({ label: { university: "Institutions", default: "Institution" }, to: "/admin/institutions", icon: "building", important: false, group: GROUP.setup, anyOf: A.institutions }),
   T({ label: { school: "School logo", college: "College logo", default: "Logo" }, to: "/admin/setup/logo", icon: "edit", important: false, group: GROUP.setup, anyOf: A.institutionLogo, roles: LOGO_ADMIN_ROLES }),
-  T({ label: "Calendar", to: "/calendar", icon: "calendar", important: false, group: GROUP.setup }),
   T({ label: "Leave policy", to: "/admin/setup/leave-policy", icon: "calendar", important: false, group: GROUP.setup, anyOf: ["LEAVE_TYPES_SET"] }),
   T({ label: "Student login", to: "/admin/setup/student-login", icon: "key", important: false, group: GROUP.setup, anyOf: A.studentLogin }),
   T({ label: "Attendance rules", to: "/admin/setup/attendance-rules", icon: "check-circle", important: false, group: GROUP.setup, anyOf: ["ATTENDANCE_RULES_SET"] }),
@@ -149,9 +157,16 @@ const TENANT_NAV: readonly TenantNavDef[] = [
 
 ];
 
+/** Staff only: the leave section of self-service. */
+export const MY_LEAVE_PATH = "/self-service?tab=leaves";
+/** Staff who have no Approvals page still need to follow and cancel the requests they raised (any signed-in user may). */
+export const MY_REQUESTS_PATH = "/my-requests?view=mine";
+
 /** Self-service and sessions: personal, always shown to a tenant user, never permission-gated. */
 export const personalNavigation: NavItem[] = [
   { label: "Self-service", to: "/self-service", icon: "user", important: false, group: GROUP.mySpace },
+  { label: "My leave", to: MY_LEAVE_PATH, icon: "calendar", important: false, group: GROUP.mySpace },
+  { label: "My requests", to: MY_REQUESTS_PATH, icon: "check-circle", important: false, group: GROUP.mySpace },
   { label: "My payslips", to: "/self-service/payslips", icon: "file-text", important: false, group: GROUP.mySpace, anyOf: ["SELF_SERVICE_VIEW"] },
   { label: "My sessions", to: "/sessions", icon: "clock", important: false, group: GROUP.mySpace },
 ];
@@ -185,7 +200,7 @@ export const studentNavigation: NavItem[] = [
   { label: "Syllabus", to: "/student/portal?view=syllabus", icon: "book", important: false, group: GROUP.none, anyOf: ["SYLLABUS_VIEW"] },
   { label: "Results", to: "/student/portal?view=results", icon: "chart", important: true, group: GROUP.none, anyOf: ["RESULT_VIEW_OWN"] },
   { label: "Support", to: "/student/portal?view=support", icon: "help", important: false, group: GROUP.none, anyOf: ["RISK_VIEW_OWN"] },
-  { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: true, group: GROUP.none },
+  { label: "Medical exemption", to: "/student/medical-exemptions", icon: "file-text", important: true, group: GROUP.none, anyOf: ["STUDENT_LEAVE_APPLY"] },
   { label: "Leave requests", to: STUDENT_LEAVE_PATH, icon: "calendar", important: false, group: GROUP.none, anyOf: ["STUDENT_LEAVE_APPLY"] },
 ];
 
@@ -244,6 +259,19 @@ export const platformNavigation: PlatformNavItem[] = [
   { label: "Security policy", to: "/platform/security-policy", icon: "key", important: false, group: GROUP.insight, anyOf: PLATFORM_PAGE_ACTIONS.security },
   { label: "Data protection", to: "/platform/data-protection", icon: "key", important: false, group: GROUP.insight, anyOf: PLATFORM_PAGE_ACTIONS.dataProtection },
 ];
+
+/** What the phone's bottom bar takes next when a role has fewer than four main pages: daily work first. */
+const PHONE_BAR_NEXT: readonly string[] = [
+  "/finance/collect", "/library", "/transport", "/admin/payroll", "/admissions/scrutiny", "/academic/exams", "/academic/marks",
+  "/academic/student-leave", "/documents/certificates", "/attendance/check-in", MY_LEAVE_PATH, "/notices", "/calendar", "/self-service",
+];
+
+/** The four pages in the phone's bottom bar. */
+export function phoneBarItems(navigation: readonly NavItem[]): NavItem[] {
+  const main = navigation.filter((item) => item.important).slice(0, 4);
+  const next = PHONE_BAR_NEXT.flatMap((to) => navigation.filter((item) => item.to === to));
+  return [...new Set([...main, ...next, ...navigation])].filter((item) => !item.disabled).slice(0, 4);
+}
 
 /** Consecutive items with the same heading, in order. Items with no heading form their own run. */
 export function groupNavigation<T extends { group: string }>(items: readonly T[]): Array<{ group: string; items: T[] }> {

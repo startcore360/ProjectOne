@@ -83,6 +83,7 @@ export function CreateTenantModal({
       size="lg"
     >
       <Form onSubmit={onSubmit}>
+        <h3>Institution</h3>
         <TextField
           id="tenant-name"
           label="Institution name"
@@ -141,6 +142,7 @@ export function CreateTenantModal({
             A subscription plan must exist before a tenant can be created. Configure a plan first, then retry.
           </Notice>
         )}
+        <h3>Data keeping</h3>
         <div className="app-form-grid">
           <TextField
             id="tenant-retention-months"
@@ -164,15 +166,9 @@ export function CreateTenantModal({
         <small className="app-field-hint">
           Set at creation: data retention 1–240 months; backup retention 7–3650 days. Later changes require Data Protection Officer approval.
         </small>
+        <p className="app-field-hint">Every institution is kept separate inside the shared database. A database of its own is not offered yet.</p>
+        <h3>First administrator</h3>
         <div className="app-form-grid">
-          <SelectField
-            id="tenant-isolation-mode"
-            label="Database isolation"
-            value={draft.isolationMode}
-            onChange={(e) => setDraft({ ...draft, isolationMode: e.target.value as IsolationMode })}
-            options={[{ value: "SHARED", label: "Shared Database with RLS (SHARED)" }]}
-            hint="Dedicated-database tenants aren't provisionable yet - every tenant is created on the shared, RLS-isolated database for now."
-          />
           <TextField
             id="tenant-admin-name"
             label="Primary administrator full name"
@@ -231,8 +227,7 @@ export function CreateTenantModal({
           />
         </div>
         <div className="app-note">
-          <strong>Statutory Compliance Note:</strong> Per UIDAI guidelines and DPDP Act 2023 [R2-34], full 12-digit
-          Aadhaar numbers are never stored; only the last 4 digits are recorded for statutory identity verification.
+          <strong>Privacy:</strong> Per UIDAI guidelines and DPDP Act 2023, the full Aadhaar number is never stored. Only the last 4 digits are kept, to check identity.
         </div>
         {createError && <Notice tone="danger">{createError}</Notice>}
         <footer>

@@ -3,9 +3,9 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AssignmentManagementPage from "./AssignmentManagementPage";
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), choices: {} as unknown, actions: [] as string[] }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), choices: {} as unknown, actions: [] as string[], permissions: null as unknown }));
 vi.mock("../../profile/hooks/useTenantAccess", () => ({
-  useTenantAccess: () => ({ can: (action: string) => mocks.actions.includes(action) }),
+  useTenantAccess: () => ({ can: (action: string) => mocks.actions.includes(action), permissions: mocks.permissions }),
 }));
 vi.mock("../../../services/axios", () => ({ default: { get: mocks.get, post: mocks.post } }));
 vi.mock("../../../store/hooks", () => ({ useAppSelector: () => "t1" }));
@@ -37,6 +37,15 @@ async function open(choices: unknown) {
 
 describe("AssignmentManagementPage (TPA-27)", () => {
   beforeEach(() => vi.clearAllMocks());
+
+  it("TCH-07: someone who cannot create sees no form and no choices call is made", async () => {
+    mocks.permissions = {};
+    await open({ ownOnly: false, items: [] });
+    expect(await screen.findByText(/Teachers create them/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save assignment draft" })).not.toBeInTheDocument();
+    expect(mocks.get).not.toHaveBeenCalledWith(expect.stringMatching(/choices$/), expect.anything());
+    mocks.permissions = null;
+  });
 
   it("offers a teacher only the sections and subjects they teach", async () => {
     await open({ ownOnly: true, items: [

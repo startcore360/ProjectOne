@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  ActionMenu,
   Button,
   Notice,
   EmptyState,
@@ -432,40 +433,28 @@ export function InstitutionsPage() {
                           Activate
                         </Button>
                       )}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setIdFormatsModalItem(institution)}
-                        title="Configure institution student and staff ID formats"
-                      >
-                        ID formats
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setApproverModalItem(institution)}
-                        title="Configure Principal's leave approver"
-                      >
-                        Approver
-                      </Button>
-                      {institution.status === "ACTIVE" && (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => setBlockModalItem(institution)}
-                          title="Ask to block this institution's access"
-                        >
-                          Block
-                        </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() => setDecideModalItem(institution)}
-                        title="Executive review of institution block"
-                      >
-                        Review block decision
-                      </Button>
+                      <ActionMenu
+                        label="Actions"
+                        items={[
+                          { label: "ID formats", onSelect: () => setIdFormatsModalItem(institution) },
+                          {
+                            label: "Principal's leave approver",
+                            onSelect: () => setApproverModalItem(institution),
+                          },
+                          ...(institution.status === "ACTIVE"
+                            ? [
+                                {
+                                  label: "Block",
+                                  onSelect: () => setBlockModalItem(institution),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Review block decision",
+                            onSelect: () => setDecideModalItem(institution),
+                          },
+                        ]}
+                      />
                     </div>
                   )}
                 </td>
@@ -497,7 +486,7 @@ export function InstitutionsPage() {
           setInstitutions((prev) => [newInst, ...prev]);
           setFeedback({
             tone: "success",
-            message: `Draft institution '${newInst.institutionName}' (${newInst.institutionCode}) created successfully [WF-16]!`,
+            message: `Draft institution '${newInst.institutionName}' (${newInst.institutionCode}) created.`,
           });
         }}
       />

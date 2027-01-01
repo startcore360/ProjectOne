@@ -185,23 +185,25 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
         />
       ) : (
         <Form className="app-stack" onSubmit={submit}>
-          {success && <Notice tone="success" inline>{success}</Notice>}
-          {submitError && <Notice tone="danger" inline>{submitError}</Notice>}
           <SelectField
             id="staff-leave-type"
             label="Leave type"
             value={leaveTypeId}
             onChange={(event) => setLeaveTypeId(event.target.value)}
-            options={types.map((item) => ({ value: item.leaveTypeId, label: item.leaveName }))}
+            options={types.map((item) => ({
+              value: item.leaveTypeId,
+              // Two types with one name are told apart by their code.
+              label: types.filter((other) => other.leaveName === item.leaveName).length > 1 ? `${item.leaveName} (${item.leaveCode})` : item.leaveName,
+            }))}
             required
           />
-          <div className="app-grid app-grid--2">
+          <div className="app-form-grid">
             <DateField id="staff-leave-start" label="Start date" value={startDate}
               onChange={(event) => setStartDate(event.target.value)} required />
             <DateField id="staff-leave-end" label="End date" min={startDate || undefined} value={endDate}
               onChange={(event) => setEndDate(event.target.value)} required />
           </div>
-          <div className="app-grid app-grid--2">
+          <div className="app-form-grid">
             <SelectField id="staff-leave-unit" label="Duration" value={unit}
               onChange={(event) => setUnit(event.target.value as "FULL_DAY" | "HALF_DAY")}
               options={[{ value: "FULL_DAY", label: "Full day(s)" }, { value: "HALF_DAY", label: "Half day" }]} />
@@ -233,6 +235,8 @@ export default function StaffLeaveApplicationPanel({ tenantId, onSubmitted }: Pr
             The supporting document is not available. Choose another file or contact your Admin or EDU 360 support.
           </Notice>}
           {unpaidWarning && <Notice tone="warning" inline>{unpaidWarning}</Notice>}
+          {submitError && <Notice tone="danger" inline>{submitError}</Notice>}
+          {success && <Notice tone="success" inline>{success}</Notice>}
           <div>
             <Button type="submit" disabled={submitting || documentUploading}>{documentUploading ? "Uploading document…" : submitting ? "Submitting…" : "Submit leave request"}</Button>
           </div>

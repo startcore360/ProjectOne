@@ -79,4 +79,23 @@ describe("AdmissionCyclesPage", () => {
     expect(screen.getByLabelText(/General quota seats/)).toBeInTheDocument();
     expect(institutionService.listSchoolClasses).not.toHaveBeenCalled();
   });
+
+  it("closes applications only after the confirm step", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: [{ id: "cycle-1", cycle_name: "Intake", status: "OPEN", start_date: "2027-01-01", end_date: "2027-02-01", total_seats: 40 }],
+    } as never);
+    render(<AdmissionCyclesPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Close applications" }));
+    expect(await screen.findByText("Close applications for Intake?")).toBeInTheDocument();
+    expect(api.put).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, close applications" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+  });
+
+  it("says access is missing instead of saying there are no cycles", async () => {
+    vi.mocked(api.get).mockRejectedValue({ response: { status: 403 } });
+    render(<AdmissionCyclesPage />);
+    expect(await screen.findByText(/cannot see the list of admission cycles/)).toBeInTheDocument();
+    expect(screen.queryByText(/No admission cycles yet/)).not.toBeInTheDocument();
+  });
 });

@@ -31,6 +31,11 @@ function dispatchStatusText(status: string, channel?: string): string {
   }
 }
 
+/** A long message opens on request, so one row does not fill the screen. */
+function MessageText({ text }: { text: string }) {
+  return text.length > 100 ? <details><summary>{text.slice(0, 100)}…</summary>{text}</details> : <>{text}</>;
+}
+
 export default function MessageComposerPage() {
   const tenant = useAppSelector((s) => s.auth.user?.tenantId ?? "");
   const institution = useActiveInstitutionId();
@@ -67,6 +72,7 @@ export default function MessageComposerPage() {
     if (!isCollege && ["PROGRAM", "SEMESTER"].includes(audienceKind)) setAudienceKind("CLASS");
   }, [isCollege, audienceKind]);
   const canSend = actions.includes("MESSAGE_SEND");
+  const canListUsers = actions.includes("USER_VIEW");
   const [history, setHistory] = useState<Array<{ id: string; channel: string; status: string; dispatched_by: string; recipient: string; message_body: string; failure_reason: string | null; sent_at: string | null; delivered_at: string | null; created_at: string }>>([]);
   const [historyError, setHistoryError] = useState("");
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -79,7 +85,8 @@ export default function MessageComposerPage() {
 
   useEffect(() => {
     // Wait for the institution: without it the server answers 400 and the page said recipients could not load.
-    if (!tenant || !institution) return;
+    // The staff and parent list is refused without USER_VIEW; students are still listed by the picker.
+    if (!tenant || !institution || !canListUsers) return;
     let active = true;
     setUsersLoading(true);
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
@@ -93,7 +100,7 @@ export default function MessageComposerPage() {
         if (active) setUsersLoading(false);
       });
     return () => { active = false; };
-  }, [tenant, institution]);
+  }, [tenant, institution, canListUsers]);
 
   useEffect(() => {
     if (!tenant || !institution || !canSend) return;
@@ -153,7 +160,7 @@ export default function MessageComposerPage() {
     if (mode === "INDIVIDUAL" && !recipient) return;
     if (mode === "GROUP" && (!audienceId || !templateId)) { setStatus("Choose a group, audience and saved template before sending."); setStatusTone("danger"); return; }
     if (mode === "GROUP") {
-      const go = await confirm({ title: "Send to the whole group?", message: "Everyone in the chosen audience will be queued to receive this message.", confirmLabel: "Queue messages", confirmTone: "primary" });
+      const go = await confirm({ title: "Send to the whole group?", message: "Everyone in the chosen audience will receive this message.", confirmLabel: "Send messages", confirmTone: "primary" });
       if (!go) return;
     }
     sendingRef.current = true;
@@ -163,7 +170,7 @@ export default function MessageComposerPage() {
         ? await campusOperationsApi.dispatchGroup(tenant, { institutionId: institution, groupType, audienceKind, audienceId, templateId, channels })
         : await campusOperationsApi.dispatch(tenant, { institutionId: institution, ...personBody(recipient, "recipientUserId", "recipientStudentId"), body: text.trim(), channels });
       if (result.status === "WAITING_PROVIDER") { setStatus("Messages are saved but not sent yet. Ask your Admin to connect a provider."); setStatusTone("warning"); }
-      else { setStatus(mode === "GROUP" ? "Group messages were saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update." : "Message saved to the dispatch queue. Delivery is pending and is not yet confirmed. Check dispatch history for provider results; contact your Admin if the status does not update."); setStatusTone("success"); }
+      else { setStatus(mode === "GROUP" ? "Your group messages are waiting to be sent. Check their status below." : "Your message is waiting to be sent. Check its status below."); setStatusTone("success"); }
       if (mode === "INDIVIDUAL") setBody("");
       await Promise.all([loadHistory(), loadMine()]);
     } catch (err) { setStatus(feedback.formError(err, "The message could not be saved. Check the recipient or audience and the selected channels, then try again.")); setStatusTone("danger"); }
@@ -172,11 +179,12 @@ export default function MessageComposerPage() {
 
   return <div className="app-page">
     {confirmDialog}
-    <PageHeader title="Communications & Dispatch" description="Send a private message or a targeted parent/staff group message. Provider delivery is reported truthfully; contact your Admin to connect a provider." />
+    <PageHeader title="Communications" description="Send a message to one person, or to a group of parents or staff. SMS, email and push work only after your Admin connects them." />
     <Panel title="Compose message" description="Send individual or group messages to parents or staff. School groups use Class/Section; college groups use Department, Program or Semester.">
       <Form className="app-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
         {!canSend && <Notice tone="warning">You do not have permission to send messages. Ask your Admin to grant the appropriate access.</Notice>}
-        {!usersLoading && !usersError && users.length === 0 && <Notice tone="info">No active recipients are available for this institution. Ask your Admin to check staff and parent access.</Notice>}
+        {canListUsers && !usersLoading && !usersError && users.length === 0 && <Notice tone="info">No active recipients are available for this institution. Ask your Admin to check staff and parent access.</Notice>}
+        {canSend && !canListUsers && <Notice tone="info">You can message students. Staff and parent names are not shown to your role.</Notice>}
         <SelectField id="msg-mode" label="Message type" value={mode}
           onChange={(event) => setMode(event.target.value as "INDIVIDUAL" | "GROUP")}
           options={[{ value: "INDIVIDUAL", label: "One person" }, { value: "GROUP", label: "Parent or staff group" }]} />
@@ -231,7 +239,7 @@ export default function MessageComposerPage() {
         </div>}
         <div className="msg-channels">
           <p className="msg-channels__title">
-            Delivery channels (fallback order)
+            How to send (tried in this order)
           </p>
           <div className="msg-channels__list">
             {availableChannels.map((channel) => (
@@ -252,7 +260,7 @@ export default function MessageComposerPage() {
           </div>
         </div>
         <p className="msg-footnote">
-          Fallback follows In-app → Push → SMS → Email among the selected channels. External gateways must be configured by your deployment administrator.
+          If one way fails, the next ticked one is tried: In-app, then Push, SMS and Email. Your Admin sets up SMS, Email and Push.
         </p>
         <div className="msg-submit">
           <Button
@@ -260,7 +268,7 @@ export default function MessageComposerPage() {
             disabled={!canSend || busy || !tenant || !institution || channels.length === 0 || (mode === "INDIVIDUAL" && (!recipient.trim() || !body.trim())) || (mode === "GROUP" && (!audienceId || !templateId))}
             busy={busy}
           >
-            Queue dispatch
+            Send message
           </Button>
           {/* PDF-SA-4: when the button is disabled, say why, so a send that "does nothing" is explained. */}
           {canSend && !busy && (() => {
@@ -301,7 +309,7 @@ export default function MessageComposerPage() {
             {mine.map((item) => (
               <tr key={item.id}>
                 <td>{item.recipient}</td>
-                <td>{item.message_body}</td>
+                <td><MessageText text={item.message_body} /></td>
                 <td>{item.channel.replace("_", " ")}</td>
                 <td>{dispatchStatusText(item.status, item.channel)}</td>
                 <td>{formatDateTime(item.created_at)}</td>
@@ -314,7 +322,7 @@ export default function MessageComposerPage() {
       </Panel>
     )}
     {actions.includes("DELIVERY_FAILURES_VIEW") && (
-      <Panel title="Dispatch history" description="Recent delivery attempts and statuses for this institution.">
+      <Panel title="Sending history" description="Recent messages from this institution and whether they arrived.">
         {historyError && <ErrorState title="History did not load" message={historyError} action={<Button variant="secondary" size="sm" onClick={() => void loadHistory()}>Try again</Button>} />}
         {history.length === 0 && !historyError && !historyLoading ? (
           <EmptyState icon="file-text" title="No messages sent yet"
@@ -326,7 +334,7 @@ export default function MessageComposerPage() {
               <tr key={item.id}>
                 <td>{item.dispatched_by}</td>
                 <td>{item.recipient}</td>
-                <td>{item.message_body}</td>
+                <td><MessageText text={item.message_body} /></td>
                 <td>{item.channel.replace("_", " ")}</td>
                 <td>{dispatchStatusText(item.status, item.channel)}</td>
                 <td>{formatDateTime(item.created_at)}</td>

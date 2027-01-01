@@ -1,0 +1,11 @@
+/* Keep the row total in sight when the fee table is wider than the screen. */
+.app-fee-grid thead th:last-child,
+.app-fee-grid .app-fee-grid__total {
+  position: sticky;
+  right: 0;
+  background: var(--color-bg-surface);
+}
+
+.app-fee-grid thead th:last-child {
+  background: var(--color-bg-subtle);
+}

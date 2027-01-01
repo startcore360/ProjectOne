@@ -329,14 +329,6 @@ export function PlatformUsersView() {
         </div>
         <div className="app-toolbar">
           <SearchBox value={query} onChange={setQuery} placeholder="Search name, email or role" />
-          <label className="app-select-label" style={{ display: "none" }}>
-            Status{" "}
-            <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-              <option>All</option>
-              <option>Active</option>
-              <option>Inactive</option>
-            </select>
-          </label>
         </div>
         {!loadError && (
           <DataTable
@@ -357,7 +349,7 @@ export function PlatformUsersView() {
                 <td>{formatLastLogin(u.lastLoginAt)}</td>
                 <td>
                   {canManage && u.platformUserId !== myId ? (
-                    <details className="app-more-menu">
+                    <details className="app-more-menu" onToggle={(e) => placeRowMenu(e.currentTarget)}>
                       <summary
                         className="eds-button eds-button--secondary eds-button--sm"
                         aria-label={`More actions for ${u.fullName}`}
@@ -465,3 +457,18 @@ export function PlatformUsersView() {
 
 // Export with page name alias
 export const PlatformUsersPage = PlatformUsersView;
+
+/** Draws the open row menu on top of the page, so the scrolling table cannot cut it off on the last rows. */
+function placeRowMenu(menu: HTMLDetailsElement) {
+  const list = menu.querySelector<HTMLElement>(".app-more-menu__list");
+  const trigger = menu.querySelector("summary");
+  if (!menu.open || !list || !trigger) return;
+  const rect = trigger.getBoundingClientRect();
+  const upwards = window.innerHeight - rect.bottom < list.offsetHeight + 8 && rect.top > list.offsetHeight + 8;
+  list.style.position = "fixed";
+  list.style.right = `${Math.max(8, window.innerWidth - rect.right)}px`;
+  list.style.top = upwards ? "auto" : `${rect.bottom + 4}px`;
+  list.style.bottom = upwards ? `${window.innerHeight - rect.top + 4}px` : "auto";
+  // A fixed list does not follow its row, so scrolling closes it.
+  window.addEventListener("scroll", () => menu.removeAttribute("open"), { capture: true, once: true });
+}

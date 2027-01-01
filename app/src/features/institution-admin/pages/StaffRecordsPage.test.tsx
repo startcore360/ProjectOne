@@ -110,7 +110,7 @@ describe("StaffRecordsPage", () => {
     renderWithActions();
 
     expect(await screen.findByText("Taylor Reed")).toBeInTheDocument();
-    const directoryButton = screen.getByRole("button", { name: /Taylor Reed/ });
+    const directoryButton = screen.getByRole("button", { name: /Taylor Reed/ }).closest("tr");
     expect(directoryButton).toHaveTextContent("ST-004");
     expect(directoryButton).toHaveTextContent("Active");
     expect(screen.queryByText("No staff records found")).not.toBeInTheDocument();
@@ -507,7 +507,8 @@ describe("StaffRecordsPage", () => {
     // Staff tab: staff button, staff export, staff More menu.
     expect(screen.getByRole("button", { name: "Add staff member" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add governance member" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Download for Excel" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Export/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Download for Excel" }));
     expect(downloadCsv).toHaveBeenLastCalledWith(
       "staff",
       expect.arrayContaining([expect.arrayContaining(["Staff ID"])]),
@@ -520,7 +521,8 @@ describe("StaffRecordsPage", () => {
     expect(screen.queryByRole("button", { name: "Add staff member" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^More/ })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Download for Excel" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Export/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Download for Excel" }));
     const [fileName, columns, rows] = vi.mocked(downloadCsv).mock.lastCall as unknown as [
       string,
       [(row: unknown) => unknown, string][],

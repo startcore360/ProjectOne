@@ -39,6 +39,7 @@ import {
   type LegalHold,
   type SignInEligibility,
 } from "../api/studentApi";
+import { TENANT_ROUTE_ACTIONS } from "../../../routes/tenantRouteActions";
 import { CreatedCredentialsModal } from "../../user-management/components/users/CreatedCredentialsModal";
 import { GuardianManagerModal } from "../components/GuardianManagerModal";
 import { StudentImportModal } from "../components/StudentImportModal";
@@ -571,11 +572,26 @@ const EDITABLE_FIELDS: [string, string][] = PROFILE_SECTIONS.flatMap(
 const HIDDEN_FIELDS = ["department_id", "program_id", "batch_id"];
 const GENDER_CHOICES = ["Female", "Male", "Non binary", "Undisclosed"];
 
-/** snake_case form keys to the camelCase names the API reads. Empty boxes are left out so they stay unchanged. */
-function toProfileBody(draft: Record<string, string>): Record<string, string> {
+/** Text boxes the server can save as empty. It ignores or refuses an empty value for every other box. */
+const CLEARABLE_FIELDS = [
+  "preferred_name", "email", "mobile", "address_line1", "address_line2", "city", "state_region", "postal_code",
+];
+
+/** Boxes that had a value, are now empty, and cannot be saved as empty. */
+function cannotClear(draft: Record<string, string>, saved: Record<string, unknown>) {
+  return EDITABLE_FIELDS.filter(
+    ([key]) => !CLEARABLE_FIELDS.includes(key) && saved[key] && !(draft[key] ?? "").trim(),
+  ).map(([, label]) => label);
+}
+
+/**
+ * snake_case form keys to the camelCase names the API reads. An empty box is left out (unchanged), unless the
+ * person cleared a saved value that the server can store as empty.
+ */
+function toProfileBody(draft: Record<string, string>, saved: Record<string, unknown>): Record<string, string> {
   const body: Record<string, string> = {};
   for (const [key, value] of Object.entries(draft)) {
-    if (!value.trim()) continue;
+    if (!value.trim() && !(CLEARABLE_FIELDS.includes(key) && saved[key])) continue;
     body[key.replace(/_([a-z0-9])/g, (_, c: string) => c.toUpperCase())] = value.trim();
   }
   return body;
@@ -604,6 +620,7 @@ export function StudentDetailPage() {
   const [saving, setSaving] = useState(false);
   const [guardians, setGuardians] = useState<GuardianLink[]>([]);
   const [guardiansError, setGuardiansError] = useState("");
+  const [guardiansRefused, setGuardiansRefused] = useState(false);
   const [openGuardianId, setOpenGuardianId] = useState("");
   const [openNoteId, setOpenNoteId] = useState("");
   const [status, setStatus] = useState("ACTIVE");
@@ -658,6 +675,7 @@ export function StudentDetailPage() {
     loadGuardians().catch((e) => {
       setGuardians([]);
       setGuardiansError(failure(e));
+      setGuardiansRefused((e as { response?: { status?: number } })?.response?.status === 403);
     });
     studentApi
       .holds(tenantId, studentId)
@@ -727,6 +745,17 @@ export function StudentDetailPage() {
                 (STUDENT_RECORD_EDIT / STUDENT_STATUS_CHANGE); a class teacher, for example, has
                 neither, so used to see buttons that always failed. */}
             {can("STUDENT_RECORD_EDIT") && <Button onClick={() => openDialog("edit")}>Edit profile</Button>}
+            {can("PAYMENT_OFFLINE_RECORD") && (
+              <Link className="eds-button eds-button--secondary" to={`/finance/collect?student=${encodeURIComponent(String(profile.student_code ?? ""))}`}>
+                Collect fee
+              </Link>
+            )}
+            {canAny([...TENANT_ROUTE_ACTIONS.certificates]) && (
+              <Link className="eds-button eds-button--tertiary" to="/documents/certificates">Certificates</Link>
+            )}
+            {canAny([...TENANT_ROUTE_ACTIONS.identityCards]) && (
+              <Link className="eds-button eds-button--tertiary" to="/documents/id-cards">ID cards</Link>
+            )}
             {can("STUDENT_STATUS_CHANGE") && (
               <Button variant="secondary" onClick={() => openDialog("status")}>
                 Change status
@@ -749,7 +778,8 @@ export function StudentDetailPage() {
           ...(canViewAttendance ? [{ id: "attendance", label: "Attendance" }] : []),
           ...(canViewResults ? [{ id: "results", label: "Results" }] : []),
           ...(canViewFees ? [{ id: "fees", label: "Fees" }] : []),
-          { id: "guardians", label: "Guardians", count: guardiansError ? undefined : guardians.length },
+          // Refused by the server for this role: do not offer the tab. Any other failure keeps it, with "Try again".
+          ...(guardiansRefused && !canLinkGuardian ? [] : [{ id: "guardians", label: "Guardians", count: guardiansError ? undefined : guardians.length }]),
           ...(canViewNotes || canAddNote ? [{ id: "notes", label: "Notes" }] : []),
           { id: "holds", label: "Legal holds" },
           { id: "access", label: "Sign-in & roles" },
@@ -980,7 +1010,7 @@ export function StudentDetailPage() {
               {notes
                 .filter((n) => n.student_note_id === openNoteId)
                 .map((n) => (
-                  <p key={n.student_note_id} className="app-form">
+                  <p key={n.student_note_id} className="app-form" style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
                     {n.body}
                   </p>
                 ))}
@@ -1109,11 +1139,22 @@ export function StudentDetailPage() {
       >
         <form
           className="app-form"
-          onSubmit={(e) => run(e, () => studentApi.update(tenantId!, studentId!, toProfileBody(draft)))}
+          onSubmit={(e) => {
+            const stuck = cannotClear(draft, profile);
+            if (stuck.length) {
+              e.preventDefault();
+              setFormError(`${stuck.join(", ")} cannot be left empty once saved. Type the correct value.`);
+              return;
+            }
+            void run(e, () => studentApi.update(tenantId!, studentId!, toProfileBody(draft, profile)));
+          }}
         >
           {formError && <Notice tone="danger">{formError}</Notice>}
-          <div className="app-form-grid">
-            {EDITABLE_FIELDS.map(([key, label]) =>
+          {PROFILE_SECTIONS.map((section) => (
+          <section key={section.title} aria-label={section.title}>
+            <h3 className="app-form-section__title">{section.title}</h3>
+            <div className="app-form-grid">
+            {section.fields.filter(([key]) => EDITABLE_FIELDS.some(([editable]) => editable === key)).map(([key, label]) =>
               key === "gender" ? (
                 <SelectField
                   key={key}
@@ -1145,7 +1186,9 @@ export function StudentDetailPage() {
                 />
               ),
             )}
-          </div>
+            </div>
+          </section>
+          ))}
           <footer className="app-modal__footer">
             <Button
               type="button"
@@ -1360,11 +1403,18 @@ function AddNoteForm({
   const [body, setBody] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { confirm, dialog } = useConfirm();
   return (
     <form
       className="app-form"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (!(await confirm({
+          title: `Add this ${readable(category).toLowerCase()} note?`,
+          message: "A note cannot be edited or deleted after it is saved.",
+          confirmLabel: "Yes, add note",
+          confirmTone: "primary",
+        }))) return;
         setBusy(true);
         setError("");
         try {
@@ -1378,6 +1428,7 @@ function AddNoteForm({
         }
       }}
     >
+      {dialog}
       {error && <Notice tone="danger">{error}</Notice>}
       <SelectField
         id="student-note-category"

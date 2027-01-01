@@ -20,6 +20,7 @@ import {
   type UserSummary,
 } from "../api/userManagementService";
 import { ScopeFields } from "../components/common/ScopeFields";
+import { defaultScopeFrom } from "../defaultScope";
 import { StudentOnboardingSection } from "../components/details/StudentOnboardingSection";
 import { UserProfilePanel } from "../components/details/UserProfilePanel";
 import { UserSecurityPanel } from "../components/details/UserSecurityPanel";
@@ -43,11 +44,17 @@ export function UserDetailPage() {
   const currentUserId = useAppSelector((state) => state.auth.user?.id);
 
   const initialScopeType = searchParams.get("scopeType") as ScopeType | null;
-  const [scope, setScope] = useState<ActingScope>({
-    scopeType: initialScopeType ?? "TENANT",
-    institutionId: searchParams.get("institutionId") ?? "",
-    departmentId: searchParams.get("departmentId") ?? "",
-  });
+  // With nothing in the address, start from the person's own role.
+  const ownPermissions = useAppSelector((state) => state.tenantPermissions?.current ?? null);
+  const [scope, setScope] = useState<ActingScope>(() =>
+    initialScopeType
+      ? {
+          scopeType: initialScopeType,
+          institutionId: searchParams.get("institutionId") ?? "",
+          departmentId: searchParams.get("departmentId") ?? "",
+        }
+      : defaultScopeFrom(ownPermissions),
+  );
   const [needsScope, setNeedsScope] = useState(!initialScopeType);
   const [state, setState] = useState<LoadState>(initialScopeType ? "loading" : "idle");
   const [credentialsKey, setCredentialsKey] = useState(0);
@@ -117,13 +124,13 @@ export function UserDetailPage() {
 
       {needsScope && (
         <Panel
-          title="Choose a scope"
-          description="Say which scope your own role is acting in, then load this user."
+          title="Where is this user?"
+          description="Choose the part of the organisation your role covers, then show the user."
         >
           <form className="app-form app-stack--sm" onSubmit={submitScope}>
             <ScopeFields tenantId={tenantId} scope={scope} onChange={setScope} idPrefix="detail" />
             <div>
-              <Button type="submit">Load user</Button>
+              <Button type="submit">Show user</Button>
             </div>
           </form>
         </Panel>

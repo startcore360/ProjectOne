@@ -13,6 +13,11 @@ import { academicService } from "../../institution-admin/api/academicService";
 import { staffService } from "../../institution-admin/api/staffService";
 import TimetableGridView from "./TimetableGridView";
 
+vi.mock("../components/WeeklyPeriodsGrid", () => ({
+  WeeklyPeriodsGrid: ({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) => (
+    <button type="button" onClick={() => onDirtyChange?.(true)}>Type a number</button>
+  ),
+}));
 vi.mock("../../../services/axios", () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn() },
 }));
@@ -350,6 +355,9 @@ describe("TimetableGridView", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Publish 1 draft" }, { timeout: 5000 }),
     );
+    // AC-07: nothing is published until the person confirms.
+    expect(api.post).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Publish" }));
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
         `/api/tenants/${TENANT}/timetable/slots/slot-1/publish`,
@@ -391,6 +399,22 @@ describe("TimetableGridView", () => {
     expect(await screen.findByText("Step 2 · Make the timetable")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next: Check and publish" }));
     expect(await screen.findByText("Mathematics")).toBeInTheDocument();
+  });
+
+  it("AC-06: asks before leaving step 1 with unsaved weekly periods", async () => {
+    vi.mocked(institutionService.listAcademicSessions).mockResolvedValue([
+      { academicSessionId: "y1", sessionLabel: "2026-27", status: "ACTIVE" },
+    ] as unknown as Awaited<ReturnType<typeof institutionService.listAcademicSessions>>);
+    renderPage(BUILD);
+    const steps = await screen.findByRole("navigation", { name: "Timetable steps" }, { timeout: 5000 });
+    fireEvent.click(within(steps).getByRole("button", { name: /Subjects per week/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Type a number" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next: Make the timetable" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Go back" }));
+    expect(screen.getByText("Step 1 · Subjects per week")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Next: Make the timetable" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave without saving" }));
+    expect(await screen.findByText("Step 2 · Make the timetable")).toBeInTheDocument();
   });
 
   it("opens a side panel to change a draft period instead of a box on every card", async () => {

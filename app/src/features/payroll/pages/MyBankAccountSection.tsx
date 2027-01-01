@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Form, Button, DateField, EmptyState, ErrorState, Notice, Panel, SelectField, SkeletonPage, StatusBadge, TextField } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type OwnBankAccount } from "../api/payrollService";
+import { formatDay } from "../../../utils/dateUtils";
 import { isNoStaffProfileError } from "../../../components/feedback/noStaffProfile";
 
 type Props = { tenantId: string };
@@ -14,6 +15,9 @@ export default function MyBankAccountSection({ tenantId }: Props) {
   const [noStaffProfile,setNoStaffProfile]=useState(false);
   const [message,setMessage]=useState("");
   const [selectedInstitution,setSelectedInstitution]=useState("");
+  const [again,setAgain]=useState("");
+  // Same rules as the server, shown next to the box that is wrong.
+  const [fieldErrors,setFieldErrors]=useState<{accountNumber?:string;again?:string;ifscCode?:string}>({});
   const [draft,setDraft]=useState({accountHolderName:"",bankName:"",accountNumber:"",ifscCode:"",effectiveFrom:new Date().toISOString().slice(0,10)});
 
   const load=useCallback(async()=>{
@@ -31,11 +35,18 @@ export default function MyBankAccountSection({ tenantId }: Props) {
   const submit=async(event:FormEvent<HTMLFormElement>)=>{
     event.preventDefault();
     if(!selectedInstitution)return;
+    const problems:typeof fieldErrors={};
+    if(!/^[0-9]{6,34}$/.test(draft.accountNumber))problems.accountNumber="Use 6 to 34 digits, with no spaces.";
+    else if(again!==draft.accountNumber)problems.again="The two account numbers do not match.";
+    if(!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(draft.ifscCode.trim()))problems.ifscCode="An IFSC code has 11 characters: 4 letters, a zero, then 6 letters or digits.";
+    setFieldErrors(problems);
+    if(Object.keys(problems).length)return;
     setSaving(true);setError("");setMessage("");
     try {
       await payrollService.requestBankAccountChange(tenantId,selectedInstitution,draft);
       setMessage("Your bank account change was sent for approval. It will be used only after an authorised approver accepts it and the effective date arrives.");
       setDraft({accountHolderName:"",bankName:"",accountNumber:"",ifscCode:"",effectiveFrom:new Date().toISOString().slice(0,10)});
+      setAgain("");
       await load();
     } catch(err) { setError(getApiErrorMessage(err)); }
     finally { setSaving(false); }
@@ -60,7 +71,7 @@ export default function MyBankAccountSection({ tenantId }: Props) {
             <p><strong>Bank:</strong> {row.bankName}</p>
             <p><strong>Account number:</strong> {row.accountNumber}</p>
             <p><strong>IFSC:</strong> {row.ifscCode}</p>
-            <p><strong>Effective from:</strong> {row.effectiveFrom}</p>
+            <p><strong>Effective from:</strong> {formatDay(row.effectiveFrom)}</p>
           </>:<Notice tone="warning" inline>No approved payout account is on file for this institution. Add your account below to request approval.</Notice>}
           {row.changePending&&<Notice tone="info" inline>A bank account change is awaiting an independent approver. Your current approved account remains in use until the new revision is approved and effective.</Notice>}
           <Button size="sm" variant="secondary" onClick={()=>setSelectedInstitution(row.institutionId)}>Request a change for this institution</Button>
@@ -72,8 +83,9 @@ export default function MyBankAccountSection({ tenantId }: Props) {
       <SelectField id="bank-institution" label="Institution" required value={selectedInstitution} onChange={(event)=>setSelectedInstitution(event.target.value)} options={rows.map((row)=>({value:row.institutionId,label:row.institutionName}))}/>
       <TextField id="bank-account-holder" label="Account holder name" required value={draft.accountHolderName} onChange={(event)=>setDraft((current)=>({...current,accountHolderName:event.target.value}))}/>
       <TextField id="bank-name" label="Bank name" required value={draft.bankName} onChange={(event)=>setDraft((current)=>({...current,bankName:event.target.value}))}/>
-      <TextField id="bank-account-number" label="Account number" required value={draft.accountNumber} onChange={(event)=>setDraft((current)=>({...current,accountNumber:event.target.value}))}/>
-      <TextField id="bank-ifsc" label="IFSC code" required value={draft.ifscCode} onChange={(event)=>setDraft((current)=>({...current,ifscCode:event.target.value.toUpperCase()}))}/>
+      <TextField id="bank-account-number" label="Account number" required value={draft.accountNumber} error={fieldErrors.accountNumber} onChange={(event)=>setDraft((current)=>({...current,accountNumber:event.target.value}))}/>
+      <TextField id="bank-account-number-again" label="Type the number again" required value={again} error={fieldErrors.again} onChange={(event)=>setAgain(event.target.value)}/>
+      <TextField id="bank-ifsc" label="IFSC code" required value={draft.ifscCode} error={fieldErrors.ifscCode} onChange={(event)=>setDraft((current)=>({...current,ifscCode:event.target.value.toUpperCase()}))}/>
       <DateField id="bank-effective-from" label="Effective from" required value={draft.effectiveFrom} onChange={(event)=>setDraft((current)=>({...current,effectiveFrom:event.target.value}))}/>
       <Button type="submit" busy={saving} disabled={saving||rows.some((row)=>row.institutionId===selectedInstitution&&row.changePending)}>Send for approval</Button>
     </Form>}

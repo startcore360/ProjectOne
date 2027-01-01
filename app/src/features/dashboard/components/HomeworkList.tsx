@@ -42,7 +42,7 @@ function HomeworkState({ row, canHandIn, onHandIn }: { row: HomeworkItem; canHan
     return (
       <>
         {status ? <Badge tone={status.tone}>{status.label}</Badge> : <span className="app-hint">Not marked yet</span>}
-        {row.teacher_remark && <p className="app-note">Teacher&apos;s remark: {row.teacher_remark}</p>}
+        {row.teacher_remark && <p className="app-hint">Teacher&apos;s remark: {row.teacher_remark}</p>}
       </>
     );
   }
@@ -57,7 +57,7 @@ function HomeworkState({ row, canHandIn, onHandIn }: { row: HomeworkItem; canHan
           <p><strong>Marks: {Number(row.final_marks)}{row.max_marks != null && ` of ${Number(row.max_marks)}`}</strong></p>
         )}
         {penalty > 0 && <p className="app-hint">Late penalty: {penalty} marks taken off</p>}
-        {row.feedback && <p className="app-note">Feedback: {row.feedback}</p>}
+        {row.feedback && <p className="app-hint">Feedback: {row.feedback}</p>}
       </>
     );
   }
@@ -146,7 +146,7 @@ export function HomeworkList({ endpoint, teacherLabel = "Class Teacher", tenantI
                 <td>{row.subject_name || "—"}</td>
                 <td>
                   <strong>{row.title}</strong>
-                  {row.description && <p className="app-note">{row.description}</p>}
+                  {row.description && <p className="app-hint">{row.description}</p>}
                 </td>
                 <td className="ss-nowrap">
                   {formatDateTime(row.due_at)}

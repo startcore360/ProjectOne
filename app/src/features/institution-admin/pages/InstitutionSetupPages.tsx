@@ -160,8 +160,8 @@ function isValidUuid(value: string): boolean {
 function NoTenantNotice() {
   return (
     <ErrorState
-      title="Permission denied"
-      message="This action is tenant-scoped and requires a signed-in institution identity. Your current session has no tenant to act within."
+      title="No school or college to work with"
+      message="This page works inside one school or college, and your sign-in has none. Ask your Admin to check your role."
     />
   );
 }
@@ -480,7 +480,7 @@ export function InstitutionHierarchyPage() {
                                         )
                                       }
                                     >
-                                      Assign HOD
+                                      {department.hodStaffAssignmentId ? "Change HOD" : "Assign HOD"}
                                     </Button>
                                   </div>
                                 </li>
@@ -544,9 +544,14 @@ export function InstitutionHierarchyPage() {
             </Modal>
           )}
           {editing && (
-            <Panel
+            <Modal
+              isOpen
+              onClose={() => {
+                if (!savingEdit) setEditing(null);
+              }}
               title={`Edit ${editing.institution.institutionName}`}
-              description={`Update institution profile fields. Save uses row version ${editing.institution.rowVersion} as the If-Match precondition.`}
+              description="Change the details and save."
+              size="lg"
             >
               <Form onSubmit={saveEdit}>
                 <div className="app-form-grid">
@@ -615,7 +620,7 @@ export function InstitutionHierarchyPage() {
                   label="College is affiliated with an external university"
                 />
                 {editError && <Notice tone="danger">{editError}</Notice>}
-                <div className="app-inline-actions">
+                <footer className="app-modal__footer">
                   <Button
                     type="button"
                     variant="secondary"
@@ -627,9 +632,9 @@ export function InstitutionHierarchyPage() {
                   <Button type="submit" busy={savingEdit}>
                     Save institution
                   </Button>
-                </div>
+                </footer>
               </Form>
-            </Panel>
+            </Modal>
           )}
         </>
       )}
@@ -639,9 +644,33 @@ export function InstitutionHierarchyPage() {
 
 // --- 1. HOD assignment (HOD_ASSIGN) -----------------------------------------------------------
 
+/** The signed-in person's institution, or a picker when their role covers several. */
+function useChosenInstitution(tenantId: string | null | undefined) {
+  const activeId = useActiveInstitutionId();
+  const { institutions, loading } = useInstitutions(tenantId ?? "", {
+    enabled: Boolean(tenantId) && !activeId,
+  });
+  const [picked, setPicked] = useState("");
+  const institutionId = activeId || picked;
+  const picker =
+    !activeId && institutions.length > 0 ? (
+      <InstitutionPicker
+        id="setup-institution"
+        institutions={institutions}
+        value={institutionId}
+        onChange={setPicked}
+      />
+    ) : null;
+  return { institutionId, picker, loading: !activeId && loading };
+}
+
 export function HodAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const institutionId = useActiveInstitutionId();
+  const {
+    institutionId,
+    picker: institutionPicker,
+    loading: institutionsLoading,
+  } = useChosenInstitution(tenantId);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
   const [departmentId, setDepartmentId] = useState("");
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
@@ -716,7 +745,8 @@ export function HodAssignmentPage() {
         title="Assign Head of Department"
         description="Choose a department and assign an active faculty member as its Head of Department."
       />
-      {!tenantId || !institutionId ? (
+      {institutionPicker}
+      {!tenantId || (!institutionId && !institutionPicker && !institutionsLoading) ? (
         <NoTenantNotice />
       ) : (
         <Panel
@@ -769,7 +799,11 @@ export function HodAssignmentPage() {
 export function MentorAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { permissions } = useTenantAccess();
-  const institutionId = useActiveInstitutionId();
+  const {
+    institutionId,
+    picker: institutionPicker,
+    loading: institutionsLoading,
+  } = useChosenInstitution(tenantId);
   const departmentId = permissions?.departmentId ?? "";
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
@@ -847,8 +881,15 @@ export function MentorAssignmentPage() {
         title="Assign mentor"
         description="Choose a college section and assign an active faculty member as its mentor."
       />
-      {!tenantId || !institutionId || !departmentId ? (
+      {institutionPicker}
+      {!tenantId || (!institutionId && !institutionPicker && !institutionsLoading) ? (
         <NoTenantNotice />
+      ) : permissions && !departmentId ? (
+        <EmptyState
+          title="Your role has no department"
+          description="Mentors are chosen by the Head of Department. Ask your Admin to give your role a department."
+          icon="user"
+        />
       ) : (
         <Panel
           title="Section mentor"
@@ -888,7 +929,11 @@ export function MentorAssignmentPage() {
 }
 export function ClassTeacherAssignmentPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
-  const institutionId = useActiveInstitutionId();
+  const {
+    institutionId,
+    picker: institutionPicker,
+    loading: institutionsLoading,
+  } = useChosenInstitution(tenantId);
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [schoolClasses, setSchoolClasses] = useState<SchoolClassItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
@@ -932,6 +977,32 @@ export function ClassTeacherAssignmentPage() {
       setReloadKey((value) => value + 1);
     }
   }, [status, message, loadCurrent]);
+  // "Class 5 - A" exists once per year, so the year is added when the list covers more than one.
+  const [yearNames, setYearNames] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!tenantId || !institutionId) return undefined;
+    let active = true;
+    institutionService
+      .listAcademicSessions(tenantId, institutionId)
+      .then((rows) => {
+        if (active && Array.isArray(rows))
+          setYearNames(
+            Object.fromEntries(rows.map((row) => [row.academicSessionId, row.sessionLabel])),
+          );
+      })
+      .catch(() => {
+        // Without the years the plain class and section name is shown.
+      });
+    return () => {
+      active = false;
+    };
+  }, [tenantId, institutionId]);
+  const severalYears = new Set(sections.map((section) => section.academicSessionId)).size > 1;
+  const sectionText = (section: SectionItem) => {
+    const name = sectionDisplayLabel(section, schoolClasses);
+    const year = severalYears ? yearNames[section.academicSessionId] : undefined;
+    return year ? `${name} (${year})` : name;
+  };
   const remove = async (section: SectionItem, label: string, teacherName: string) => {
     const ok = await confirm({
       title: `Remove the class teacher of ${label}?`,
@@ -1047,7 +1118,8 @@ export function ClassTeacherAssignmentPage() {
         title="Class teachers"
         description="Each class section has one class teacher. Choose the section, then the teacher."
       />
-      {!tenantId || !institutionId ? (
+      {institutionPicker}
+      {!tenantId || (!institutionId && !institutionPicker && !institutionsLoading) ? (
         <NoTenantNotice />
       ) : (
         <Panel
@@ -1059,7 +1131,7 @@ export function ClassTeacherAssignmentPage() {
               value={sectionId}
               options={sections.map((s) => ({
                 id: s.sectionId,
-                label: sectionDisplayLabel(s, schoolClasses),
+                label: sectionText(s),
               }))}
               onChange={setSectionId}
             />
@@ -1138,7 +1210,7 @@ export function ClassTeacherAssignmentPage() {
             >
               {shownSections.map((section) => {
                 const holder = teacherOf(section.sectionId);
-                const label = sectionDisplayLabel(section, schoolClasses);
+                const label = sectionText(section);
                 return (
                   <tr key={section.sectionId}>
                     <td>
@@ -1444,7 +1516,9 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
   const authTenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { isSupportSession, tenantId: supportTenantId, session } = useSupportSession();
   const tenantId = authTenantId || supportTenantId || "";
-  const { can } = useTenantAccess();
+  const { can, permissions: tenantPermissions } = useTenantAccess();
+  // Creating and changing years and shared events is refused by the server without this right.
+  const canSetMaster = !tenantPermissions || can("CALENDAR_MASTER_SET");
   const [institutionId, setInstitutionId] = useState("");
   const { institutions, error: institutionsError } = useInstitutions(tenantId);
   const institutionOptionsError = institutionsError ? getApiErrorMessage(institutionsError) : "";
@@ -1624,7 +1698,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
               >
                 Refresh years
               </Button>
-              {!isSupportSession && (
+              {!isSupportSession && canSetMaster && (
                 <Button
                   type="button"
                   variant="primary"
@@ -1640,7 +1714,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                 title="No academic sessions yet"
                 description="Create the current academic year so classes and sections have a place."
                 action={
-                  !isSupportSession ? (
+                  !isSupportSession && canSetMaster ? (
                     <Button type="button" onClick={() => setShowAddSessionModal(true)}>
                       Create academic session
                     </Button>
@@ -1664,7 +1738,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                 headers={
                   isSupportSession
                     ? ["Academic year", "Year", "Starts", "Ends", "Status"]
-                    : ["Academic year", "Year", "Starts", "Ends", "Status", ""]
+                    : ["Academic year", "Year", "Starts", "Ends", "Status", ...(canSetMaster ? [""] : [])]
                 }
               >
                 {sessions.map((s) => (
@@ -1690,7 +1764,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                         {formatStatusLabel(s.status)}
                       </Badge>
                     </td>
-                    {!isSupportSession && (
+                    {!isSupportSession && canSetMaster && (
                       <td>
                         <Button
                           type="button"
@@ -1737,7 +1811,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
               >
                 Refresh events
               </Button>
-              {!isSupportSession && (
+              {!isSupportSession && canSetMaster && (
                 <Button
                   type="button"
                   variant="primary"
@@ -1753,7 +1827,7 @@ export function CalendarEventsPage({ yearsOnly = false }: { yearsOnly?: boolean 
                 title="No calendar events yet"
                 description="Add holidays, exam days and other dates for the year."
                 action={
-                  !isSupportSession ? (
+                  !isSupportSession && canSetMaster ? (
                     <Button type="button" onClick={() => setShowAddMasterEventModal(true)}>
                       Add master event
                     </Button>
@@ -2773,11 +2847,13 @@ export function AcademicStructurePage() {
         setDepartments([]);
         setPrograms([]);
       } else {
-        const [deptRes, progRes] = await Promise.all([
+        const [deptRes, progRes, subjectList] = await Promise.all([
           institutionService.listDepartments(tenantId, id),
           institutionService.listPrograms(tenantId, id),
+          institutionService.listSubjects(tenantId, id).catch(() => [] as SubjectItem[]),
         ]);
         if (requestId !== structureRequestRef.current) return;
+        setSubjects(subjectList);
         setDepartments(deptRes);
         setPrograms(progRes);
         setSchoolClasses([]);
@@ -2856,6 +2932,7 @@ export function AcademicStructurePage() {
       setClassNameDraft("");
       await loadStructureFor(institutionId);
       if (failed.length) setError(`The class was added, but some sections were not. ${failed.join(" ")}`);
+      else feedback.success(`${created.className ?? "Class"} was added.`);
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -3015,8 +3092,8 @@ export function AcademicStructurePage() {
   const subjectNameOf = (id: string) => subjects.find((item) => item.subjectId === id)?.subjectName ?? "Subject";
   const classNameOf = (id: string | null) => schoolClasses.find((item) => item.classId === id)?.className ?? "Class";
 
-  const loadCurriculumVersions = async () => {
-    if (!isValidUuid(institutionId) || !selectedProgramId) {
+  const loadCurriculumVersions = async (programId: string = selectedProgramId) => {
+    if (!isValidUuid(institutionId) || !programId) {
       setCurriculumError("Choose an institution and program before loading curriculum history.");
       return;
     }
@@ -3029,7 +3106,7 @@ export function AcademicStructurePage() {
           await institutionService.listCurriculumVersions(
             tenantId,
             institutionId,
-            selectedProgramId,
+            programId,
           ),
         );
       } catch {
@@ -3080,8 +3157,8 @@ export function AcademicStructurePage() {
     }
   };
 
-  const loadProgramYears = async () => {
-    if (!isValidUuid(institutionId) || !selectedProgramId) {
+  const loadProgramYears = async (programId: string = selectedProgramId) => {
+    if (!isValidUuid(institutionId) || !programId) {
       setCatalogError("Choose an institution and program before loading program years.");
       return;
     }
@@ -3091,7 +3168,7 @@ export function AcademicStructurePage() {
       const items = await institutionService.listProgramYears(
         tenantId,
         institutionId,
-        selectedProgramId,
+        programId,
       );
       setProgramYears(items);
       setSelectedProgramYearId(items[0]?.programYearId ?? "");
@@ -3414,6 +3491,127 @@ export function AcademicStructurePage() {
   const isSchool = selectedInst?.institutionType === "SCHOOL" || roleCode === "SCHOOL_ADMIN";
   const structureTab = structureTabChoice || (isSchool ? "classes" : "departments");
 
+  const subjectsPanel = (
+    <Panel
+      title={isSchool ? "School subjects" : "Subjects"}
+      description={
+        isSchool
+          ? "List the subjects your school teaches. Give them to classes and teachers later."
+          : "List the subjects your college teaches."
+      }
+      className="app-structure-data-panel"
+    >
+      {!isSupportSession && (
+        <Form onSubmit={createSubject} className="app-form">
+          <div className="app-form-grid">
+            <TextField
+              id="school-subject-name"
+              label="Subject name"
+              required
+              minLength={2}
+              maxLength={200}
+              value={subjectNameDraft}
+              onChange={(event) => {
+                setSubjectNameDraft(event.target.value);
+                if (!subjectCodeTouched)
+                  setSubjectCodeDraft(
+                    suggestSubjectCode(
+                      event.target.value,
+                      subjects.map((item) => item.subjectCode),
+                    ),
+                  );
+              }}
+              placeholder="For example, Mathematics"
+            />
+            <TextField
+              id="school-subject-code"
+              label="Short code"
+              required
+              maxLength={20}
+              pattern="[A-Z0-9_.\-]{2,20}"
+              patternMessage="Use 2 to 20 capital letters, digits, dots, dashes or underscores."
+              value={subjectCodeDraft}
+              onChange={(event) => {
+                setSubjectCodeTouched(true);
+                setSubjectCodeDraft(event.target.value.toUpperCase());
+              }}
+              placeholder="For example, MATH"
+              hint="Filled in from the name. Change it only if you want a different one."
+            />
+          </div>
+          <div className="app-inline-actions">
+            <Button type="submit" busy={subjectSaving}>
+              Create subject
+            </Button>
+          </div>
+        </Form>
+      )}
+      {!loading && !error && subjects.length === 0 ? (
+        <EmptyState
+          title="No subjects yet"
+          description="Add the first subject above, for example Mathematics."
+        />
+      ) : subjects.length > 0 ? (
+        <DataTable
+          headers={["Subject", "Code", "Status", ...(!isSupportSession ? ["Actions"] : [])]}
+          ariaLabel="Subjects"
+        >
+          {subjects.map((subject) => (
+            <tr key={subject.subjectId}>
+              <td>
+                <strong>{subject.subjectName}</strong>
+              </td>
+              <td>{subject.subjectCode}</td>
+              <td>
+                <Badge tone={subject.status === "ACTIVE" ? "success" : "neutral"}>
+                  {subject.status === "ACTIVE" ? "Active" : subject.status === "ARCHIVED" ? "Archived" : subject.status}
+                </Badge>
+              </td>
+              {!isSupportSession && (
+                <td>
+                  <div className="app-inline-actions">
+                    {subject.status === "ACTIVE" ? (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Edit ${subject.subjectName}`}
+                          disabled={!subject.rowVersion}
+                          onClick={() => setEditingSubject(subject)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label={`Archive ${subject.subjectName}`}
+                          disabled={!subject.rowVersion}
+                          onClick={() => setSubjectStatusTarget({ subject, action: "archive" })}
+                        >
+                          Archive
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-label={`Restore ${subject.subjectName}`}
+                        disabled={!subject.rowVersion}
+                        onClick={() => setSubjectStatusTarget({ subject, action: "restore" })}
+                      >
+                        Restore
+                      </Button>
+                    )}
+                  </div>
+                </td>
+              )}
+            </tr>
+          ))}
+        </DataTable>
+      ) : null}
+    </Panel>
+  );
+
   return (
     <div className="app-page">
       <PageHeader
@@ -3522,6 +3720,7 @@ export function AcademicStructurePage() {
               : [
                   { id: "departments", label: "Departments", count: departments.length },
                   { id: "programmes", label: "Programmes", count: programs.length },
+                  { id: "subjects", label: "Subjects", count: subjects.length },
                   { id: "curriculum", label: "Curriculum" },
                   { id: "semesters", label: "Years & semesters" },
                   { id: "periods", label: "Period timings" },
@@ -3602,7 +3801,7 @@ export function AcademicStructurePage() {
                       </Notice>
                     )}
                     {classNameDraft.trim() && Number(sectionCountDraft) > 0 && (
-                      <p className="app-muted">
+                      <p className="app-hint">
                         Will add {classNameDraft.trim()} with sections{" "}
                         {autoSectionNames(Number(sectionCountDraft), sectionStyleDraft).join(", ")}
                         {currentSessionId
@@ -3671,7 +3870,7 @@ export function AcademicStructurePage() {
                       <td>
                         <div className="app-inline-actions">
                           {sectionsOf(schoolClass.classId).length === 0 && (
-                            <span className="app-muted">No sections</span>
+                            <span className="app-hint">No sections</span>
                           )}
                           {sectionsOf(schoolClass.classId).map((section) =>
                             isSupportSession ? (
@@ -3771,120 +3970,7 @@ export function AcademicStructurePage() {
             hidden={structureTab !== "subjects"}
             className="app-stack"
           >
-            <Panel
-              title="School subjects"
-              description="List the subjects your school teaches. Give them to classes and teachers later."
-              className="app-structure-data-panel"
-            >
-              {!isSupportSession && (
-                <Form onSubmit={createSubject} className="app-form">
-                  <div className="app-form-grid">
-                    <TextField
-                      id="school-subject-name"
-                      label="Subject name"
-                      required
-                      minLength={2}
-                      maxLength={200}
-                      value={subjectNameDraft}
-                      onChange={(event) => {
-                        setSubjectNameDraft(event.target.value);
-                        if (!subjectCodeTouched)
-                          setSubjectCodeDraft(
-                            suggestSubjectCode(
-                              event.target.value,
-                              subjects.map((item) => item.subjectCode),
-                            ),
-                          );
-                      }}
-                      placeholder="For example, Mathematics"
-                    />
-                    <TextField
-                      id="school-subject-code"
-                      label="Short code"
-                      required
-                      maxLength={20}
-                      pattern="[A-Z0-9_.\-]{2,20}"
-                      patternMessage="Use 2 to 20 capital letters, digits, dots, dashes or underscores."
-                      value={subjectCodeDraft}
-                      onChange={(event) => {
-                        setSubjectCodeTouched(true);
-                        setSubjectCodeDraft(event.target.value.toUpperCase());
-                      }}
-                      placeholder="For example, MATH"
-                      hint="Filled in from the name. Change it only if you want a different one."
-                    />
-                  </div>
-                  <div className="app-inline-actions">
-                    <Button type="submit" busy={subjectSaving}>
-                      Create subject
-                    </Button>
-                  </div>
-                </Form>
-              )}
-              {!loading && !error && subjects.length === 0 ? (
-                <EmptyState
-                  title="No subjects yet"
-                  description="Add the first subject above, for example Mathematics."
-                />
-              ) : subjects.length > 0 ? (
-                <DataTable
-                  headers={["Subject", "Code", "Status", ...(!isSupportSession ? ["Actions"] : [])]}
-                  ariaLabel="Subjects"
-                >
-                  {subjects.map((subject) => (
-                    <tr key={subject.subjectId}>
-                      <td>
-                        <strong>{subject.subjectName}</strong>
-                      </td>
-                      <td>{subject.subjectCode}</td>
-                      <td>
-                        <Badge tone={subject.status === "ACTIVE" ? "success" : "neutral"}>
-                          {subject.status === "ACTIVE" ? "Active" : subject.status === "ARCHIVED" ? "Archived" : subject.status}
-                        </Badge>
-                      </td>
-                      {!isSupportSession && (
-                        <td>
-                          <div className="app-inline-actions">
-                            {subject.status === "ACTIVE" ? (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="secondary"
-                                  aria-label={`Edit ${subject.subjectName}`}
-                                  disabled={!subject.rowVersion}
-                                  onClick={() => setEditingSubject(subject)}
-                                >
-                                  Edit
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="danger"
-                                  aria-label={`Archive ${subject.subjectName}`}
-                                  disabled={!subject.rowVersion}
-                                  onClick={() => setSubjectStatusTarget({ subject, action: "archive" })}
-                                >
-                                  Archive
-                                </Button>
-                              </>
-                            ) : (
-                              <Button
-                                size="sm"
-                                variant="secondary"
-                                aria-label={`Restore ${subject.subjectName}`}
-                                disabled={!subject.rowVersion}
-                                onClick={() => setSubjectStatusTarget({ subject, action: "restore" })}
-                              >
-                                Restore
-                              </Button>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                </DataTable>
-              ) : null}
-            </Panel>
+            {subjectsPanel}
             {structureTab === "subjects" && (
               <Panel
                 title="Teach a subject in a class"
@@ -4039,6 +4125,16 @@ export function AcademicStructurePage() {
 
       {institutionId && !isSchool && (
         <>
+          {structureTab === "subjects" && (
+            <div
+              role="tabpanel"
+              id="structure-panel-subjects"
+              aria-labelledby="tab-subjects"
+              className="app-stack"
+            >
+              {subjectsPanel}
+            </div>
+          )}
           <div
             role="tabpanel"
             id="structure-panel-departments"
@@ -4321,6 +4417,7 @@ export function AcademicStructurePage() {
                     setSelectedProgramId(event.target.value);
                     setCurriculumVersions([]);
                     setCurriculumError("");
+                    if (event.target.value) void loadCurriculumVersions(event.target.value);
                   }}
                 >
                   <option value="">Choose a program</option>
@@ -4429,6 +4526,7 @@ export function AcademicStructurePage() {
                       setSemesters([]);
                       setCurriculumVersions([]);
                       setCurriculumError("");
+                      if (event.target.value) void loadProgramYears(event.target.value);
                     }}
                   >
                     <option value="">Choose a program</option>
@@ -4754,7 +4852,7 @@ export function AcademicStructurePage() {
             </Notice>
           )}
           {archiveError && <Notice tone="danger">{archiveError}</Notice>}
-          <div className="app-inline-actions">
+          <footer className="app-modal__footer">
             <Button
               type="button"
               variant="secondary"
@@ -4774,7 +4872,7 @@ export function AcademicStructurePage() {
                 Archive record
               </Button>
             )}
-          </div>
+          </footer>
         </Modal>
         );
       })()}
@@ -4795,6 +4893,7 @@ export function AcademicStructurePage() {
               departmentName: deptName.trim(),
             });
             setShowAddDept(false);
+            feedback.success(`Department "${deptName.trim()}" was added.`);
             void loadStructure();
           } catch (err) {
             setDeptError(getApiErrorMessage(err));
@@ -4826,6 +4925,7 @@ export function AcademicStructurePage() {
               semestersPerYear: Number(data.semestersPerYear),
             });
             setShowAddProg(false);
+            feedback.success(`Programme "${data.programName.trim()}" was added.`);
             void loadStructure();
           } catch (err) {
             setProgError(getApiErrorMessage(err));
@@ -5166,9 +5266,17 @@ export function TermLockPage() {
 // ============================================================================
 // STORIES #20 & #21: APPROVAL_DELEGATE & APPROVAL_BULK
 // ============================================================================
+/** What a waiting request is about, in words: "Exam Cycle: Mid term 2026". */
+function approvalWhat(item: ApprovalInboxItem): string {
+  if (!item.processCode) return "Approval request";
+  const kind = formatStatusLabel(item.processCode);
+  return item.subjectDisplay ? `${kind}: ${item.subjectDisplay}` : kind;
+}
+
 export function DelegationsApprovalsPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
   const { ask, dialog } = useReasonDialog();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { can } = useTenantAccess();
   const canDelegate = can("APPROVAL_DELEGATE");
   const [delegations, setDelegations] = useState<DelegationItem[]>([]);
@@ -5278,6 +5386,15 @@ export function DelegationsApprovalsPage() {
     const requestId = step.approvalRequestId || "";
     if (!requestId) return;
     let remark: string | undefined;
+    if (decision === "APPROVED") {
+      const ok = await confirm({
+        title: "Approve this request?",
+        message: `${approvalWhat(step)}. You cannot take this back from here.`,
+        confirmLabel: "Yes, approve",
+        confirmTone: "primary",
+      });
+      if (!ok) return;
+    }
     if (decision === "REJECTED") {
       const promptRemark = await ask({
         title: "Reject this approval",
@@ -5286,13 +5403,7 @@ export function DelegationsApprovalsPage() {
         confirmLabel: "Reject",
         confirmTone: "danger",
       });
-      if (!promptRemark) {
-        setFeedback({
-          tone: "danger",
-          message: "A reason is required when rejecting an approval.",
-        });
-        return;
-      }
+      if (!promptRemark) return;
       remark = promptRemark;
     }
     setDecidingId(requestId);
@@ -5304,7 +5415,9 @@ export function DelegationsApprovalsPage() {
         remark,
         step.stepNo,
       );
-      setFeedback({ tone: "success", message: `Approval step marked as ${decision}.` });
+      const done = decision === "APPROVED" ? "Request approved." : "Request rejected.";
+      setFeedback({ tone: "success", message: done });
+      toast.success(done);
       fetchInbox();
     } catch (err: unknown) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
@@ -5367,6 +5480,13 @@ export function DelegationsApprovalsPage() {
   };
 
   const handleCancelDelegation = async (delegationId: string) => {
+    const ok = await confirm({
+      title: "Cancel this delegation?",
+      message: "The other person can no longer approve your requests.",
+      confirmLabel: "Yes, cancel delegation",
+      cancelLabel: "Keep it",
+    });
+    if (!ok) return;
     try {
       const res = await approvalDelegationService.cancelDelegation(tenantId, delegationId);
       const msg = `Delegation cancelled successfully.`;
@@ -5394,6 +5514,16 @@ export function DelegationsApprovalsPage() {
       );
       return;
     }
+
+    const approving = bulkDecision === "APPROVED";
+    const countText = ids.length === 1 ? "1 request" : `${ids.length} requests`;
+    const ok = await confirm({
+      title: approving ? `Approve ${countText}?` : `Reject ${countText}?`,
+      message: "This applies to every request you selected. You cannot take it back from here.",
+      confirmLabel: approving ? "Yes, approve" : "Yes, reject",
+      confirmTone: approving ? "primary" : "danger",
+    });
+    if (!ok) return;
 
     setBulkSubmitting(true);
     try {
@@ -5425,6 +5555,7 @@ export function DelegationsApprovalsPage() {
   return (
     <div className="app-page">
       {dialog}
+      {confirmDialog}
       <PageHeader
         title="Approvals & delegations"
         description="Hand over your approval duties to someone else for a fixed period, or review several requests together in one place."
@@ -5573,7 +5704,11 @@ export function DelegationsApprovalsPage() {
                         );
                         clearBulkFieldError("approvalRequestIds");
                       }}
-                      label={`Request awaiting ${formatStatusLabel(item.approverRoleCode)} · Step ${item.stepNo}`}
+                      label={
+                        item.processCode
+                          ? `${approvalWhat(item)} · from ${formatStatusLabel(item.requesterActiveRole)} · ${formatDay(item.requestedAt)} · Step ${item.stepNo}`
+                          : `Request awaiting ${formatStatusLabel(item.approverRoleCode)} · Step ${item.stepNo}`
+                      }
                     />
                   );
                 })
@@ -5625,8 +5760,12 @@ export function DelegationsApprovalsPage() {
 
       <Panel
         title="Pending approval requests"
-        description="Pending approval steps awaiting your review or authorized delegation."
+        description="Requests waiting for your decision, or for one you were asked to cover."
       >
+        <p className="app-hint">
+          <Link to="/approvals">Open the approvals inbox</Link> to read the full details before you
+          decide.
+        </p>
         {inboxError ? (
           <ErrorState
             title="Your inbox could not load"
@@ -5645,7 +5784,7 @@ export function DelegationsApprovalsPage() {
           />
         ) : (
           <DataTable
-            headers={["Step", "Approver role", "Status", "Actions"]}
+            headers={["What", "Asked by", "Asked on", "Step", "Status", "Actions"]}
             ariaLabel="Pending approval requests"
             loading={inboxLoading && inboxItems.length === 0}
             loadingLabel="Loading your inbox"
@@ -5653,8 +5792,12 @@ export function DelegationsApprovalsPage() {
           >
             {inboxItems.map((item, idx) => (
               <tr key={`${item.approvalRequestId ?? "step"}-${item.stepNo}-${idx}`}>
-                <td>{item.stepNo}</td>
-                <td>{formatStatusLabel(item.approverRoleCode)}</td>
+                <td>{approvalWhat(item)}</td>
+                <td>{formatStatusLabel(item.requesterActiveRole)}</td>
+                <td>{formatDay(item.requestedAt)}</td>
+                <td>
+                  {item.stepNo} · {formatStatusLabel(item.approverRoleCode)}
+                </td>
                 <td>
                   <Badge tone="warning">{formatStatusLabel(item.decision)}</Badge>
                 </td>
@@ -5754,6 +5897,34 @@ export function DelegationsApprovalsPage() {
   );
 }
 
+/** Stored rules such as {"minCredits": 160} as plain lines: "Min credits: 160". */
+function ruleLines(rules: unknown): string[] {
+  let value = rules;
+  if (typeof rules === "string") {
+    try {
+      value = JSON.parse(rules);
+    } catch {
+      return [rules];
+    }
+  }
+  const label = (key: string) =>
+    formatStatusLabel(key.replace(/([a-z0-9])([A-Z])/g, "$1_$2"))
+      .toLowerCase()
+      .replace(/^\w/, (letter) => letter.toUpperCase());
+  const text = (item: unknown): string => {
+    if (Array.isArray(item)) return item.map(text).join(", ");
+    if (item && typeof item === "object")
+      return Object.entries(item)
+        .map(([key, inner]) => `${label(key)}: ${text(inner)}`)
+        .join("; ");
+    if (typeof item === "boolean") return item ? "Yes" : "No";
+    return String(item ?? "—");
+  };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [text(value)];
+  const lines = Object.entries(value).map(([key, inner]) => `${label(key)}: ${text(inner)}`);
+  return lines.length > 0 ? lines : ["No rules set"];
+}
+
 const GOVERNANCE_TABS = [
   "rules",
   "grading",
@@ -5775,14 +5946,25 @@ const OTHER_GOVERNANCE_ACTIONS = [
 
 export function AcademicGovernancePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId) ?? "";
-  const { can: canTenantAction } = useTenantAccess();
+  const { can: canTenantAction, permissions: tenantPermissions } = useTenantAccess();
   // The setup guide opens this page with ?tab=allocation so "Pick teachers" lands on the teacher list.
   const [governanceParams] = useSearchParams();
   const requestedTab = governanceParams.get("tab");
   const examSetupOnly =
     (canTenantAction("EXAM_RULES_SET") || canTenantAction("EXAM_PATTERN_SET")) &&
     !OTHER_GOVERNANCE_ACTIONS.some((action) => canTenantAction(action));
-  const governanceTabs: readonly GovernanceTab[] = examSetupOnly ? EXAM_SETUP_TABS : GOVERNANCE_TABS;
+  // The server refuses these three lists without the right, so the tab is not offered.
+  const tabAllowed = (tab: GovernanceTab) => {
+    if (!tenantPermissions) return true;
+    if (tab === "rules") return canTenantAction("PROGRAM_RULES_SET");
+    if (tab === "grading") return canTenantAction("GRADING_SCHEME_SET");
+    if (tab === "promotion")
+      return canTenantAction("PROMOTION_RUN") || canTenantAction("PROMOTION_APPROVE");
+    return true;
+  };
+  const governanceTabs: readonly GovernanceTab[] = (
+    examSetupOnly ? EXAM_SETUP_TABS : GOVERNANCE_TABS
+  ).filter(tabAllowed);
   const [chosenTab, setActiveTab] = useState<GovernanceTab>(
     GOVERNANCE_TABS.find((tab) => tab === requestedTab) ?? "rules",
   );
@@ -5841,6 +6023,7 @@ export function AcademicGovernancePage() {
 
   const [saving, setSaving] = useState(false);
   const { confirm, dialog: confirmDialog } = useConfirm();
+  const { ask: askRejectReason, dialog: rejectReasonDialog } = useReasonDialog();
 
   const fetchCurrentTab = useCallback(() => {
     if (!tenantId) return;
@@ -5879,6 +6062,60 @@ export function AcademicGovernancePage() {
       const res = await academicService.submitPromotionRun(tenantId, id);
       setPromotionRuns((prev) => prev.map((run) => (run.promotionRunId === id ? res : run)));
       setFeedback({ tone: "success", message: "Promotion run submitted for Principal approval." });
+    } catch (err: unknown) {
+      setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
+    }
+  };
+
+  // The session names for the promotion table.
+  const [sessionLabels, setSessionLabels] = useState<Record<string, string>>({});
+  const promotionInstitutionKey = [...new Set(promotionRuns.map((run) => run.institutionId))]
+    .filter(Boolean)
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (!tenantId || !promotionInstitutionKey) return undefined;
+    let cancelled = false;
+    Promise.all(
+      promotionInstitutionKey
+        .split(",")
+        .map((id) => institutionService.listAcademicSessions(tenantId, id)),
+    )
+      .then((lists) => {
+        if (cancelled) return;
+        setSessionLabels(
+          Object.fromEntries(
+            lists
+              .flatMap((list) => list ?? [])
+              .map((session) => [session.academicSessionId, session.sessionLabel]),
+          ),
+        );
+      })
+      .catch(() => {
+        // The table then says the name is not available; the run can still be handled.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, promotionInstitutionKey]);
+
+  const handleRejectPromotion = async (id: string) => {
+    if (!tenantId) return;
+    const reason = await askRejectReason({
+      title: "Reject this promotion run",
+      description: "No student is moved. The person who created the run can read your reason.",
+      label: "Reason for rejecting",
+      confirmLabel: "Reject run",
+      confirmTone: "danger",
+    });
+    if (!reason) return;
+    try {
+      const res = await academicService.decidePromotionRun(tenantId, id, {
+        decision: "REJECTED",
+        comment: reason,
+      });
+      setPromotionRuns((prev) => prev.map((p) => (p.promotionRunId === id ? res : p)));
+      setFeedback({ tone: "success", message: "Promotion run rejected." });
     } catch (err: unknown) {
       setFeedback({ tone: "danger", message: getApiErrorMessage(err) });
     }
@@ -5941,9 +6178,11 @@ export function AcademicGovernancePage() {
             <Button onClick={() => setRuleModalOpen(true)}>+ Set Program Rules</Button>
           ) : activeTab === "grading" ? (
             <Button onClick={() => setSchemeModalOpen(true)}>+ Set Grading Scheme</Button>
-          ) : activeTab === "allocation" ? (
+          ) : activeTab === "allocation" &&
+            (!tenantPermissions || canTenantAction("SUBJECT_ALLOCATE")) ? (
             <Button onClick={() => openAllocation()}>+ Allocate Subject</Button>
-          ) : activeTab === "promotion" ? (
+          ) : activeTab === "promotion" &&
+            (!tenantPermissions || canTenantAction("PROMOTION_RUN")) ? (
             <Button onClick={() => setPromotionModalOpen(true)}>+ New Promotion Run</Button>
           ) : undefined
         }
@@ -6005,16 +6244,13 @@ export function AcademicGovernancePage() {
             description="Versioned curriculum requirements set by the Registrar."
           >
             <DataTable
-              headers={["Rule set ID", "Rule set", "Version", "Effective from", "Status", "Rules"]}
+              headers={["Rule set", "Version", "Effective from", "Status", "Rules"]}
               ariaLabel="Programme rule sets"
               empty={rules.length === 0}
               emptyMessage="No program rule sets defined."
             >
               {rules.map((r) => (
                 <tr key={r.programRuleSetId}>
-                  <td>
-                    <code className="ia-code">{r.programRuleSetId}</code>
-                  </td>
                   <td>Curriculum requirement set</td>
                   <td>v{r.versionNo}</td>
                   <td>{formatDay(r.effectiveFrom)}</td>
@@ -6024,7 +6260,9 @@ export function AcademicGovernancePage() {
                     </Badge>
                   </td>
                   <td>
-                    <code className="ia-code">{r.rules}</code>
+                    {ruleLines(r.rules).map((line) => (
+                      <div key={line}>{line}</div>
+                    ))}
                   </td>
                 </tr>
               ))}
@@ -6138,6 +6376,11 @@ export function AcademicGovernancePage() {
                 tenantId={tenantId}
                 institutionId={allocationInstitutionId}
                 reloadKey={allocationReload}
+                college={
+                  allocationInstitutions.find(
+                    (item) => item.institutionId === allocationInstitutionId,
+                  )?.institutionType === "COLLEGE"
+                }
                 canAllocate={canTenantAction("SUBJECT_ALLOCATE")}
                 onAssign={openAllocation}
                 onChangeTeacher={setEditingTeachersRow}
@@ -6148,7 +6391,7 @@ export function AcademicGovernancePage() {
           ) : (
             <EmptyState
               title="No institution found"
-              description="Subject allocations belong to a school or college. Add one in Classes & structure first."
+              description="Subject allocations belong to a school or college. Add one first."
               icon="book"
             />
           ))}
@@ -6174,8 +6417,8 @@ export function AcademicGovernancePage() {
             >
               {promotionRuns.map((p) => (
                 <tr key={p.promotionRunId}>
-                  <td>Previous academic session</td>
-                  <td>Next academic session</td>
+                  <td>{sessionLabels[p.fromSessionId] ?? "Name not available"}</td>
+                  <td>{sessionLabels[p.toSessionId] ?? "Name not available"}</td>
                   <td>
                     <Badge tone={p.status === "APPROVED" ? "success" : "neutral"}>
                       {formatStatusLabel(p.status)}
@@ -6199,6 +6442,15 @@ export function AcademicGovernancePage() {
                           onClick={() => void handleApprovePromotion(p.promotionRunId)}
                         >
                           Approve
+                        </Button>
+                      )}
+                      {p.status === "PENDING_APPROVAL" && canTenantAction("PROMOTION_APPROVE") && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => void handleRejectPromotion(p.promotionRunId)}
+                        >
+                          Reject
                         </Button>
                       )}
                     </div>
@@ -6318,6 +6570,7 @@ export function AcademicGovernancePage() {
         saving={saving}
       />
       {confirmDialog}
+      {rejectReasonDialog}
     </div>
   );
 }

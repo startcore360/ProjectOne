@@ -243,7 +243,8 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     await waitFor(() =>
       expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument(),
     );
-    fireEvent.click(screen.getAllByRole("button", { name: "ID formats" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: "ID formats" }));
 
     const studentStyle = await screen.findByLabelText(/Student ID style/i);
     await waitFor(() =>
@@ -333,7 +334,8 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     });
 
     // Find and click Block button on active institution
-    const blockBtn = screen.getByRole("button", { name: "Block" });
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+    const blockBtn = screen.getByRole("menuitem", { name: "Block" });
     fireEvent.click(blockBtn);
 
     expect(
@@ -372,7 +374,8 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
     });
 
     // Find and click "Review Block Decision"
-    const decideBtns = screen.getAllByRole("button", { name: /Review Block Decision/i });
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+    const decideBtns = screen.getAllByRole("menuitem", { name: /Review Block Decision/i });
     fireEvent.click(decideBtns[0]);
 
     expect(
@@ -415,7 +418,8 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
       expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument();
     });
 
-    const decideBtns = screen.getAllByRole("button", { name: /Review Block Decision/i });
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+    const decideBtns = screen.getAllByRole("menuitem", { name: /Review Block Decision/i });
     fireEvent.click(decideBtns[0]);
 
     // Choose reject block
@@ -513,8 +517,8 @@ describe("Sprint 1 university administration screens (Stories #25 & #26)", () =>
       expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument();
     });
 
-    const approverButtons = screen.getAllByRole("button", { name: /^Approver$/i });
-    fireEvent.click(approverButtons[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Actions" })[0]);
+    fireEvent.click(screen.getByRole("menuitem", { name: /leave approver/i }));
 
     await waitFor(() => {
       expect(

@@ -4,7 +4,7 @@ import {
   Button, CheckboxField, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText,
   StatusBadge, Tabs, TextField,
 } from "../../../design-system/components";
-import { feedback, useConfirm } from "../../../hooks";
+import { feedback, useConfirm, useDebounce } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { userManagementService, type UserSummary } from "../../user-management/api/userManagementService";
@@ -18,6 +18,7 @@ import { personBody } from "../components/personBody";
 import "./campusOperations.css";
 
 const NO_ACTIONS: string[] = [];
+const money = (value: number | string) => `INR ${Number(value).toFixed(2)}`;
 const weekdays = [{ id: 1, label: "Mon" }, { id: 2, label: "Tue" }, { id: 3, label: "Wed" },
   { id: 4, label: "Thu" }, { id: 5, label: "Fri" }, { id: 6, label: "Sat" }, { id: 7, label: "Sun" }];
 
@@ -44,6 +45,7 @@ export default function LibraryCatalogPage() {
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [query, setQuery] = useState("");
+  const search = useDebounce(query, 350); // one reload after typing stops, not one per key
   // One job per tab instead of eight panels in one long page. Empty = the first tab this person may use.
   const [tab, setTab] = useState("");
   const [books, setBooks] = useState<CatalogBook[]>([]);
@@ -99,7 +101,7 @@ export default function LibraryCatalogPage() {
     setLoading(true); setLoadError(""); setBooks([]); setCirculations([]); setReservations([]); setFines([]); setPolicy(null); setCopies([]); setManagedCopies([]);
     try {
       if (can("BOOK_SEARCH_RESERVE") || can("BOOK_ISSUE_RETURN") || can("CATALOG_MANAGE")) {
-        setBooks(await campusOperationsApi.catalog(tenant, institution, query));
+        setBooks(await campusOperationsApi.catalog(tenant, institution, search));
       }
       if (can("BOOK_ISSUE_RETURN")) {
         setCirculations(await campusOperationsApi.circulations(tenant, institution));
@@ -123,11 +125,13 @@ export default function LibraryCatalogPage() {
     } catch {
       setLoadError("We could not load the library data. Check your connection and institution access, then try again.");
     } finally { setLoading(false); }
-  }, [tenant, institution, query, can, canView]);
+  }, [tenant, institution, search, can, canView]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     if (!tenant || !institution || !(can("BOOK_ISSUE_RETURN") || can("RESERVATION_MANAGE") || can("CONCESSION_REQUEST"))) return;
+    // The members list is refused without this permission; students are still listed by the picker.
+    if (!can("USER_VIEW")) return;
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setBorrowers(result.data?.users ?? []))
       .catch(() => { setBorrowers([]); setError("We could not load the list of members. Borrower names may be missing until you reload the page."); });
@@ -163,7 +167,7 @@ export default function LibraryCatalogPage() {
   useEffect(() => { void loadManagedCopies(); }, [loadManagedCopies]);
 
   /** Runs one save/update, then refreshes. Server sentences are shown as written; field problems appear by the field. */
-  async function run(task: () => Promise<unknown>, success: string, failure: string, after?: () => void) {
+  async function run(task: () => Promise<unknown>, success: string, failure: string, after?: () => void, copiesFor = issueBookId) {
     setBusy(true); setError(""); setNotice(""); setFieldErrors({});
     try {
       const result = await task();
@@ -172,15 +176,38 @@ export default function LibraryCatalogPage() {
       after?.();
       await load();
       // load() empties the copy lists; bring back the ones on screen so they never show a stale "No copies".
-      await Promise.all([loadManagedCopies(), loadCopies(issueBookId)]);
+      await Promise.all([loadManagedCopies(), loadCopies(copiesFor)]);
     } catch (err) {
       setFieldErrors(feedback.fieldErrors(err));
       setError(feedback.formError(err, failure));
     } finally { setBusy(false); }
   }
-  function submit(event: FormEvent, task: () => Promise<unknown>, success: string, after?: () => void) {
+  function submit(event: FormEvent, task: () => Promise<unknown>, success: string, after?: () => void, copiesFor?: string) {
     event.preventDefault();
-    return run(task, success, "The change could not be saved. Check the details and try again, or contact your Admin if it keeps failing.", after);
+    return run(task, success, "The change could not be saved. Check the details and try again, or contact your Admin if it keeps failing.", after, copiesFor);
+  }
+
+  async function addBook(event: FormEvent) {
+    event.preventDefault();
+    const copies = Number(copyCount);
+    if (copies === 0) {
+      const go = await confirm({ title: "Add this book with no copies?", message: "A book with no copies cannot be issued until you add a copy under Manage individual copies.", confirmLabel: "Add without copies", confirmTone: "primary" });
+      if (!go) return;
+    }
+    setBusy(true); setError(""); setNotice(""); setFieldErrors({});
+    try {
+      // A blank ISBN is left out, so more than one book without an ISBN can be saved.
+      await campusOperationsApi.addBook(tenant, { institutionId: institution, title, author, isbn: isbn.trim() || undefined, category, copies });
+      setNotice("Book and copies added to the catalogue.");
+      setTitle(""); setAuthor(""); setIsbn(""); setCategory(""); setCopyCount("1");
+      await load();
+      await Promise.all([loadManagedCopies(), loadCopies(issueBookId)]);
+    } catch (err) {
+      const duplicate = (err as { response?: { status?: number } })?.response?.status === 409 && isbn.trim();
+      const message = duplicate ? "A book with this ISBN is already in the catalogue." : "";
+      setFieldErrors(message ? { isbn: message } : feedback.fieldErrors(err));
+      setError(message || feedback.formError(err, "The book could not be added. Check the details and try again."));
+    } finally { setBusy(false); }
   }
 
   async function withdrawCopy(copy: BookCopy) {
@@ -245,19 +272,20 @@ export default function LibraryCatalogPage() {
     {loadError && <ErrorState title="Library data did not load" message={loadError} action={<Button variant="secondary" size="sm" onClick={() => void load()}>Try again</Button>} />}
     {error && <Notice tone="danger">{error}</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
+    {canView && !can("USER_VIEW") && (can("BOOK_ISSUE_RETURN") || can("RESERVATION_MANAGE")) && (
+      <Notice tone="info">Only students can be chosen as borrowers, because your role cannot see the staff list.</Notice>
+    )}
     {loading && !tabItems.length && canView && <div role="status" aria-label="Loading library"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={3} /></SkeletonCard></div>}
     {tabItems.length > 0 && <Tabs ariaLabel="Library sections" activeId={activeTab} onChange={setTab} items={tabItems} />}
 
     {activeTab === "catalog" && <Panel title="Catalogue"><div className="app-panel__body app-stack">
       <TextField id="library-search" label="Search title or ISBN" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search books" />
-      {can("CATALOG_MANAGE") && <div className="campus-section"><h3 className="campus-section__title">Add a book</h3><Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.addBook(tenant, {
-        institutionId: institution, title, author, isbn, category, copies: Number(copyCount),
-      }), "Book and copies added to the catalogue.", () => { setTitle(""); setAuthor(""); setIsbn(""); setCategory(""); setCopyCount("1"); })}>
+      {can("CATALOG_MANAGE") && <div className="campus-section"><h3 className="campus-section__title">Add a book</h3><Form className="app-form-grid" noValidate onSubmit={(e) => void addBook(e)}>
         <TextField id="library-title" label="Title" required value={title} error={fieldErrors.title} onChange={(e) => { setTitle(e.target.value); clearField("title"); }} />
         <TextField id="library-author" label="Author" value={author} error={fieldErrors.author} onChange={(e) => setAuthor(e.target.value)} />
         <TextField id="library-isbn" label="ISBN" value={isbn} error={fieldErrors.isbn} onChange={(e) => { setIsbn(e.target.value); clearField("isbn"); }} />
         <TextField id="library-category" label="Category" value={category} error={fieldErrors.category} onChange={(e) => setCategory(e.target.value)} />
-        <TextField id="library-copies" label="Number of copies" required type="number" min="0" max="500" value={copyCount} error={fieldErrors.copies} onChange={(e) => { setCopyCount(e.target.value); clearField("copies"); }} />
+        <TextField id="library-copies" label="Number of copies" required type="number" min="0" max="500" value={copyCount} hint="Use 1 or more, so the book can be issued." error={fieldErrors.copies} onChange={(e) => { setCopyCount(e.target.value); clearField("copies"); }} />
         <div className="campus-form-actions">
           <Button busy={busy} disabled={!title.trim()} type="submit">Add book</Button>
           {!title.trim() && <p className="eds-field__hint">Enter a title first.</p>}
@@ -298,7 +326,7 @@ export default function LibraryCatalogPage() {
       <Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.issueBook(tenant, {
         institutionId: institution, bookId: issueBookId, copyId: issueCopyId,
         ...personBody(borrowerId, "borrowerUserId", "borrowerStudentId"), dueDate,
-      }), "Book copy issued.")}>
+      }), "Book copy issued.", () => { setIssueBookId(""); setIssueCopyId(""); setBorrowerId(""); }, "")}>
         <SelectField id="library-issue-book" label="Book" required value={issueBookId} error={fieldErrors.bookId} onChange={(e) => setIssueBookId(e.target.value)}>
           <option value="">Select a book</option>{books.filter((b) => b.available_copies > 0).map((b) => <option key={b.id} value={b.id}>{b.title} ({b.available_copies} available)</option>)}
         </SelectField>
@@ -323,7 +351,7 @@ export default function LibraryCatalogPage() {
         <DataTable ariaLabel="Circulation register" loading={tableLoading && circulations.length === 0} loadingLabel="Loading circulation" showPageSize={false}
           headers={["Book / Copy", "Borrower", "Due", "Status", "Accrued fine", "Action"]}>
           {circulations.map((item) => <tr key={item.id}><td>{item.title} / {item.accession_number ?? "—"}</td><td>{borrowerName(item)}</td><td>{formatDay(item.due_date)}</td>
-            <td><StatusBadge value={item.status} label={libraryStatusLabel(item.status)} /></td><td>{Number(item.current_fine).toFixed(2)}</td>
+            <td><StatusBadge value={item.status} label={libraryStatusLabel(item.status)} /></td><td>{money(item.current_fine)}</td>
             <td>{!item.returned_at && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void returnBook(item)}>Return</Button>}</td></tr>)}
         </DataTable>
       )}
@@ -337,7 +365,7 @@ export default function LibraryCatalogPage() {
           headers={["Book", "Borrower", "Due date", "Days overdue", "Fine", "Renew"]}>
           {overdue.map((item) => <tr key={item.circulation_id}>
             <td>{item.title}</td><td>{borrowerName(item)}</td><td>{formatDay(item.due_date)}</td>
-            <td>{item.calendar_days_overdue}</td><td>INR {Number(item.accrued_fine).toFixed(2)}</td>
+            <td>{item.calendar_days_overdue}</td><td>{money(item.accrued_fine)}</td>
             <td><div className="campus-row-actions">
               <TextField id={"renew-" + item.circulation_id} label={"New due date for " + item.title} type="date" value={renewalDueDates[item.circulation_id] ?? ""} onChange={(e) => setRenewalDueDates((current) => ({ ...current, [item.circulation_id]: e.target.value }))} />
               <Button size="sm" variant="secondary" disabled={busy || !renewalDueDates[item.circulation_id]} title={renewalDueDates[item.circulation_id] ? undefined : "Choose a new due date first"} onClick={() => void renewBook(item)}>Renew</Button>
@@ -350,7 +378,7 @@ export default function LibraryCatalogPage() {
     {activeTab === "reservations" && <Panel title="Reservations"><div className="app-panel__body app-stack">
       <Form className="app-form-grid" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.reserveBook(tenant, {
         institutionId: institution, bookId: reserveBookId, ...personBody(reserveBorrowerId, "borrowerUserId", "borrowerStudentId"),
-      }), "Reservation added to the queue.")}>
+      }), "Reservation added to the queue.", () => { setReserveBookId(""); setReserveBorrowerId(""); })}>
         <SelectField id="library-reserve-book" label="Book" required value={reserveBookId} error={fieldErrors.bookId} onChange={(e) => setReserveBookId(e.target.value)}>
           <option value="">Select a book</option>{books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
         </SelectField>
@@ -410,7 +438,7 @@ export default function LibraryCatalogPage() {
       ) : (
         <DataTable ariaLabel="Outstanding fines" loading={tableLoading && fines.length === 0} loadingLabel="Loading fines" showPageSize={false}
           headers={["Book", "Borrower", "Fine", "Outstanding", "Action"]}>
-          {fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine)}</td><td>{Number(fine.amount).toFixed(2)}</td><td>{Number(fine.outstanding).toFixed(2)}</td><td>
+          {fines.map((fine) => <tr key={fine.id}><td>{fine.title}</td><td>{borrowerName(fine)}</td><td>{money(fine.amount)}</td><td>{money(fine.outstanding)}</td><td>
             <div className="campus-row-actions">
               {can("FINE_COLLECT") && (fine.fee_installment_status === "UNPAID"
                 ? <p className="eds-field__hint">This fine is on the student's fee account. Ask the Accountant or School Admin to collect it on the Collect fees page.</p>

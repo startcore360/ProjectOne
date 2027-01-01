@@ -11,11 +11,11 @@ import { clearInstitutionsCache } from "../../../hooks";
 import CommunityPage from "./CommunityPage";
 
 vi.mock("../../institution-admin/hooks/useActiveInstitutionId",()=>({useActiveInstitutionId:()=> "institution-1"}));
-vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn()}}));
+vi.mock("../../institution-admin/api/institutionService",()=>({institutionService:{listInstitutions:vi.fn(),listSchoolClasses:vi.fn().mockResolvedValue([])}}));
 vi.mock("../api/communityApi",()=>({communityApi:{
   audiences:vi.fn(),feed:vi.fn(),events:vi.fn(),studentTagCandidates:vi.fn(),eventStudentTagCandidates:vi.fn(),tagGalleryStudent:vi.fn(),moderation:vi.fn(),photoConsents:vi.fn(),recordPhotoConsent:vi.fn(),upload:vi.fn(),createPost:vi.fn(),
   like:vi.fn(),comments:vi.fn(),comment:vi.fn(),report:vi.fn(),reportComment:vi.fn(),pin:vi.fn(),hideComment:vi.fn(),gallery:vi.fn(),addGalleryItem:vi.fn(),
-  resolveReport:vi.fn(),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),attendees:vi.fn().mockResolvedValue([]),
+  resolveReport:vi.fn(),hiddenComments:vi.fn().mockResolvedValue([]),rejectPost:vi.fn(),setWordFilter:vi.fn(),proposeEvent:vi.fn(),rsvp:vi.fn(),cancelRsvp:vi.fn(),markAttendance:vi.fn(),attendees:vi.fn().mockResolvedValue([]),
 }}));
 
 function renderCommunity(actions:string[],institutionType:"SCHOOL"|"COLLEGE"="COLLEGE",roleCode="CLASS_TEACHER",initialEntry="/community",eventRows:CommunityEvent[]=[]){
@@ -55,6 +55,38 @@ describe("CommunityPage",()=>{
     await waitFor(()=>expect(communityApi.createPost).toHaveBeenCalledWith("tenant-1",expect.objectContaining({
       studentTags:["student-1"],
     })));
+  });
+
+  it("N7: a moderation reason typed for one item is never used for another",async()=>{
+    vi.mocked(communityApi.resolveReport).mockResolvedValue({} as never);
+    vi.mocked(communityApi.hiddenComments).mockResolvedValue([]);
+    renderCommunity(["COMMUNITY_COMMENT_HIDE"],"COLLEGE");
+    vi.mocked(communityApi.moderation).mockResolvedValue([
+      {object_type:"REPORT",object_id:"report-1",flag_reason:"First",status:"OPEN",created_at:new Date().toISOString()},
+      {object_type:"REPORT",object_id:"report-2",flag_reason:"Second",status:"OPEN",created_at:new Date().toISOString()},
+    ]);
+    fireEvent.click(await screen.findByRole("tab",{name:/Moderation/}));
+    const boxes=await screen.findAllByLabelText("Moderation decision reason");
+    fireEvent.change(boxes[0],{target:{value:"Reason for the first"}});
+    expect(boxes[1]).toHaveValue("");
+    const dismiss=screen.getAllByRole("button",{name:"Dismiss report"});
+    expect(dismiss[1]).toBeDisabled();
+    fireEvent.click(dismiss[0]);
+    await waitFor(()=>expect(communityApi.resolveReport).toHaveBeenCalledWith("tenant-1","institution-1","report-1","DISMISSED","Reason for the first"));
+  });
+
+  it("N6: names the class in the audience list, and does not look up tags for someone who cannot post",async()=>{
+    vi.mocked(institutionService.listSchoolClasses).mockResolvedValue([{classId:"class-1",className:"Class 5"}] as never);
+    vi.mocked(communityApi.audiences).mockReturnValueOnce(Promise.resolve([{institutionId:"institution-1",kind:"CLASS",targetId:"class-1"}]));
+    vi.mocked(communityApi.audiences).mockReturnValueOnce(Promise.resolve([{institutionId:"institution-1",kind:"CLASS",targetId:"class-1"}]));
+    renderCommunity(["COMMUNITY_POST_DIRECT"],"SCHOOL");
+    expect(await screen.findByRole("option",{name:"Class: Class 5"})).toBeInTheDocument();
+  });
+
+  it("STF-15: does not load students to tag for a reader who cannot post",async()=>{
+    renderCommunity(["COMMUNITY_LIKE_COMMENT"],"COLLEGE");
+    await screen.findByText("Welcome back");
+    expect(communityApi.studentTagCandidates).not.toHaveBeenCalled();
   });
 
   it("shows the School vocabulary and a read-only feed when publishing is not granted",async()=>{

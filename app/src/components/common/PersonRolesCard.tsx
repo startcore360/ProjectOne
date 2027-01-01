@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, ConfirmDialog, DataTable, EmptyState, Notice, Panel } from "../../design-system/components";
+import { humanizeStatus } from "../../design-system/components/StatusBadge";
+import { formatDay } from "../../utils/dateUtils";
 import { useAppSelector } from "../../store/hooks";
 import { useFeedback, useInstitutions } from "../../hooks";
 import { roleAssignmentService, type UserRoleAssignmentItem } from "../../features/institution-admin/api/roleAssignmentService";
@@ -16,6 +18,7 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
   const [roleCode, setRoleCode] = useState("");
   const [institutionId, setInstitutionId] = useState("");
   const [ending, setEnding] = useState<UserRoleAssignmentItem | null>(null);
+  const [confirmingChange, setConfirmingChange] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,7 +44,7 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
       await roleAssignmentService.assignRole(tenantId, userAccountId, { roleCode, scopeType: "INSTITUTION", institutionId });
       setRoleCode(""); notify.success("Role given."); await load();
     } catch (cause) { setError(getApiErrorMessage(cause)); }
-    finally { setBusy(false); }
+    finally { setBusy(false); setConfirmingChange(false); }
   };
   const end = async () => {
     if (!ending) return;
@@ -62,7 +65,7 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
               <tr key={item.userRoleAssignmentId}>
                 <td><strong>{item.roleName ?? item.roleCode}</strong></td>
                 <td>{item.scopeType === "TENANT" ? <Badge tone="info">Whole school</Badge> : nameOf(item.institutionId)}</td>
-                <td>{item.effectiveFrom?.slice(0, 10)}</td>
+                <td>{formatDay(item.effectiveFrom)}</td>
                 <td><Button variant="tertiary" size="sm" onClick={() => setEnding(item)}>End role</Button></td>
               </tr>
             ))}
@@ -71,13 +74,15 @@ export function PersonRolesCard({ userAccountId }: { userAccountId: string | nul
       <div className="app-filter-bar">
         <RoleSelect id="person-role" label={active.length > 0 ? "Give or change a role" : "Give a role"} tenantId={tenantId} value={roleCode} onChange={setRoleCode} emptyLabel="Choose a role" />
         <InstitutionPicker id="person-role-institution" label="Where" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
-        <Button onClick={() => void add()} busy={busy} disabled={!roleCode || !institutionId}>{replacing ? "Change role" : "Give role"}</Button>
+        <Button onClick={() => (replacing ? setConfirmingChange(true) : void add())} busy={busy} disabled={!roleCode || !institutionId}>{replacing ? "Change role" : "Give role"}</Button>
       </div>
       {replacing && (
         <Notice tone="warning" inline title="This replaces the current role here">
           {replacing.roleName ?? replacing.roleCode} ends at {nameOf(replacing.institutionId)} and the new role starts. Roles at other places stay as they are.
         </Notice>
       )}
+      <ConfirmDialog isOpen={confirmingChange && Boolean(replacing)} onClose={() => setConfirmingChange(false)} onConfirm={() => void add()} busy={busy}
+        title="Change this role?" message={`${replacing?.roleName ?? "The current role"} will be replaced by ${humanizeStatus(roleCode)} at ${nameOf(replacing?.institutionId)}. This happens straight away.`} confirmLabel="Change role" />
       <ConfirmDialog isOpen={Boolean(ending)} onClose={() => setEnding(null)} onConfirm={() => void end()} busy={busy}
         title="End this role?" message={`${ending?.roleName ?? "This role"} stops working for this person straight away.`} confirmLabel="End role" />
     </Panel>

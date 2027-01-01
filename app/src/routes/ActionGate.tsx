@@ -26,7 +26,7 @@ export default function ActionGate({ anyOf, children, allowSupportSession = true
   if (isSupportSession && !supportBypassAllowed) {
     return (
       <div className="eds-access-denied" role="status" aria-live="polite">
-        <EmptyState variant="page" icon="shield" title="Access unavailable" description="Support sessions cannot access this confidential tenant workflow." />
+        <EmptyState variant="page" titleAs="h1" icon="shield" title="Access unavailable" description="Support sessions cannot access this confidential tenant workflow." />
       </div>
     );
   }
@@ -54,7 +54,7 @@ export default function ActionGate({ anyOf, children, allowSupportSession = true
   if (!canAny(anyOf)) {
     return (
       <div className="eds-access-denied" role="status" aria-live="polite">
-        <EmptyState variant="page" icon="shield" title="Access unavailable" description="Your current role does not have permission to view this page. Contact your administrator if you believe you need access." />
+        <EmptyState variant="page" titleAs="h1" icon="shield" title="Access unavailable" description="Your current role does not have permission to view this page. Contact your administrator if you believe you need access." />
       </div>
     );
   }

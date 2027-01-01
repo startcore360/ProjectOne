@@ -1,3 +1,4 @@
+import { formatDateTime } from "../../../utils/dateUtils";
 import type { BadgeTone } from "../../../design-system/components";
 import { getApiErrorMessage, type ApiError } from "../../../services/apiHelper";
 import { CHECKIN_LIMITS, type LocationConfigRequest } from "../api/staffCheckInApi";
@@ -39,11 +40,8 @@ export function statusPresentation(status: string) {
   };
 }
 
-export function formatDateTime(value?: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
+// The app's one date style ("30 Dec 2026, 16:44").
+export { formatDateTime };
 
 export function formatMeters(value?: number | null): string {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";

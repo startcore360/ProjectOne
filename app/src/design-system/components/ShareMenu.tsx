@@ -99,15 +99,18 @@ export function ShareMenu({
     };
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        // Runs before the dialog around it hears the key: Escape closes the menu only.
+        e.preventDefault();
+        e.stopPropagation();
         setOpen(false);
         rootRef.current?.querySelector("button")?.focus();
       }
     };
     document.addEventListener("mousedown", handleClick);
-    document.addEventListener("keydown", handleKey);
+    document.addEventListener("keydown", handleKey, true);
     return () => {
       document.removeEventListener("mousedown", handleClick);
-      document.removeEventListener("keydown", handleKey);
+      document.removeEventListener("keydown", handleKey, true);
     };
   }, [open]);
 

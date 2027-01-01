@@ -35,8 +35,10 @@ export function ConfirmDialog({
       kicker={kicker}
       description={typeof message === "string" ? message : undefined}
       size="sm"
+      busy={busy}
+      unsavedChanges={false}
       footer={
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", width: "100%" }}>
+        <>
           <Button variant="secondary" onClick={onClose} disabled={busy}>
             {cancelLabel}
           </Button>
@@ -47,13 +49,11 @@ export function ConfirmDialog({
           >
             {confirmLabel}
           </Button>
-        </div>
+        </>
       }
     >
       {typeof message === "string" ? null : (
-        <div style={{ padding: "var(--space-2) 0", fontSize: "0.9375rem", lineHeight: 1.5 }}>
-          {message}
-        </div>
+        <div className="app-confirm__message">{message}</div>
       )}
     </Modal>
   );

@@ -197,4 +197,18 @@ describe("SecurityPolicyView", () => {
     expect(screen.getByRole("heading", { name: "Log Security Incident" })).toBeInTheDocument();
     expect((screen.getByLabelText(/Incident Summary \/ Title/i) as HTMLInputElement).value).toBe("Suspicious auth probe");
   });
+
+  it("PL-06: closing an incident asks for a note first", async () => {
+    const user = userEvent.setup();
+    vi.mocked(platformOpsService.getSecurityPolicy).mockRejectedValue(new Error("down"));
+    vi.mocked(platformOpsService.listSecurityIncidents).mockResolvedValue([
+      { securityIncidentId: "i1", title: "Leak", severity: "HIGH", status: "RECOVERED" },
+    ] as never);
+
+    render(<SecurityPolicyView />);
+    await user.click(await screen.findByRole("button", { name: "Close" }));
+
+    expect(screen.getByText("Close this incident?")).toBeInTheDocument();
+    expect(platformOpsService.updateSecurityIncident).not.toHaveBeenCalled();
+  });
 });

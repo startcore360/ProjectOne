@@ -217,7 +217,7 @@ export function CreatePlanModal({
                 </p>
               </div>
               <div style={{ textAlign: "right" }}>
-                <span style={{ display: "block", fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--color-text-muted)" }}>
+                <span style={{ display: "block", fontSize: "var(--fs-caption)", textTransform: "uppercase", letterSpacing: "0.05em", color: "var(--color-text-muted)" }}>
                   Est. Total ({createDraft.billingCycleMonths}m)
                 </span>
                 <strong className="app-plan-estimate__total" style={{ color: "var(--color-action-primary)" }}>
@@ -472,7 +472,7 @@ export function CreatePlanModal({
                             <strong style={{ fontSize: "var(--fs-body-xs)", color: "var(--color-text)", lineHeight: 1.2 }}>
                               {mod.name}
                             </strong>
-                            <small style={{ fontSize: "10px", color: "var(--color-text-muted)" }}>
+                            <small style={{ fontSize: "var(--fs-caption)", color: "var(--color-text-muted)" }}>
                               {mod.code} · {mod.category}
                             </small>
                           </div>
@@ -555,7 +555,7 @@ export function CreatePlanModal({
               <strong style={{ fontSize: "var(--fs-body)", color: "var(--color-text)", display: "block" }}>Capacity &amp; Resource Limits</strong>
               <span style={{ fontSize: "var(--fs-body-xs)", color: "var(--color-text-muted)" }}>Enrolment ceilings and cloud usage allowances</span>
             </div>
-            <span style={{ fontSize: "11px", padding: "var(--space-1) var(--space-2)", background: "var(--color-bg-subtle)", borderRadius: "var(--radius-pill)", color: "var(--color-text-muted)", border: "1px solid var(--color-border-divider)" }}>
+            <span style={{ fontSize: "var(--fs-caption)", padding: "var(--space-1) var(--space-2)", background: "var(--color-bg-subtle)", borderRadius: "var(--radius-pill)", color: "var(--color-text-muted)", border: "1px solid var(--color-border-divider)" }}>
               0 = Unlimited
             </span>
           </div>

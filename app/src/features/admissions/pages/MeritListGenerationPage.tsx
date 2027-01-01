@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
@@ -6,7 +7,7 @@ import { useConfirm } from "../../../hooks";
 import {
   Button,
   DataTable,
-  ErrorState,
+  EmptyState,
   Notice,
   PageHeader,
   Panel,
@@ -344,9 +345,9 @@ export default function MeritListGenerationPage() {
       </Panel>
       <Panel title="Seat allotments and enrollment">
         {!loading && seatRows.length === 0 && !cycleId && (
-          <ErrorState
+          <EmptyState
             title="No cycle chosen"
-            message="Choose an admission cycle to see its seat offers."
+            description="Choose an admission cycle to see its seat offers."
           />
         )}
         {(cycleId || seatRows.length > 0) && (
@@ -365,7 +366,9 @@ export default function MeritListGenerationPage() {
                   {seat.student_profile_id && (
                     <>
                       <br />
-                      <span className="app-hint">Student record created</span>
+                      <Link to={`/admin/students/${seat.student_profile_id}`} className="underline">
+                        Open student record
+                      </Link>
                     </>
                   )}
                 </td>
@@ -423,6 +426,10 @@ export default function MeritListGenerationPage() {
       </Panel>
       <MeritApprovalModal
         isSchool={isSchool}
+        summary={[
+          cycles.find((c) => c.id === cycleId)?.cycle_name,
+          lists.find((l) => l.id === selected) && `Round ${lists.find((l) => l.id === selected)?.round_number}`,
+        ].filter(Boolean).join(" · ")}
         open={approvalOpen}
         busy={busy}
         onClose={() => setApprovalOpen(false)}

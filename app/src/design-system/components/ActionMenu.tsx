@@ -40,7 +40,10 @@ export function ActionMenu({ label, items, align = "end" }: { label: string; ite
   if (visible.length === 0) return null;
 
   const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.key === "Escape") { setOpen(false); rootRef.current?.querySelector<HTMLElement>("[aria-haspopup]")?.focus(); return; }
+    if (event.key === "Escape") {
+      if (!open) return;
+      // The list only, not the dialog around it.
+      event.preventDefault(); event.stopPropagation(); setOpen(false); rootRef.current?.querySelector<HTMLElement>("[aria-haspopup]")?.focus(); return; }
     if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
     const buttons = Array.from(listRef.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? []);
     if (buttons.length === 0) return;

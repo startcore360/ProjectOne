@@ -1,4 +1,5 @@
 import type { PlatformRole, PlatformUserItem } from "../../api/platformUserService";
+import { formatDateTime } from "../../../../utils/dateUtils";
 
 export type Tenant = {
   id: string;
@@ -59,14 +60,14 @@ export function mapPlatformUser(item: PlatformUserItem): PlatformUser {
     email: item.email,
     role: PLATFORM_ROLE_LABELS[item.platformRole] ?? item.platformRole,
     status: item.status === "ACTIVE" ? "Active" : "Suspended",
-    lastActive: item.lastLoginAt ? new Date(item.lastLoginAt).toLocaleString() : "Never logged in",
+    lastActive: item.lastLoginAt ? formatDateTime(item.lastLoginAt) : "Never logged in",
   };
 }
 
 export function formatTimestamp(value: string | null): string {
   if (!value) return "—";
   const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
+  return Number.isNaN(parsed.getTime()) ? value : formatDateTime(value);
 }
 
 export function titleCaseOutcome(outcome: string): string {

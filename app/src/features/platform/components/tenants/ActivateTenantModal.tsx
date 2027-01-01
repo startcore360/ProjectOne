@@ -2,6 +2,7 @@ import type { FormEvent } from "react";
 import { Form, Button, Modal, Notice, SelectField, TextField } from "../../../../design-system/components";
 import type { TenantActivationPaymentOption, TenantActivationReadiness } from "../../api/platformTenantService";
 import type { Tenant } from "../common/types";
+import { formatDay } from "../../../../utils/dateUtils";
 
 export interface ActivateTenantModalProps {
   isOpen: boolean;
@@ -20,7 +21,10 @@ export interface ActivateTenantModalProps {
   setActivateNote: (val: string) => void;
   activating: boolean;
   activateError: string;
+  onRefresh?: () => void;
 }
+
+const words = (value: string) => value.replace(/_/g, " ").toLowerCase().replace(/^./, (letter) => letter.toUpperCase());
 
 export function ActivateTenantModal({
   isOpen,
@@ -39,6 +43,7 @@ export function ActivateTenantModal({
   setActivateNote,
   activating,
   activateError,
+  onRefresh,
 }: ActivateTenantModalProps) {
   return (
     <Modal
@@ -74,7 +79,7 @@ export function ActivateTenantModal({
                   <li key={`${blocker.code}-${index}`} style={{ marginBottom: "var(--space-2)" }}>
                     <strong>{blocker.title}</strong>
                     <div>{blocker.description}</div>
-                    <small>Severity: {blocker.severity} · Responsible role: {blocker.requiredRole}</small>
+                    <small>Importance: {words(blocker.severity)} · Who can fix it: {words(blocker.requiredRole)}</small>
                     <div>
                       <a href={blocker.resolutionPath} target="_blank" rel="noreferrer">
                         {blocker.resolutionLabel}
@@ -83,14 +88,17 @@ export function ActivateTenantModal({
                   </li>
                 ))}
               </ul>
-              <small>After the required setup is complete, close and reopen this dialog to refresh readiness.</small>
+              <small>After the setup is done, choose Check again.</small>
             </Notice>
+          )}
+          {onRefresh && !activationReadinessLoading && (activationReadinessError || paymentOptionsError || activationReadiness?.ready === false) && (
+            <Button type="button" variant="secondary" size="sm" onClick={onRefresh}>Check again</Button>
           )}
         </div>
         <div style={{ marginBottom: "var(--space-4)" }}>
           <SelectField
             id="activation-payment-select"
-            label="Verified paid invoice / transaction *"
+            label="Verified paid invoice / transaction"
             required
             value={selectedInvoiceId}
             disabled={paymentOptionsLoading || paymentOptions.length === 0}
@@ -104,7 +112,7 @@ export function ActivateTenantModal({
                   style: "currency",
                   currency: payment.currencyCode || "INR",
                 }).format(payment.totalAmount);
-                const paidDate = payment.paidAt ? new Date(payment.paidAt).toLocaleDateString("en-IN") : "date unavailable";
+                const paidDate = payment.paidAt ? formatDay(payment.paidAt) : "date unavailable";
                 const reference = payment.paymentReference?.trim() || payment.invoiceNumber;
                 return {
                   value: payment.invoiceId,
