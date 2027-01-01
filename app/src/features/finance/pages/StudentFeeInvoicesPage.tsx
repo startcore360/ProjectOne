@@ -15,6 +15,7 @@ type Invoice = {
   concessionAmount: number;
   scholarshipAmount: number;
   lateFeeAmount: number;
+  lateFeeWaiverAmount?: number;
   paidAmount: number;
   netDue: number;
   outstandingAmount: number;
@@ -131,7 +132,7 @@ function OwnFeeInvoices({ tenantId }: { tenantId: string | null | undefined }) {
             <td>{formatDay(invoice.dueDate)}</td>
             <td>{money(invoice.baseAmount)}</td>
             <td>{money(Number(invoice.concessionAmount) + Number(invoice.scholarshipAmount))}</td>
-            <td>{money(invoice.lateFeeAmount)}</td>
+            <td>{money(Number(invoice.lateFeeAmount) - Number(invoice.lateFeeWaiverAmount ?? 0))}</td>
             <td>{money(invoice.paidAmount)}</td>
             <td><strong>{money(invoice.outstandingAmount)}</strong></td>
             <td><StatusBadge value={invoice.status} /></td>

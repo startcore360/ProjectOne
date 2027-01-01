@@ -557,6 +557,7 @@ public class ApprovalInboxService {
         for (ApprovalStep step : steps) {
             step.setDecision("SKIPPED");
             step.setSkipReason("Cancelled by the requester");
+            step.setDecidedAt(now); // ck_approval_step_r3: only a pending step has no decision time
             step.setUpdatedAt(now);
             step.setUpdatedBy(userId);
             approvalStepRepository.save(step);
@@ -680,6 +681,9 @@ public class ApprovalInboxService {
                 || "LIBRARY_FINE_WAIVER".equalsIgnoreCase(processCode)) {
             // C16 library fine waivers reuse PO-T04's existing fee concession approval authority.
             return "CONCESSION_APPROVE";
+        }
+        if ("LATE_FEE_WAIVER".equalsIgnoreCase(subjectType) || "LATE_FEE_WAIVER".equalsIgnoreCase(processCode)) {
+            return "LATE_FEE_WAIVER_APPROVE";
         }
         if ("CERTIFICATE_REQUEST".equalsIgnoreCase(subjectType) || "CERTIFICATE_REQUEST".equalsIgnoreCase(processCode)) {
             return "CERTIFICATE_APPROVE";
@@ -837,6 +841,7 @@ public class ApprovalInboxService {
                 || isStaffAttendanceCheckinReview(request)
                 || ("CONCESSION".equalsIgnoreCase(request.getProcessCode()) && "CONCESSION".equalsIgnoreCase(request.getSubjectType()))
                 || ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getProcessCode()) && "LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType()))
+                || "LATE_FEE_WAIVER".equalsIgnoreCase(request.getProcessCode())
                 || "SCHOLARSHIP_LIST".equalsIgnoreCase(request.getProcessCode())
                 || "FEE_STRUCTURE".equalsIgnoreCase(request.getProcessCode())
                 || "RESULT_WITHDRAWAL_REQUEST".equalsIgnoreCase(request.getSubjectType())
@@ -1008,6 +1013,29 @@ public class ApprovalInboxService {
                     LEFT JOIN app.exam e ON e.tenant_id=rp.tenant_id AND e.exam_id=rp.exam_id
                     LEFT JOIN app.exam_cycle ec ON ec.tenant_id=rp.tenant_id AND ec.exam_cycle_id=rp.exam_cycle_id
                     WHERE w.tenant_id=? AND w.result_withdrawal_request_id=?
+                    """,String.class,tenantId,request.getSubjectId());
+            }
+            if ("LATE_FEE_WAIVER".equalsIgnoreCase(request.getSubjectType())) {
+                return jdbcTemplate.queryForObject("""
+                    SELECT CONCAT('Late fee waiver · ',sp.full_name,' (',sp.student_code,') · Instalment ',si.installment_no,
+                           ' due ',to_char(si.due_date,'DD Mon YYYY'),' · Rs ',lines.amount,' late fee up to ',
+                           to_char(lines.fined_until,'DD Mon YYYY'),' · Reason: ',r.reason,
+                           CASE WHEN r.status='REQUESTED' AND si.status<>'UNPAID'
+                                THEN ' · This fee is no longer unpaid, so it can only be rejected' ELSE '' END)
+                      FROM app.late_fee_waiver_request r
+                      JOIN app.student_installment si ON si.tenant_id=r.tenant_id
+                        AND si.student_installment_id=r.student_installment_id
+                      JOIN app.student_fee_account a ON a.tenant_id=si.tenant_id
+                        AND a.student_fee_account_id=si.student_fee_account_id
+                      JOIN app.student_profile sp ON sp.tenant_id=a.tenant_id
+                        AND sp.student_profile_id=a.student_profile_id
+                      JOIN LATERAL (SELECT sum(f.amount) AS amount,max(f.posting_date) AS fined_until
+                                      FROM app.late_fee_waiver w
+                                      JOIN app.ledger_entry f ON f.tenant_id=w.tenant_id
+                                        AND f.ledger_entry_id=w.late_fee_ledger_entry_id
+                                     WHERE w.tenant_id=r.tenant_id
+                                       AND w.late_fee_waiver_request_id=r.late_fee_waiver_request_id) lines ON true
+                     WHERE r.tenant_id=? AND r.late_fee_waiver_request_id=?
                     """,String.class,tenantId,request.getSubjectId());
             }
             if ("LIBRARY_FINE_WAIVER".equalsIgnoreCase(request.getSubjectType())) {

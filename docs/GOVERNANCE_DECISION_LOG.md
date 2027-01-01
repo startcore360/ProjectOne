@@ -22,7 +22,7 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 | Part | What is in it |
 |---|---|
 | Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
-| Part 2 | User decisions of December 2026 (UD-01 to UD-59), and older ones from November |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-63), and older ones from November |
 | Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
 | Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
 | Annex A to E | Full text of five rule files that were separate before |
@@ -624,6 +624,10 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-57 | 29 Dec | Risk remarks | Families see a teacher's remark only if the teacher ticks "Share with family". Differs from D1 §7.7, which always shows them |
 | UD-58 | 29 Dec | A university college's own exams (NB-18) | The College Admin gets a "Publish" step. Students and parents see the dates only after it. Standalone schools and colleges keep their approval |
 | UD-59 | 31 Dec | Off days in between and pay (NB-27) | When a school counts the off days between two leave days (UD-53) and the leave is unpaid, payroll also cuts pay for those off days. New requests only. Pay never goes below zero |
+| UD-60 | 31 Dec | Batch 4 scope | Build 9 fee features: the 5 half-built ones, plus scholarship schemes, late fee rules, and asking for and approving a late fee waiver. Same approval chain as discounts. No refunds |
+| UD-61 | 31 Dec | Which fee a scholarship reduces | Split evenly over the unpaid instalments. Never a paid one, never below zero. An amount that cannot be used is shown on the list. The code called this question OD-30 |
+| UD-62 | 31 Dec | Who gets a scholarship (OD-30, rule format) | The Accountant picks the students by hand, then sends the list for approval. No automatic rules |
+| UD-63 | 31 Dec | Start of a late fee rule | Only instalments due on or after the rule's start date are fined. Older dues are not fined by it |
 
 ### Product Owner decisions, 7 November 2026
 

@@ -4,7 +4,7 @@ export const TENANT_ROUTE_ACTIONS = {
     // EX-28: the named class teacher gets MARKS_REVIEW_CLASS_TEACHER from the server; the Principal approves marks and timetables here.
     "MARKS_REVIEW_CLASS_TEACHER", "MARKS_APPROVE_PRINCIPAL", "EXAM_SCHEDULE_APPROVE",
     // The governing body approver decides only the leave of the top posts.
-    "PRINCIPAL_LEAVE_APPROVE", "SENIOR_LEAVE_APPROVE"],
+    "PRINCIPAL_LEAVE_APPROVE", "SENIOR_LEAVE_APPROVE", "LATE_FEE_WAIVER_APPROVE"],
   // Everyone who can give the last approval of a leave; the server lists and cancels only their own approvals.
   approvedLeave: ["STAFF_LEAVE_APPROVE_PRINCIPAL", "STAFF_LEAVE_APPROVE_REGISTRAR", "STAFF_LEAVE_VERIFY_HR", "PRINCIPAL_LEAVE_APPROVE", "SENIOR_LEAVE_APPROVE",
     "STUDENT_LEAVE_APPROVE_MENTOR", "STUDENT_LEAVE_APPROVE_CT", "STUDENT_LEAVE_APPROVE_HOD", "STUDENT_LEAVE_APPROVE_PRINCIPAL"],
@@ -73,6 +73,7 @@ export const TENANT_ROUTE_ACTIONS = {
   feeInvoices: ["LEDGER_VIEW", "FEE_VIEW_OWN"],
   feeCollection: ["PAYMENT_OFFLINE_RECORD"],
   feePayments: ["FEE_PAY_ONLINE"],
+  lateFees: ["LATE_FEE_RULES_SET", "LATE_FEE_WAIVER_REQUEST", "LATE_FEE_WAIVER_APPROVE", "LEDGER_VIEW"],
 } as const;
 
 /** The two roles that may set the logo of their school or college (TPA-28). */

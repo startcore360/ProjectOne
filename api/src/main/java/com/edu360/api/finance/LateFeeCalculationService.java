@@ -13,6 +13,15 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Applies PO-T03 late fees as append-only ledger debits; repeated runs are idempotent.
  * PERCENTAGE_MONTHLY accrues once per crossed calendar-month boundary after grace.
+ *
+ * Which rule (UD-63): the one in force on the instalment's own due date, for good. So a due before the first rule is
+ * never fined, and a new rule never changes the fine of an older due. A stopped rule adds no more fines, and there is
+ * no fall back to an older rule; a rule stopped before its start date never counted.
+ *
+ * Not fined: a fee that a discount or scholarship covers in full, and library fines (a fine on a fine). While an
+ * online payment is open the amount must not change (the payment would not match), so that instalment waits: every run
+ * charges up to the total due by that day, so missed days are caught up in the next run. For the same reason a waived
+ * fine is not charged again: waived entries still count as charged.
  */
 @Service
 @RequiredArgsConstructor
@@ -72,15 +81,15 @@ public class LateFeeCalculationService {
                   JOIN app.fee_structure fs
                     ON fs.tenant_id=fa.tenant_id AND fs.fee_structure_id=fa.fee_structure_id
                   JOIN LATERAL (
-                      SELECT r.grace_days, r.calculation_mode, r.amount_or_percent, r.cap_amount
+                      SELECT r.status, r.grace_days, r.calculation_mode, r.amount_or_percent, r.cap_amount
                         FROM app.late_fee_rule r
                        WHERE r.tenant_id=si.tenant_id
                          AND r.institution_id=si.institution_id
-                         AND r.status='ACTIVE'
-                         AND r.effective_from <= :asOfDate
-                       ORDER BY r.effective_from DESC, r.created_at DESC
+                         AND r.effective_from <= si.due_date
+                         AND (r.status='ACTIVE' OR r.retired_on >= r.effective_from)
+                       ORDER BY r.effective_from DESC, (r.status='ACTIVE') DESC, r.created_at DESC
                        LIMIT 1
-                  ) rule ON true
+                  ) rule ON rule.status='ACTIVE'
                   LEFT JOIN LATERAL (
                       SELECT SUM(l.amount) AS discount_total
                         FROM app.ledger_entry l
@@ -98,6 +107,21 @@ public class LateFeeCalculationService {
                  WHERE si.status='UNPAID'
                    AND si.due_date + rule.grace_days < :asOfDate
                    AND rule.calculation_mode <> 'NONE'
+                   AND si.billed_amount > COALESCE(discounts.discount_total, 0)
+                   AND NOT EXISTS (
+                       SELECT 1 FROM app.ledger_entry charge
+                        WHERE charge.tenant_id=si.tenant_id
+                          AND charge.student_installment_id=si.student_installment_id
+                          AND charge.entry_type='CHARGE'
+                          AND (charge.narrative='Library fine charge'
+                               OR charge.narrative LIKE 'C16_EXTRA_CHARGE:LIBRARY_FINE:%'))
+                   AND NOT EXISTS (
+                       SELECT 1 FROM app.payment_intent_item item
+                         JOIN app.payment p ON p.tenant_id=item.tenant_id AND p.payment_id=item.payment_id
+                        WHERE item.tenant_id=si.tenant_id
+                          AND item.student_installment_id=si.student_installment_id
+                          AND p.method='GATEWAY' AND p.status IN ('STARTED','PENDING')
+                          AND p.expires_at > now())
                    AND NOT app.is_period_locked(si.tenant_id, si.institution_id, :asOfDate)
                  FOR UPDATE OF si SKIP LOCKED
             ),

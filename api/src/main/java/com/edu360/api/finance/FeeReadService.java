@@ -196,6 +196,7 @@ public class FeeReadService {
                    installment_no AS "installmentNumber", due_date AS "dueDate",
                    base_amount AS "baseAmount", concession_amount AS "concessionAmount",
                    scholarship_amount AS "scholarshipAmount", late_fee_amount AS "lateFeeAmount",
+                   late_fee_waiver_amount AS "lateFeeWaiverAmount",
                    paid_amount AS "paidAmount", net_due AS "netDue",
                    outstanding_amount AS "outstandingAmount", status
               FROM app.v_fee_invoice
@@ -216,6 +217,7 @@ public class FeeReadService {
                    v.installment_no AS "installmentNumber", v.due_date AS "dueDate",
                    v.base_amount AS "baseAmount", v.concession_amount AS "concessionAmount",
                    v.scholarship_amount AS "scholarshipAmount", v.late_fee_amount AS "lateFeeAmount",
+                   v.late_fee_waiver_amount AS "lateFeeWaiverAmount",
                    v.paid_amount AS "paidAmount", v.net_due AS "netDue",
                    v.outstanding_amount AS "outstandingAmount", v.status,
                    EXISTS (SELECT 1 FROM app.ledger_entry le
