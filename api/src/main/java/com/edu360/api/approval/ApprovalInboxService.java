@@ -685,6 +685,9 @@ public class ApprovalInboxService {
         if ("LATE_FEE_WAIVER".equalsIgnoreCase(subjectType) || "LATE_FEE_WAIVER".equalsIgnoreCase(processCode)) {
             return "LATE_FEE_WAIVER_APPROVE";
         }
+        if ("SCHOLARSHIP_AWARD_LIST".equalsIgnoreCase(subjectType) || "SCHOLARSHIP_LIST".equalsIgnoreCase(processCode)) {
+            return "SCHOLARSHIP_LIST_APPROVE";
+        }
         if ("CERTIFICATE_REQUEST".equalsIgnoreCase(subjectType) || "CERTIFICATE_REQUEST".equalsIgnoreCase(processCode)) {
             return "CERTIFICATE_APPROVE";
         }
@@ -885,6 +888,19 @@ public class ApprovalInboxService {
         try {
             if (FeeStructureApprovalReader.SUBJECT_TYPE.equalsIgnoreCase(request.getSubjectType())) {
                 return FeeStructureApprovalReader.display(jdbcTemplate, tenantId, request.getSubjectId());
+            }
+            if ("SCHOLARSHIP_AWARD_LIST".equalsIgnoreCase(request.getSubjectType())) {
+                List<String> scholarship = jdbcTemplate.query("""
+                    SELECT CONCAT('Scholarship · ',s.scheme_name,' · ',count(a.scholarship_award_id),
+                                  CASE WHEN count(a.scholarship_award_id)=1 THEN ' student' ELSE ' students' END,
+                                  ' · ₹',to_char(COALESCE(sum(a.computed_amount),0),'FM999,999,999,990.00'))
+                      FROM app.scholarship_award_list l
+                      JOIN app.scholarship_scheme s ON s.tenant_id=l.tenant_id AND s.scholarship_scheme_id=l.scholarship_scheme_id
+                      LEFT JOIN app.scholarship_award a ON a.tenant_id=l.tenant_id AND a.list_id=l.list_id
+                     WHERE l.tenant_id=? AND l.list_id=?
+                     GROUP BY s.scheme_name
+                    """,(rs,n)->rs.getString(1),tenantId,request.getSubjectId());
+                if (!scholarship.isEmpty()) return scholarship.get(0);
             }
             if (isCollegeMarks(request)) {
                 return ExamApprovalReader.collegeMarksTitle(jdbcTemplate, tenantId, request.getSubjectId());

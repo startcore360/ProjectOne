@@ -2,10 +2,18 @@ package com.edu360.api.finance;
 
 import com.edu360.api.approval.ApprovalOutcomeHandler;
 import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
@@ -14,62 +22,107 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Handles the approval state transition for a scholarship award list.
- * Positive award application intentionally fails closed until OD-30 defines the fee-head /
- * installment allocation rule; approval must never silently produce a list with no ledger credit.
+ * The end of a scholarship list approval. Approved: each student's scholarship is split evenly over the unpaid
+ * instalments (UD-61, see {@link ScholarshipFees}) and posted as SCHOLARSHIP credits. Rejected or taken back: the
+ * Accountant can correct the list and send it again.
+ *
+ * WHY locks: the list is locked first, so two approvals at the same time post once. Then the instalments are locked in
+ * the order the payment services use, so a payment and the scholarship never both use the old amount due.
+ * All or nothing: any failure undoes the decision too.
  */
 @Component
 @RequiredArgsConstructor
 public class ScholarshipListApprovalOutcomeHandler implements ApprovalOutcomeHandler {
+    private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditLogService audit;
+    private final ScholarshipFees fees;
+    private final FeeCredits credits;
+
+    private record Target(UUID institutionId, String status, UUID sessionId, UUID feeHeadId, String schemeName) {}
 
     @Override
     public boolean supports(ApprovalRequest request) {
-        return "SCHOLARSHIP_LIST".equalsIgnoreCase(request.getProcessCode())
-                && "SCHOLARSHIP_AWARD_LIST".equalsIgnoreCase(request.getSubjectType());
+        return ScholarshipApprovalRequests.PROCESS.equalsIgnoreCase(request.getProcessCode())
+                && ScholarshipApprovalRequests.SUBJECT.equalsIgnoreCase(request.getSubjectType());
     }
 
     @Override
     @Transactional
     public void apply(UUID tenantId, ApprovalRequest request, boolean approved, UUID actorUserId) {
         UUID listId = request.getSubjectId();
-        Map<String, Object> list = jdbc.query("""
-            SELECT list_id, institution_id, status
-              FROM app.scholarship_award_list
-             WHERE tenant_id=:tenantId AND list_id=:listId
-             FOR UPDATE
-            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("listId", listId), rs -> {
-                if (!rs.next()) return null;
-                return Map.of("institutionId", rs.getObject("institution_id", UUID.class),
-                        "status", rs.getString("status"));
-            });
-        if (list == null || !"PENDING_APPROVAL".equals(list.get("status"))) {
+        MapSqlParameterSource scope = new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("listId", listId)
+                .addValue("actorId", actorUserId);
+        Target list = jdbc.query("""
+            SELECT l.institution_id, l.status, s.academic_session_id, s.fee_head_id, s.scheme_name
+              FROM app.scholarship_award_list l
+              JOIN app.scholarship_scheme s ON s.tenant_id=l.tenant_id AND s.scholarship_scheme_id=l.scholarship_scheme_id
+             WHERE l.tenant_id=:tenantId AND l.list_id=:listId
+             FOR UPDATE OF l
+            """, scope, (rs, n) -> new Target(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, UUID.class),
+                rs.getObject(4, UUID.class), rs.getString(5))).stream().findFirst().orElse(null);
+        if (list == null || !"PENDING_APPROVAL".equals(list.status())) {
             throw new BusinessRuleViolationException("SCHOLARSHIP_LIST_NOT_PENDING",
-                    "The scholarship award list is missing or is not pending approval.");
+                    "This scholarship list is not waiting for approval any more.");
         }
 
+        BigDecimal applied = BigDecimal.ZERO, unused = BigDecimal.ZERO;
+        int students = 0;
         if (approved) {
-            Integer positiveAwards = jdbc.queryForObject("""
-                SELECT COUNT(*) FROM app.scholarship_award
-                 WHERE tenant_id=:tenantId AND list_id=:listId AND computed_amount > 0
-                """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("listId", listId),
-                    Integer.class);
-            if (positiveAwards != null && positiveAwards > 0) {
-                throw new BusinessRuleViolationException("SCHOLARSHIP_ALLOCATION_POLICY_UNRESOLVED",
-                        "PO-T04 approval authority is enforced, but positive scholarship awards cannot be posted until OD-30 defines fee-head and installment allocation.");
+            List<ScholarshipFees.Award> awards = fees.awards(tenantId, listId);
+            students = awards.size();
+            Map<UUID, ScholarshipFees.StudentFees> dues = fees.read(tenantId, list.institutionId(), list.sessionId(),
+                    awards.stream().map(ScholarshipFees.Award::profileId).toList(), true);
+            LocalDate today = LocalDate.now(INDIA);
+            List<MapSqlParameterSource> entries = new ArrayList<>(), results = new ArrayList<>();
+            Set<UUID> reduced = new HashSet<>();
+            for (ScholarshipFees.Award award : awards) {
+                ScholarshipFees.Plan plan = ScholarshipFees.plan(award.computed(), list.feeHeadId(),
+                        dues.getOrDefault(award.profileId(), ScholarshipFees.StudentFees.NONE), award.left());
+                for (ScholarshipFees.Part part : plan.parts()) {
+                    reduced.add(part.instalment().id());
+                    entries.add(new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("entryId", UUID.randomUUID())
+                            .addValue("institutionId", list.institutionId()).addValue("accountId", part.instalment().accountId())
+                            .addValue("sessionId", list.sessionId()).addValue("year", FinanceCalendar.financialYearStartYear(today))
+                            .addValue("today", today).addValue("amount", part.amount()).addValue("feeHeadId", part.feeHeadId())
+                            .addValue("installmentId", part.instalment().id()).addValue("awardId", award.id())
+                            .addValue("narrative", "Scholarship: " + list.schemeName()).addValue("actorId", actorUserId));
+                }
+                results.add(new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("awardId", award.id())
+                        .addValue("applied", plan.applied()).addValue("actorId", actorUserId)
+                        .addValue("reason", plan.unused().signum() == 0 ? null : plan.unusedReason()));
+                applied = applied.add(plan.applied());
+                unused = unused.add(plan.unused());
             }
+            if (!entries.isEmpty()) post(tenantId, list, today, entries, reduced, actorUserId);
+            jdbc.batchUpdate("""
+                UPDATE app.scholarship_award
+                   SET applied_amount=:applied, unused_reason=:reason, updated_at=now(), updated_by=:actorId
+                 WHERE tenant_id=:tenantId AND scholarship_award_id=:awardId
+                """, results.toArray(MapSqlParameterSource[]::new));
         }
 
+        String status = approved ? "APPROVED" : "REJECTED";
         jdbc.update("""
-            UPDATE app.scholarship_award_list
-               SET status=:status, updated_at=now(), updated_by=:actorId
-             WHERE tenant_id=:tenantId AND list_id=:listId AND status='PENDING_APPROVAL'
-            """, new MapSqlParameterSource()
-                .addValue("status", approved ? "APPROVED" : "REJECTED")
-                .addValue("actorId", actorUserId).addValue("tenantId", tenantId).addValue("listId", listId));
+            UPDATE app.scholarship_award_list SET status=:status, updated_at=now(), updated_by=:actorId
+             WHERE tenant_id=:tenantId AND list_id=:listId
+            """, scope.addValue("status", status));
+        audit.record(new AuditEntry(AuditEventType.APPROVAL, "SCHOLARSHIP_LIST_APPROVE", ScholarshipApprovalRequests.SUBJECT,
+                listId, list.institutionId(), Map.of("status", "PENDING_APPROVAL"),
+                approved ? Map.of("status", status, "appliedAmount", applied, "unusedAmount", unused) : Map.of("status", status),
+                students, "F", "SUCCESS"));
+    }
 
-        audit.record(AuditEventType.APPROVAL, null, actorUserId.toString(), tenantId.toString(),
-                "Scholarship award list " + listId + (approved ? " approved." : " rejected."));
+    private void post(UUID tenantId, Target list, LocalDate today, List<MapSqlParameterSource> entries, Set<UUID> reduced, UUID actorUserId) {
+        credits.requireOpenMonth(tenantId, list.institutionId(), today, "SCHOLARSHIP_PERIOD_LOCKED", "scholarship", "list");
+        jdbc.batchUpdate("""
+            INSERT INTO app.ledger_entry
+              (tenant_id, ledger_entry_id, institution_id, student_fee_account_id, academic_session_id, financial_year,
+               posting_date, entry_type, direction, amount, currency_code, fee_head_id, student_installment_id,
+               scholarship_award_id, narrative, created_by, updated_by)
+            VALUES (:tenantId, :entryId, :institutionId, :accountId, :sessionId, :year, :today, 'SCHOLARSHIP', 'CREDIT',
+                    :amount, 'INR', :feeHeadId, :installmentId, :awardId, :narrative, :actorId, :actorId)
+            """, entries.toArray(MapSqlParameterSource[]::new));
+        credits.settleWhenNothingLeft(tenantId, reduced, actorUserId);
     }
 }

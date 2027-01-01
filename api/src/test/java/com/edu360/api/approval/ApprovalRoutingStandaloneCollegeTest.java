@@ -55,8 +55,8 @@ class ApprovalRoutingStandaloneCollegeTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"CONCESSION", "LATE_FEE_WAIVER"})
-    void collegeConcessionStepIsNotRewrittenToManagement(String process) {
+    @ValueSource(strings = {"CONCESSION", "SCHOLARSHIP_LIST", "LATE_FEE_WAIVER"})
+    void collegeMoneyStepIsNotRewrittenToManagement(String process) {
         ApprovalRequest request = request(process);
         ApprovalStep step = step(request, "PRINCIPAL_COLLEGE");
 

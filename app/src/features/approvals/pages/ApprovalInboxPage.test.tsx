@@ -113,6 +113,17 @@ describe("ApprovalInboxPage", () => {
     expect(approvalDelegationService.listInbox).not.toHaveBeenCalled();
   });
 
+  it("links a scholarship request to its student list", async () => {
+    vi.mocked(approvalDelegationService.listInbox).mockResolvedValue([item()]);
+    vi.mocked(approvalDelegationService.getApprovalRequest).mockResolvedValue({
+      approvalRequestId: "r1", processCode: "SCHOLARSHIP_LIST", status: "PENDING", currentStepNo: 1,
+      subject: { type: "SCHOLARSHIP_AWARD_LIST", id: "l1", display: "Scholarship · Merit · 2 students · ₹1,000.00" },
+      steps: [{ stepNo: 1, approverRoleCode: "MANAGEMENT", decision: "PENDING" }],
+    } as never);
+    renderPage();
+    expect(await screen.findByRole("link", { name: "Open the scholarship list" })).toHaveAttribute("href", "/finance/scholarships?list=l1");
+  });
+
   it("says so when the linked request is no longer waiting, and opens no other request", async () => {
     vi.mocked(approvalDelegationService.listInbox).mockResolvedValue([item()]);
     renderPage(undefined, "/approvals?request=gone");

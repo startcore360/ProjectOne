@@ -677,6 +677,12 @@ export default function ApprovalInboxPage() {
                   administrator if this continues.
                 </Notice>
               )}
+              {request.subject.type === "SCHOLARSHIP_AWARD_LIST" && (
+                <p className="app-approval-muted">
+                  <Link to={`/finance/scholarships?list=${request.subject.id}`}>Open the scholarship list</Link>{" "}
+                  to see the students, the reasons and the amounts before you decide.
+                </p>
+              )}
               {request.processCode === "STAFF_ATTENDANCE_REVIEW" && (
                 <p className="app-approval-muted">
                   This is a staff check-in.{" "}

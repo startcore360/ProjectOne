@@ -1,6 +1,6 @@
 export const TENANT_ROUTE_ACTIONS = {
   // APPROVALS_INBOX is not a catalog action, so anyone who can approve or delegate opens the inbox; the server returns only their own steps.
-  approvalsInbox: ["APPROVALS_INBOX", "APPROVAL_DELEGATE", "FEE_STRUCTURE_APPROVE", "CERTIFICATE_APPROVE", "MERIT_LIST_APPROVE", "PROMOTION_APPROVE",
+  approvalsInbox: ["APPROVALS_INBOX", "APPROVAL_DELEGATE", "FEE_STRUCTURE_APPROVE", "SCHOLARSHIP_LIST_APPROVE", "CERTIFICATE_APPROVE", "MERIT_LIST_APPROVE", "PROMOTION_APPROVE",
     // EX-28: the named class teacher gets MARKS_REVIEW_CLASS_TEACHER from the server; the Principal approves marks and timetables here.
     "MARKS_REVIEW_CLASS_TEACHER", "MARKS_APPROVE_PRINCIPAL", "EXAM_SCHEDULE_APPROVE",
     // The governing body approver decides only the leave of the top posts.
@@ -77,6 +77,8 @@ export const TENANT_ROUTE_ACTIONS = {
   feeReceipts: ["RECEIPT_DOWNLOAD", "LEDGER_VIEW", "FEE_VIEW_OWN"],
   discountRequests: ["CONCESSION_REQUEST", "CONCESSION_APPROVE"],
   lateFees: ["LATE_FEE_RULES_SET", "LATE_FEE_WAIVER_REQUEST", "LATE_FEE_WAIVER_APPROVE", "LEDGER_VIEW"],
+  // The Accountant manages, the approvers and the fee viewers read.
+  scholarships: ["SCHOLARSHIP_MANAGE", "SCHOLARSHIP_LIST_APPROVE", "LEDGER_VIEW"],
 } as const;
 
 /** The two roles that may set the logo of their school or college (TPA-28). */

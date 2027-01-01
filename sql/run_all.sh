@@ -311,6 +311,8 @@ run edu360_v4_test 175_v41_attendance_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/175t_tests_attendance_features.sql" > /dev/null
 run edu360_v4_test 176_v41_risk_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/176t_tests_risk_features.sql" > /dev/null
+run edu360_v4_test 178_v41_scholarships.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/178t_tests_scholarships.sql" > /dev/null
 run edu360_v4_test 179_v41_late_fee_rules_and_waivers.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/179t_tests_late_fee_rules_and_waivers.sql" > /dev/null
 run edu360_v4_test 180_v41_unpaid_off_days.sql > /dev/null
@@ -664,6 +666,13 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 176 rollback | '||CASE WHEN NOT
 run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
 run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/176t_tests_risk_features.sql" > /dev/null
+# 178 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 178_v41_scholarships.sql > /dev/null
+run edu360_v4_ref 178r_v41_scholarships_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 178 rollback | '||CASE WHEN to_regprocedure('app.fn_scholarship_award_guard()') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name = 'scholarship_award' AND column_name IN ('pick_reason','applied_amount','unused_reason')) THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 178_v41_scholarships.sql > /dev/null
+run edu360_v4_ref 178_v41_scholarships.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/178t_tests_scholarships.sql" > /dev/null
 # 179 round trip: apply, rollback, re-apply twice (idempotent), test.
 run edu360_v4_ref 179_v41_late_fee_rules_and_waivers.sql > /dev/null
 run edu360_v4_ref 179r_v41_late_fee_rules_and_waivers_rollback.sql > /dev/null

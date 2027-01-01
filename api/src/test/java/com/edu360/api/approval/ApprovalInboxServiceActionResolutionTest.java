@@ -34,6 +34,12 @@ class ApprovalInboxServiceActionResolutionTest {
   when(request.getProcessCode()).thenReturn("LATE_FEE_WAIVER");
   assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("LATE_FEE_WAIVER_APPROVE");
  }
+ @Test void scholarshipListUsesItsOwnApprovalAction(){
+  ApprovalRequest request=mock(ApprovalRequest.class);
+  when(request.getSubjectType()).thenReturn("SCHOLARSHIP_AWARD_LIST");
+  when(request.getProcessCode()).thenReturn("SCHOLARSHIP_LIST");
+  assertThat(ApprovalInboxService.resolveApprovalAction(request)).isEqualTo("SCHOLARSHIP_LIST_APPROVE");
+ }
  @Test void unknownProcessFailsClosed(){
   ApprovalRequest request=mock(ApprovalRequest.class);
   when(request.getSubjectType()).thenReturn("UNKNOWN");

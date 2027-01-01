@@ -7,6 +7,8 @@ import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -15,11 +17,17 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * The end of a fee discount (concession) approval. Approved: the amount comes off the chosen instalment, and an
+ * instalment with nothing left to pay becomes paid by credit. When it cannot be applied now (locked month, online
+ * payment in progress, paid meanwhile) the approval is refused as a whole, so the request keeps waiting.
+ */
 @Component
 @RequiredArgsConstructor
 public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler {
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditLogService audit;
+    private final FeeCredits credits;
 
     @Override
     public boolean supports(ApprovalRequest request) {
@@ -59,6 +67,9 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                 """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                         .addValue("concessionId", concessionId).addValue("actorId", actorUserId));
         } else {
+            UUID installmentId = (UUID) concession.get("installmentId");
+            // Lock first and read after: a payment or a scholarship that was faster has already changed the amount.
+            credits.lock(tenantId, List.of(installmentId));
             Map<String, Object> installment = jdbc.query("""
                 SELECT si.institution_id, si.status AS installment_status, fs.academic_session_id,
                        nd.net_due, si.due_date
@@ -82,13 +93,21 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                 });
             if (installment == null || !"UNPAID".equals(installment.get("status"))) {
                 throw new BusinessRuleViolationException("CONCESSION_INSTALLMENT_NOT_OPEN",
-                        "The installment is no longer unpaid; the concession cannot be applied.");
+                        "This instalment is not unpaid any more, so the discount cannot be taken off. Reject the request.");
+            }
+            if (!FeeCredits.withOpenPayment(jdbc, tenantId, List.of(installmentId)).isEmpty()) {
+                throw new BusinessRuleViolationException("CONCESSION_ONLINE_PAYMENT_OPEN",
+                        "An online payment for this instalment is in progress, so the discount cannot be taken off now. "
+                                + "Approve it after that payment is finished. The request keeps waiting.");
             }
             BigDecimal amount = (BigDecimal) concession.get("amount");
             if (amount.compareTo((BigDecimal) installment.get("netDue")) > 0) {
                 throw new BusinessRuleViolationException("CONCESSION_EXCEEDS_OUTSTANDING",
-                        "The approved concession exceeds the installment's current net due.");
+                        "The discount is more than what is left to pay on this instalment. Reject the request and ask for a smaller discount.");
             }
+            LocalDate today = LocalDate.now(ZoneId.of("Asia/Kolkata"));
+            credits.requireOpenMonth(tenantId, (UUID) installment.get("institutionId"), today, "CONCESSION_PERIOD_LOCKED",
+                    "discount", "request");
             jdbc.update("""
                 INSERT INTO app.ledger_entry
                   (tenant_id, ledger_entry_id, institution_id, student_fee_account_id,
@@ -96,7 +115,7 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                    amount, currency_code, fee_head_id, student_installment_id, concession_id,
                    narrative, created_by, updated_by)
                 SELECT :tenantId, :ledgerId, :institutionId, :accountId,
-                       :sessionId, :financialYear, CURRENT_DATE, 'CONCESSION', 'CREDIT',
+                       :sessionId, :financialYear, :today, 'CONCESSION', 'CREDIT',
                        :amount, 'INR', :feeHeadId, :installmentId, :concessionId,
                        :narrative, :actorId, :actorId
                 """, new MapSqlParameterSource()
@@ -104,8 +123,8 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                     .addValue("institutionId", installment.get("institutionId"))
                     .addValue("accountId", concession.get("accountId"))
                     .addValue("sessionId", installment.get("academicSessionId"))
-                    .addValue("financialYear", LocalDate.now().getMonthValue() >= 4
-                            ? LocalDate.now().getYear() : LocalDate.now().getYear() - 1)
+                    .addValue("financialYear", FinanceCalendar.financialYearStartYear(today))
+                    .addValue("today", today)
                     .addValue("amount", amount).addValue("feeHeadId", concession.get("feeHeadId"))
                     .addValue("installmentId", concession.get("installmentId"))
                     .addValue("concessionId", concessionId)
@@ -116,6 +135,7 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
                  WHERE tenant_id=:tenantId AND concession_id=:concessionId AND status='REQUESTED'
                 """, new MapSqlParameterSource().addValue("tenantId", tenantId)
                         .addValue("concessionId", concessionId).addValue("actorId", actorUserId));
+            credits.settleWhenNothingLeft(tenantId, List.of(installmentId), actorUserId);
         }
 
         audit.record(AuditEventType.APPROVAL, null, actorUserId.toString(), tenantId.toString(),

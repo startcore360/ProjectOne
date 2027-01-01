@@ -113,6 +113,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   T({ label: "Receipts", to: "/finance/receipts", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.feeReceipts }),
   T({ label: "Discount requests", to: "/finance/discounts", icon: "edit", important: false, group: GROUP.finance, anyOf: A.discountRequests }),
   T({ label: "Late fees", to: "/finance/late-fees", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.lateFees }),
+  T({ label: "Scholarships", to: "/finance/scholarships", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.scholarships }),
   T({ label: "Pay fees", to: "/finance/payments", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feePayments }),
   T({ label: "Salary & payroll", to: "/admin/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
   T({ label: "Unpaid leave", to: "/admin/unpaid-leave", icon: "calendar", important: false, group: GROUP.finance, anyOf: ["LOSS_OF_PAY_CONFIRM"] }),

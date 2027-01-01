@@ -21,6 +21,17 @@ describe("tenant route action coverage", () => {
     expect(TENANT_ROUTE_ACTIONS.academicGovernance).toContain("PROMOTION_RUN");
   });
 
+  it("shows scholarships to the Accountant, the approvers and the fee viewers, and not to families", () => {
+    for (const level of ["school", "college", "university"] as const) {
+      expect(tenantNavigation(level).find((item) => item.to === "/finance/scholarships")?.anyOf)
+        .toEqual(["SCHOLARSHIP_MANAGE", "SCHOLARSHIP_LIST_APPROVE", "LEDGER_VIEW"]);
+    }
+    for (const links of [studentNavigation, guardianNavigation]) {
+      expect(links.map((item) => item.to)).not.toContain("/finance/scholarships");
+    }
+    expect(TENANT_ROUTE_ACTIONS.approvalsInbox).toContain("SCHOLARSHIP_LIST_APPROVE");
+  });
+
   it("shows study material and syllabus only to the roles that may see them, and only in the staff menu", () => {
     for (const level of ["school", "college", "university"] as const) {
       const links = tenantNavigation(level);
