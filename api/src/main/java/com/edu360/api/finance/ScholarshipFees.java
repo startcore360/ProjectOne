@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -190,13 +189,7 @@ class ScholarshipFees {
              GROUP BY student_installment_id, fee_head_id
             """, ids, (RowCallbackHandler) rs -> reduced.computeIfAbsent(rs.getObject(1, UUID.class), k -> new HashMap<>())
                 .put(rs.getObject(2, UUID.class), rs.getBigDecimal(3)));
-        // Only the payment provider can close an open checkout, the same rule as OnlinePaymentCheckoutService.
-        Set<UUID> paymentOpen = new HashSet<>(jdbc.queryForList("""
-            SELECT DISTINCT pii.student_installment_id
-              FROM app.payment_intent_item pii
-              JOIN app.payment p ON p.tenant_id=pii.tenant_id AND p.payment_id=pii.payment_id
-             WHERE pii.tenant_id=:tenantId AND pii.student_installment_id IN (:ids) AND p.status IN ('STARTED','PENDING')
-            """, ids, UUID.class));
+        Set<UUID> paymentOpen = FeeCredits.withOpenPayment(jdbc, tenantId, rows.stream().map(Row::id).toList());
         // Same order as the charges of FeeAssignmentService, so the split per fee item is the same to the paisa.
         Map<UUID, Map<UUID, BigDecimal>> items = new HashMap<>();
         jdbc.query("""

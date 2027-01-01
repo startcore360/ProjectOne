@@ -87,6 +87,8 @@ class ScholarshipIT {
         final ScholarshipListApprovalOutcomeHandler handler;
         final FeeAssignmentService fees;
         final OfflinePaymentService payments;
+        final InstallmentSettlementPort settlement = mock(InstallmentSettlementPort.class);
+        final ConcessionApprovalOutcomeHandler discounts;
 
         Db() throws SQLException {
             connection = DriverManager.getConnection(System.getenv("EDU360_T10_JDBC_URL"),
@@ -116,9 +118,11 @@ class ScholarshipIT {
             ScholarshipFees split = new ScholarshipFees(named);
             service = new ScholarshipService(named, permissions, split,
                     new ScholarshipApprovalRequests(named, requests, steps, ladder, college), mock(IdempotencyService.class), audit);
-            handler = new ScholarshipListApprovalOutcomeHandler(named, audit, split);
+            FeeCredits credits = new FeeCredits(named, settlement);
+            handler = new ScholarshipListApprovalOutcomeHandler(named, audit, split, credits);
+            discounts = new ConcessionApprovalOutcomeHandler(named, audit, credits);
             fees = new FeeAssignmentService(named, permissions, audit);
-            payments = new OfflinePaymentService(named, permissions, audit, mock(InstallmentSettlementPort.class));
+            payments = new OfflinePaymentService(named, permissions, audit, settlement);
             open.add(this);
         }
 
@@ -140,6 +144,49 @@ class ScholarshipIT {
             jdbc.update("UPDATE app.approval_request SET status=?, final_decided_at=now() WHERE approval_request_id=?",
                     approved ? "APPROVED" : "REJECTED", requestId);
         }
+    }
+
+    /** A discount on the tuition of one instalment, waiting for approval. Call it after {@link #start}. */
+    private UUID discount(Student student, int no, String amount) {
+        UUID concession = UUID.randomUUID(), request = UUID.randomUUID();
+        asOwner(() -> {
+            Map<String, Object> row = installment(student, no);
+            jdbc.update("INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,requested_by_user_id,requester_active_role,created_by,updated_by) VALUES (?,?,?,'CONCESSION','CONCESSION',?,?,'SCHOOL_ACCOUNTANT',?,?)",
+                    tenant, request, school, concession, staff, staff, staff);
+            jdbc.update("INSERT INTO app.concession(tenant_id,concession_id,institution_id,student_fee_account_id,student_installment_id,fee_head_id,amount,reason,requested_by,approval_request_id,status,created_by,updated_by) VALUES (?,?,?,?,?,?,?,'Help',?,?,'REQUESTED',?,?)",
+                    tenant, concession, school, row.get("a"), row.get("i"), tuition, new BigDecimal(amount), staff, request, staff, staff);
+        });
+        return concession;
+    }
+
+    private Map<String, Object> installment(Student student, int no) {
+        return jdbc.queryForMap("SELECT si.student_fee_account_id a, si.student_installment_id i FROM app.student_installment si JOIN app.student_fee_account a USING (tenant_id,student_fee_account_id) WHERE a.student_profile_id=? AND si.installment_no=?",
+                student.profile(), no);
+    }
+
+    private void decideDiscount(Db on, UUID concession, boolean approved) {
+        on.discounts.apply(tenant, ApprovalRequest.builder().id(new ApprovalRequestId(tenant, UUID.randomUUID())).processCode("CONCESSION")
+                .subjectType("CONCESSION").subjectId(concession).build(), approved, approver);
+    }
+
+    private String discountStatus(UUID concession) {
+        return jdbc.queryForObject("SELECT status FROM app.concession WHERE concession_id=?", String.class, concession);
+    }
+
+    private void openOnlinePayment(Student student, int no) {
+        asOwner(() -> {
+            Map<String, Object> row = installment(student, no);
+            UUID payment = UUID.randomUUID();
+            jdbc.update("INSERT INTO app.payment(tenant_id,payment_id,institution_id,student_fee_account_id,method,quoted_amount,status,request_key,created_by,updated_by) VALUES (?,?,?,?,'GATEWAY',300,'PENDING',?,?,?)",
+                    tenant, payment, school, row.get("a"), payment.toString(), staff, staff);
+            jdbc.update("INSERT INTO app.payment_intent_item(tenant_id,payment_intent_item_id,institution_id,payment_id,student_installment_id,quoted_net_due,created_by,updated_by) VALUES (?,?,?,?,?,300,?,?)",
+                    tenant, UUID.randomUUID(), school, payment, row.get("i"), staff, staff);
+        });
+    }
+
+    private void lockThisMonth() {
+        asOwner(() -> jdbc.update("INSERT INTO app.financial_period_lock(tenant_id,period_lock_id,institution_id,period_month,lock_state,locked_by,locked_at,created_by,updated_by) VALUES (?,?,?,?,'LOCKED',?,now(),?,?)",
+                tenant, UUID.randomUUID(), school, today.withDayOfMonth(1), staff, staff, staff));
     }
 
     @BeforeEach
@@ -353,14 +400,7 @@ class ScholarshipIT {
         Student student = student();
         start(student);
         UUID list = sentList(newScheme("FIXED", "100", null), student);
-        asOwner(() -> {
-            Map<String, Object> first = jdbc.queryForMap("SELECT student_fee_account_id, student_installment_id FROM app.student_installment WHERE installment_no=1");
-            UUID payment = UUID.randomUUID();
-            jdbc.update("INSERT INTO app.payment(tenant_id,payment_id,institution_id,student_fee_account_id,method,quoted_amount,status,request_key,created_by,updated_by) VALUES (?,?,?,?,'GATEWAY',300,'STARTED',?,?,?)",
-                    tenant, payment, school, first.get("student_fee_account_id"), payment.toString(), staff, staff);
-            jdbc.update("INSERT INTO app.payment_intent_item(tenant_id,payment_intent_item_id,institution_id,payment_id,student_installment_id,quoted_net_due,created_by,updated_by) VALUES (?,?,?,?,?,300,?,?)",
-                    tenant, UUID.randomUUID(), school, payment, first.get("student_installment_id"), staff, staff);
-        });
+        openOnlinePayment(student, 1);
         db.decide(list, true);
         assertThat(due(student)).isEqualTo("300.00:UNPAID 250.00:UNPAID 250.00:UNPAID");
     }
@@ -388,17 +428,7 @@ class ScholarshipIT {
         Student student = student();
         start(student);
         UUID first = sentList(newScheme("PERCENT", "80", null), student), second = sentList(newScheme("PERCENT", "50", null), student);
-        asOwner(() -> {
-            // An approved discount of 50 on the tuition of the first instalment.
-            Map<String, Object> one = jdbc.queryForMap("SELECT student_fee_account_id a, student_installment_id i FROM app.student_installment WHERE installment_no=1");
-            UUID concession = UUID.randomUUID(), request = UUID.randomUUID();
-            jdbc.update("INSERT INTO app.approval_request(tenant_id,approval_request_id,institution_id,process_code,subject_type,subject_id,requested_by_user_id,requester_active_role,created_by,updated_by) VALUES (?,?,?,'CONCESSION','CONCESSION',?,?,'SCHOOL_ACCOUNTANT',?,?)",
-                    tenant, request, school, concession, staff, staff, staff);
-            jdbc.update("INSERT INTO app.concession(tenant_id,concession_id,institution_id,student_fee_account_id,student_installment_id,fee_head_id,amount,reason,requested_by,approval_request_id,status,created_by,updated_by) VALUES (?,?,?,?,?,?,50,'Help',?,?,'APPLIED',?,?)",
-                    tenant, concession, school, one.get("a"), one.get("i"), tuition, staff, request, staff, staff);
-            jdbc.update("INSERT INTO app.ledger_entry(tenant_id,ledger_entry_id,institution_id,student_fee_account_id,academic_session_id,financial_year,posting_date,entry_type,direction,amount,fee_head_id,student_installment_id,concession_id,narrative,created_by,updated_by) VALUES (?,?,?,?,?,?,?,'CONCESSION','CREDIT',50,?,?,?,'Discount',?,?)",
-                    tenant, UUID.randomUUID(), school, one.get("a"), session, FinanceCalendar.financialYearStartYear(today), today, tuition, one.get("i"), concession, staff, staff);
-        });
+        decideDiscount(db, discount(student, 1, "50"), true);
         db.decide(first, true);
         db.decide(second, true);
         assertThat(due(student)).isEqualTo("0.00:PAID 0.00:PAID 0.00:PAID");
@@ -412,8 +442,7 @@ class ScholarshipIT {
         Student student = student();
         start(student);
         UUID list = sentList(newScheme("FIXED", "100", null), student);
-        asOwner(() -> jdbc.update("INSERT INTO app.financial_period_lock(tenant_id,period_lock_id,institution_id,period_month,lock_state,locked_by,locked_at,created_by,updated_by) VALUES (?,?,?,?,'LOCKED',?,now(),?,?)",
-                tenant, UUID.randomUUID(), school, today.withDayOfMonth(1), staff, staff, staff));
+        lockThisMonth();
         refused("SCHOLARSHIP_PERIOD_LOCKED", () -> db.decide(list, true)).hasMessageContaining("accounts are locked");
         assertThat(count("FROM app.scholarship_award_list WHERE status='PENDING_APPROVAL'")).isEqualTo(1);
         db.decide(list, false);
@@ -553,6 +582,69 @@ class ScholarshipIT {
                 .startsWith("Scholarship · Scheme ").endsWith(" · 2 students · ₹3,000.00");
     }
 
+    // ---- discounts (concessions) use the same steps
+
+    @Test
+    void aDiscountOfTheWholeAmountSettlesTheInstalmentEverywhere() {
+        Student student = student();
+        start(student);
+        UUID whole = discount(student, 1, "300");
+        asOwner(() -> jdbc.update("UPDATE app.student_installment SET due_date=current_date-20 WHERE installment_no=1 AND tenant_id=?", tenant));
+        String overdue = "FROM app.v_student_overdue_flag WHERE has_overdue AND student_profile_id=?";
+        assertThat(count(overdue, student.profile())).isEqualTo(1);
+        decideDiscount(db, whole, true);
+        assertThat(due(student)).isEqualTo("0.00:PAID 300.00:UNPAID 300.00:UNPAID");
+        assertThat(discountStatus(whole)).isEqualTo("APPLIED");
+        assertThat(jdbc.queryForObject("SELECT settled_by FROM app.student_installment WHERE status='PAID'", String.class)).isEqualTo("CREDIT");
+        UUID id = (UUID) installment(student, 1).get("i");
+        org.mockito.Mockito.verify(db.settlement).installmentsPaid(tenant, List.of(id));
+        // Hall tickets, report cards, the no-dues check and the dues report read these.
+        assertThat(count(overdue, student.profile())).isZero();
+        assertThat(jdbc.queryForObject("SELECT app.fn_fee_balance(?,?)", BigDecimal.class, tenant, student.profile())).isEqualByComparingTo("0");
+        assertThat(count("FROM app.v_fee_invoice WHERE invoice_id=? AND status='PAID' AND outstanding_amount=0 AND paid_amount=0", id)).isEqualTo(1);
+    }
+
+    @Test
+    void aPartDiscountLeavesTheRestToPay() {
+        Student student = student();
+        start(student);
+        decideDiscount(db, discount(student, 1, "100.50"), true);
+        assertThat(due(student)).isEqualTo("199.50:UNPAID 300.00:UNPAID 300.00:UNPAID");
+        org.mockito.Mockito.verify(db.settlement, org.mockito.Mockito.never()).installmentsPaid(any(), any());
+        pay(db, student, 1, "199.50");
+        UUID rejected = discount(student, 2, "10");
+        decideDiscount(db, rejected, false);
+        assertThat(discountStatus(rejected)).isEqualTo("REJECTED");
+        assertThat(due(student)).isEqualTo("199.50:PAID 300.00:UNPAID 300.00:UNPAID");
+    }
+
+    @Test
+    void aDiscountWaitsWhileItCannotBeApplied() {
+        Student student = student();
+        start(student);
+        UUID online = discount(student, 1, "50"), paid = discount(student, 2, "50"), tooMuch = discount(student, 3, "200"), locked = discount(student, 3, "150");
+        openOnlinePayment(student, 1);
+        refused("CONCESSION_ONLINE_PAYMENT_OPEN", () -> decideDiscount(db, online, true)).hasMessageContaining("online payment");
+        pay(db, student, 2, "300");
+        refused("CONCESSION_INSTALLMENT_NOT_OPEN", () -> decideDiscount(db, paid, true));
+        db.decide(sentList(newScheme("FIXED", "150", null), student), true);
+        refused("CONCESSION_EXCEEDS_OUTSTANDING", () -> decideDiscount(db, tooMuch, true));
+        lockThisMonth();
+        refused("CONCESSION_PERIOD_LOCKED", () -> decideDiscount(db, locked, true))
+                .hasMessageContaining("accounts are locked").hasMessageContaining("The request keeps waiting");
+        for (UUID each : List.of(online, paid, tooMuch, locked)) assertThat(discountStatus(each)).isEqualTo("REQUESTED");
+        assertThat(count("FROM app.ledger_entry WHERE entry_type='CONCESSION'")).isZero();
+        decideDiscount(db, locked, false);
+        assertThat(discountStatus(locked)).as("a rejection is always possible").isEqualTo("REJECTED");
+        // The provider says the payment failed: now the discount works, when the month is open.
+        asOwner(() -> {
+            jdbc.update("UPDATE app.payment SET status='FAILED', failure_reason='Cancelled' WHERE status='PENDING' AND tenant_id=?", tenant);
+            jdbc.update("DELETE FROM app.financial_period_lock WHERE tenant_id=?", tenant);
+        });
+        decideDiscount(db, online, true);
+        assertThat(due(student)).startsWith("250.00:UNPAID");
+    }
+
     // ---- two people at the same time: committed data, two connections
 
     private void commit(Db which) throws SQLException {
@@ -644,5 +736,57 @@ class ScholarshipIT {
         second.connection.commit();
         db.scope();
         assertThat(due(student)).isEqualTo("300.00:PAID 255.00:UNPAID 255.00:UNPAID");
+    }
+
+    @Test
+    void twoApprovalsOfOneDiscountPostOnce() throws Exception {
+        Student student = student();
+        start(student);
+        UUID discount = discount(student, 1, "300");
+        commit(db);
+        Db second = new Db();
+        assertThat(race(() -> decideDiscount(db, discount, true), second, () -> decideDiscount(second, discount, true)))
+                .hasFieldOrPropertyWithValue("errorCode", "CONCESSION_NOT_PENDING");
+        db.scope();
+        assertThat(due(student)).startsWith("0.00:PAID");
+    }
+
+    @Test
+    void aDiscountAndAScholarshipAtTheSameMomentNeverGoBelowZero() throws Exception {
+        Student student = student();
+        start(student);
+        UUID discount = discount(student, 1, "250"), list = sentList(newScheme("FIXED", "300", null), student);
+        commit(db);
+        // The discount is first: the scholarship sees 50 left on the first instalment and moves the rest.
+        Db second = new Db();
+        assertThat(race(() -> decideDiscount(db, discount, true), second, () -> second.decide(list, true))).isNull();
+        second.connection.commit();
+        db.scope();
+        assertThat(due(student)).isEqualTo("0.00:PAID 175.00:UNPAID 175.00:UNPAID");
+    }
+
+    @Test
+    void aScholarshipFirstLeavesTheDiscountWaitingWhenItNoLongerFits() throws Exception {
+        Student student = student();
+        start(student);
+        UUID discount = discount(student, 1, "250"), list = sentList(newScheme("FIXED", "300", null), student);
+        commit(db);
+        Db second = new Db();
+        assertThat(race(() -> db.decide(list, true), second, () -> decideDiscount(second, discount, true)))
+                .hasFieldOrPropertyWithValue("errorCode", "CONCESSION_EXCEEDS_OUTSTANDING");
+        db.scope();
+        assertThat(discountStatus(discount)).isEqualTo("REQUESTED");
+        assertThat(due(student)).isEqualTo("200.00:UNPAID 200.00:UNPAID 200.00:UNPAID");
+    }
+
+    @Test
+    void aPaymentFirstRefusesTheDiscount() throws Exception {
+        Student student = student();
+        start(student);
+        UUID discount = discount(student, 1, "50");
+        commit(db);
+        Db second = new Db();
+        assertThat(race(() -> pay(db, student, 1, "300"), second, () -> decideDiscount(second, discount, true)))
+                .hasFieldOrPropertyWithValue("errorCode", "CONCESSION_INSTALLMENT_NOT_OPEN");
     }
 }

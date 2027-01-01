@@ -30,7 +30,9 @@ import com.edu360.api.approval.ApprovalRequestId;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.BusinessRuleViolationException;
+import com.edu360.api.finance.ConcessionApprovalOutcomeHandler;
 import com.edu360.api.finance.FeeAssignmentService;
+import com.edu360.api.finance.FeeCredits;
 import com.edu360.api.finance.FeeReadService;
 import com.edu360.api.finance.OfflinePaymentService;
 import com.edu360.api.identity.UserType;
@@ -320,6 +322,33 @@ class FeeLedgerIT {
         assertThatThrownBy(() -> fees.postReversalCredit(tenant, "LIBRARY_FINE", fine, UUID.randomUUID(), approver))
                 .isInstanceOf(BusinessRuleViolationException.class).hasMessageContaining("already has a different reversal");
         assertThat(count("FROM app.ledger_entry WHERE entry_type='REVERSAL'")).isEqualTo(1);
+    }
+
+    @Test
+    void aDiscountOfAWholeLibraryFineClearsTheFineInTheLibraryToo() {
+        approvedFees(today.plusDays(20));
+        UUID library = head("Library fine", "LIBRARY");
+        Student student = student();
+        asApplication();
+        assign(student);
+        returnLateBook(student);
+        UUID fine = fineOf(student), discount = UUID.randomUUID();
+        asOwner();
+        jdbc.update("""
+            INSERT INTO app.concession(tenant_id,concession_id,institution_id,student_fee_account_id,student_installment_id,fee_head_id,amount,reason,requested_by,approval_request_id,status,created_by,updated_by)
+            SELECT si.tenant_id,?,si.institution_id,si.student_fee_account_id,si.student_installment_id,?,50,'Help',?,?,'REQUESTED',?,?
+              FROM app.student_installment si JOIN app.student_fee_account a USING (tenant_id,student_fee_account_id)
+             WHERE a.student_profile_id=? AND si.installment_no=3
+            """, discount, library, staff, approval("CONCESSION", discount), staff, staff, student.profile());
+        asApplication();
+        NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(jdbc);
+        new ConcessionApprovalOutcomeHandler(named, mock(AuditLogService.class), new FeeCredits(named, new LibraryFineSettlement(jdbc, port)))
+                .apply(tenant, ApprovalRequest.builder().id(new ApprovalRequestId(tenant, UUID.randomUUID()))
+                        .processCode("CONCESSION").subjectType("CONCESSION").subjectId(discount).build(), true, approver);
+        assertThat(balance(student)).isEqualTo("300.00");
+        assertThat(jdbc.queryForObject("SELECT status FROM app.library_fine WHERE id=?", String.class, fine)).isEqualTo("PAID");
+        assertThatThrownBy(() -> fees.postReversalCredit(tenant, "LIBRARY_FINE", fine, UUID.randomUUID(), approver))
+                .as("the amount is not taken off twice").isInstanceOf(BusinessRuleViolationException.class);
     }
 
     @Test

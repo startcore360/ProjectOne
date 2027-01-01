@@ -37,6 +37,7 @@ public class ScholarshipListApprovalOutcomeHandler implements ApprovalOutcomeHan
     private final NamedParameterJdbcTemplate jdbc;
     private final AuditLogService audit;
     private final ScholarshipFees fees;
+    private final FeeCredits credits;
 
     private record Target(UUID institutionId, String status, UUID sessionId, UUID feeHeadId, String schemeName) {}
 
@@ -113,14 +114,7 @@ public class ScholarshipListApprovalOutcomeHandler implements ApprovalOutcomeHan
     }
 
     private void post(UUID tenantId, Target list, LocalDate today, List<MapSqlParameterSource> entries, Set<UUID> reduced, UUID actorUserId) {
-        // The database refuses a locked month too; this gives the approver a message that says what to do.
-        if (Boolean.TRUE.equals(jdbc.queryForObject("SELECT app.is_period_locked(:tenantId, :institutionId, :today)",
-                new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("institutionId", list.institutionId())
-                        .addValue("today", today), Boolean.class))) {
-            throw new BusinessRuleViolationException("SCHOLARSHIP_PERIOD_LOCKED",
-                    "This month's accounts are locked, so the scholarship cannot be taken off the fees now. "
-                            + "Unlock the month, or approve next month. The list keeps waiting.");
-        }
+        credits.requireOpenMonth(tenantId, list.institutionId(), today, "SCHOLARSHIP_PERIOD_LOCKED", "scholarship", "list");
         jdbc.batchUpdate("""
             INSERT INTO app.ledger_entry
               (tenant_id, ledger_entry_id, institution_id, student_fee_account_id, academic_session_id, financial_year,
@@ -129,13 +123,6 @@ public class ScholarshipListApprovalOutcomeHandler implements ApprovalOutcomeHan
             VALUES (:tenantId, :entryId, :institutionId, :accountId, :sessionId, :year, :today, 'SCHOLARSHIP', 'CREDIT',
                     :amount, 'INR', :feeHeadId, :installmentId, :awardId, :narrative, :actorId, :actorId)
             """, entries.toArray(MapSqlParameterSource[]::new));
-        // An instalment with nothing left to pay is settled, or it would stay "unpaid" with an amount due of zero.
-        jdbc.update("""
-            UPDATE app.student_installment si
-               SET status='PAID', settled_by='CREDIT', paid_at=now(), updated_at=now(), updated_by=:actorId
-             WHERE si.tenant_id=:tenantId AND si.student_installment_id IN (:ids) AND si.status='UNPAID'
-               AND EXISTS (SELECT 1 FROM app.v_installment_net_due d
-                            WHERE d.tenant_id=si.tenant_id AND d.student_installment_id=si.student_installment_id AND d.net_due<=0)
-            """, new MapSqlParameterSource().addValue("tenantId", tenantId).addValue("ids", reduced).addValue("actorId", actorUserId));
+        credits.settleWhenNothingLeft(tenantId, reduced, actorUserId);
     }
 }
