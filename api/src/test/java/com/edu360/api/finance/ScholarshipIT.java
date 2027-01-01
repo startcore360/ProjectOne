@@ -50,6 +50,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Scholarships on a real Postgres (UD-60 to UD-62): from the scheme to the credits on the fee account.
@@ -301,6 +302,9 @@ class ScholarshipIT {
         assertThat(award(list, student)).containsEntry("a", "100.00").containsEntry("r", null);
         assertThat(jdbc.queryForObject("SELECT sum(amount)::text FROM app.ledger_entry WHERE entry_type='SCHOLARSHIP' AND scholarship_award_id IS NOT NULL AND fee_head_id IS NOT NULL", String.class)).isEqualTo("100.00");
         assertThat(jdbc.queryForObject("SELECT b.signed_balance::text FROM app.v_student_fee_balance b", String.class)).isEqualTo("800.00");
+        // The counter takes the lower amount.
+        pay(db, student, 1, "266.66");
+        assertThat(due(student)).startsWith("266.66:PAID");
         // The audit has the school of the list, and no student names or reasons.
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
         org.mockito.Mockito.verify(db.audit, org.mockito.Mockito.atLeastOnce()).record(entry.capture());
@@ -530,6 +534,23 @@ class ScholarshipIT {
         when(db.ladder.stepRoles(eq(tenant), eq(school), any(), eq("SCHOOL_ACCOUNTANT"))).thenReturn(List.of("SCHOOL_PRINCIPAL", "MANAGEMENT"));
         UUID list = newList(newScheme("FIXED", "10", null), student);
         assertThat(db.service.submit(tenant, user, list)).containsEntry("approvers", "the Principal, then Management");
+    }
+
+    @Test
+    void theApproverReadsTheSchemeTheStudentsAndTheTotal() {
+        Student first = student(), second = student();
+        start(first, second);
+        UUID list = sentList(newScheme("FIXED", "1500", null), first, second);
+        com.edu360.api.approval.ApprovalInboxService inbox = new com.edu360.api.approval.ApprovalInboxService(
+                mock(ApprovalRequestRepository.class), mock(ApprovalStepRepository.class), db.audit,
+                mock(com.edu360.api.guardian.StudentGuardianLinkRepository.class), mock(com.edu360.api.institution.InstitutionRepository.class),
+                mock(com.edu360.api.academic.PromotionRunRepository.class), db.permissions, mock(com.edu360.api.approval.ApprovalRouting.class),
+                mock(com.edu360.api.institution.LeaveApproverSettingRepository.class), mock(com.edu360.api.approval.ApprovalScopeResolver.class));
+        ReflectionTestUtils.setField(inbox, "jdbcTemplate", jdbc);
+        ApprovalRequest request = ApprovalRequest.builder().id(new ApprovalRequestId(tenant, UUID.randomUUID()))
+                .processCode("SCHOLARSHIP_LIST").subjectType("SCHOLARSHIP_AWARD_LIST").subjectId(list).build();
+        assertThat((String) ReflectionTestUtils.invokeMethod(inbox, "subjectDisplay", request))
+                .startsWith("Scholarship · Scheme ").endsWith(" · 2 students · ₹3,000.00");
     }
 
     // ---- two people at the same time: committed data, two connections
