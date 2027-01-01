@@ -128,6 +128,14 @@ run edu360_v4_test 88_v41_payroll_run.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/88t_tests_payroll_run.sql" > /dev/null
 run edu360_v4_test 89_v41_payroll_approval_lock_payslips.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/89t_tests_payroll_approval_lock_payslips.sql" > /dev/null
+# 177 needs the tables of both 89 and 109. Only here are they present together (89 is rolled back below), so its round trip is
+# here too: apply, rollback, re-apply twice (idempotent), test. Section E tests it again in the real setup order.
+run edu360_v4_test 177_v41_shared_trigger_fixes.sql > /dev/null
+run edu360_v4_test 177r_v41_shared_trigger_fixes_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_test -c "SELECT 'RBCHECK | 177 rollback | '||CASE WHEN pg_get_functiondef('app.fn_community_flag_text()'::regprocedure) LIKE '%AND TG_TABLE_NAME=''community_post'' AND%' AND pg_get_functiondef('app.fn_payroll_line_lock_guard()'::regprocedure) LIKE '%AND TG_TABLE_NAME=''payroll_line''%' THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_test 177_v41_shared_trigger_fixes.sql > /dev/null
+run edu360_v4_test 177_v41_shared_trigger_fixes.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/177t_tests_v41_shared_trigger_fixes.sql" > /dev/null
 # C7 deterministic timetable generation schema and rollback contracts.
 run edu360_v4_test 90_v41_timetable_requirements_and_teacher_availability.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/90t_tests_timetable_requirements_and_teacher_availability.sql" > /dev/null
@@ -291,6 +299,8 @@ run edu360_v4_test 168_v41_homework_alert.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/168t_tests_homework_alert.sql" > /dev/null
 run edu360_v4_test 169_v41_library_fee_type.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/169t_tests_library_fee_type.sql" > /dev/null
+run edu360_v4_test 169b_v41_restore_learning_tables.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/169bt_tests_v41_restore_learning_tables.sql" > /dev/null
 run edu360_v4_test 171_v41_library_fine_waiver_process.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/171t_tests_library_fine_waiver_process.sql" > /dev/null
 run edu360_v4_test 170_v41_learning_features.sql > /dev/null
@@ -603,6 +613,22 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 169 rollback | '||CASE WHEN pg_
 run edu360_v4_ref 169_v41_library_fee_type.sql > /dev/null
 run edu360_v4_ref 169_v41_library_fee_type.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/169t_tests_library_fee_type.sql" > /dev/null
+# 169b round trip: apply, refuse the rollback while a table holds a row, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 169b_v41_restore_learning_tables.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref > /dev/null <<'SQL'
+SET session_replication_role = replica;  -- one bare row, without the parents its foreign keys ask for
+INSERT INTO app.homework_status (tenant_id, homework_status_id, institution_id, assignment_id, enrollment_id, status, marked_by, created_by, updated_by)
+SELECT u, u, u, u, u, 'COMPLETED', u, u, u FROM (VALUES ('00000000-0000-0000-0000-0000000169b0'::uuid)) v(u);
+SQL
+if run edu360_v4_ref 169br_v41_restore_learning_tables_rollback.sql > /dev/null 2>&1; then r=MISMATCH; else r=OK; fi
+[ "$($PSQL -At -d edu360_v4_ref -c "SELECT count(*) FROM app.homework_status")" = 1 ] || r=MISMATCH
+echo "RBCHECK | 169br refuses while a table holds a row | $r" >> "$OUT"
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -c "DELETE FROM app.homework_status WHERE tenant_id = '00000000-0000-0000-0000-0000000169b0'" > /dev/null
+run edu360_v4_ref 169br_v41_restore_learning_tables_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 169b rollback | '||CASE WHEN to_regclass('app.homework_status') IS NULL AND to_regclass('app.assignment_feedback') IS NULL AND to_regclass('app.assignment_submission_file') IS NULL THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 169b_v41_restore_learning_tables.sql > /dev/null
+run edu360_v4_ref 169b_v41_restore_learning_tables.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/169bt_tests_v41_restore_learning_tables.sql" > /dev/null
 # 171 round trip: apply, rollback, re-apply twice (idempotent), test.
 run edu360_v4_ref 171_v41_library_fine_waiver_process.sql > /dev/null
 run edu360_v4_ref 171r_v41_library_fine_waiver_process_rollback.sql > /dev/null
@@ -744,7 +770,7 @@ for f in 01_schema.sql 02_rules.sql 03_bindings.sql 03b_fk_indexes.sql 08_v40_ru
 for p in $(cd "$D" && ls *t_*.sql | sort -V); do  # number order: some tests leave committed rows behind
   p="$D/$p"
   f=$(basename "$p")
-  [[ "$f" =~ ^[0-9]+t_ ]] || continue                            # the pattern also matches e.g. 67_v41_assignment_...
+  [[ "$f" =~ ^[0-9]+[a-z]?t_ ]] || continue                      # the pattern also matches e.g. 67_v41_assignment_...
   case "$f" in 25t_seed_*) continue;; esac                       # a fixture for section A, not a test
   grep -q 'public\.expect_' "$p" && continue                     # needs the seed of 04_tests.sql: runs in section A
   run edu360_v4_setup "$f" > /dev/null || { echo "SETUP ORDER TEST FAILED: $f"; exit 1; }
