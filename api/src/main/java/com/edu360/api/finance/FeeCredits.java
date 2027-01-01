@@ -38,7 +38,8 @@ public class FeeCredits {
 
     /**
      * The instalments with an online payment that is not finished. The parent may already have paid the old amount; with
-     * another amount that payment would not be booked. Only the payment provider can close an open checkout.
+     * another amount that payment would not be booked. A checkout the parent left counts until it expires (15 minutes),
+     * like in the late fee job; money that still arrives after that goes to a reconciliation case.
      */
     static Set<UUID> withOpenPayment(NamedParameterJdbcTemplate jdbc, UUID tenantId, Collection<UUID> installmentIds) {
         return new HashSet<>(jdbc.queryForList("""
@@ -46,6 +47,7 @@ public class FeeCredits {
               FROM app.payment_intent_item pii
               JOIN app.payment p ON p.tenant_id=pii.tenant_id AND p.payment_id=pii.payment_id
              WHERE pii.tenant_id=:tenantId AND pii.student_installment_id IN (:ids) AND p.status IN ('STARTED','PENDING')
+               AND (p.expires_at IS NULL OR p.expires_at > now())
             """, Map.of("tenantId", tenantId, "ids", installmentIds), UUID.class));
     }
 

@@ -188,7 +188,7 @@ class FeeAccountIT {
         NamedParameterJdbcTemplate named = new NamedParameterJdbcTemplate(db);
         return new Services(new FeeAssignmentService(named, permissions, audit), new FeeReadService(named, permissions),
                 new FeeReceiptService(named, permissions), new ConcessionService(named, permissions, requests, steps, audit),
-                new ConcessionApprovalOutcomeHandler(named, audit),
+                new ConcessionApprovalOutcomeHandler(named, audit, new FeeCredits(named, mock(InstallmentSettlementPort.class))),
                 new OfflinePaymentService(named, permissions, audit, mock(InstallmentSettlementPort.class)));
     }
 
@@ -512,7 +512,8 @@ class FeeAccountIT {
         decide(first, true, null);
         decide(second, true, null);
         assertThat(on.reads().listInvoices(tenant, accountant, student.account()).getFirst())
-                .containsEntry("concessionAmount", new BigDecimal("500.00")).containsEntry("outstandingAmount", new BigDecimal("0.00"));
+                .containsEntry("concessionAmount", new BigDecimal("500.00")).containsEntry("status", "PAID")
+                .satisfies(row -> assertThat((BigDecimal) row.get("outstandingAmount")).isZero());
         assertThatThrownBy(() -> ask(student, 1, "Lab", "0.01")).isInstanceOf(BusinessRuleViolationException.class);
         // A rejected request gives its amount back.
         decide(ask(student, 2, "Tuition", "500"), false, "Not now");
@@ -537,11 +538,9 @@ class FeeAccountIT {
         }
         assertThatThrownBy(() -> on.concessions().options(tenant, otherAccountant, instalment(student, 1))).isInstanceOf(UnauthorizedException.class);
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(audit, org.mockito.Mockito.times(2)).record(entry.capture());
-        assertThat(entry.getValue()).satisfies(e -> {
-            assertThat(e.institutionId()).isEqualTo(school);
-            assertThat(e.actionCode()).isEqualTo("CONCESSION_REQUEST");
-        });
+        verify(audit, org.mockito.Mockito.times(3)).record(entry.capture());
+        assertThat(entry.getAllValues()).allSatisfy(e -> assertThat(e.institutionId()).isEqualTo(school))
+                .extracting(AuditEntry::actionCode).containsExactly("CONCESSION_REQUEST", "CONCESSION_REQUEST", "CONCESSION_APPROVE");
     }
 
     @Test
@@ -552,7 +551,7 @@ class FeeAccountIT {
         pay(student, 1);
         assertThat(on.concessions().list(tenant, accountant, school, null, null, null)).singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("installmentStatus", "PAID").containsEntry("status", "REQUESTED"));
-        assertThatThrownBy(() -> decide(asked, true, null)).hasMessageContaining("no longer unpaid");
+        assertThatThrownBy(() -> decide(asked, true, null)).hasMessageContaining("not unpaid any more");
         assertThatThrownBy(() -> ask(student, 1, "Tuition", "10")).hasMessageContaining("already paid");
     }
 
@@ -563,8 +562,7 @@ class FeeAccountIT {
         asApplication();
         assertThat(on.concessions().options(tenant, accountant, instalment(student, 1))).containsEntry("monthLocked", true);
         Map<String, Object> asked = ask(student, 1, "Tuition", "10");
-        // GlobalExceptionHandler turns PERIOD_LOCKED into a clear sentence.
-        assertThatThrownBy(() -> decide(asked, true, null)).hasStackTraceContaining("PERIOD_LOCKED");
+        assertThatThrownBy(() -> decide(asked, true, null)).hasMessageContaining("accounts are locked").hasMessageContaining("keeps waiting");
     }
 
     @Test

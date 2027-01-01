@@ -177,7 +177,7 @@ class ScholarshipIT {
         asOwner(() -> {
             Map<String, Object> row = installment(student, no);
             UUID payment = UUID.randomUUID();
-            jdbc.update("INSERT INTO app.payment(tenant_id,payment_id,institution_id,student_fee_account_id,method,quoted_amount,status,request_key,created_by,updated_by) VALUES (?,?,?,?,'GATEWAY',300,'PENDING',?,?,?)",
+            jdbc.update("INSERT INTO app.payment(tenant_id,payment_id,institution_id,student_fee_account_id,method,quoted_amount,status,request_key,expires_at,created_by,updated_by) VALUES (?,?,?,?,'GATEWAY',300,'PENDING',?,now()+interval '10 minutes',?,?)",
                     tenant, payment, school, row.get("a"), payment.toString(), staff, staff);
             jdbc.update("INSERT INTO app.payment_intent_item(tenant_id,payment_intent_item_id,institution_id,payment_id,student_installment_id,quoted_net_due,created_by,updated_by) VALUES (?,?,?,?,?,300,?,?)",
                     tenant, UUID.randomUUID(), school, payment, row.get("i"), staff, staff);
@@ -403,6 +403,20 @@ class ScholarshipIT {
         openOnlinePayment(student, 1);
         db.decide(list, true);
         assertThat(due(student)).isEqualTo("300.00:UNPAID 250.00:UNPAID 250.00:UNPAID");
+    }
+
+    @Test
+    void anOnlinePaymentTheParentLeftStopsNothingAfterItExpires() {
+        Student student = student();
+        start(student);
+        UUID discount = discount(student, 2, "50");
+        openOnlinePayment(student, 2);
+        refused("CONCESSION_ONLINE_PAYMENT_OPEN", () -> decideDiscount(db, discount, true));
+        asOwner(() -> jdbc.update("UPDATE app.payment SET expires_at=now()-interval '1 minute' WHERE status='PENDING' AND tenant_id=?", tenant));
+        decideDiscount(db, discount, true);
+        UUID list = sentList(newScheme("FIXED", "90", null), student);
+        db.decide(list, true);
+        assertThat(due(student)).isEqualTo("270.00:UNPAID 220.00:UNPAID 270.00:UNPAID");
     }
 
     @Test

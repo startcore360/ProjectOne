@@ -99,7 +99,7 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             if (!FeeCredits.withOpenPayment(jdbc, tenantId, List.of(installmentId)).isEmpty()) {
                 throw new BusinessRuleViolationException("CONCESSION_ONLINE_PAYMENT_OPEN",
                         "An online payment for this instalment is in progress, so the discount cannot be taken off now. "
-                                + "Approve it after that payment is finished. The request keeps waiting.");
+                                + "Try again in about 15 minutes. The request keeps waiting.");
             }
             BigDecimal amount = (BigDecimal) concession.get("amount");
             if (amount.compareTo((BigDecimal) installment.get("netDue")) > 0) {
