@@ -73,6 +73,9 @@ export const TENANT_ROUTE_ACTIONS = {
   feeInvoices: ["LEDGER_VIEW", "FEE_VIEW_OWN"],
   feeCollection: ["PAYMENT_OFFLINE_RECORD"],
   feePayments: ["FEE_PAY_ONLINE"],
+  studentFeeAccount: ["LEDGER_VIEW", "FEE_VIEW_OWN"],
+  feeReceipts: ["RECEIPT_DOWNLOAD", "LEDGER_VIEW", "FEE_VIEW_OWN"],
+  discountRequests: ["CONCESSION_REQUEST", "CONCESSION_APPROVE"],
 } as const;
 
 /** The two roles that may set the logo of their school or college (TPA-28). */

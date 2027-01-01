@@ -52,6 +52,9 @@ const FeeStructureManagementPage = lazy(() => import("../features/finance/pages/
 const StudentFeeInvoicesPage = lazy(() => import("../features/finance/pages/StudentFeeInvoicesPage"));
 const CollectFeesPage = lazy(() => import("../features/finance/pages/CollectFeesPage"));
 const FeePaymentPortalPage = lazy(() => import("../features/finance/pages/FeePaymentPortalPage"));
+const StudentAccountPage = lazy(() => import("../features/finance/pages/StudentAccountPage"));
+const ReceiptsPage = lazy(() => import("../features/finance/pages/ReceiptsPage"));
+const DiscountRequestsPage = lazy(() => import("../features/finance/pages/DiscountRequestsPage"));
 const IdCardManagementPage = lazy(() => import("../features/documents/pages/IdCardManagementPage"));
 const CertificateRequestPage = lazy(() => import("../features/documents/pages/CertificateRequestPage"));
 const PublicIdCardPage = lazy(() => import("../features/documents/pages/PublicIdCardPage"));
@@ -432,6 +435,9 @@ export default function AppRoutes() {
             <Route path="/finance/structures" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.financeConfiguration}><FeeStructureManagementPage /></ActionGate>} />
             <Route path="/finance/invoices" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feeInvoices}><StudentFeeInvoicesPage /></ActionGate>} />
             <Route path="/finance/collect" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feeCollection}><CollectFeesPage /></ActionGate>} />
+            <Route path="/finance/accounts" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.studentFeeAccount}><StudentAccountPage /></ActionGate>} />
+            <Route path="/finance/receipts" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feeReceipts}><ReceiptsPage /></ActionGate>} />
+            <Route path="/finance/discounts" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.discountRequests}><DiscountRequestsPage /></ActionGate>} />
             <Route path="/finance/payments" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.feePayments}><FeePaymentPortalPage /></ActionGate>} />
             <Route path="/documents/id-cards" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.identityCards} allowSupportSession={false}><IdCardManagementPage /></ActionGate>} />
             <Route path="/documents/certificates" element={<ActionGate anyOf={TENANT_ROUTE_ACTIONS.certificates} allowSupportSession={false}><CertificateRequestPage /></ActionGate>} />

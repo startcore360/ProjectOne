@@ -37,8 +37,8 @@ describe("FeePaymentPortalPage", () => {
 
     await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("Installment #1")).toBeInTheDocument();
-    expect(screen.getByText("Installment #2")).toBeInTheDocument();
+    expect(await screen.findByText("Instalment #1")).toBeInTheDocument();
+    expect(screen.getByText("Instalment #2")).toBeInTheDocument();
 
     const checkboxes = screen.getAllByRole("checkbox");
     expect(checkboxes[1]).toBeDisabled();
@@ -68,7 +68,7 @@ describe("FeePaymentPortalPage", () => {
 
     await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
     await user.click(await screen.findByRole("button", { name: "Refresh" }));
-    expect(await screen.findByText("Installment #1")).toBeInTheDocument();
+    expect(await screen.findByText("Instalment #1")).toBeInTheDocument();
     await user.click(screen.getAllByRole("checkbox")[0]);
     await user.click(screen.getByRole("button", { name: /Continue to payment/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to start checkout");
@@ -94,7 +94,7 @@ describe("FeePaymentPortalPage", () => {
       twoChildren();
       window.history.replaceState(null, "", "/guardian/payments?student=child-2&instalment=ravi-2");
       render(<FeePaymentPortalPage />);
-      expect(await screen.findByText("Installment #2")).toBeInTheDocument();
+      expect(await screen.findByText("Instalment #2")).toBeInTheDocument();
       expect(screen.getByLabelText(/^Student/)).toHaveValue("account-2");
       const [first, second] = screen.getAllByRole("checkbox");
       expect(first).not.toBeChecked();
@@ -108,7 +108,7 @@ describe("FeePaymentPortalPage", () => {
       twoChildren();
       window.history.replaceState(null, "", "/guardian/payments?student=child-2&instalment=ravi-2");
       render(<FeePaymentPortalPage />);
-      await screen.findByText("Installment #2");
+      await screen.findByText("Instalment #2");
       await user.selectOptions(screen.getByLabelText(/^Student/), "account-1");
       await waitFor(() => expect(screen.getAllByRole("checkbox")).toHaveLength(2));
       screen.getAllByRole("checkbox").forEach((box) => expect(box).not.toBeChecked());
@@ -119,13 +119,13 @@ describe("FeePaymentPortalPage", () => {
       window.history.replaceState(null, "", "/guardian/payments?student=someone-else&instalment=x");
       render(<FeePaymentPortalPage />);
       expect(await screen.findByLabelText(/^Student/)).toHaveValue("");
-      expect(mocks.get).toHaveBeenCalledTimes(1);
+      expect(mocks.get.mock.calls.filter(([url]) => String(url).includes("/invoices"))).toHaveLength(0);
     });
 
     it("selects the only child automatically and never ticks a paid instalment", async () => {
       window.history.replaceState(null, "", "/guardian/payments?student=child-1&instalment=installment-2");
       render(<FeePaymentPortalPage />);
-      expect(await screen.findByText("Installment #2")).toBeInTheDocument();
+      expect(await screen.findByText("Instalment #2")).toBeInTheDocument();
       expect(screen.getByLabelText(/^Student/)).toHaveValue("account-123");
       screen.getAllByRole("checkbox").forEach((box) => expect(box).not.toBeChecked());
     });
@@ -136,7 +136,22 @@ describe("FeePaymentPortalPage", () => {
     render(<FeePaymentPortalPage />);
     await user.selectOptions(await screen.findByLabelText(/^Student/), "account-123");
     await user.click(screen.getByRole("button", { name: "Refresh" }));
-    const paidRow = await screen.findByText("Installment #2");
+    const paidRow = await screen.findByText("Instalment #2");
     expect(paidRow.closest("label")?.querySelector("input")).toBeDisabled();
+  });
+
+  it("lists the family's own receipts to open, without asking for a payment reference (FIN-04)", async () => {
+    const user = userEvent.setup();
+    mocks.get.mockImplementation((url: string) => Promise.resolve({ data:
+      url.endsWith("/me/fee-receipts") ? [{ paymentId: "pay-7", receiptLabel: "R26/7", status: "ISSUED", amount: 0.01, financialYear: "2026",
+        paidAt: "2026-12-15T10:00:00Z", paymentMethod: "STRIPE", studentName: "Asha", studentCode: "S-1" }]
+        : url.endsWith("/receipt") ? { receiptLabel: "R26/7", paymentId: "pay-7", studentName: "Asha", institutionName: "School",
+          paidAt: "2026-12-15T10:00:00Z", paymentMethod: "STRIPE", amount: 0.01, allocations: [] }
+          : [] }));
+    render(<FeePaymentPortalPage />);
+    await user.click(await screen.findByRole("button", { name: "Open receipt R26/7" }));
+    expect(await screen.findByText("Official fee receipt")).toBeInTheDocument();
+    expect(mocks.get).toHaveBeenCalledWith("/tenants/tenant-123/payments/pay-7/receipt");
+    expect(screen.queryByLabelText("Payment reference")).not.toBeInTheDocument();
   });
 });

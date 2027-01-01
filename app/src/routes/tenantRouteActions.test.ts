@@ -60,4 +60,16 @@ describe("tenant route action coverage", () => {
     const link = tenantNavigation("school").find((item) => item.to === "/executive-dashboard");
     expect(link?.anyOf).toEqual(["USAGE_ANALYTICS_VIEW"]);
   });
+
+  it("opens the fee account and receipts to families and accounts staff, and discounts only to those who ask or approve", () => {
+    const links = tenantNavigation("school");
+    expect(links.find((item) => item.to === "/finance/accounts")?.anyOf).toEqual(["LEDGER_VIEW", "FEE_VIEW_OWN"]);
+    expect(links.find((item) => item.to === "/finance/receipts")?.anyOf).toContain("RECEIPT_DOWNLOAD");
+    expect(links.find((item) => item.to === "/finance/discounts")?.anyOf).toEqual(["CONCESSION_REQUEST", "CONCESSION_APPROVE"]);
+    for (const family of [studentNavigation, guardianNavigation]) {
+      expect(family.find((item) => item.to === "/finance/accounts")?.anyOf).toEqual(["FEE_VIEW_OWN"]);
+      expect(family.find((item) => item.to === "/finance/receipts")?.anyOf).toEqual(["FEE_VIEW_OWN"]);
+      expect(family.map((item) => item.to)).not.toContain("/finance/discounts");
+    }
+  });
 });

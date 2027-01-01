@@ -107,7 +107,25 @@ describe("CollectFeesPage", () => {
       ),
     );
     expect(await screen.findByText("Payment recorded")).toBeInTheDocument();
-    expect(screen.getByText("RC-2026-0001")).toBeInTheDocument();
+    expect(await screen.findByText("RC-2026-0001")).toBeInTheDocument();
+  });
+
+  it("does not look like a failed payment when the payment is saved but the receipt does not load", async () => {
+    mocks.get.mockImplementation((url: string) =>
+      url.includes("/receipt") ? Promise.reject(new Error("The receipt is not here yet.")) : Promise.resolve({ data: invoices }),
+    );
+    const user = userEvent.setup();
+    render(<MemoryRouter><CollectFeesPage /></MemoryRouter>);
+    await user.click(screen.getByRole("button", { name: "Search" }));
+    await user.selectOptions(await screen.findByLabelText("Student"), "acct-1");
+    await user.click(screen.getByRole("checkbox", { name: "Pay instalment 1" }));
+    await user.click(screen.getByRole("button", { name: "Record payment" }));
+
+    expect(await screen.findByText("The receipt did not open")).toBeInTheDocument();
+    expect(screen.getByText("Payment recorded")).toBeInTheDocument();
+    // The instalment is shown as paid, so it cannot be collected a second time.
+    expect(screen.getByRole("checkbox", { name: "Pay instalment 1", hidden: true })).toBeDisabled();
+    expect(mocks.post).toHaveBeenCalledTimes(1);
   });
 
   it("requires cheque details before a cheque payment can be recorded", async () => {

@@ -1,14 +1,19 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import api from "../../../services/axios";
+import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { Form, Button, DataTable, ErrorState, Notice, Panel, TextField, humanizeStatus } from "../../../design-system/components";
 import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { formatDay } from "../../../utils/dateUtils";
+import { money } from "../lib/feeText";
+import { useFeeData } from "../lib/useFeeData";
+import LoadProblem from "./LoadProblem";
+import ReceiptDialog from "./ReceiptDialog";
 
 type StaffInvoice = {
   invoiceId: string;
+  studentFeeAccountId: string;
   studentName: string;
   studentCode: string;
   installmentNumber: number;
@@ -17,9 +22,10 @@ type StaffInvoice = {
   paidAmount: number;
   outstandingAmount: number;
   status: string;
+  libraryFine?: boolean;
+  /** The payment whose receipt covers this instalment; empty when it was not paid. */
+  receiptPaymentId?: string | null;
 };
-
-const money = (value: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" }).format(Number(value || 0));
 
 /** Fee invoices of every student in one institution, for staff who may see the ledger. */
 export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
@@ -29,32 +35,14 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
   const { institutions, error: institutionsError, reload: reloadInstitutions } = useInstitutions(tenantId, { enabled: !activeInstitutionId });
   const [search, setSearch] = useState("");
   const [term, setTerm] = useState("");
-  const [rows, setRows] = useState<StaffInvoice[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-
-  const load = useCallback(async () => {
-    if (!institutionId) return;
-    setLoading(true);
-    setError("");
-    try {
-      const response = await api.get<StaffInvoice[]>(`/tenants/${tenantId}/fee-invoices`, {
-        params: { institutionId, q: term || undefined },
-      });
-      setRows(response.data);
-    } catch {
-      setRows([]);
-      setError("We could not load the invoices. Check your access and try again.");
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantId, institutionId, term]);
-
-  useEffect(() => { void load(); }, [load]);
+  const [receiptPaymentId, setReceiptPaymentId] = useState("");
+  const { data, loading, busy, error, reload } = useFeeData<StaffInvoice[]>(
+    institutionId ? `/tenants/${tenantId}/fee-invoices` : null, { institutionId, q: term || undefined });
+  const rows = data ?? [];
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (term === search.trim()) void load();
+    if (term === search.trim()) reload();
     else setTerm(search.trim());
   }
 
@@ -65,7 +53,7 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
           <InstitutionPicker id="invoice-institution" institutions={institutions} value={chosenInstitutionId} onChange={setChosenInstitutionId} />
         )}
         <TextField id="invoice-search" label="Student name or ID" value={search} onChange={(e) => setSearch(e.target.value)} />
-        <Button type="submit" busy={loading} disabled={!institutionId}>Search</Button>
+        <Button type="submit" busy={busy} disabled={!institutionId}>Search</Button>
         {!institutionId && <p className="eds-field__hint">Choose an institution to search.</p>}
       </Form>
       {institutionsError ? (
@@ -74,11 +62,11 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
             action={<Button variant="secondary" size="sm" onClick={() => void reloadInstitutions()}>Try again</Button>} />
         </div>
       ) : error ? (
-        <div className="app-panel__body"><Notice tone="danger">{error}</Notice></div>
+        <div className="app-panel__body"><LoadProblem title="The invoices did not load" error={error} onRetry={reload} /></div>
       ) : (
         <>
           <DataTable
-            headers={["Student", "Instalment", "Due date", "Net due", "Paid", "Outstanding", "Status"]}
+            headers={["Student", "Instalment", "Due date", "Net due", "Paid", "Outstanding", "Status", "Action"]}
             loading={loading}
             loadingLabel="Loading invoices"
             empty={rows.length === 0}
@@ -87,18 +75,28 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
             {rows.map((row) => (
               <tr key={row.invoiceId}>
                 <td>{row.studentName} · {row.studentCode}</td>
-                <td>#{row.installmentNumber}</td>
+                <td>#{row.installmentNumber}{row.libraryFine ? " (library fine)" : ""}</td>
                 <td>{formatDay(row.dueDate)}</td>
                 <td>{money(row.netDue)}</td>
                 <td>{money(row.paidAmount)}</td>
                 <td><strong>{money(row.outstandingAmount)}</strong></td>
                 <td>{humanizeStatus(row.status)}</td>
+                <td>
+                  <div className="app-inline-actions">
+                    <Link className="app-link" to={`/finance/accounts?account=${row.studentFeeAccountId}`} aria-label={`See the account of ${row.studentName}`}>See account</Link>
+                    {row.receiptPaymentId && (
+                      <Button size="sm" variant="secondary" aria-label={`View the receipt of ${row.studentName}, instalment ${row.installmentNumber}`}
+                        onClick={() => setReceiptPaymentId(row.receiptPaymentId!)}>View receipt</Button>
+                    )}
+                  </div>
+                </td>
               </tr>
             ))}
           </DataTable>
           {rows.length >= 500 && <div className="app-panel__body"><Notice tone="info">Showing the first 500 invoices. Search by student to narrow the list.</Notice></div>}
         </>
       )}
+      {receiptPaymentId && <ReceiptDialog tenantId={tenantId} paymentId={receiptPaymentId} onClose={() => setReceiptPaymentId("")} />}
     </Panel>
   );
 }

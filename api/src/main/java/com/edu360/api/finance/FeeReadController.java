@@ -42,6 +42,12 @@ public class FeeReadController {
         return service.listMyFeeAccounts(tenantId, principal(authentication, tenantId));
     }
 
+    @GetMapping({"/v1/tenants/{tenantId}/student-fee-accounts", "/api/tenants/{tenantId}/student-fee-accounts"})
+    public List<Map<String, Object>> findFeeAccounts(@PathVariable UUID tenantId, @RequestParam UUID institutionId,
+            @RequestParam(required = false) String q, Authentication authentication) {
+        return service.findFeeAccounts(tenantId, principal(authentication, tenantId), institutionId, q);
+    }
+
     @GetMapping({"/v1/tenants/{tenantId}/student-fee-accounts/{id}/ledger",
                  "/api/tenants/{tenantId}/student-fee-accounts/{id}/ledger"})
     public Map<String, Object> getStudentLedger(@PathVariable UUID tenantId, @PathVariable("id") UUID id,

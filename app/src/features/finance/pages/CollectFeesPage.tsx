@@ -7,7 +7,6 @@ import {
   CheckboxField,
   DataTable,
   Form,
-  Modal,
   Notice,
   PageHeader,
   Panel,
@@ -22,7 +21,7 @@ import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { useActiveInstitutionId } from "../../institution-admin/hooks/useActiveInstitutionId";
 import { formatDay } from "../../../utils/dateUtils";
-import PrintableFeeReceipt, { type FeeReceiptDetails } from "../components/PrintableFeeReceipt";
+import ReceiptDialog from "../components/ReceiptDialog";
 
 type Invoice = {
   invoiceId: string;
@@ -78,7 +77,7 @@ export default function CollectFeesPage() {
 
   const [busy, setBusy] = useState(false);
   const [payError, setPayError] = useState("");
-  const [receipt, setReceipt] = useState<FeeReceiptDetails | null>(null);
+  const [receiptPaymentId, setReceiptPaymentId] = useState("");
 
   const search_ = useCallback(
     async (event: FormEvent) => {
@@ -150,15 +149,11 @@ export default function CollectFeesPage() {
         body.chequeBank = chequeBank.trim();
       }
       const { data } = await api.post<{ paymentId: string }>(`/tenants/${tenantId}/payments/offline`, body);
-      const receiptResponse = await api.get<FeeReceiptDetails>(
-        `/tenants/${tenantId}/payments/${data.paymentId}/receipt`,
-      );
-      setReceipt(receiptResponse.data);
-      // Refresh so the paid instalments drop out of the list.
-      const refreshed = await api.get<Invoice[]>(`/tenants/${tenantId}/fee-invoices`, {
-        params: { institutionId, q: search.trim() || undefined },
-      });
-      setRows(refreshed.data);
+      // The money is saved from here on. A receipt or a list that does not load must not look like a failed payment.
+      setReceiptPaymentId(data.paymentId);
+      const paid = new Set(selectedRows.map((row) => row.invoiceId));
+      setRows((current) => current.map((row) => paid.has(row.invoiceId)
+        ? { ...row, paidAmount: row.netDue, outstandingAmount: 0, status: "PAID" } : row));
       setSelected({});
       setChequeNumber("");
       setChequeDate("");
@@ -319,26 +314,14 @@ export default function CollectFeesPage() {
         </Panel>
       )}
 
-      {receipt && (
-        <Modal
-          isOpen
-          onClose={() => setReceipt(null)}
-          kicker="PAYMENT RECORDED"
+      {receiptPaymentId && (
+        <ReceiptDialog
+          tenantId={tenantId}
+          paymentId={receiptPaymentId}
+          onClose={() => setReceiptPaymentId("")}
           title="Payment recorded"
-          titleId="collect-receipt-title"
-          description="The payment is saved and the receipt is ready. Print or save it for the student."
-          size="lg"
-        >
-          <div className="app-form">
-            <PrintableFeeReceipt receipt={receipt} />
-            <footer className="app-modal__footer">
-              <Button variant="secondary" onClick={() => window.print()}>
-                Print receipt
-              </Button>
-              <Button onClick={() => setReceipt(null)}>Done</Button>
-            </footer>
-          </div>
-        </Modal>
+          description="The payment is saved. Print the receipt or save it for the student."
+        />
       )}
     </div>
   );

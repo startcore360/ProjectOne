@@ -296,6 +296,8 @@ public class GlobalExceptionHandler {
         if (msg.contains("merit_approval_non_delegable")) return buildResponse(HttpStatus.FORBIDDEN,"MERIT_APPROVAL_NON_DELEGABLE","Only the Principal, or the School Admin of a standalone school, can approve a merit list. It cannot be handed to someone else.",request);
         if (msg.contains("merit_approval_immutable")) return buildResponse(HttpStatus.CONFLICT,"MERIT_APPROVAL_IMMUTABLE","This merit list is already approved and cannot be changed.",request);
         if (msg.contains("term_locked")) return buildResponse(HttpStatus.CONFLICT,"TERM_LOCKED","The term is locked for this date.",request);
+        // Any fee entry in a locked month (a discount, a payment, a charge). Before this it showed as "database unavailable".
+        if (msg.contains("period_locked")) return buildResponse(HttpStatus.UNPROCESSABLE_ENTITY,"PERIOD_LOCKED","This month's accounts are locked, so nothing was saved. Ask the Accounts office to unlock the month, or try again next month.",request);
         if (msg.contains("ex_timetable_teacher_no_overlap")) return buildResponse(HttpStatus.CONFLICT,"TEACHER_DOUBLE_BOOKED","The teacher already has a timetable slot during this period.",request);
         if (msg.contains("ex_timetable_room_no_overlap")) return buildResponse(HttpStatus.CONFLICT,"ROOM_OCCUPIED","The room is already booked during this period.",request);
         if (msg.contains("attendance_already_submitted")) return buildResponse(HttpStatus.CONFLICT,"ATTENDANCE_ALREADY_SUBMITTED","Submitted attendance cannot be changed.",request);

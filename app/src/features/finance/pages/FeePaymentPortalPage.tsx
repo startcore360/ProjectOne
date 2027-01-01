@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import RazorpayCheckoutModal, { type CheckoutSession } from "../components/RazorpayCheckoutModal";
-import PrintableFeeReceipt, { type FeeReceiptDetails } from "../components/PrintableFeeReceipt";
+import MyReceipts from "../components/MyReceipts";
 import {
   Button, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField,
 } from "../../../design-system/components";
@@ -34,8 +34,7 @@ export default function FeePaymentPortalPage() {
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [session, setSession] = useState<CheckoutSession | null>(null);
-  const [receipt, setReceipt] = useState<FeeReceiptDetails | null>(null);
-  const [receiptPaymentId, setReceiptPaymentId] = useState(() => new URLSearchParams(window.location.search).get("paymentId") || "");
+  const [receiptsRefresh, setReceiptsRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
   const [accountsLoading, setAccountsLoading] = useState(Boolean(tenantId));
   const [invoicesLoading, setInvoicesLoading] = useState(false);
@@ -157,23 +156,11 @@ export default function FeePaymentPortalPage() {
 
   function paymentSubmitted() {
     checkoutIntentRef.current = null;
-    if (session) setReceiptPaymentId(session.paymentId);
+    setReceiptsRefresh((n) => n + 1);
     setSession(null);
     setNotice("Payment submitted. The account updates once the payment provider confirms it with us.");
     setSelected([]);
     void loadInvoices();
-  }
-
-  async function loadReceipt() {
-    if (!tenantId || !receiptPaymentId.trim()) return;
-    setError("");
-    try {
-      const response = await api.get<FeeReceiptDetails>(`/tenants/${tenantId}/payments/${receiptPaymentId}/receipt`);
-      setReceipt(response.data);
-    } catch {
-      setReceipt(null);
-      setError("This receipt is not ready yet. Wait for the payment confirmation, then try again.");
-    }
   }
 
   const allSettled = invoices.length > 0 && invoices.every((invoice) => Number(invoice.outstandingAmount) <= 0);
@@ -182,7 +169,7 @@ export default function FeePaymentPortalPage() {
     <div className="app-page">
       <PageHeader
         title="Fee payment portal"
-        description="Choose the instalments you want to pay and pay the exact amount due through a secure payment gateway. You can also get the receipt for a payment you have made."
+        description="Choose the instalments you want to pay and pay the exact amount due through a secure payment gateway. Your receipts are at the end of this page."
       />
       {accountsError && (
         <ErrorState
@@ -229,7 +216,7 @@ export default function FeePaymentPortalPage() {
                     <label className="fee-portal__row" data-disabled={!canPay || undefined}>
                       <input type="checkbox" disabled={!canPay} checked={selected.includes(invoice.invoiceId)} onChange={() => toggle(invoice.invoiceId)} />
                       <span className="fee-portal__row-main">
-                        <span className="fee-portal__row-title">Installment #{invoice.installmentNumber}</span>
+                        <span className="fee-portal__row-title">Instalment #{invoice.installmentNumber}</span>
                         <span className="fee-portal__row-meta">Due {formatDay(invoice.dueDate)} <StatusBadge value={invoice.status} /></span>
                       </span>
                       <span className="fee-portal__amount">{money(due)}</span>
@@ -266,15 +253,7 @@ export default function FeePaymentPortalPage() {
           {payable.length === 0 && !busy && <p className="eds-field__hint">Select at least one instalment to continue.</p>}
         </Panel>
       )}
-      <Panel title="Get an issued receipt" description="Use the payment reference shown on your payment confirmation.">
-        <div className="fee-portal__receipt">
-          <TextField id="payment-receipt-reference" label="Payment reference" value={receiptPaymentId} onChange={(e) => setReceiptPaymentId(e.target.value)} />
-          <div className="fee-portal__refresh">
-            <Button variant="secondary" disabled={!receiptPaymentId.trim()} onClick={() => void loadReceipt()}>Load receipt</Button>
-          </div>
-        </div>
-      </Panel>
-      {receipt && <PrintableFeeReceipt receipt={receipt} />}
+      {tenantId && <MyReceipts tenantId={tenantId} refreshKey={receiptsRefresh} />}
       {session && <RazorpayCheckoutModal session={session} onClose={() => setSession(null)} onSubmitted={paymentSubmitted} />}
     </div>
   );
