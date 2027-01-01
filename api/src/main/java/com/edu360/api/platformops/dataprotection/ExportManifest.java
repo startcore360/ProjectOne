@@ -69,7 +69,8 @@ public final class ExportManifest {
                 "student_installment", "ledger_entry", "payment", "payment_intent_item", "gateway_order",
                 "gateway_transaction", "payment_gateway_event", "payment_allocation", "credit_application",
                 "reconciliation_case", "receipt_sequence", "receipt", "scholarship_scheme", "scholarship_award_list",
-                "scholarship_award", "concession", "late_fee_rule", "late_fee_waiver", "financial_period_lock",
+                "scholarship_award", "concession", "late_fee_rule", "late_fee_waiver",
+                "late_fee_waiver_request", "financial_period_lock",
                 "financial_period_lock_event"));
         groups.put("leave", List.of("leave_approver_setting", "leave_type", "leave_balance", "leave_request",
                 "leave_delegation"));

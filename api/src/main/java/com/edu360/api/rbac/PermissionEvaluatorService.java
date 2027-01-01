@@ -603,7 +603,8 @@ public class PermissionEvaluatorService {
         // Management is absent; a Finance Director may act only when explicitly designated
         // by the Management-step roll-down. Neither receives general top-post coverage.
         if (("GOVERNING_BODY_APPROVER".equals(roleCode) || "FINANCE_DIRECTOR".equals(roleCode))
-                && ("CONCESSION_APPROVE".equals(actionCode) || "SCHOLARSHIP_LIST_APPROVE".equals(actionCode))) {
+                && ("CONCESSION_APPROVE".equals(actionCode) || "SCHOLARSHIP_LIST_APPROVE".equals(actionCode)
+                    || "LATE_FEE_WAIVER_APPROVE".equals(actionCode))) {
             return a.getScopeType() == ScopeType.TENANT;
         }
         // TPA-17: the Governing Body Approver may cover the institution for confidential grievances when it holds the

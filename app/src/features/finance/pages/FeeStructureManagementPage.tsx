@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { Badge, Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, Tabs, TextField, humanizeStatus } from "../../../design-system/components";
 import { API_ERROR_TEXT, getApiErrorMessage } from "../../../lib/apiErrors";
 import { useConfirm } from "../../../hooks";
+import { CurrentLateFeeRule } from "../components/CurrentLateFeeRule";
 import { FeeHandoverPanel } from "../components/FeeHandoverPanel";
 import { FeeSetupWizard, type WizardResult } from "../components/FeeSetupWizard";
 import { money, plainStatus } from "../lib/feeText";
@@ -376,6 +377,7 @@ export default function FeeStructureManagementPage() {
             <TextField id="new-policy-note" label="Policy note (optional)" maxLength={2000} value={policyNote} onChange={(e) => setPolicyNote(e.target.value)} />
             <Button type="button" busy={saving} disabled={!policyName.trim()} onClick={() => void createPolicy()}>Create policy</Button>
           </div>}
+          {tenantId && institutionId && <CurrentLateFeeRule tenantId={tenantId} institutionId={institutionId} />}
           {selectedPolicy && <>
             <div className="app-fee-toolbar">
               <TextField id="edit-policy-name" label="Policy name" required minLength={2} maxLength={100} value={editPolicyName} onChange={(e) => setEditPolicyName(e.target.value)} />

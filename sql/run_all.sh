@@ -305,6 +305,8 @@ run edu360_v4_test 175_v41_attendance_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/175t_tests_attendance_features.sql" > /dev/null
 run edu360_v4_test 176_v41_risk_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/176t_tests_risk_features.sql" > /dev/null
+run edu360_v4_test 179_v41_late_fee_rules_and_waivers.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/179t_tests_late_fee_rules_and_waivers.sql" > /dev/null
 run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -654,6 +656,13 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 176 rollback | '||CASE WHEN NOT
 run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
 run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/176t_tests_risk_features.sql" > /dev/null
+# 179 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 179_v41_late_fee_rules_and_waivers.sql > /dev/null
+run edu360_v4_ref 179r_v41_late_fee_rules_and_waivers_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 179 rollback | '||CASE WHEN to_regclass('app.late_fee_waiver_request') IS NULL AND to_regclass('app.ux_late_fee_waiver_1') IS NOT NULL AND to_regprocedure('app.fn_late_fee_rule_guard()') IS NULL AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND table_name IN ('late_fee_rule','late_fee_waiver') AND column_name IN ('retired_on','late_fee_waiver_request_id')) THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 179_v41_late_fee_rules_and_waivers.sql > /dev/null
+run edu360_v4_ref 179_v41_late_fee_rules_and_waivers.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/179t_tests_late_fee_rules_and_waivers.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling

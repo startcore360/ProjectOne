@@ -76,6 +76,7 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Create a fee structure", to: "/finance/structures", page: "/finance/structures", keywords: "fees amount installment" },
   { label: "Collect a fee at the counter", to: "/finance/collect", page: "/finance/collect", keywords: "receipt pay cash cheque record payment counter accountant" },
   { label: "See fee invoices", to: "/finance/invoices", page: "/finance/invoices", keywords: "dues outstanding installment ledger" },
+  { label: "Set or waive a late fee", to: "/finance/late-fees", page: "/finance/late-fees", keywords: "fine penalty overdue rule waiver grace days" },
   { label: "Run payroll", to: "/admin/payroll", page: "/admin/payroll", keywords: "salary pay month" },
   { label: "Set a salary", to: "/admin/payroll", page: "/admin/payroll", keywords: "pay component template" },
   { label: "Issue a certificate", to: "/documents/certificates", page: "/documents/certificates", keywords: "bonafide transfer" },
