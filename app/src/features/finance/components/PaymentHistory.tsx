@@ -38,7 +38,7 @@ export default function PaymentHistory({ tenantId, accountId, version = 0 }: {
     setPayments([]);
     setError("");
     api.get<{ entries?: LedgerEntry[] }>(`/tenants/${tenantId}/student-fee-accounts/${accountId}/ledger`)
-      .then((response) => { if (active) setPayments(paymentsOf(response.data?.entries ?? [])); })
+      .then((response) => { if (active) setPayments(paymentsOf(Array.isArray(response.data?.entries) ? response.data.entries : [])); })
       .catch((cause) => { if (active) setError(getApiErrorMessage(cause)); });
     return () => { active = false; };
   }, [tenantId, accountId, version]);
