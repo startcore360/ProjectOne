@@ -88,7 +88,7 @@ public class StaffDailyAttendanceService {
                AND NOT EXISTS (SELECT 1 FROM app.staff_daily_attendance_revision revision
                                 WHERE revision.tenant_id=app.staff_daily_attendance.tenant_id
                                   AND revision.daily_attendance_id=app.staff_daily_attendance.staff_daily_attendance_id)
-            """, tenantId, UUID.randomUUID(), institutionId, staffUserId, day, capturedAt, captureId,
+            """, tenantId, UUID.randomUUID(), institutionId, staffUserId, day, com.edu360.api.time.SqlTime.utc(capturedAt), captureId,
                 workedMinutes,shiftStart.atZone(zone).toOffsetDateTime(),shiftEnd.atZone(zone).toOffsetDateTime(),
                 status,dayEnded,actorId,actorId);
         if (inserted == 0) {

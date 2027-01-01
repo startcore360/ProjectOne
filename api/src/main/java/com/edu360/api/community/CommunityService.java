@@ -514,9 +514,9 @@ public class CommunityService {
             throw new IllegalArgumentException("The event proposal was not created because the title, description, place, schedule, capacity or fee is outside the allowed limits. Next: use a title up to 200 characters, description up to 5,000 characters, place up to 200 characters, a valid time range, capacity from 1 to 100,000 and a non-negative fee. Contact your institution Admin if the limits appear incorrect.");
         UUID id=UUID.randomUUID();
         UUID approvalId=createApproval(p,c.institutionId(),"EVENT","EVENT",id);
-        jdbc.update("insert into app.event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,approval_request_id,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'PENDING_APPROVAL',?,?,?)",
+        jdbc.update("insert into app.event(tenant_id,community_event_id,institution_id,proposed_by_user_id,title,description,starts_at,ends_at,place,audience_kind,audience_target_id,capacity,fee_amount,registration_form,status,approval_request_id,created_by,updated_by) values(?,?,?,?,?,?,?,?,?,?,?,?,?,?::jsonb,'PENDING_APPROVAL',?,?,?)",
                 p.tenantId(),id,c.institutionId(),p.userAccountId(),c.title().trim(),c.description()==null?"":c.description(),
-                c.startsAt(),c.endsAt(),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),
+                com.edu360.api.time.SqlTime.utc(c.startsAt()),com.edu360.api.time.SqlTime.utc(c.endsAt()),c.place().trim(),c.audienceKind(),c.audienceTargetId(),c.capacity(),c.feeAmount(),
                 c.registrationForm()==null?null:new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(c.registrationForm()).toString(),
                 approvalId,p.userAccountId(),p.userAccountId());
         return id;
