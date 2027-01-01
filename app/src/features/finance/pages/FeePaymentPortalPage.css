@@ -1,6 +1,5 @@
 /* Fee payment portal: layout only, every colour and space comes from design-system tokens. */
-.fee-portal__account,
-.fee-portal__receipt {
+.fee-portal__account {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
@@ -93,7 +92,6 @@
 
 @media (max-width: 640px) {
   .fee-portal__account,
-  .fee-portal__receipt,
   .fee-portal__pay {
     grid-template-columns: minmax(0, 1fr);
   }

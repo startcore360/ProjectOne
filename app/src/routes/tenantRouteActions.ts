@@ -73,6 +73,9 @@ export const TENANT_ROUTE_ACTIONS = {
   feeInvoices: ["LEDGER_VIEW", "FEE_VIEW_OWN"],
   feeCollection: ["PAYMENT_OFFLINE_RECORD"],
   feePayments: ["FEE_PAY_ONLINE"],
+  studentFeeAccount: ["LEDGER_VIEW", "FEE_VIEW_OWN"],
+  feeReceipts: ["RECEIPT_DOWNLOAD", "LEDGER_VIEW", "FEE_VIEW_OWN"],
+  discountRequests: ["CONCESSION_REQUEST", "CONCESSION_APPROVE"],
   lateFees: ["LATE_FEE_RULES_SET", "LATE_FEE_WAIVER_REQUEST", "LATE_FEE_WAIVER_APPROVE", "LEDGER_VIEW"],
 } as const;
 
