@@ -215,4 +215,19 @@ describe("PayrollPage",()=>{
     fireEvent.click(screen.getByLabelText("Basic Pay"));
     expect(screen.getByText(/Basic Pay pays basic a second time/)).toBeInTheDocument();
   });
+
+  it("submits payroll only after the confirm step, and payslips can show another month",async()=>{
+    vi.mocked(payrollService.createDraft).mockResolvedValue(run);
+    vi.mocked(payrollService.submit).mockResolvedValue({...run,status:"SUBMITTED"} as never);
+    renderPayroll();
+    fireEvent.click(await screen.findByRole("tab",{name:"Payroll run"}));
+    fireEvent.click(screen.getByRole("button",{name:"Create draft preview"}));
+    fireEvent.click(await screen.findByRole("button",{name:"Submit for approval"}));
+    const yes=await screen.findByRole("button",{name:"Yes, submit"});
+    expect(payrollService.submit).not.toHaveBeenCalled();
+    fireEvent.click(yes);
+    await vi.waitFor(()=>expect(payrollService.submit).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("tab",{name:"Payslips"}));
+    expect(screen.getByRole("button",{name:"Show month"})).toBeInTheDocument();
+  });
 });

@@ -104,8 +104,8 @@ const timeRange = (row: Row) => row.start_time ? `${formatTime(text(row.start_ti
 
 const ROWS_PER_JOB = 4;
 /** The first rows of one job, then one row that says how many more there are. Nothing is dropped silently. */
-function jobRows(key: string, rows: Row[], to: string | undefined, more: string, item: (row: Row) => Omit<WorkItem, "key" | "to">): WorkItem[] {
-  const shown = rows.slice(0, ROWS_PER_JOB).map((row, index): WorkItem => ({ ...item(row), key: `${key}-${index}`, to }));
+function jobRows(key: string, rows: Row[], to: string | undefined, more: string, item: (row: Row) => Omit<WorkItem, "key">): WorkItem[] {
+  const shown = rows.slice(0, ROWS_PER_JOB).map((row, index): WorkItem => ({ to, ...item(row), key: `${key}-${index}` }));
   const rest = rows.length - shown.length;
   return rest > 0 ? [...shown, { key: `${key}-more`, icon: "more", title: `${rest} more ${more}`, to, action: "View all" }] : shown;
 }
@@ -287,7 +287,7 @@ export function StaffWorkspace({ name, roleCode, roleName, note }: StaffWorkspac
   local.leaveRequestsPending = ownFigure(leaveRequests, (rows) => rows.filter((row) => row.status === "PENDING" || row.status === "BLOCKED").length);
   const { cards, extras } = arrangeFigures(roleCode, input);
 
-  const shortcuts = useMemo(() => buildShortcuts(roleCode, allowedActions, institutionId), [roleCode, allowedActions, institutionId]);
+  const shortcuts = useMemo(() => buildShortcuts(roleCode, allowedActions), [roleCode, allowedActions]);
 
   const canManageStructure = allowedActions.includes("STRUCTURE_MANAGE");
   const isLeadership = ADMIN_ROLES.has(roleCode) || PRINCIPAL_ROLES.has(roleCode);
@@ -358,6 +358,10 @@ export function StaffWorkspace({ name, roleCode, roleName, note }: StaffWorkspac
     jobs = [
       ...jobRows("attendance", toMark.rows, pageLink("/academic/attendance"), "classes to mark", (row) => ({
         icon: "check-circle", title: `Mark attendance: ${className(row) || "your class"}`, action: "Mark", tone: "warning",
+        // AC-15: the register opens on this class.
+        ...(row.section_id && pageLink("/academic/attendance")
+          ? { to: `/academic/attendance?section=${encodeURIComponent(text(row.section_id))}${row.institution_id ? `&institution=${encodeURIComponent(text(row.institution_id))}` : ""}` }
+          : {}),
         detail: joined(row.period_no == null ? "" : `Period ${text(row.period_no)}`, timeRange(row)),
       })),
       ...jobRows("homework", homework.rows, pageLink("/academic/assignments/review"), "homework tasks to check", (row) => ({

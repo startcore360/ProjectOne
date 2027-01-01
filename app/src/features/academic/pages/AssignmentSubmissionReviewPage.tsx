@@ -16,6 +16,7 @@ import {
 import { useConfirm, useInstitutions } from "../../../hooks";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
+import { formatDateTime } from "../../../utils/dateUtils";
 type Assignment = {
   assignment_id: string;
   title: string;
@@ -308,7 +309,7 @@ export default function AssignmentSubmissionReviewPage() {
                   Download submitted work
                 </Button>
                 <p>
-                  Submitted: {new Date(selectedSubmission.submitted_at).toLocaleString()} ·{" "}
+                  Submitted: {formatDateTime(selectedSubmission.submitted_at)} ·{" "}
                   {selectedSubmission.is_late
                     ? `Late · penalty ${selectedSubmission.late_penalty_marks}`
                     : "On time"}

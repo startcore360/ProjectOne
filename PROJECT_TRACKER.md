@@ -152,6 +152,10 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | Batch 3: new screens looked at in a browser with sample data (laptop, phone, light, dark) | 30 Dec | Layout faults found and fixed. Not tried with a real login. The student's Join button was not looked at |
 | Older database tests | 29 Dec | 2 fail: `LibraryOverdueFineIT` (its test data has no tenant) and `DispatchWorkerIT` (cause not found). Not checked without the fixes |
 | Tenant separation tests (`*IT`) | not run on 29 Dec | The normal build does not run them |
+| UI and UX fixes: frontend tests, type check, lint, build | 1 Jan 2027 | **Passed.** 2,032 tests, 0 failed; lint 0 errors, 4 warnings |
+| UI and UX fixes: backend unit tests | 1 Jan 2027 | 2,814 tests, **1 failed**, 1 skipped. The failure is the ID card speed test on a busy computer (104 seconds, limit 60). Run alone on a quiet computer it **passed** (31 seconds) |
+| Check-in, event and payment time faults on a real database | 1 Jan 2027 | **Passed.** 8 of 8 |
+| Database bundle (`sql/run_all.sh`) with SQL 169b and 177 | 1 Jan 2027 | **Passed.** 212 tests, 26 rollback checks, 133 order checks |
 
 ---
 
@@ -606,6 +610,8 @@ Reporting a community post is already built early (section 11.1).
 
 ## 3. Open work
 
+**UI and UX audit, 30 Dec:** the list and the fix order are in section 10.3. Approved and built; what is left is marked in the last column there.
+
 ### 3.1 Being built or next
 - [ ] PERF-1 the 500 ID card test takes about 60 seconds (119 on a busy computer, 30 Dec), right at its limit, so it passes on some runs and fails on others. Make it faster or change the limit.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
@@ -631,7 +637,7 @@ Status on 29 December. **Confirmed** means the fault was read in the code twice.
 - [ ] NB-33 (found 30 Dec, read in the code) **A teacher can save marks in a register another teacher opened**, before it is sent (`AttendanceService.java`, `recordEntries`). The same department and right are still needed. Not approved yet.
 - [ ] NB-34 (found 30 Dec) **An HOD who opens the timetable without choosing a section gets an error.** Reported by the build, not tried live. Not approved yet.
 - [ ] NB-10 old library fines already marked paid at the library may still show as unpaid on the student's fee account. Needs a decision on old records.
-- [ ] DASH-8 Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
+- [ ] DASH-8 (wider than first thought, see 10.3 FIN-16: the complaints committee is hit too) Principals with only one role see no grievance cases. The database rule (SQL 143) needs a saved active role, and only switching roles saves one. Waiting for user.
 - [ ] AUTH-C01 (confirmed) changing a password does not end the user's other sessions. `AuthService.java`, `changeTenantPassword`.
 - [ ] API-SEC-001 any platform user who can see reports, including the Support Manager, can see a school's billed total. `PlatformReportController.java:196`.
 - [ ] NB-5 (confirmed) the HR Manager may verify payroll but has no "Payroll run" tab, so cannot lock a month. `PayrollPage.tsx:45`.
@@ -699,6 +705,12 @@ Moved here from the old problem lists and test logs. 60 of 86 points there are f
 Never build `api/` while the backend runs from the same folder. That caused the TC-30 timetable error.
 
 ### 4.1 Live checks by the team
+- [ ] UI fixes of 1 Jan, already opened (read only) in the browser for 7 roles on laptop, tablet and phone, light and dark: no crash. Still to try by hand **with saving**: submit attendance, approve a staff check-in (STF-01), publish a community post and a comment (STF-02), collect a fee and open its receipt again, add a second library book without an ISBN, add a college subject, clear a profile box and save.
+- [ ] Pop-ups: type something, then press Escape or click outside. It must ask "Close without saving?". A new password window must ask whether you copied it.
+- [ ] Landing page on a laptop: the video play button, the password eye and the side menu button must work on the first click. The nav bar floats, with no slogan beside the logo.
+- [ ] Platform screens were checked with made-up data only: archive and reactivate a customer, invoice payment reference, deletion decision.
+- [ ] SQL 175 (already applied) sets the school attendance pattern to "teacher's choice". Check this is what each school wants.
+- [ ] TCH-01, TCH-02 (fixed 31 Dec) marks entry: type a mark, choose another student. The box must be empty and a warning must name the first student. Change a mark in the class list without saving. "Send for approval" must stay off and name the student. After saving, the approver must see the new mark. "Reload class list" must ask before it removes unsaved marks.
 - [ ] NB-1 (fixed 29 Dec) tenant settings: open one school, make the next one fail to load. Save must stay off, with "Try again".
 - [ ] NB-2 (fixed 29 Dec) Data Protection window: switch schools. No request of the first school may show.
 - [ ] First, one time: run `.\dev-up.ps1` (applies SQL 169 to 176). Then in Set up fees add an item such as "Library fine" with the type Library. A school that skips this collects fines in the library.
@@ -796,6 +808,7 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 ## 6. Decisions needed
 
 ### 6.1 From the user, about features
+- [ ] **From the UI audit (1 Jan):** show the requester's name on approval cards (needs a server field); how many days a library loan lasts by default; which university roles a school should see; keep one or both check-in location forms; hide the payment provider choice from parents (SF-44); shorten the landing page (PLT-11); brand colours on the WhatsApp and Telegram share buttons; menu entries that open partly refused pages for the Vice Principal, Management and mentors.
 - [ ] **S-13 send back for correction:** you approved it on 16 Dec, but it conflicts with TPA-16 ("reject and submit again"). Keep TPA-16, allow it only for leave and marks, or replace the rule? (TPA-21)
 - [ ] **MFA-SW-3** turn two-step login on before go-live? The specification says it is mandatory (D1 NF-09).
 - [ ] **DASH-12** should the 3 office staff roles handle certificates and ID cards?
@@ -1113,6 +1126,392 @@ The table leaves out 6 entries that repeat another one, so it has 140 rows.
 | FE-USERMGMT-002 | Open | `CreateStudentModal.tsx:73` | Slower institution request can overwrite newer sections and sessions. |
 | FE-USERMGMT-005 | Partly | `StudentFamilyImportModal.tsx:52` | Poll stops on unmount and close blocked while busy; file read unguarded. |
 | FE-USERMGMT-006 | Open | `UserManagementPages.tsx:105` | No request guard or clearing on tenant/scope change; same as FE-SEC-017 |
+
+### 10.3 UI and UX audit with live tests (30 Dec 2026)
+
+Six areas were read in code, then tried in a browser on a copy of the local database: QA School 1201, QA College 1201, and platform screens with made-up answers. **Fixed on 31 Dec and 1 Jan (the user approved all): 267 rows fixed, 43 partly, 26 left.** The last column of each table says which. "Fixed" means changed and covered by a passing test run; the live checks are in section 4.1.
+
+- Code was read at `3db72bd5c`; the server under test was built from it. Batch 3 (`72caae30e`) came later and changed the attendance, timetable, approval inbox, leave policy, payroll and self-service screens. Check rows in those files again before fixing. The "Fix first" rows were checked in the code after batch 3, except rows 4 and 10 (seen live only).
+- The two tables overlap: a fault seen live may also have a code row.
+- Live: 39 high, 62 medium, 26 low. From code: 50 high, 119 medium, 40 low.
+- **Not tested:** real saving on platform screens, two-step login, changing role, switching child, marking attendance or marks in a college, applicant forms, locking payroll, promotion, hall tickets, full keyboard pass, most tablet sizes.
+- **Set-up faults found on the way:** (a) `dev-up.ps1` stopped on 30 Dec at SQL 170 because `app.homework_status` was missing from the local database (67 drops `app.assignment`, 170 needs the table). (b) Adding several staff at the same moment in a new school fails with "already exists" (`ux_staff_code_sequence_institution`).
+
+- **More faults with the same causes, found in code on 31 Dec (all fixed 1 Jan, tested on a real database):**
+  - [x] UX-A High: starting an online fee payment fails, raw time value (`OnlinePaymentCheckoutService.java:153`).
+  - [x] UX-B High: proposing a community event fails, raw time value (`CommunityService.java:519`).
+  - [x] UX-C High: the end-of-day staff attendance job fails when a check-in has no daily row yet (`StaffAttendanceEndOfDayJob.java:171`).
+  - [x] UX-D High: adding a payroll bonus, arrears or advance recovery fails, shared trigger (`sql/89_v41_payroll_approval_lock_payslips.sql:126`).
+  - [x] UX-E High: community comments fail as well as posts, shared trigger (`sql/109_v41_c18_community_posts.sql:429`).
+  - [x] UX-F Medium: a fresh database never gets the new assignment tables, because `provision-edu-app.ps1` skips SQL 67.
+
+**Fix first**
+
+| Order | What | Where | Rows |
+|---|---|---|---|
+| 1 | One student's mark is saved for another student; sending for approval ignores unsaved marks | `MarksEntrySheetPage.tsx:634`, `:318` | TCH-01, TCH-02. **Fixed in code 31 Dec, needs a live check (section 4.1)** |
+| 2 | Approving a staff check-in fails (the time is passed in a form the database refuses) | `StaffDailyAttendanceService.java:91` | STF-01 |
+| 3 | A community post cannot be published (a database rule reads a field posts do not have) | `sql/109_v41_c18_community_posts.sql:430` | STF-02 |
+| 4 | A submitted grievance is seen by nobody. Same cause as DASH-8, but it also hits the complaints committee | `app.user_active_role` | FIN-16 |
+| 5 | One-time passwords are lost by one click outside the window | `AddStudentModal.tsx:235` | FIN-01 |
+| 6 | A cleared profile box keeps the old value | `StudentDirectoryPage.tsx:575` | FIN-02 |
+| 7 | A made-up payment reference is filled in, and also saved when the box is emptied | `InvoicesView.tsx:524`, `:666` | PL-04 |
+| 8 | Archive fails silently; a failed reactivation shows as success; "Approve" is chosen already for a deletion | `TenantsView.tsx:686`, `:705`; `DataProtectionWorkspaceView.tsx:92` | PL-02, PL-03, PL-07 |
+| 9 | A college cannot add a subject | `InstitutionSetupPages.tsx:3518` | COL-17 |
+| 10 | Main pages refused to the role that needs them: payroll officer, HOD mentors, exam clerk, admission officer | rights | COL-01, 02, 03, 19 |
+| 11 | Check-out not offered on the menu page; dashboard link opens the old check-in page | `roleWorkspaceConfig.ts:292` | STF-04, STF-05 |
+| 12 | The document link on the staff leave calendar has no sign-in (NB-30). The same fault in the approval inbox was fixed by batch 3; needs a live retest | `StaffLeaveCalendarPage.tsx` | IA-06, N4 |
+| 13 | Fee receipts cannot be opened again, by staff or parents | `CollectFeesPage.tsx:325` | FIN-03, FIN-04 |
+| 14 | Only one library book without an ISBN can be saved | `CampusOperationsService.java`, `addBook` | STF-06 |
+| 15 | Shared pop-up fixes: Tab order, Escape, click outside, first focus. Also text box padding | `useDialogFocus.ts`, `Modal.tsx`, `components.css:3552`, `:3745` | FIN-21, COL-14, 15, 16, 23 |
+
+**Seen on screen (127)**
+
+| ID | Level | Role | Screen | What was seen | Where | Fix | State, 1 Jan |
+|---|---|---|---|---|---|---|---|
+| ADM-01 | High | Principal | Approvals > inbox list | Card text is centred and cut off on BOTH sides; name, type and date become unreadable. Short cards are also centred unevenly (Staff Attendance Review) | features/approvals/pages/ApprovalInboxPage.tsx:539-570; design-system/components.css:3958 (item is rendered with Button classes) | Plain button, left aligned, min-width:0, overflow-wrap:anywhere, clamp the reason | **Fixed** |
+| ADM-02 | High | Principal | Approvals > Delegations | 5 identical checkboxes "Request awaiting School Principal - Step 1" and 5 identical rows with Approve/Reject (desktop and 390px). Second inbox next to the good one | InstitutionSetupPages.tsx:5576,5647 | Remove the duplicate inbox or show subject/requester/date | **Fixed** |
+| ADM-03 | High | Principal | Approvals > inbox decision buttons | Reject turns dark red with dark text (unreadable); Approve looks like a secondary button because a local CSS rule overrides the design-system variants | design-system/components.css:3945-3950 | Delete the override for .app-approval-decision__actions button | **Fixed** |
+| ADM-04 | High | Management | Menu, several pages | Menu offers Academic governance ("could not load ... no permission" + an active "+ Set Program Rules" button), Assignments (full create form, "subjects could not be loaded", "No sections yet. Create one" although sections exist), Attendance, Results ("No classes yet"), Timetable, Certificates: all make 403 calls and show wrong empty text | InstitutionSetupPages.tsx:5939-5948; Routes.tsx gates | Gate menu and header buttons by permission; show denied state, not empty | **Partly: page part done; menu entries stay** |
+| STF-01 | High | Principal | /attendance/check-ins/review | 503 "could not save". Backend: PSQLException cannot infer SQL type for java.time.Instant. The auto-approve path (StaffCheckInService.java:286) uses the same method, not run live | api StaffDailyAttendanceService.java:91 (capturedAt) | Bind as OffsetDateTime; add test | **Fixed** |
+| STF-02 | High | Principal | /community | 503 DATABASE_UNAVAIL. Trigger reads NEW.comment_text on community_post. Screen says "Check the audience and file scan status", which is wrong | sql/109_v41_c18_community_posts.sql:430 | Nest the table check before reading the column | **Fixed** |
+| STF-03 | High | Approver (Principal) | /approvals leave with file | Browser leaves the app and shows raw JSON 401 "Authentication is required" | ApprovalInboxPage.tsx:679 | Download via axios as blob. **Fixed in code by batch 3, needs a live retest** | **Fixed** |
+| STF-04 | High | All staff | Dashboard > My check-in | Photo is uploaded, then 422 CHECKIN_CONSENT_REQUIRED "Something went wrong" | roleWorkspaceConfig.ts:292 | Link to /attendance/check-in | **Fixed** |
+| STF-05 | High | Librarian | Old check-in page | "You do not have a check-in recorded... contact your Admin". New page has no check-out. Old page still offers "Start camera" to check in again | StaffAttendanceCheckInPage.tsx:185 | One page; explain pending state | **Fixed** |
+| STF-06 | High | Librarian | /library > Add a book | Second gets 409 "A record with this identifier already exists." Blank ISBN is stored as "" so only one book without ISBN can exist. With an ISBN it saves | CampusOperationsService.java:1020 | Store null when blank; name the field in the message | **Fixed** |
+| STF-07 | High | Librarian, Transport staff | /library, /transport | Red toast every time ("could not load the list of members/passengers"), 403 on /users. Toast covers the header. Borrower list itself has students | LibraryCatalogPage.tsx:133 | Do not call /users without permission | **Fixed** |
+| TCH-01 | High | Subject Teacher | /academic/marks | Field still 45; Diya saved as 45 and it reached approval, publish. | A/MarksEntrySheetPage.tsx:634,:385 | Clear/prefill on student change and after save. **Fixed in code 31 Dec, needs a live check (section 4.1)** | **Fixed** |
+| TCH-02 | High | Subject Teacher | /academic/marks | Approver got 45; screen still shows 12 and stays editable after sending | A/MarksEntrySheetPage.tsx:318,:417 | Block send while unsaved; lock grid after send. **Fixed in code 31 Dec, needs a live check (section 4.1)** | **Fixed** |
+| TCH-03 | High | School Admin, Subject Teacher | Timetable, Subject teachers, Exams, Assignments, Study material, Students | "Class 5 - A" twice, "Mathematics - Class 5" twice, identical chips and rows. My first allocation and first exam went to the wrong year: "not your subject" and "No students in this class". Add-a-student dialog does show the year | TimetableGridView.tsx and pickers | Show year in every label, default to active year, mark planned | **Partly: timetable, class teacher and allocation only** |
+| TCH-04 | High | Student | /student/medical-exemptions | "Access unavailable". It also takes a bottom-bar slot | navigation config | Hide for students | **Fixed** |
+| TCH-05 | High | Parent | Overview | "Could not load this"; 403 GET notice-bulletins every time; student sees the notice | dashboard notices panel | Use the parent-allowed call | **Fixed** |
+| TCH-06 | High | Parent (390px) | Overview | Marks cut to "Mark", Out of/Result hidden; complaints empty text cut to "You have not" | design-system/components.css:2319 | Card/fit table (student dashboard table fits) | **Partly: marks fixed; complaint text not checked** |
+| TCH-07 | High | Principal | /academic/assignments | Full "New assignment" form, error "Your subjects could not be loaded. Refresh..." (403 choices) | A/AssignmentManagementPage.tsx | Hide form without create right | **Fixed** |
+| TCH-08 | High | Principal, VP | /admin/setup/academic-governance | First tab: red "could not load / no permission" + Retry, yet "+ Set Program Rules" button shown | governance page | Hide tab and button; no Retry on denial | **Partly: page part only** |
+| COL-01 | High | HOD | /admin/setup/mentor | "Permission denied ... tenant-scoped ... no tenant to act within"; sections and my-teaching 403; page unusable | features/institution-admin/pages/InstitutionSetupPages.tsx:164 | Fix access or hide menu; plain message | **Fixed** |
+| COL-02 | High | Exam Clerk | /academic/exams | academic-sessions 403 shown as "No sessions available. Create one under Academic structure" (clerk has no such menu); Create cycle disabled |  | Allow reading sessions; show denied, not empty | **Fixed** |
+| COL-03 | High | Admission Officer | /admissions/cycles, /merit | admissions/cycles 403, "You do not have permission" toast over header, yet full create form shown |  | Grant view or hide page/form | **Fixed** |
+| COL-04 | High | Vice Principal | dashboard, /admin/users, structure, attendance, study material, exams, communications | many 403s: notices "Could not load", departments could not be loaded, "no permission to Set semester dates..." toast |  | Trim menu; do not call APIs the role cannot use | **Partly: page part only** |
+| COL-05 | High | Principal | /academic/assignments (also study material, syllabus, exams) | "Your subjects could not be loaded. Refresh" (403 assignments/choices; refresh never helps) |  | Hide or show read-only | **Partly: assignments fixed; others already hid the buttons** |
+| COL-17 | High | College Admin | /admin/setup/structure, academic governance | College tabs are Departments, Programmes, Curriculum, Years, Periods, Groups; no way to add a subject (school only). Curriculum asks admin to build a data document (Field name / Value type) | pages/InstitutionSetupPages.tsx:3518-3534,3769 | Add college subject screen; replace JSON builder | **Partly: college Subjects tab added; rules builder unchanged** |
+| COL-19 | High | Payroll Officer | /admin/payroll | "Payroll could not be loaded, no permission to See staff records" (403 /staff); Try again cannot help; action buttons still shown below | features/payroll/pages/PayrollPage.tsx | Grant staff read for payroll or use a payroll staff list; hide actions | **Fixed** |
+| COL-20 | High | Admission Officer, Exam Clerk, Librarian, Coordinator and most roles with Calendar | /calendar | sessions/events 403, "Permission denied ... Add local holidays" toast, yet New academic year / Add event buttons shown; calendar empty |  | Read access for all staff; hide write buttons | **Partly: buttons hidden; read access needs the server** |
+| COL-23 | High | College Admin (phone) | Create user dialog | whole dialog closes, typed data lost | design-system/components/SelectField.tsx:88; useDialogFocus.ts:25 | stopPropagation when list open | **Fixed** |
+| FIN-01 | High | School Admin | /admin/students Add a student | dialog closes at once, both one-time passwords gone | AddStudentModal.tsx:235, NewLogins.tsx | no close on backdrop/Escape; confirm "Have you copied these?" | **Fixed** |
+| FIN-02 | High | School Admin | /admin/students/:id Edit profile | old values back; clear is not sent in the request; no error | StudentDirectoryPage.tsx:575 | send empty string or null for cleared fields | **Fixed** |
+| FIN-03 | High | Accountant | /finance/invoices, /finance/payments | no link on invoice row; /finance/payments says Access unavailable | CollectFeesPage.tsx:325 | receipt list / link on paid instalment | **Fixed** |
+| FIN-04 | High | Parent | /guardian/payments | "not ready yet. Wait for the payment confirmation"; 404 on /payments/R26/1/receipt; box wants an internal ID the receipt does not print | FeePaymentPortalPage.tsx:271 | look up by receipt number, or list own receipts | **Fixed** |
+| FIN-16 | High | ICC, College Principal | /governance?tab=grievances | API 200 [] for both; screen says "No cases in this queue" | sql/72:375-392 + fn_complaint_guard needs an app.user_active_role row; only UserMeService.switchActiveRole (line 299) writes it, so a one-role user never has one (likely cause, DB not checked) | write the active role at sign-in/assignment, or let the guard fall back to the single assignment | **Left: server, see DASH-8** |
+| FIN-19 | High | College Admin | /admissions/cycles | closes at once, no way to reopen on screen (SF-07 confirmed) | AdmissionCyclesPage.tsx:387 | confirm | **Fixed** |
+| FIN-21 | High | any (keyboard) | Add a student (any dialog with "More ... details") | focus jumps back to Close and loops; guardian fields, Cancel and Add student cannot be reached going forward (Shift+Tab from Close still can) | design-system/components/useDialogFocus.ts:3 FOCUSABLE_SELECTOR has no summary | add summary; skip hidden elements | **Fixed** |
+| PLT-01 | High | DPO | Overview | "2 export, 0 erasure, 1 retention"; queue tab shows 1 deletion | P/overview/DataProtectionOfficerDashboard.tsx:25-27 | count PENDING_DPO for deletions (code filters REQUESTED) | **Fixed** |
+| PLT-02 | High | Billing Mgr, Support Mgr, Platform roles without TENANT_CREATE | Tenants | "Create trial tenant" shown; modal not gated | P/tenants/TenantsView.tsx:910,1046 | render only if canCreate | **Fixed** |
+| PLT-03 | High | PO | Overview, all loads 500 | "All clear - nothing needs your action" beside 7 load errors | overview attention banner | show "could not check" state | **Fixed** |
+| PLT-04 | High | public | /verify/certificate | toast "We couldn't find that record. It may have been removed. Refresh the page and try again."; nothing stays on page; toast covers heading on phone. ID card page does this well | public certificate verify page | inline verdict like ID card page | **Fixed** |
+| ADM-05 | Medium | Governing Body | Calendar, Fee invoices, ICC grievance | 403 on academic-sessions, fee-invoices, users | routes | Same as L-04 | **Left: not done** |
+| ADM-06 | Medium | School Admin | Missing roles | A standalone school sees university roles (Accreditation Coordinator University, Audit Officer, Registrar, "University-wide"), every row "View only". Menu says "Missing roles", page says "Role coverage" | InstitutionAdminPages.tsx:980-1060 | Filter by tenant type; one name | **Left: needs a decision** |
+| ADM-07 | Medium | School Admin | Staff > Sign-in & roles | Button reads "Change role" and replaces the old role at once, no confirm (End role does confirm) | components/common/PersonRolesCard.tsx:74 | Confirm "X will be replaced by Y" | **Fixed** |
+| ADM-08 | Medium | School Admin | New staff password | Dialog says "only shown once / will not be shown again", but the record shows the same password until first sign-in | CreatedCredentialsModal.tsx:109; StaffRecordsPage.tsx:1587; PendingCredentials.tsx:27 | Fix the dialog wording | **Fixed** |
+| ADM-09 | Medium | School Admin | Leave types | First saved although the hint says letters only; second refused 422 "A type with a very similar name may already exist" (the hidden code drops digits). Two types both named "Casual Leave QA" exist and look the same in the teacher's dropdown | StaffLeavePolicyPage.tsx:31-37 | Unique name check, make code unique on the server | **Partly: screen blocks near duplicates; server does not** |
+| ADM-10 | Medium | Teacher | Self-service | Form is hidden inside a tab called "Leave balances and history"; the page intro does not mention applying. After submit no success message seen, only a new row below | StaffLeaveApplicationPanel.tsx:172 | "Apply for leave" tab/button; toast | **Fixed** |
+| ADM-11 | Medium | Principal | Staff Attendance Review request | Title only "Staff Attendance Review", requester shown as a role, no person name/date; text says "Open staff check-in review" but has no link | ApprovalInboxPage.tsx:544-570 | Add name, date, link | **Partly: requester name needs the server** |
+| ADM-12 | Medium | All | Sidebar and breadcrumb, 1366 | "Roles & permissi...", "Classes & struct...", "Academic gover...", own name cut; breadcrumb cut ("QA SCHOOL 12... / School adm...") with free space beside it | app shell CSS | Widen sidebar or wrap; let breadcrumb use space; add title | **Fixed** |
+| STF-08 | Medium | Librarian | /library > Add a book | Saved a book with 0 of 0 copies, cannot be issued | LibraryCatalogPage.tsx:252-260 | Validate 1+ both sides | **Fixed** |
+| STF-09 | Medium | All | Any textarea | Computed padding 0px 12px: text touches the top edge (leave reason, notice message, decision remark) | design-system/components.css:505-517 (some rule overrides) | Find override, keep var(--space-3) | **Fixed** |
+| STF-10 | Medium | All | /sessions 1366 | "Chrome on Windows" breaks into "Chrome / on / Window / s" beside the badge | SessionsPage.css .session-device__heading/.__title | Let badge wrap under the name | **Fixed** |
+| STF-11 | Medium | Principal | /approvals | Whole reason is used as list title and heading (8+ lines). On phone that list item loses its left padding. Check-in request reads only "Staff Attendance Review" (no name or date) | ApprovalInboxService.java:949 ; approval css | Title = who + type + date; clamp; put reason below; name the check-in | **Partly: requester name needs the server** |
+| STF-12 | Medium | Principal | /approvals 390 | Detail is below all 5 items (page 3811px); Approve far down | ApprovalInboxPage.tsx | Master-detail | **Fixed** |
+| STF-13 | Medium | Librarian | Self-service > leave | No message; form just empties (saved, shown Pending). Double click made one request | SelfServicePage.tsx:238 | Keep panel mounted, toast | **Fixed** |
+| STF-14 | Medium | Transport staff | /transport > Create route | Shown as 2 and 3 (order is 0-based, display adds 1). Form keeps all values after success; phone "abc" accepted; manifest stays under Create route tab; pickup shows 07:30:00 | TransportRoutePage.tsx:210,248,256 | Auto number; reset; validate phone | **Fixed** |
+| STF-15 | Medium | School admin, Librarian, others | /community | 403 on student-tag-candidates and a notice "Student tags were not loaded... contact your Admin" to users who cannot post | CommunityPage.tsx | Load only for posters | **Fixed** |
+| STF-16 | Medium | Principal | /community | Same long consent sentence repeated under every student | CommunityPage.tsx | One note above the list | **Fixed** |
+| STF-17 | Medium | Class teacher | /community | "Section audience 3", "Class audience 4" | CommunityPage.tsx:101 | Real names | **Fixed** |
+| STF-18 | Medium | Librarian, Transport, Security etc | Menu "Governance" | Page is "Raise a grievance" | navigationConfig.ts | Call it "Grievances" | **Fixed** |
+| STF-19 | Medium | All | Leave type list | "Casual Leave QA" listed twice, cannot tell apart (may be test data) | StaffLeaveApplicationPanel.tsx | Block duplicate names | **Partly: server can still save duplicates** |
+| TCH-09 | Medium | School Admin | Timetable > Publish 1 draft | Published at once, no confirm, no toast | TimetableGridView.tsx:440,:1088 | Confirm + toast | **Fixed** |
+| TCH-10 | Medium | School Admin | Timetable step 1 | Empty, no warning. Guide says "Step 1 of 2"/"Continue" under a 3-step header; "1 subject still need" | TimetableGridView.tsx:858 | Guard; fix words | **Fixed** |
+| TCH-11 | Medium | Class Teacher | Attendance | No confirm; button stays on; 409, then "already submitted" toast. After reload Save is off but marking buttons stay on | A/AttendanceRegisterPage.tsx:659,:267 | Name it "Submit", confirm, make read-only | **Fixed** |
+| TCH-12 | Medium | Class Teacher | Attendance | Can mark all and Save is on (not submitted, server not tested) | AttendanceRegisterPage.tsx | max = today | **Fixed** |
+| TCH-13 | Medium | Subject Teacher | Marks class list | "2 students saved" plus "Enter a number from 0 to 50", and a stray "Find and choose the student." from the single-entry form on every grid save | MarksEntrySheetPage.tsx:510 | Name failed rows; separate the two forms | **Fixed** |
+| TCH-14 | Medium | Teacher, Subject Teacher | Attendance, Assignments, Marks, Results, Students | 403s on classes, sections, subjects, offerings, departments, programs, staff on most visits; class list shows "A" without class for about 2s | page loaders | Call only allowed endpoints | **Left: rights unclear** |
+| TCH-15 | Medium | VP | Overview | 17-row "Set up your school" list (admin work) pushes "To do today" far down; "Unread notifications" opens Self-service | dashboard | Show setup only to those who do it | **Left: rights unclear** |
+| TCH-16 | Medium | College Admin | Timetable chips, Students filter | Two chips both just "A" | label helper | sectionDisplayLabel | **Left: needs server data** |
+| TCH-17 | Medium | College HOD | /academic/attendance | Section list empty with no explanation (test HOD has no department: setup gap, but page is silent) | AttendanceRegisterPage.tsx | Explain | **Fixed** |
+| COL-06 | Medium | Principal, HOD | /admin/setup/academic-governance | "This section could not load, no permission to Set program and curriculum rules", yet "+ Set Program Rules" button shown |  | Hide button and tab without right | **Partly: page part only** |
+| COL-07 | Medium | HOD, Professor, coordinators, HOD comms | many | 403 on classes/sections/subjects/course-offerings/my-teaching; communications "could not load recipients" for HOD/assistant professor |  | Role-scoped lists; hide compose | **Partly: communications part only** |
+| COL-08 | Medium | Professor | /academic/attendance | period select text clipped "No slots available for date/se"; Load roster and Save disabled with no reason (likely no teaching data) |  | Say why disabled; shorter option text | **Fixed** |
+| COL-09 | Medium | College Admin | /dashboard | "Admit one child or upload a file", "what families pay" | features/dashboard/components/AdminOverview.tsx:130,134 | College wording | **Fixed** |
+| COL-10 | Medium | College Admin, all | timetable, results, roles, communications | "Class Teacher", "School", "Standard", "classes", "done by your School Admin" (timetable, professor) |  | Use tenant type terms | **Left: no clear list of words** |
+| COL-11 | Medium | all | top bar | breadcrumb keeps the long tenant name, page name cut to "S." / "Us..."; VP role context wraps to 4 lines | components/layout/RoleSwitcher.tsx:135; layout/AppLayout.tsx:764 | Truncate tenant first, ellipsis on context | **Fixed** |
+| COL-13 | Medium | College Admin | tables on phone 390 | empty text off screen / cut (students, invoices, roles, governance; table 720px in 324px) | design-system/components/DataTable.tsx:166; components.css:2319 | no min-width when empty | **Fixed** |
+| COL-14 | Medium | College Admin | dialogs Add department, Create user, Add staff, New notice | focus is on the Close (X) button in all four | design-system/components/useDialogFocus.ts:63 | focus first field | **Fixed** |
+| COL-15 | Medium | College Admin | dialogs Add department, Create user, Add staff | dialog closes, value empty on reopen (notice dialog keeps it) | design-system/components/Modal.tsx:58 | no backdrop close when dirty | **Fixed** |
+| COL-16 | Medium | College Admin | New notice | padding 0px 12px, min-height 48px: rule with :is(input...:not x7) beats the textarea rule | design-system/components.css:3550-3570 and 3745-3765 (lose: 3572, 3765) | drop textarea from the first selector | **Fixed** |
+| COL-18 | Medium | College Admin | academic governance > Subject allocations | "Give each class its sections and subjects in Classes & structure" (no such menu for college) | components/academic/SubjectCoveragePanel.tsx:128 | College wording, link | **Fixed** |
+| COL-21 | Medium | Librarian, Transport Mgr, everyone on /governance (and several on /support) | /library, /transport, /governance | 403 /users: "could not load members / passengers"; borrower or passenger cannot be chosen; Add book / Add copy disabled with no reason |  | Scoped people lookup; say why disabled | **Partly: library and transport only** |
+| COL-22 | Medium | College Admin | Add department / Add program | dialog just closes, no toast | pages/InstitutionSetupPages.tsx:4797,4828 | toast.success | **Fixed** |
+| COL-24 | Medium | HR Manager | New salary template | "Include components" heading with nothing under it | features/payroll | Empty hint | **Fixed** |
+| FIN-05 | Medium | School Admin | Add a student | label not marked required; server 422 shown as floating message covering the dialog title; says "Contact your Institution Admin" to the admin | AddStudentModal.tsx | required mark + inline check | **Left: rule depends on the case** |
+| FIN-06 | Medium | Accountant | Fee wizard | closes, all typing lost | FeeSetupWizard.tsx:260 | dirty check | **Fixed** |
+| FIN-07 | Medium | Accountant | Fee wizard at 1366 | Total is cut ("Rs 101.0") | FeeSetupWizard.tsx:319 | narrower inputs / scroll with sticky total | **Fixed** |
+| FIN-08 | Medium | Accountant | Fee wizard | default is 01-04-2026 (past) | FeeSetupWizard.tsx:374 | default to max(year start, today) | **Fixed** |
+| FIN-09 | Medium | Accountant | receipt Print | dialog title, "Print or save it" text, close X and border print; "EDU 360" watermark prints dark over amount and due date | PrintableFeeReceipt.tsx, components.css | print only receipt body; lighten watermark | **Fixed** |
+| FIN-10 | Medium | Accountant | /finance/collect | stays "Choose a student"; Record payment has no confirm step | CollectFeesPage.tsx:315 | preselect; confirm amount and name | **Fixed** |
+| FIN-11 | Medium | Parent | /guardian/payments | asks parent for a "Fee account reference", says "Staff can paste the reference" | FeePaymentPortalPage.tsx | parent wording; hide reference box | **Fixed** |
+| FIN-12 | Medium | School Admin | ID cards, built-in "Premium blue" | warns QR may not scan | designer templates | fix template | **Left: file is made by the server** |
+| FIN-18 | Medium | Admission Officer | /admissions/cycles, /admissions/merit | 403 on GET cycles; page still shows the create form and "No admission cycles yet" plus a permission toast | AdmissionCyclesPage.tsx | show access state; hide menu/create without the right | **Fixed** |
+| FIN-20 | Medium | Accountant | /admin/payroll Payroll run | current month preselected, always refused; heading says "Payroll could not be loaded" | PayrollPage.tsx | default previous month; plain heading | **Fixed** |
+| FIN-22 | Medium | School Office Staff | student record, Guardians tab | tab offered then "You don't have permission to Link a parent or guardian to a student" (403) | GuardianManagerModal / StudentDirectoryPage | gate the tab | **Fixed** |
+| FIN-23 | Medium | School Admin, Accountant | ID cards, Certificates | "Institution scope" card shows no institution (name is screen-reader only) and a lone primary Load/Refresh button (SF-41) | IdCardManagementPage / CertificateRequestPage, InstitutionPicker | drop the card; auto-load | **Fixed** |
+| PLT-05 | Medium | PO, SM | Ticket detail | no school field at all | P/support/TicketsView.tsx | add School | **Fixed** |
+| PLT-06 | Medium | DPO | Deletion review | raw request id and tenant name only | P/dataprotection/DataProtectionWorkspaceView.tsx:343 | show facts, drop id | **Fixed** |
+| PLT-07 | Medium | PO | Tenants 1366 | name scrolls off; at first view table is below fold and actions off screen (175px over) | P/tenants/TenantsView.tsx | sticky name/actions, fewer columns, collapse notice | **Fixed** |
+| PLT-08 | Medium | PO | Landing CMS, load 500 | blank tab, toast only, "Reset to default" still active | P/landing/PlatformLandingCmsView.tsx | ErrorState, disable reset | **Fixed** |
+| LT-01 | Medium | all roles 1366 | long text | breadcrumb: long school name takes the room, page name becomes "Us..." / "Ce..." |  | | **Partly: breadcrumb cap added; very long names still shorten** |
+| LT-02 | Medium | School Admin 1366 | long text | Users table: long email column pushes Status and row actions off screen |  | | **Fixed** |
+| LT-03 | Medium | School Admin | long text | Certificates: large "Institution" card holds only a primary "Refresh certificates" button (visible part) |  | | **Fixed** |
+| ADM-13 | Low | School Admin | Joining checklist, roles table | "STAFF - pending", "ADMIN - pending"; role "Since 2026-12-30" raw date; "Done/Waive" one click (not tried); new staff dialog says "provisioned" | StaffOnboardingChecklistPanel.tsx; PersonRolesCard.tsx | Sentence case, formatDay | **Partly: wording and role date done** |
+| ADM-14 | Low | School Admin | Classes & structure | No success message seen after Add class; duplicate error sits above the tabs, far from the field. Session list shows "2026-27" and "2026-27 Tenant" | InstitutionSetupPages.tsx | Toast; field error | **Partly: success message only** |
+| ADM-15 | Low | School Admin | 390px | Staff/users/roles become 3700px+ card lists (one field per line); header buttons wrap to two rows | DataTable | Compact card: name + one meta line | **Partly: tighter cards** |
+| STF-20 | Low | Librarian, office, lab roles | /admin/students, /calendar, /governance | Background 403s (departments, programs, classes, sections, my-teaching, academic-sessions, users). No visible error |  | Gate calls by action | **Left: no visible error; needs rights check** |
+| STF-21 | Low | All | Phone header | "QA SCH..." and "Transport..." although space is free | AppLayout.css | Let identity block grow | **Partly: school name shows in full; a long role name is still cut** |
+| STF-22 | Low | All | Sidebar at 768 high | Active item sits under the fade and looks disabled | components.css sidebar mask | Scroll active item into view | **Fixed** |
+| STF-23 | Low | All | Sessions, check-in, notices | 12/30/2026, Dec 30, 2026 and 30 Dec 2026 all used |  | formatDay everywhere | **Partly: check-in and sessions only** |
+| TCH-18 | Low | Parent, Student | Overview | "." wraps to its own line | dashboard heading | keep together | **Left: not done** |
+| TCH-19 | Low | Parent | Overview | 3900px on phone: large empty panels and a complaint form sit on the home page | guardian portal | Move complaint to own page; compact empty states | **Left: not done** |
+| TCH-20 | Low | Principal | Publish results | Only school must still be chosen; text talks of "College Admin" | A/ResultsAndMarksheetPage.tsx | preselect, per-type text | **Partly: single school preselected** |
+| TCH-21 | Low | Teacher (view only) | Timetable | "Draft: not visible to students yet" legend shown | TimetableGridView.tsx | hide | **Fixed** |
+| TCH-22 | Low | Admin | Add a period | Add period disabled until link filled; no reason line beside button (fields marked Required) | period dialog | hint | **Fixed** |
+| TCH-23 | Low | Admin | Exams | Cycle still "Scheduled" (amber) | exams | show marks/published state | **Left: not done** |
+| COL-12 | Low | College Admin | sidebar 1366 | "Roles & permissi...", "Academic struct..." (title exists) |  | Widen or shorter labels | **Fixed** |
+| COL-25 | Low | many | all pages | error toasts sit over breadcrumb/search; on phone over page title |  | Place below top bar | **Fixed** |
+| FIN-13 | Low | School Admin | ID cards Issue one card | 422 toast "accept cards without them" though no such option shown; after waiting, confirm dialog works | IdCardManagementPage.tsx:161 | disable while photo status loads | **Left: not done** |
+| FIN-14 | Low | School Admin | ID cards list | card number wraps "EDU-/009EEFDB"; 3 buttons on 2 lines | IdCardManagementPage.tsx | nowrap | **Fixed** |
+| FIN-15 | Low | Accountant/Admin | misc | "1 invoices created"; "Installment" on receipt vs "Instalment" in app; receipt has no admission no./class |  | wording | **Partly: server data needed** |
+| FIN-17 | Low | ICC | same | 403 GET /users (investigator list would be empty) |  | permitted lookup | **Left: needs the server** |
+| FIN-24 | Low | all | header with long school name | crumbs become "Scho.../St...", search box shrinks to "Search p" | app header | cap tenant name width | **Partly: very long names still shorten** |
+| FIN-25 | Low | Accountant | 390px bottom bar / Fee invoices | bar has Overview, Students, Users & roles, More (no Collect fees); "No invoices found. Assign an appr..." cut |  | put Collect fees in bar; wrap empty row | **Fixed** |
+| PLT-09 | Low | all | denied page | no h1; breadcrumb "Overview" | access-unavailable component | add h1 | **Fixed** |
+| PLT-10 | Low | PO | sidebar | "PLATFORM" twice; active item half hidden behind user card | sidebar | rename group, scroll into view | **Fixed** |
+| PLT-11 | Low | public | Landing phone | about 20,500px tall (13,000 laptop) | landing | collapse or trim sections | **Left: needs a decision** |
+| LT-04 | Low | sidebar 1366 | long text | "Roles & permissi...", "Application scru..." cut with normal text (title present) |  | | **Fixed** |
+| LT-05 | Low | phone | long text | school name in header cut to "QA SCH..." |  | | **Fixed** |
+
+**Read in code (209)**
+
+Short names: A = `academic/pages`, D = `dashboard/components`, IA = `InstitutionSetupPages.tsx`, IAP = `InstitutionAdminPages.tsx`, LP = `StaffLeavePolicyPage.tsx`, SR = `StaffRecordsPage.tsx`, UM = `user-management`, P = `platform/components`, css = `design-system/components.css`.
+
+| ID | Level | Seen live | Where | Problem | Fix | State, 1 Jan |
+|---|---|---|---|---|---|---|
+| AC-01 | High | Yes | A/pages/MarksEntrySheetPage.tsx:634,:385 | Single entry keeps last student's mark on student change / after save; existing mark not prefilled | Clear or prefill. **Fixed in code 31 Dec, needs a live check (section 4.1)** | **Fixed** |
+| AC-02 | High | No | A/pages/AttendanceRegisterPage.tsx:377,:180 | Changing class/date keeps old period and subject | Clear them | **Fixed** |
+| AC-03 | High | Yes | AttendanceRegisterPage.tsx:659,:267 | Save also submits/locks, no confirm, button stays enabled | Rename, confirm, lock after | **Fixed** |
+| AC-04 | High | No | AttendanceRegisterPage.tsx:210 | Period mode never reads saved register; reopens blank | Read register | **Left: needs a new server field** |
+| AC-05 | High | Yes | MarksEntrySheetPage.tsx:318,:417 | Send ignores unsaved grid edits; Reload drops them | Dirty guard. **Fixed in code 31 Dec: sending waits for unsaved marks, and Reload class list asks first. Needs a live check (section 4.1)** | **Fixed** |
+| AC-06 | High | Yes | A/pages/TimetableGridView.tsx:858 | Step change drops unsaved weekly periods; guide mentions missing "Continue" | Guard | **Fixed** |
+| AC-07 | High | Yes | TimetableGridView.tsx:440,:1088 | Publish single/bulk drafts with no confirm | Confirm | **Fixed** |
+| AC-08 | High | Yes | A/pages/AttendanceOversightPage.tsx:317,:304 | Developer text shown to HOD | Remove | **Fixed** |
+| AC-09 | High | Yes | AttendanceOversightPage.tsx:187 | Sections without class name | sectionDisplayLabel | **Fixed** |
+| AC-10 | High | No | A/pages/StudentRecordsCorrectionPage.tsx:325 | Raw JSON as requested change | Plain labels | **Fixed** |
+| IA-01 | High | Yes | IA:5576,5647-5660 | Approvals show only role and step; no requester/type/subject though data has them | Add What/Who/When columns, or drop duplicate inbox | **Fixed** |
+| IA-02 | High | Partly | IA:5383-5404,5666 | Bulk and single Approve run with no confirm | useConfirm | **Fixed** |
+| IA-03 | High | No | IA:6177-6178 | Promotion table prints fixed words "Previous/Next academic session"; no Reject | Show session labels; Reject | **Fixed** |
+| IA-04 | High | Yes | LP:783-789,478 | Deactivate leave type on one click | ConfirmDialog | **Fixed** |
+| IA-05 | High | No | LP:866 | Apply carry-forward with no confirm | Confirm with counts | **Fixed** |
+| IA-06 | High | Partly | StaffLeaveCalendarPage.tsx:180-185 | Download document is a plain link to /api without token (needs live check) | Blob download via axios | **Fixed** |
+| IA-07 | High | Partly | IA:773,850,1049 | Mentor/Class teacher pages can show "Permission denied" instead of a picker (needs live check) | InstitutionPicker + plain empty state | **Fixed** |
+| N1 | High | Yes | features/dashboard/components/roleWorkspaceConfig.ts:292 | Dashboard "My check-in" opens old page without consent step; server refuses (StaffCheckInService.java:229) | Point to /attendance/check-in | **Fixed** |
+| N2 | High | Yes | features/staff-checkin/pages/StaffCheckInPage.tsx; features/staff/pages/StaffAttendanceCheckInPage.tsx:185-196 | Check-out and correction only on old page | Move to menu page | **Fixed** |
+| N3 | High | Partly | design-system/components.css:1058, 1636 | 641-1024px: role switcher hidden, no drawer | Show switcher on tablet | **Fixed** |
+| N4 | High | Yes | features/approvals/pages/ApprovalInboxPage.tsx:679; institution-admin/pages/StaffLeaveCalendarPage.tsx:182 | Plain link to /api sends no token (401) | Blob download via axios | **Fixed** |
+| N5 | High | No | features/self-service/pages/SelfServicePage.tsx:255 | Leave balance card has no leave type | Show type name | **Fixed** |
+| N6 | High | Yes | features/community/pages/CommunityPage.tsx:95-101 | Audience "Class audience 1" | Real names | **Fixed** |
+| N7 | High | No | CommunityPage.tsx:74-75,412,526-535 | One reason state shared by all posts/queue items | Per item | **Fixed** |
+| N8 | High | No | features/staff/pages/StaffAppraisalPage.tsx:219-223 | Staff shown as UUIDs | Name + code | **Fixed** |
+| N9 | High | No | StaffAppraisalPage.tsx:142-246 | No CSS for classes; all forms shown to all; no confirm; ISO dates | Shared classes, gate, confirm | **Fixed** |
+| PL-01 | High | Yes | auth/pages/ChangePasswordPage.tsx:34; api PasswordPolicyService.java:51-70 | Screen says 8 characters; server needs 12+ upper/lower/digit/special; shows "Rule R2-12" | Live checklist, drop code | **Fixed** |
+| PL-02 | High | Yes | P/tenants/TenantsView.tsx:686 | Archive failure goes to closed Create form: silent | Error inside archive dialog | **Fixed** |
+| PL-03 | High | Yes | P/tenants/TenantsView.tsx:705 | Reactivate failure shown as green success | Danger in dialog | **Fixed** |
+| PL-04 | High | Yes | P/billing/InvoicesView.tsx:655,496 | Made-up payment reference TXN-time prefilled and saved | Empty required field | **Fixed** |
+| PL-05 | High | Yes | P/release/ReleasesView.tsx:373,383 | Rollback and Pass Staging on one click | Confirm | **Fixed** |
+| PL-06 | High | Yes | P/security/SecurityPolicyView.tsx:492-502,226 | Incident close on one click with canned note | Confirm and ask note | **Fixed** |
+| PL-07 | High | Yes | P/dataprotection/DataProtectionWorkspaceView.tsx:92 | Approve preselected, also for deletion | No default | **Fixed** |
+| PL-08 | High | Yes | P/landing/PlatformLandingCmsView.tsx:1115 | Delete testimonial without confirm | Confirm | **Fixed** |
+| PL-09 | High | Yes | BackupStatusView.tsx:83; SupportAccessView; TicketsView; InvoicesView | Schools shown as raw ids | School names | **Fixed** |
+| PL-10 | High | Yes | P/plans/PlansView.tsx:733,1021 | Add/Edit plan shown to roles server refuses | Gate on PLAN_MANAGE | **Fixed** |
+| PL-33 | High | Yes | InvoicesView.css:4; PlatformUsers menu | Row menu likely clipped in scroll table | ActionMenu | **Fixed** |
+| SF-01 | High | Yes | finance/pages/CollectFeesPage.tsx:325; FeePaymentPortalPage.tsx:271 | Receipt cannot be reopened; portal asks internal payment reference that the receipt does not print | History with View receipt; search by receipt number | **Fixed** |
+| SF-02 | High | Partly | CollectFeesPage.tsx:335; design-system/components.css:2876 | window.print from a modal prints page behind (needs live check) | Print only receipt | **Fixed** |
+| SF-03 | High | Yes | CollectFeesPage.tsx:315 | Record payment on one click, no confirm; disabled with no reason | Confirm with student and amount | **Fixed** |
+| SF-04 | High | Yes | students/components/AddStudentModal.tsx:235; NewLogins.tsx; StudentImportModal.tsx:501 | One-time passwords lost on X/Escape/backdrop | Block those closes | **Fixed** |
+| SF-05 | High | Yes | students/pages/StudentDirectoryPage.tsx:575 | Cleared box not sent; old value stays though save succeeds | Send clear | **Fixed** |
+| SF-06 | High | No | admissions/pages/ApplicantPortalPage.tsx:297 | Must press Load open cycles before dropdown fills | Auto load | **Fixed** |
+| SF-07 | High | Yes | ApplicantPortalPage.tsx:456; AdmissionCyclesPage.tsx:387 | Decline seat / Close applications with no confirm | Confirm | **Fixed** |
+| SF-08 | High | Partly | payroll/pages/PayrollPage.tsx:703,636 | Payslips/Bank export say lock a month until a preview is created on another tab | Shared month picker that loads run | **Fixed** |
+| SF-09 | High | No | PayrollPage.tsx:673,678,680 | Submit/Lock/Mark paid without confirm | Confirm with totals | **Fixed** |
+| SF-10 | High | No | documents/pages/IdCardManagementPage.tsx:456 | Replacement approval shows no name or card number | Show them | **Fixed** |
+| SF-11 | High | No | governance/pages/GrievanceCaseManagementPage.tsx:418 | Accused: Recorded / Assigned, never who | Show names | **Fixed** |
+| DS-01 | High | No | features/platform/components/overview/ProductOwnerDashboard.tsx:345,559,590; design-system/components.css:3364-3396 | Template-built classes po-state--*, po-pill--*, po-timeline__dot--* are purged by Tailwind (11 rules missing from build) | Full class names in a map / safelist | **Fixed** |
+| DS-22 | High | Yes | features/approvals/pages/ApprovalInboxPage.tsx:678 | Plain <a href=/api/...> download sends no token | Fetch blob via axios. **Fixed in code by batch 3, needs a live retest** | **Fixed** |
+| AC-11 | Medium | Yes | css:2862 + css:4704 | Fields in Panel get double side padding | :not() list | **Fixed** |
+| AC-12 | Medium | Yes | css:2319; D/AdminOverview.tsx:192 | Tables min 720px; To do action off-screen | app-table--fit | **Fixed** |
+| AC-13 | Medium | Yes | design-system/components/StatusBadge.tsx | Published/Entered/Issued/Withheld grey; Scheduled amber | tones | **Fixed** |
+| AC-14 | Medium | Yes | 9 pages | Result notice at top, far from button | toast | **Partly: not all 9 pages checked** |
+| AC-15 | Medium | No | D/RoleWorkspace.tsx:358 | Teacher row actions do not preselect | pass ids | **Partly: only the teacher's attendance rows open on the class** |
+| AC-16 | Medium | Partly | D/StudentDashboard.tsx:217,:121 | Notices not openable; result card not linked | links | **Partly: notices do not open on the dashboard** |
+| AC-17 | Medium | Yes | A/pages/ExamSchedulePage.tsx:343 | Send for approval without confirm | confirm | **Fixed** |
+| AC-18 | Medium | Yes | ExamSchedulePage.tsx:396 | Load failure shows "No papers yet" | error state | **Fixed** |
+| AC-19 | Medium | No | TimetableGridView.tsx:1566 | Errors shown as blue info | tone | **Fixed** |
+| AC-20 | Medium | No | A/components/TimetableGenerationPanel.tsx:1844 | Internal codes C5/C13 | plain words | **Fixed** |
+| AC-21 | Medium | Partly | MarksEntrySheetPage.tsx:510 | Partial bulk save reports success only | say failures | **Fixed** |
+| AC-22 | Medium | Yes | MarksEntrySheetPage.tsx:560 | Class grid second and needs extra click | grid first | **Left: needs a bigger layout change** |
+| AC-23 | Medium | Yes | A/pages/AssignmentManagementPage.tsx:160,:392 | No description; draft cannot be edited/deleted | add | **Partly: instructions added; edit or delete a draft needs the server** |
+| AC-24 | Medium | Yes | A/components/HomeworkMarkingModal.tsx:127 | Close drops unsaved marks | confirm | **Fixed** |
+| AC-25 | Medium | Yes | A/pages/ResultsAndMarksheetPage.tsx:586 | Publications as dropdown; withdraw not danger | table | **Partly: button is red, the dropdown stays** |
+| AC-26 | Medium | Yes | AttendanceRegisterPage.tsx:486 | Redundant Load roster wipes marks | remove/confirm | **Fixed** |
+| AC-27 | Medium | Yes | ExamSchedule, Assignments, Study material, Timetable tabs | Create form above list | list first | **Partly: list first on Assignments and Exams only** |
+| IA-08 | Medium | No | IA:5673,5739 | Cancel delegation no confirm | Confirm | **Fixed** |
+| IA-09 | Medium | Yes | IA:5281-5311 | Cancel in reject dialog shows red error; "marked as APPROVED" | Silent return; plain words | **Fixed** |
+| IA-10 | Medium | No | IA:6008-6028 | Programme rules show raw ID and raw JSON | Plain lines | **Fixed** |
+| IA-11 | Medium | No | IAP:461-469 | "Review block decision" on every row; 5 equal buttons | Show only when pending; ActionMenu | **Partly: one Actions menu; server sends no "block pending" flag** |
+| IA-12 | Medium | No | IAP:500 | "[WF-16]" in success message | Remove | **Fixed** |
+| IA-13 | Medium | Yes | IA:437-444,547 | Hierarchy edit panel opens below tree, no scroll; "Assign HOD" when assigned | Modal; "Change HOD" | **Fixed** |
+| IA-14 | Medium | No | IA:4333-4449 | Extra Load click after choosing program | Load on select | **Fixed** |
+| IA-15 | Medium | Yes | LP:585-599,341-346 | No institution name; messages at page top; long vague texts | Header + toast | **Fixed** |
+| IA-16 | Medium | Yes | StaffLeaveCalendarPage.tsx:209-290 | app-inline-form has no CSS; green "data loaded" notice every load | app-filter-bar; remove | **Fixed** |
+| IA-17 | Medium | Yes | SR:1899,1983,2029 | Modal main button secondary, left, no Cancel | FormModal | **Fixed** |
+| IA-18 | Medium | No | SR:1447-1478 | Reject staff document one click, reason optional | ReasonDialog | **Fixed** |
+| IA-19 | Medium | Yes | SR:956-988 | Export hand-made <details> menu stays open | ActionMenu | **Fixed** |
+| IA-20 | Medium | No | UM/components/common/ScopeFields.tsx:70; UM/pages/UserDetailPage.tsx:119-126 | "Acting scope"/"Load user" system words | "Show users of"; preselect | **Fixed** |
+| N10 | Medium | Partly | features/staff-checkin/pages/StaffCheckInReviewPage.tsx:239-262 | Final approve has no confirm | useConfirm | **Fixed** |
+| N11 | Medium | No | features/campus-operations/pages/NoticeBulletinPage.tsx:160-166 | Publish to institution without confirm | Confirm | **Fixed** |
+| N12 | Medium | Yes | LibraryCatalogPage.tsx:299-302; TransportRoutePage.tsx:186 | Forms not reset after success | Reset | **Fixed** |
+| N13 | Medium | Partly | 8 pages (approvals, leave panel, library, transport, community, check-in review, rules, location settings) | Messages at top, button far below | Toast or beside buttons | **Fixed** |
+| N14 | Medium | Yes | SelfServicePage.tsx:238 | Leave panel unmounts on reload if empty; success lost | Keep mounted | **Fixed** |
+| N15 | Medium | No | components/layout/RoleSwitcher.tsx:78-79 | Role change failure silent | Toast | **Fixed** |
+| N16 | Medium | No | ApprovalInboxPage.tsx:464-530 | "All caught up" shown under load error | Hide on error | **Fixed** |
+| N17 | Medium | Yes | ApprovalInboxPage.tsx:498+ | Phone: detail far below list; no paging | Master-detail | **Fixed** |
+| N18 | Medium | Yes | SelfServicePage.tsx:141-144; layout/navigationConfig.ts:149; navFeatures.ts | Apply leave hidden in 2nd tab; no menu/search entry; no cancel; tabs not filtered by user type | My leave entry | **Fixed** |
+| N19 | Medium | Yes | navigationConfig.ts:68 | Roles without approval action have no way to cancel own request | Always offer My requests | **Fixed** |
+| N20 | Medium | Partly | routes/Routes.tsx; navigationConfig.ts | 11 pages with no menu/link; others dashboard-only | Add entries | **Fixed** |
+| N21 | Medium | Yes | navigationConfig.ts; layout/AppLayout.tsx:550 | Phone bottom bar only Overview+More for some roles | Fill 4 | **Fixed** |
+| N22 | Medium | No | navigationConfig.ts:84,128; AppLayout.tsx:83 | Calendar under folded Setup; Staff check-ins under Classes | Move | **Fixed** |
+| N23 | Medium | Yes | routes/RouteTitleListener.tsx:84-87 | Tab titles differ from menu or "EDU 360" | One table | **Fixed** |
+| N24 | Medium | No | CommunityPage.tsx:160,218,447-448,527-535 | Internal wording, JSON field, long messages | Plain | **Fixed** |
+| N25 | Medium | No | StaffAttendanceRulesPage.tsx:103,115,142; MessageComposerPage.tsx:175,263; StaffCheckInReviewPage.tsx:123-126 | C2/C7/ISO/Queue dispatch/liveness | Plain | **Fixed** |
+| N26 | Medium | Partly | CommunityPage.tsx (panels, 385, 505) | Crowded; no panel body; details at bottom | Collapse, app-panel__body | **Fixed** |
+| N27 | Medium | No | StaffLeaveApplicationPanel.tsx:198,204; StaffAttendancePages.css:18 | app-grid--2 has no CSS; undefined var falls to hex | app-form-grid; token | **Fixed** |
+| N28 | Medium | No | LibraryCatalogPage.tsx:126-128,252 | Full reload per keystroke; no default due date | Debounce | **Partly: search done; default due date needs a decision** |
+| N29 | Medium | Yes | TransportRoutePage.tsx:248 | Manifest under every tab, no Close | Dialog | **Fixed** |
+| N30 | Medium | No | StaffAttendanceCheckInPage.tsx:196 | Submit disabled without hint | Hint | **Fixed** |
+| PL-11 | Medium | Partly | design-system Notice; many modals | Modal form errors are vanishing toasts | Inline in Modal | **Fixed** |
+| PL-12 | Medium | No | landing/LandingPage.tsx:1675 | Demo success is a toast, form just empties | Inline success | **Fixed** |
+| PL-13 | Medium | No | InvoicesView.tsx:719; IntegrationTypes; Releases | Success message never cleared so repeat shows nothing | Clear on dismiss | **Fixed** |
+| PL-14 | Medium | Yes | InvoicesView.tsx:722 | Buttons "Cancel" and "Cancel invoice", no number/amount | Keep invoice / Void invoice X | **Fixed** |
+| PL-15 | Medium | Yes | InvoicesView.tsx | Approve and Send on one click | Confirm | **Fixed** |
+| PL-16 | Medium | Yes | InvoicesView.tsx:440 | Create invoice preselects first school | No default | **Fixed** |
+| PL-17 | Medium | No | InvoicesView discount | 10% prefilled, no new total | Preview | **Fixed** |
+| PL-18 | Medium | No | InvoicesView.tsx:628 | No line editing from invoice detail | Add Edit lines | **Fixed** |
+| PL-19 | Medium | No | InvoicesView.tsx:752 | Skipped billing notice shows ids and codes | Names | **Fixed** |
+| PL-20 | Medium | Yes | TicketsView, SupportAccessView | End access on one click | Confirm | **Fixed** |
+| PL-21 | Medium | No | TicketsView | No reassign; Resolved cannot reopen | Add | **Fixed** |
+| PL-22 | Medium | Yes | TicketsView.tsx:553 | "Assigned" instead of name | Load assignees | **Fixed** |
+| PL-23 | Medium | Partly | TicketsView | CRITICAL not red; "Resolved on time" unfounded | Fix | **Fixed** |
+| PL-24 | Medium | No | TicketsView.tsx:625 | Undefined colour variables on subject link | Use token | **Fixed** |
+| PL-25 | Medium | Yes | TicketsView, LandingCms, Releases | Long text unclamped in cells | Clamp | **Fixed** |
+| PL-26 | Medium | Yes | TenantsView.tsx:955 | Unknown tenant id shows skeleton forever | Not found | **Fixed** |
+| PL-27 | Medium | No | Invoices/Tickets detail | Load error also says not found | Branch | **Fixed** |
+| PL-28 | Medium | Yes | PlansView.tsx:900 | Price printed twice on card | Remove | **Fixed** |
+| PL-29 | Medium | No | PlansView.tsx:770 | Reactivate plan is red | primary | **Fixed** |
+| PL-30 | Medium | Yes | ChangePasswordPage | No sign out on forced change | Add | **Fixed** |
+| PL-32 | Medium | No | ChangePasswordPage | Errors not by field | Field errors | **Fixed** |
+| PL-34 | Medium | No | 3 hand-made menus, 7 filter pill sets | Use shared components | | **Left: clean-up only** |
+| PL-35 | Medium | Yes | TenantLifecycleModals.tsx:58,107 | Suspend/Archive primary not danger | danger | **Fixed** |
+| PL-36 | Medium | Yes | TenantsView | 9 columns; "Open gates" jargon | Trim | **Fixed** |
+| PL-37 | Medium | No | CreateTenantModal | Internal codes, one-option select, no sections | Plain words | **Fixed** |
+| PL-38 | Medium | No | ActivateTenantModal | Role codes; close and reopen to refresh | Refresh button | **Fixed** |
+| SF-12 | Medium | No | Grievance:396; Disciplinary:308; MeritList:290 | Row click fills panel below, no scroll/selection | Master-detail | **Partly: merit list row is not marked** |
+| SF-13 | Medium | No | Grievance:518 | Actions offered on closed cases | Hide by status | **Fixed** |
+| SF-14 | Medium | Partly | Grievance:322,339,358,374 | Jargon, unsearchable accused list, no copy receipt, Load button | Plain words, auto load | **Fixed** |
+| SF-15 | Medium | No | Disciplinary:316 | Full description in each row | Clamp | **Fixed** |
+| SF-16 | Medium | No | Grievance:258; Disciplinary:212 | Evidence download fixed name, no extension | Server name | **Fixed** |
+| SF-17 | Medium | No | AddStudentModal.tsx:41; GuardianManagerModal.tsx:135 | Two relationship lists; Grandparent/Sibling saved as Other | One list | **Fixed** |
+| SF-18 | Medium | No | StudentDirectoryPage.tsx:1116 | Edit profile flat grid ~18 boxes | Sections | **Fixed** |
+| SF-19 | Medium | No | AddStudentModal.tsx:340 | app-form-section__title has no CSS | Define | **Fixed** |
+| SF-20 | Medium | No | students/components/StudentPicker.tsx:41,76 | Two stacked fields break grids; 25 cap silent | Combobox | **Partly: only a "first 25 shown" hint** |
+| SF-21 | Medium | Yes | StudentDirectoryPage.tsx:722 | No Collect fee/Certificate/ID links on student; single search result not preselected | Deep links | **Fixed** |
+| SF-22 | Medium | Yes | finance/components/PrintableFeeReceipt.tsx:38,54 | No admission no/class/cheque no; raw CASH; two print buttons | Add; one button | **Partly: admission number, class and cheque number need the server** |
+| SF-23 | Medium | No | FeeStructureManagementPage.tsx:345 | Send for approval no confirm | Confirm | **Fixed** |
+| SF-24 | Medium | Yes | finance/components/FeeSetupWizard.tsx:260 and other modals | Escape/backdrop discards filled form | Guard when dirty | **Fixed** |
+| SF-25 | Medium | No | AddStudentModal.tsx:244 etc. | Form errors are auto-dismissing toasts | inline | **Left: not done** |
+| SF-26 | Medium | No | ApplicantPortalPage.tsx:315,379,391,468 | ISO dates, bare fee, code categories, no document list | Format | **Fixed** |
+| SF-27 | Medium | No | ApplicationScrutinyPage.tsx:224-270 | Little applicant detail; APPLICATION_FEE_RECEIPT labels; wide table | Detail drawer | **Partly: no side drawer** |
+| SF-28 | Medium | No | MeritApprovalModal.tsx:26 | Approve dialog lacks cycle/round; jargon | Summarise | **Fixed** |
+| SF-29 | Medium | Partly | MeritListGenerationPage.tsx:206,347 | Error state for no cycle; no link after conversion | EmptyState, link | **Fixed** |
+| SF-30 | Medium | Partly | AdmissionCyclesPage.tsx:204,207; AdmissionEnquiryPanel.tsx:208 | Form above list; institution not auto; plain phone box | List first | **Partly: enquiry phone box stays plain** |
+| SF-31 | Medium | Yes | payroll/pages/PayrollPage.css:57 | 9 CSS tokens do not exist | Real tokens | **Fixed** |
+| SF-32 | Medium | No | PayrollPage.tsx:651 | Inline small texts run together | block | **Fixed** |
+| SF-33 | Medium | Yes | PayrollPage.tsx:673 | Two primary buttons; Submit far down | Header action | **Fixed** |
+| SF-34 | Medium | No | payroll/pages/MyBankAccountSection.tsx:50-75 | No re-enter/IFSC check; mixed error | Field errors | **Fixed** |
+| SF-35 | Medium | No | documents/pages/CertificateRequestPage.tsx:295 | Year-end TC above ordinary request | Reorder | **Fixed** |
+| SF-36 | Medium | Yes | CertificateRequestPage.tsx:323,376 | Result below lists; no search/paging | Top; filter | **Fixed** |
+| SF-37 | Medium | Yes | PublicCertificateVerificationPage.tsx:49 | Shows TRANSFER_CERTIFICATE | humanize | **Fixed** |
+| SF-38 | Medium | No | IdCardManagementPage.tsx:429,435 | Expired shows Active; ISO expiry; no search; 4 buttons | Badge, format | **Fixed** |
+| SF-39 | Medium | Yes | PayrollPage.tsx:517,708 and others | Four date formats, many money formatters | Shared utils | **Partly: only the screens touched** |
+| SF-40 | Medium | No | StaffInvoiceList.tsx:95; StudentFeesTab.tsx:157; StatusBadge.tsx:25 | Plain status text; many statuses grey | StatusBadge, tones | **Fixed** |
+| SF-41 | Medium | Yes | several | Institution picker placed differently; Refresh/Load primaries | One place, auto | **Partly: ID cards, certificates and admissions only** |
+| DS-02 | Medium | No | design-system/components/ConfirmDialog.tsx:34 | X, Escape, backdrop close the dialog while busy | Guard onClose while busy | **Fixed** |
+| DS-03 | Medium | Yes | design-system/components/SelectField.tsx:88; MultiSelectField.tsx:250; ActionMenu.tsx:49; useDialogFocus.ts:25 | Escape on an open list also closes the dialog behind | stopPropagation; dialog stack | **Fixed** |
+| DS-04 | Medium | Yes | design-system/components/Modal.tsx:58; FormModal.tsx:110 | Backdrop/Escape discards a half-filled form | Confirm discard / no backdrop close when dirty | **Fixed** |
+| DS-05 | Medium | Yes | design-system/components/useDialogFocus.ts:63 | Focus goes to the X button, overrides autoFocus | Prefer first field | **Fixed** |
+| DS-06 | Medium | Yes | design-system/components/DataTable.tsx:166; components.css:2319 | Empty table keeps 720px width on phones | Drop min-width when empty | **Fixed** |
+| DS-07 | Medium | No | features/branding/useTenantBranding.ts:132 | Tenant colour not contrast-checked, same in both themes | Compute on-brand colour | **Fixed** |
+| DS-08 | Medium | Yes | features/payroll/pages/PayrollPage.css:57-272 | Undefined tokens (--border-subtle, --surface-subtle, --text-secondary, --font-size-*, ...) | Use real tokens | **Fixed** |
+| DS-09 | Medium | No | features/platform/components/dataprotection/DataProtectionWorkspaceView.tsx:335 | app-feedback-error/success have no CSS | Use Notice | **Fixed** |
+| DS-10 | Medium | No | features/platform/components/support/TicketsView.tsx:625 | Two undefined colour vars; link looks like text | --color-text-brand | **Fixed** |
+| DS-11 | Medium | No | features/landing/LandingPage.css | Own palette, hardcoded colours and px sizes, layered dark overrides | One token block per theme | **Fixed** |
+| DS-12 | Medium | No | features/platform/components/billing/BillingEstimateShareModal.tsx:215-567 | 30px inputs, hand-made buttons, hardcoded colours/sizes | Shared components and tokens | **Partly: share buttons still hand-made** |
+| DS-13 | Medium | No | design-system/components/DataTable.tsx:20 | No sort, search, numeric alignment | Add to shared table | **Partly: table supports sort, no page uses it, no search** |
+| AC-28 | Low | No | D/HomeworkList.tsx:45,:60,:149 | app-note margin in cells | | **Fixed** |
+| AC-29 | Low | No | A/pages/ReportCardViewerPage.tsx:669 | Long hash no wrap | | **Fixed** |
+| AC-30 | Low | No | ReportCard:538, Oversight:237, Compliance:147, Review:311 | Raw codes / dates | | **Fixed** |
+| AC-31 | Low | Yes | various | Wording | | **Left: no clear list of words** |
+| AC-32 | Low | Yes | ExamSchedulePage.tsx:742 | Open vs Open cycle; Edit/Delete same look | | **Fixed** |
+| AC-33 | Low | No | BulkUpload:187, HallTicket:217, SubjectGroups | Shared components not used | | **Left: clean-up only, no visible change** |
+| AC-34 | Low | No | GenerationPanel:1170, HallTicket:353, StepInDialog:74 | Missing confirm/reason | | **Fixed** |
+| AC-35 | Low | No | AttendanceShortagePage.tsx:154 | Both school and college filters | | **Fixed** |
+| IA-21 | Low | No | IA:4757-4778 | Archive modal buttons left | Modal footer | **Fixed** |
+| IA-22 | Low | No | StudentSensitiveDetailsPanel.tsx:60 and others | 6+ class names with no CSS | Existing classes | **Fixed** |
+| IA-23 | Low | Yes | LP:851-863 | Bare divs in kpi-grid | MetricCard | **Fixed** |
+| IA-24 | Low | Yes | SR:1130,1184 | Staff filters need Apply; role=button on tr | Live filter; link | **Fixed** |
+| IA-25 | Low | No | components/calendar/SchoolCalendar.css:96 | 0.65rem hard-coded | Token | **Fixed** |
+| N31 | Low | No | StaffAttendanceRegisterPage.tsx:33,52 | "Today's" for any date; raw status | StatusBadge | **Fixed** |
+| N32 | Low | No | StaffCheckInReviewPage.tsx:50; SessionDeviceCard.tsx:45 | Local badges | Shared | **Partly: check-in and session cards done** |
+| N33 | Low | No | components.css:1661, 3936-4009 | 10px label; literal sizes | Tokens | **Fixed** |
+| N34 | Low | No | fines tables; message history; SelfServicePage.tsx:205 | Money no currency; long bodies; spacing; spelling | Format | **Fixed** |
+| N35 | Low | No | student-leave Cancel; layout/usePinnedNav.ts:25 | "Cancel" vs "Cancel request"; 9th pin drops first | Rename, tell | **Fixed** |
+| N36 | Low | No | Rules page vs CheckInLocationSettingsPage | Location set in two places | One | **Left: needs a decision (two location forms)** |
+| PL-39 | Low | No | Lifecycle/Activate labels | Typed asterisks | required only | **Fixed** |
+| PL-40 | Low | No | modal footers | Hand-made footers | footer prop | **Left: clean-up only** |
+| PL-41 | Low | No | several | px font sizes | tokens | **Fixed** |
+| PL-42 | Low | No | LandingPage.css | Hex colours, undefined --elevation-flat | tokens | **Fixed** |
+| PL-43 | Low | Yes | about 20 files | Mixed date formats | one helper | **Fixed** |
+| PL-44 | Low | No | platform | Mixed terms and enum codes | plain words | **Partly: some "tenant" wording stays** |
+| PL-45 | Low | No | LoginPage code step | No way back to another account | Back link | **Fixed** |
+| PL-46 | Low | No | PlatformUsersView, TicketsView | Hidden duplicate select | delete | **Fixed** |
+| SF-42 | Low | No | StudentDirectoryPage.tsx:983,1403 | Note loses line breaks; no confirm | pre-wrap | **Fixed** |
+| SF-43 | Low | No | Grievance:422; documents.css | Long unbroken text may clip | overflow-wrap | **Fixed** |
+| SF-44 | Low | No | FeePaymentPortalPage.tsx:254 | Parent picks Razorpay/Stripe | Hide | **Left: needs a decision** |
+| SF-45 | Low | No | dataprotection/TenantDataProtectionPage.tsx:89,177 | UUID column, typo | Fix | **Fixed** |
+| SF-46 | Low | Yes | PrintableFeeReceipt.tsx:34 | Indigo off brand | Brand colour | **Fixed** |
+| DS-14 | Low | No | several | Classes with no CSS: app-muted, app-grid, app-inline-form, app-definition-list, app-form-section__title etc. | Define them | **Fixed** |
+| DS-15 | Low | No | components.css:2440; LandingPage.css:412 | More undefined vars | Real tokens | **Fixed** |
+| DS-16 | Low | No | features/staff/pages/StaffAttendancePages.css:18 | Camera box stays light grey in dark | --color-bg-subtle | **Fixed** |
+| DS-17 | Low | No | design-system/components.css:114-186,1124 | Literal shadows and emerald focus glow | Tokens | **Fixed** |
+| DS-18 | Low | No | InvoicesView.tsx:935; SecurityPolicyView.tsx:368; TenantsView.tsx:1105 etc | Inline 1fr 1fr grids never collapse | app-form-grid | **Fixed** |
+| DS-19 | Low | No | design-system/components/ConfirmDialog.tsx:40 | Own footer wrapper; phone buttons not stacked | Use fragment | **Fixed** |
+| DS-20 | Low | No | design-system/tokens.css | Some status border / lifecycle dot contrasts under 3:1 | Darken | **Fixed** |
+| DS-21 | Low | No | design-system/components.css | Duplicate rules, ~58 unused classes, wrapper re-exports | Merge | **Left: risky clean-up, no visible change** |
 
 ---
 

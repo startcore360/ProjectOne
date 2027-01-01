@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   Form,
   Button,
@@ -81,13 +81,14 @@ export default function DisciplinaryIncidentManagementPage() {
   const [busy, setBusy] = useState(false);
 
   const noInstitution = !institutionId.trim();
+  const incidentPanel = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     if (!tenantId || !institutionId.trim() || !canView) return;
     setListState("loading");
     setListError("");
     try {
-      setRows(await governanceApi.incidents(tenantId, institutionId));
+      setRows((await governanceApi.incidents(tenantId, institutionId)) ?? []);
       setSelected(null);
       setEvidence([]);
       setActions([]);
@@ -136,6 +137,7 @@ export default function DisciplinaryIncidentManagementPage() {
       setSelected(x);
       setStatus(x.status);
       setActionTaken(x.actionTaken ?? "");
+      requestAnimationFrame(() => incidentPanel.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
       if (canStaffView) {
         const [history, files] = await Promise.all([
           governanceApi.incidentActions(tenantId!, row.incidentId),
@@ -209,7 +211,7 @@ export default function DisciplinaryIncidentManagementPage() {
       const url = URL.createObjectURL(r.data);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "disciplinary-evidence";
+      a.download = `disciplinary-evidence${fileExtension(r.data.type)}`;
       a.click();
       URL.revokeObjectURL(url);
     }, "You cannot download this evidence. Ask your Admin to check your access to disciplinary incidents.");
@@ -306,13 +308,14 @@ export default function DisciplinaryIncidentManagementPage() {
                   <button
                     type="button"
                     onClick={() => void open(row)}
-                    className="block w-full rounded-lg border border-[var(--color-border)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    aria-current={selected?.incidentId === row.incidentId ? "true" : undefined}
+                    className="block w-full rounded-lg border border-[var(--color-border)] aria-[current=true]:border-[var(--color-focus)] aria-[current=true]:bg-[var(--color-bg-subtle)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     <b>{row.studentName}</b>
                     <span className="ml-3 text-xs">
                       {severityLabel(row.severity)} · {incidentStatusLabel(row.status)}
                     </span>
-                    <p className="text-sm text-[var(--color-text-muted)]">
+                    <p className="line-clamp-2 break-words text-sm text-[var(--color-text-muted)]">
                       {formatDay(row.incidentDate)} · {row.description}
                     </p>
                   </button>
@@ -323,12 +326,13 @@ export default function DisciplinaryIncidentManagementPage() {
         </Panel>
       )}
 
+      <div ref={incidentPanel}>
       {selected && (
         <Panel title={`Incident · ${selected.studentName}`}>
           <p className="text-sm text-[var(--color-text-muted)]">
             {formatDay(selected.incidentDate)} · {severityLabel(selected.severity)}
           </p>
-          <p className="mt-2 whitespace-pre-wrap text-sm">{selected.description}</p>
+          <p className="mt-2 whitespace-pre-wrap break-words text-sm">{selected.description}</p>
           <section className="mt-4 border-t border-[var(--color-border)] pt-3">
             <h3 className="font-semibold">Hearing and disciplinary action history</h3>
             <ol className="mt-2 space-y-2">
@@ -338,7 +342,7 @@ export default function DisciplinaryIncidentManagementPage() {
                     <b>{incidentActionLabel(a.actionType)}</b>
                     <time className="text-xs text-[var(--color-text-muted)]">{new Date(a.actionAt).toLocaleString()}</time>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap">{a.actionNotes}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{a.actionNotes}</p>
                   {a.penalty && <p className="mt-1 font-medium">Penalty: {a.penalty}</p>}
                 </li>
               ))}
@@ -425,6 +429,7 @@ export default function DisciplinaryIncidentManagementPage() {
           )}
         </Panel>
       )}
+      </div>
     </div>
   );
 }
@@ -453,4 +458,7 @@ function incidentActionLabel(value: string): string {
     EVIDENCE_UPLOADED: "Evidence added",
   };
   return labels[value] ?? "Incident update";
+}
+function fileExtension(type: string): string {
+  return ({ "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg" } as Record<string, string>)[type] ?? "";
 }

@@ -22,6 +22,9 @@ function effectiveExportStatus(item: TenantExportRequest) {
   return item.status;
 }
 
+/** A long id is hard to read and quote: show its first part, with the whole id on hover. */
+const shortReference = (id: string) => (id.length > 20 ? id.slice(0, 8) : id);
+
 export default function TenantDataProtectionPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { can } = useTenantAccess();
@@ -86,7 +89,7 @@ export default function TenantDataProtectionPage() {
     setNotice("");
     try {
       await tenantDataProtectionService.requestDeletion(tenantId);
-      setNotice("The tenant deletion request was submitted. the Product Owner must confirm and the Data Protection Officer must approve.");
+      setNotice("The tenant deletion request was submitted. The Product Owner must confirm and the Data Protection Officer must approve.");
       await refresh();
     } catch (err) {
       setError(getApiErrorMessage(err));
@@ -161,7 +164,7 @@ export default function TenantDataProtectionPage() {
           </div>
         </div>
         <DataTable
-          headers={["Request", "Status", "Requested", "Download expires", "Download"]}
+          headers={["Reference", "Status", "Requested", "Download expires", "Download"]}
           ariaLabel="Export request history"
           loading={loading}
           loadingRows={3}
@@ -174,7 +177,7 @@ export default function TenantDataProtectionPage() {
             const downloadable = canRequestExport && status === "READY";
             return (
               <tr key={item.exportRequestId}>
-                <td><code>{item.exportRequestId}</code></td>
+                <td><code title={item.exportRequestId}>{shortReference(item.exportRequestId)}</code></td>
                 <td><StatusBadge value={status} status={status} /></td>
                 <td>{formatDate(item.createdAt)}</td>
                 <td>{formatDate(item.downloadExpiresAt)}</td>
@@ -195,7 +198,7 @@ export default function TenantDataProtectionPage() {
           </div>
         </div>
         <DataTable
-          headers={["Request", "Status", "Requested", "Owner confirmed", "Retention ends", "Officer decision"]}
+          headers={["Reference", "Status", "Requested", "Owner confirmed", "Retention ends", "Officer decision"]}
           ariaLabel="Deletion request history"
           loading={loading}
           loadingRows={3}
@@ -205,7 +208,7 @@ export default function TenantDataProtectionPage() {
         >
           {deletions.map((item) => (
             <tr key={item.deletionRequestId}>
-              <td><code>{item.deletionRequestId}</code></td>
+              <td><code title={item.deletionRequestId}>{shortReference(item.deletionRequestId)}</code></td>
               <td><StatusBadge value={item.status} status={item.status} /></td>
               <td>{formatDate(item.createdAt)}</td>
               <td>{formatDate(item.poConfirmedAt)}</td>

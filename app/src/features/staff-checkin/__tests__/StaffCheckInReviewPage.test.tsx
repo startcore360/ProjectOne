@@ -109,7 +109,7 @@ describe("StaffCheckInReviewPage", () => {
 
   it("shows GPS, distance, accuracy and the live-camera score without claiming identity verification", async () => {
     render(<StaffCheckInReviewPage />);
-    expect(await screen.findByText("Live-camera check score (0–1)")).toBeInTheDocument();
+    expect(await screen.findByText("Live photo score (0 to 1)")).toBeInTheDocument();
     expect(screen.getByText("0.41")).toBeInTheDocument();
     expect(screen.getAllByText("35 m").length).toBeGreaterThan(0);
     expect(screen.getByText(/does not confirm who the person is/)).toBeInTheDocument();
@@ -190,6 +190,8 @@ describe("StaffCheckInReviewPage", () => {
     vi.mocked(staffCheckInApi.approve).mockResolvedValue({ ...decided, status: "PRESENT" });
     render(<StaffCheckInReviewPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(staffCheckInApi.approve).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve check-in" }));
     await waitFor(() => expect(staffCheckInApi.approve).toHaveBeenCalledWith("tenant-1", "checkin-1", ""));
     expect(await screen.findByText(/is now marked present/)).toBeInTheDocument();
   });
@@ -212,6 +214,7 @@ describe("StaffCheckInReviewPage", () => {
     );
     render(<StaffCheckInReviewPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Approve check-in" }));
     expect(await screen.findByText(/Only a provisional or check-in-only record can be reviewed/)).toBeInTheDocument();
   });
 

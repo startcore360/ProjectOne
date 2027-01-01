@@ -29,6 +29,9 @@ vi.mock("../lib/deviceCapture", async (importOriginal) => ({
   detectDeviceType: () => "WEB",
 }));
 
+vi.mock("../../../services/axios", () => ({ default: { post: vi.fn() } }));
+
+import api from "../../../services/axios";
 import StaffCheckInPage from "../pages/StaffCheckInPage";
 
 function consent(overrides: Partial<CheckInConsentResponse> = {}): CheckInConsentResponse {
@@ -244,6 +247,23 @@ describe("StaffCheckInPage", () => {
     await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
     expect(await screen.findByText(/Turn on precise location/)).toBeInTheDocument();
+  });
+
+  it("N2: checks out and asks for a correction from the same page", async () => {
+    vi.mocked(api.post).mockResolvedValue({ data: { workedMinutes: 480, status: "PRESENT" } } as never);
+    render(<StaffCheckInPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check out" }));
+    expect(await screen.findByText(/Worked time: 480 minutes/)).toBeInTheDocument();
+    expect(api.post).toHaveBeenCalledWith("/api/tenants/tenant-1/me/attendance-checkouts");
+    const send = screen.getByRole("button", { name: "Send correction" });
+    expect(send).toBeDisabled();
+    fireEvent.change(screen.getByLabelText(/Correct check-in time/), { target: { value: "08:15" } });
+    fireEvent.change(screen.getByLabelText(/Reason for correction/), { target: { value: "The network was down at the gate." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
+      "/api/tenants/tenant-1/me/attendance-corrections",
+      expect.objectContaining({ institutionId: "inst-1", checkOutAt: null, reason: "The network was down at the gate." }),
+    ));
   });
 
   it("shows a permission-denied state when the server refuses the history", async () => {

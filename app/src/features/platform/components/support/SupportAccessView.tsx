@@ -10,10 +10,15 @@ import { usePlatformAccess } from "../../platformAccess";
 import { SUPPORT_SESSION_OPENED_TENANT_ORIGIN_KEY } from "../../../../services/axios";
 import { supportSessionUrl, tenantOriginOnCurrentDomain } from "./supportSessionAddress";
 import { readErrorMessage } from "../common/types";
+import { useConfirm } from "../../../../hooks/useConfirm";
+import { formatDateTime } from "../../../../utils/dateUtils";
+import { useTenantNames } from "../common/useTenantNames";
 
 export function SupportAccessView() {
   const { can } = usePlatformAccess();
   const canUseSupportSession = can("SUPPORT_ACCESS_USE");
+  const tenantName = useTenantNames();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [grants, setGrants] = useState<SupportAccessGrantItem[]>([]);
   const [tickets, setTickets] = useState<Record<string, SupportTicketItem>>({});
@@ -62,6 +67,11 @@ export function SupportAccessView() {
   const [endingGrantId, setEndingGrantId] = useState<string | null>(null);
 
   const handleEndGrant = async (grantId: string) => {
+    if (!(await confirm({
+      title: "End support access?",
+      message: "You will not be able to open this institution for this ticket until it grants access again.",
+      confirmLabel: "End access",
+    }))) return;
     setEndingGrantId(grantId);
     setError("");
     try {
@@ -101,7 +111,8 @@ export function SupportAccessView() {
         description="Support access is linked to a ticket and is view only. It can be withdrawn at any time and ends automatically after 24 hours."
       />
 
-      {message && <Notice tone="success">{message}</Notice>}
+      {confirmDialog}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
       {error && (
         <ErrorState
           message={error}
@@ -125,7 +136,7 @@ export function SupportAccessView() {
       <Panel title="Active Support Grants" description="Tenant-authorized diagnostic access windows">
         {!error && (
           <DataTable
-            headers={["Ticket #", "Tenant ID", "Granted At", "Access Ends", "Status", "Actions"]}
+            headers={["Ticket #", "Institution", "Granted At", "Access Ends", "Status", "Actions"]}
             loading={loading && grants.length === 0}
             loadingLabel="Loading active grants"
             empty={!loading && grants.length === 0}
@@ -140,9 +151,9 @@ export function SupportAccessView() {
                     <strong>{ticket?.ticketNumber ?? g.ticketId.substring(0, 8)}</strong>
                     {ticket && <small className="app-cell-sub">{ticket.subject}</small>}
                   </td>
-                  <td>{g.tenantId}</td>
-                  <td>{new Date(g.grantedAt).toLocaleString()}</td>
-                  <td>{new Date(g.expiresAt).toLocaleString()}</td>
+                  <td>{tenantName(g.tenantId)}</td>
+                  <td>{formatDateTime(g.grantedAt)}</td>
+                  <td>{formatDateTime(g.expiresAt)}</td>
                   <td>
                     <StatusBadge value={isExpired ? "EXPIRED" : "ACTIVE"} />
                   </td>

@@ -405,6 +405,8 @@ export default function AppRoutes() {
               { id: "delegations", label: "Delegations", anyOf: TENANT_ROUTE_ACTIONS.delegations, element: <DelegationsApprovalsPage /> },
               { id: "leave", label: "Approved leave", anyOf: TENANT_ROUTE_ACTIONS.approvedLeave, element: <ApprovedLeavePage /> },
             ]} /></ActionGate>} />
+            {/* The server lets every signed-in tenant user list and cancel their own requests, so this has no action gate. */}
+            <Route path="/my-requests" element={<TenantUserRoute><ApprovalInboxPage /></TenantUserRoute>} />
             <Route path="/calendar" element={<SectionHub ariaLabel="Calendar sections" tabs={[
               { id: "events", label: "Calendar and events", element: <CalendarEventsPage /> },
               { id: "weekly-off", label: "Weekly off", anyOf: TENANT_ROUTE_ACTIONS.weeklyOff, element: <WeeklyOffRulesPage /> },

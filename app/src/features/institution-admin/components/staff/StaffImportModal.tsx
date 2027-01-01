@@ -248,7 +248,7 @@ export function StaffImportModal({
               maxBytes={5 * 1024 * 1024}
               onFile={readFile}
             />
-            {upload && <p className="app-muted">Ready to check: {upload.name}</p>}
+            {upload && <p className="app-hint">Ready to check: {upload.name}</p>}
             <details className="app-more-fields">
               <summary>No file? Paste the rows instead</summary>
               <TextAreaField

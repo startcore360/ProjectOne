@@ -44,7 +44,7 @@ export function CreateUserCheckModal({ tenantId, isOpen, onClose }: CreateUserCh
       onSubmit={runCheck}
       error={deniedMessage}
     >
-      <ScopeFields tenantId={tenantId} scope={scope} onChange={setScope} idPrefix="create-check" />
+      <ScopeFields tenantId={tenantId} scope={scope} onChange={setScope} idPrefix="create-check" label="Check for" />
       {allowedMessage && <Notice tone="success" inline>{allowedMessage}</Notice>}
       <p className="app-note">No account is created by this dialog, whatever the result.</p>
     </FormModal>

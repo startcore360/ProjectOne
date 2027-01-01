@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "../../components/ui/Icon";
 import { useFloatingPlacement } from "./useFloatingPlacement";
+import { announceEdit } from "./useUnsavedGuard";
 
 export type MultiSelectOption = { value: string; label: string };
 
@@ -80,6 +81,11 @@ export default function MultiSelectField({
   const hintText = limitError || hint || fullNote;
   const hintId = hintText ? `${id}-hint` : undefined;
 
+  const change = (next: string[]) => {
+    announceEdit(box.current);
+    onChange(next);
+  };
+
   // Adds values, but never past `max`: refused additions show the red limit message instead.
   // Returns true while there is still room for more.
   const add = (values: string[]): boolean => {
@@ -87,10 +93,10 @@ export default function MultiSelectField({
     if (max !== undefined && next.length > max) {
       setOverLimit(true);
       setOpen(false);
-      if (selected.length < max) onChange(next.slice(0, max));
+      if (selected.length < max) change(next.slice(0, max));
       return false;
     }
-    onChange(next);
+    change(next);
     if (max !== undefined && next.length >= max) {
       setOpen(false);
       return false;
@@ -99,7 +105,7 @@ export default function MultiSelectField({
   };
   const remove = (next: string[]) => {
     setOverLimit(false);
-    onChange(next);
+    change(next);
   };
   // Opening a full field does not show the list; it explains the limit.
   const openList = () => {
@@ -168,6 +174,7 @@ export default function MultiSelectField({
       </label>
       <div
         className="eds-multiselect"
+        data-edit-value={selected.join(",")}
         ref={box}
         onFocus={() => setInUse(true)}
         onBlur={(event) => {
@@ -251,6 +258,11 @@ export default function MultiSelectField({
                 event.preventDefault();
                 moveActive(key === "Home" ? "first" : "last");
               } else if (key === "Escape") {
+                // With the list open, Escape closes the list only, not the dialog around it.
+                if (open) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }
                 setOpen(false);
               } else if (key === "Tab") {
                 setOpen(false);

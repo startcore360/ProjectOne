@@ -6,6 +6,8 @@ import { DashboardShell, KpiRow, NoticesPanel, WorkList, type DashCard } from ".
 
 const notices = vi.hoisted(() => vi.fn());
 vi.mock("../../../campus-operations/api/campusOperationsApi", () => ({ campusOperationsApi: { notices } }));
+const ownNotices = vi.hoisted(() => vi.fn());
+vi.mock("../../../self-service/api/selfServiceApi", () => ({ selfServiceApi: { getNotices: ownNotices } }));
 const show = (ui: React.ReactNode) => render(<MemoryRouter>{ui}</MemoryRouter>);
 const card = (n: number, extra: Partial<DashCard> = {}): DashCard => ({ key: `c${n}`, label: `Card ${n}`, value: n, icon: "chart", ...extra });
 
@@ -46,6 +48,17 @@ describe("dashboard kit", () => {
     notices.mockImplementation(async () => { throw new Error("down"); });
     show(<NoticesPanel tenantId="t" institutionId="i" />);
     expect(await screen.findByText("Notices could not be loaded. Try again.")).toBeInTheDocument();
+  });
+
+  it("TCH-05: a parent refused the board list still sees their own notices", async () => {
+    notices.mockImplementation(async () => { throw { response: { status: 403 } }; });
+    ownNotices.mockResolvedValue([
+      { noticeId: "1", title: "Sports day", institutionId: "i", publishedAt: "2026-12-20T08:00:00Z" },
+      { noticeId: "2", title: "Other school", institutionId: "other", publishedAt: "2026-12-20T08:00:00Z" },
+    ]);
+    show(<NoticesPanel tenantId="t" institutionId="i" />);
+    expect(await screen.findByText("Sports day")).toBeInTheDocument();
+    expect(screen.queryByText("Other school")).not.toBeInTheDocument();
   });
 
   it("uses the same shell for students, with the student look added", () => {

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { DataTable, MetricCard, PageHeader, Panel, TextField } from "../../../design-system/components";
+import { DataTable, MetricCard, PageHeader, Panel, StatusBadge, TextField } from "../../../design-system/components";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
+import { formatDay, getLocalDateString } from "../../../utils/dateUtils";
 import { errorState, useInstitutionType } from "./staffAttendanceShared";
 import "./StaffAttendancePages.css";
 
@@ -17,7 +18,7 @@ export function StaffAttendanceRegisterPage() {
   const tenantId = useAppSelector((s) => s.auth.user?.tenantId) ?? tenantFromRoute;
   const isCollege = useInstitutionType(tenantId, institutionId) === "COLLEGE";
   const staffLabel = isCollege ? "Faculty" : "Staff";
-  const [date, setDate] = useState(new Date().toISOString().slice(0,10));
+  const [date, setDate] = useState(getLocalDateString());
   const [data, setData] = useState<RegisterPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
@@ -30,7 +31,7 @@ export function StaffAttendanceRegisterPage() {
   useEffect(() => { void load(); }, [load]);
   return (
     <div className="page-container staff-attendance-page">
-      <PageHeader title={`Today's ${staffLabel.toLowerCase()} register`} description={`Daily attendance register for ${staffLabel.toLowerCase()} at this institution.`} />
+      <PageHeader title={date === getLocalDateString() ? `Today's ${staffLabel.toLowerCase()} register` : `${staffLabel} register for ${formatDay(date)}`} description={`Daily attendance register for ${staffLabel.toLowerCase()} at this institution.`} />
       <TextField id="attendance-date" label={isCollege ? "College day" : "School day"} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
       {Boolean(error) && errorState(error, () => void load())}
       {loading ? <DataTable headers={[staffLabel, isCollege ? "Department" : "Class", "Status", "Check in", "Check out", "Worked minutes"]} loading loadingLabel="Loading attendance register" pagination={false} /> : data ? <>
@@ -49,7 +50,7 @@ export function StaffAttendanceRegisterPage() {
           >
             {data.rows.map((row) => (
               <tr key={`${row.staffName}-${row.departmentOrClass}`}>
-                <td>{row.staffName}</td><td>{row.departmentOrClass || "—"}</td><td>{row.status.replaceAll("_", " ")}</td>
+                <td>{row.staffName}</td><td>{row.departmentOrClass || "—"}</td><td><StatusBadge value={row.status} /></td>
                 <td>{row.checkInAt ? new Date(row.checkInAt).toLocaleTimeString() : "—"}</td>
                 <td>{row.checkOutAt ? new Date(row.checkOutAt).toLocaleTimeString() : "—"}</td><td>{row.workedMinutes}</td>
               </tr>

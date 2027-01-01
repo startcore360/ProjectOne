@@ -9,6 +9,7 @@ import {
   Button,
   DataTable,
   EmptyState,
+  ErrorState,
   Notice,
   PageHeader,
   Panel,
@@ -125,6 +126,8 @@ export default function ExamSchedulePage() {
   const [lookupsLoading, setLookupsLoading] = useState(false);
   const [cyclesLoading, setCyclesLoading] = useState(false);
   const [papersLoading, setPapersLoading] = useState(false);
+  const [papersError, setPapersError] = useState("");
+  const [sessionsFailed, setSessionsFailed] = useState(false);
   const [editingCycle, setEditingCycle] = useState<ExamCycleRow | null>(null);
   const [editingPaper, setEditingPaper] = useState<ExamPaperRow | null>(null);
   const [invigilatorPaperId, setInvigilatorPaperId] = useState("");
@@ -177,6 +180,7 @@ export default function ExamSchedulePage() {
       ]) => {
         if (!active) return;
         setSessions(sessionRows.status === "fulfilled" ? sessionRows.value : []);
+        setSessionsFailed(sessionRows.status === "rejected");
         setOfferings(offeringRows.status === "fulfilled" ? offeringRows.value : []);
         setSubjects(subjectRows.status === "fulfilled" ? subjectRows.value : []);
         setSchoolClasses(classRows.status === "fulfilled" ? classRows.value : []);
@@ -342,6 +346,13 @@ export default function ExamSchedulePage() {
 
   async function sendForApproval(id: string) {
     if (!tenantId) return;
+    const ok = await confirm({
+      title: "Send this exam timetable for approval?",
+      message: "It is locked while it waits. To change it after that, cancel the request or ask the approver to send it back.",
+      confirmLabel: "Send for approval",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
     setBusy(true);
     setFeedback(null);
     try {
@@ -396,13 +407,14 @@ export default function ExamSchedulePage() {
   async function loadSchedules(forCycleId = cycleId) {
     if (!tenantId || !forCycleId) return;
     setPapersLoading(true);
+    setPapersError("");
     try {
       const response = await api.get<ExamPaperRow[]>(
         `/api/tenants/${tenantId}/academic/exams/cycles/${forCycleId}/schedules`,
       );
       setSchedules(response.data);
     } catch (error) {
-      setFeedback({ tone: "danger", message: getApiErrorMessage(error) });
+      setPapersError(getApiErrorMessage(error));
     } finally {
       setPapersLoading(false);
     }
@@ -553,6 +565,113 @@ export default function ExamSchedulePage() {
         />
       )}
 
+      {(cycles.length > 0 || (cyclesLoading && Boolean(institutionId))) && (
+        <Panel
+          title={canPrepare ? "Your exam cycles" : "Exam cycles"}
+          description={
+            canPrepare
+              ? "Open a cycle to add papers or see its timetable. A cycle can be changed or deleted while it is a draft."
+              : "Open a cycle to see its timetable."
+          }
+        >
+          <DataTable
+            headers={["Cycle", "Type", "Dates", "Papers", "Status", "Actions"]}
+            loading={cyclesLoading && cycles.length === 0}
+            loadingLabel="Loading exam cycles"
+            ariaLabel={canPrepare ? "Your exam cycles" : "Exam cycles"}
+          >
+            {cycles.map((item) => (
+              <tr key={item.exam_cycle_id}>
+                <td>
+                  <strong>{item.cycle_name}</strong>
+                </td>
+                <td>
+                  {isUniversityExam(item)
+                    ? "University"
+                    : (cycleTypes.find((type) => type.value === item.cycle_type)?.label ??
+                      item.cycle_type)}
+                </td>
+                <td>
+                  {formatExamDate(item.start_date)} to {formatExamDate(item.end_date)}
+                </td>
+                <td>{item.paper_count ?? "—"}</td>
+                <td>
+                  <StatusBadge status={item.status} />
+                  {item.status === "DRAFT" && item.sent_back_at && (
+                    <p className="app-hint">
+                      Sent back{item.sent_back_by ? ` by ${item.sent_back_by}` : ""} on{" "}
+                      {formatDay(item.sent_back_at)}
+                      {item.sent_back_reason ? `: ${item.sent_back_reason}` : "."}
+                    </p>
+                  )}
+                </td>
+                <td>
+                  <div className="app-inline-actions">
+                    <Button
+                      size="sm"
+                      variant={item.exam_cycle_id === cycleId ? "primary" : "secondary"}
+                      onClick={() => void openCycle(item.exam_cycle_id)}
+                    >
+                      {item.exam_cycle_id === cycleId ? "Showing below" : "Open cycle"}
+                    </Button>
+                    {canPrepare && item.approval_required && item.status === "DRAFT" && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void sendForApproval(item.exam_cycle_id)}
+                      >
+                        Send for approval
+                      </Button>
+                    )}
+                    {canPrepare &&
+                      !item.approval_required &&
+                      !isUniversityExam(item) &&
+                      item.status === "DRAFT" &&
+                      (canPublish ? (
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          aria-label={`Publish ${item.cycle_name}`}
+                          disabled={busy}
+                          onClick={() => void publishCycle(item)}
+                        >
+                          Publish
+                        </Button>
+                      ) : (
+                        <span className="app-approval-muted">{publisherName} publishes it</span>
+                      ))}
+                    {item.status === "DRAFT" && canChange(item) && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="tertiary"
+                          aria-label={`Edit ${item.cycle_name}`}
+                          onClick={() => setEditingCycle(item)}
+                        >
+                          Edit
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          aria-label={`Delete ${item.cycle_name}`}
+                          onClick={() => void deleteCycle(item)}
+                        >
+                          Delete
+                        </Button>
+                      </>
+                    )}
+                    {item.status === "PENDING_APPROVAL" && (
+                      <span className="app-approval-muted">Waiting for approval</span>
+                    )}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </DataTable>
+        </Panel>
+      )}
+
       {canPrepare && (
         <Panel title="1. Exam cycle" description="The period in which a set of exams is held.">
           <Form onSubmit={createCycle} className="app-form">
@@ -589,7 +708,9 @@ export default function ExamSchedulePage() {
                 hint={
                   lookupsLoading
                     ? undefined
-                    : institutionId && sessions.length === 0
+                    : institutionId && sessionsFailed
+                      ? "The academic sessions could not be loaded for your account. Ask your admin."
+                      : institutionId && sessions.length === 0
                       ? "No academic sessions yet. Create one under Academic structure."
                       : chosenSession
                         ? `Runs from ${formatDay(chosenSession.startDate)} to ${formatDay(chosenSession.endDate)}.`
@@ -689,113 +810,6 @@ export default function ExamSchedulePage() {
               </Button>
             </div>
           </Form>
-        </Panel>
-      )}
-
-      {(cycles.length > 0 || (cyclesLoading && Boolean(institutionId))) && (
-        <Panel
-          title={canPrepare ? "Your exam cycles" : "Exam cycles"}
-          description={
-            canPrepare
-              ? "Open a cycle to add papers or see its timetable. A cycle can be changed or deleted while it is a draft."
-              : "Open a cycle to see its timetable."
-          }
-        >
-          <DataTable
-            headers={["Cycle", "Type", "Dates", "Papers", "Status", "Actions"]}
-            loading={cyclesLoading && cycles.length === 0}
-            loadingLabel="Loading exam cycles"
-            ariaLabel={canPrepare ? "Your exam cycles" : "Exam cycles"}
-          >
-            {cycles.map((item) => (
-              <tr key={item.exam_cycle_id}>
-                <td>
-                  <strong>{item.cycle_name}</strong>
-                </td>
-                <td>
-                  {isUniversityExam(item)
-                    ? "University"
-                    : (cycleTypes.find((type) => type.value === item.cycle_type)?.label ??
-                      item.cycle_type)}
-                </td>
-                <td>
-                  {formatExamDate(item.start_date)} to {formatExamDate(item.end_date)}
-                </td>
-                <td>{item.paper_count ?? "—"}</td>
-                <td>
-                  <StatusBadge status={item.status} />
-                  {item.status === "DRAFT" && item.sent_back_at && (
-                    <p className="app-hint">
-                      Sent back{item.sent_back_by ? ` by ${item.sent_back_by}` : ""} on{" "}
-                      {formatDay(item.sent_back_at)}
-                      {item.sent_back_reason ? `: ${item.sent_back_reason}` : "."}
-                    </p>
-                  )}
-                </td>
-                <td>
-                  <div className="app-inline-actions">
-                    <Button
-                      size="sm"
-                      variant={item.exam_cycle_id === cycleId ? "primary" : "secondary"}
-                      onClick={() => void openCycle(item.exam_cycle_id)}
-                    >
-                      {item.exam_cycle_id === cycleId ? "Open" : "Open cycle"}
-                    </Button>
-                    {canPrepare && item.approval_required && item.status === "DRAFT" && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => void sendForApproval(item.exam_cycle_id)}
-                      >
-                        Send for approval
-                      </Button>
-                    )}
-                    {canPrepare &&
-                      !item.approval_required &&
-                      !isUniversityExam(item) &&
-                      item.status === "DRAFT" &&
-                      (canPublish ? (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          aria-label={`Publish ${item.cycle_name}`}
-                          disabled={busy}
-                          onClick={() => void publishCycle(item)}
-                        >
-                          Publish
-                        </Button>
-                      ) : (
-                        <span className="app-approval-muted">{publisherName} publishes it</span>
-                      ))}
-                    {item.status === "DRAFT" && canChange(item) && (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="tertiary"
-                          aria-label={`Edit ${item.cycle_name}`}
-                          onClick={() => setEditingCycle(item)}
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="tertiary"
-                          aria-label={`Delete ${item.cycle_name}`}
-                          onClick={() => void deleteCycle(item)}
-                        >
-                          Delete
-                        </Button>
-                      </>
-                    )}
-                    {item.status === "PENDING_APPROVAL" && (
-                      <span className="app-approval-muted">Waiting for approval</span>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </DataTable>
         </Panel>
       )}
 
@@ -992,7 +1006,17 @@ export default function ExamSchedulePage() {
             : "Papers scheduled in this cycle."
         }
       >
-        {papersLoading && schedules.length === 0 ? (
+        {papersError && schedules.length === 0 && !papersLoading ? (
+          <ErrorState
+            title="The exam timetable could not be loaded"
+            message={papersError}
+            action={
+              <Button variant="secondary" onClick={() => void loadSchedules()}>
+                Try again
+              </Button>
+            }
+          />
+        ) : papersLoading && schedules.length === 0 ? (
           <DataTable headers={paperHeaders} loading loadingLabel="Loading the exam timetable" />
         ) : schedules.length === 0 ? (
           <EmptyState
@@ -1073,7 +1097,7 @@ export default function ExamSchedulePage() {
                             </Button>
                             <Button
                               size="sm"
-                              variant="tertiary"
+                              variant="danger"
                               aria-label={`Delete the ${label} paper`}
                               onClick={() => void deletePaper(item)}
                             >

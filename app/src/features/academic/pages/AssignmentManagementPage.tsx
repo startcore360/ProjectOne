@@ -16,6 +16,7 @@ import {
   Panel,
   SelectField,
   StatusBadge,
+  TextAreaField,
   TextField,
 } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
@@ -45,7 +46,10 @@ export default function AssignmentManagementPage() {
   const toast = useFeedback();
   const { confirm, dialog } = useConfirm();
   const { institutions } = useInstitutions(tenantId);
-  const { can } = useTenantAccess();
+  const { can, permissions } = useTenantAccess();
+  // Known to be refused: no form and no publish buttons. While rights are still loading the server decides.
+  const viewOnly = Boolean(permissions) && !can("ASSIGNMENT_CREATE");
+  const [description, setDescription] = useState("");
   const [marking, setMarking] = useState<Assignment | null>(null);
   const [rows, setRows] = useState<Assignment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,7 +76,7 @@ export default function AssignmentManagementPage() {
   const [loadedChoices, setChoices] = useState<Choices | null>(null);
   const choices = loadedChoices?.institutionId === institutionId ? loadedChoices : null;
   useEffect(() => {
-    if (!tenantId || !institutionId) return undefined;
+    if (!tenantId || !institutionId || viewOnly) return undefined;
     let active = true;
     api
       .get<Choices>(`/api/tenants/${tenantId}/academic/assignments/choices`, { params: { institutionId } })
@@ -85,7 +89,7 @@ export default function AssignmentManagementPage() {
     return () => {
       active = false;
     };
-  }, [tenantId, institutionId]);
+  }, [tenantId, institutionId, viewOnly]);
   const lookupsLoading = listsLoading || (Boolean(institutionId) && !choices);
   const taught = choices?.ownOnly ? choices.items : null;
   const sectionOptions = taught
@@ -165,6 +169,7 @@ export default function AssignmentManagementPage() {
         sectionId,
         courseOfferingId,
         title,
+        ...(description.trim() ? { description: description.trim() } : {}),
         maxMarks: Number(maxMarks),
         dueAt: new Date(dueAt).toISOString(),
         allowLateSubmission: allowLate,
@@ -172,6 +177,7 @@ export default function AssignmentManagementPage() {
         rubricJson: JSON.stringify([{ criterion: "Overall", weight: 100 }]),
       });
       setTitle("");
+      setDescription("");
       toast.success("Assignment saved as a draft. Publish it when you are ready.");
       await load();
     } catch (error) {
@@ -217,146 +223,25 @@ export default function AssignmentManagementPage() {
     <div className="app-page">
       <PageHeader
         title="Assignments & homework"
-        description="Create assignments and homework for your classes, keep track of due dates, and review what students have submitted."
+        description={
+          viewOnly
+            ? "See the assignments and homework set for classes. Teachers create them."
+            : "Create assignments and homework for your classes, keep track of due dates, and review what students have submitted."
+        }
+      />
+      <InstitutionPicker
+        id="assignment-institution"
+        institutions={institutions}
+        value={institutionId}
+        onChange={(next) => {
+          setInstitutionId(next);
+          setSectionId("");
+          setCourseOfferingId("");
+        }}
       />
       <Panel
-        title="New assignment"
-        description="Save it as a draft first. Students see it only after you publish it."
-      >
-        <Form onSubmit={create} className="app-form" noValidate>
-          {formError && (
-            <Notice tone="danger" onDismiss={() => setFormError("")}>
-              {formError}
-            </Notice>
-          )}
-          {noSubjectTaught && (
-            <Notice tone="info">
-              You do not teach a subject yet, so there is nothing to set work for. Ask your Admin to give you a subject
-              for your class.
-            </Notice>
-          )}
-          {choices?.failed && (
-            <Notice tone="danger">Your subjects could not be loaded. Refresh the page and try again.</Notice>
-          )}
-          <div className="app-form-grid">
-            <InstitutionPicker
-              id="assignment-institution"
-              institutions={institutions}
-              value={institutionId}
-              onChange={(next) => {
-                setInstitutionId(next);
-                setSectionId("");
-                setCourseOfferingId("");
-              }}
-            />
-            <SelectField
-              id="assignment-section"
-              label="Section"
-              required
-              value={sectionId}
-              disabled={!institutionId || lookupsLoading}
-              onChange={(e) => {
-                setSectionId(e.target.value);
-                setCourseOfferingId("");
-              }}
-              hint={
-                institutionId && !lookupsLoading && !taught && sectionOptions.length === 0
-                  ? "No sections yet. Create one under Academic structure."
-                  : undefined
-              }
-            >
-              <option value="">{lookupsLoading ? "Loading sections…" : "Choose a section"}</option>
-              {sectionOptions.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </SelectField>
-            <SelectField
-              id="assignment-subject"
-              label="Subject"
-              required
-              value={courseOfferingId}
-              disabled={!institutionId || lookupsLoading}
-              onChange={(e) => setCourseOfferingId(e.target.value)}
-              hint={
-                institutionId && !lookupsLoading && !taught && visibleOfferings.length === 0
-                  ? "No subjects are taught yet. Add one under Academic structure."
-                  : undefined
-              }
-            >
-              <option value="">{lookupsLoading ? "Loading subjects…" : "Choose a subject"}</option>
-              {visibleOfferings.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </SelectField>
-            <TextField
-              id="assignment-title"
-              label="Assignment title"
-              required
-              maxLength={200}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <TextField
-              id="assignment-max"
-              label="Maximum marks"
-              type="number"
-              min="0.01"
-              step="0.01"
-              required
-              value={maxMarks}
-              error={maxMarksInvalid ? "Enter a number above 0." : undefined}
-              onChange={(e) => setMaxMarks(e.target.value)}
-            />
-            <TextField
-              id="assignment-due"
-              label="Due date and time"
-              type="datetime-local"
-              required
-              value={dueAt}
-              error={dueInPast ? "This time has already passed. Choose a later date and time." : undefined}
-              onChange={(e) => setDueAt(e.target.value)}
-            />
-            <CheckboxField
-              id="assignment-late"
-              label="Allow late submissions"
-              checked={allowLate}
-              onChange={(e) => setAllowLate(e.target.checked)}
-            />
-            <TextField
-              id="assignment-penalty"
-              label="Late penalty (% of maximum marks per day)"
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              value={penalty}
-              error={penaltyInvalid ? "Enter a number from 0 to 100." : undefined}
-              onChange={(e) => setPenalty(e.target.value)}
-            />
-          </div>
-          <div className="app-inline-actions timetable-form-actions">
-            {disabledReason && (
-              <span className="app-hint" role="status">
-                {disabledReason}
-              </span>
-            )}
-            <Button
-              type="submit"
-              busy={busy}
-              disabled={busy || Boolean(disabledReason) || !title.trim() || !dueAt}
-            >
-              Save assignment draft
-            </Button>
-          </div>
-        </Form>
-      </Panel>
-      <Panel
-        title="Your assignments"
-        description="Publish a draft to open it to students, or close it to stop new submissions."
+        title={viewOnly ? "Assignments" : "Your assignments"}
+        description={viewOnly ? undefined : "Publish a draft to open it to students, or close it to stop new submissions."}
       >
         {loadError ? (
           <ErrorState
@@ -374,7 +259,7 @@ export default function AssignmentManagementPage() {
             loading={loading}
             loadingLabel="Loading assignments"
             empty={rows.length === 0}
-            emptyMessage="No assignments yet. Save a draft above to start."
+            emptyMessage={viewOnly ? "No assignments yet." : "No assignments yet. Use New assignment below to start."}
           >
             {rows.map((row) => (
               <tr key={row.assignment_id}>
@@ -389,7 +274,7 @@ export default function AssignmentManagementPage() {
                 </td>
                 <td>
                   <div className="app-inline-actions">
-                    {row.status === "DRAFT" && (
+                    {!viewOnly && row.status === "DRAFT" && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -400,7 +285,7 @@ export default function AssignmentManagementPage() {
                         Publish
                       </Button>
                     )}
-                    {row.status === "PUBLISHED" && (
+                    {!viewOnly && row.status === "PUBLISHED" && (
                       <Button
                         size="sm"
                         variant="secondary"
@@ -423,6 +308,140 @@ export default function AssignmentManagementPage() {
           </DataTable>
         )}
       </Panel>
+      {!viewOnly && (
+        <Panel
+          title="New assignment"
+          description="Save it as a draft first. Students see it only after you publish it."
+        >
+          <Form onSubmit={create} className="app-form" noValidate>
+            {formError && (
+              <Notice tone="danger" onDismiss={() => setFormError("")}>
+                {formError}
+              </Notice>
+            )}
+            {noSubjectTaught && (
+              <Notice tone="info">
+                You do not teach a subject yet, so there is nothing to set work for. Ask your Admin to give you a subject
+                for your class.
+              </Notice>
+            )}
+            {choices?.failed && (
+              <Notice tone="danger">Your subjects could not be loaded. Refresh the page and try again.</Notice>
+            )}
+            <div className="app-form-grid">
+                <SelectField
+                id="assignment-section"
+                label="Section"
+                required
+                value={sectionId}
+                disabled={!institutionId || lookupsLoading}
+                onChange={(e) => {
+                  setSectionId(e.target.value);
+                  setCourseOfferingId("");
+                }}
+                hint={
+                  institutionId && !lookupsLoading && !taught && sectionOptions.length === 0
+                    ? "No sections yet. Create one under Academic structure."
+                    : undefined
+                }
+              >
+                <option value="">{lookupsLoading ? "Loading sections…" : "Choose a section"}</option>
+                {sectionOptions.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </SelectField>
+              <SelectField
+                id="assignment-subject"
+                label="Subject"
+                required
+                value={courseOfferingId}
+                disabled={!institutionId || lookupsLoading}
+                onChange={(e) => setCourseOfferingId(e.target.value)}
+                hint={
+                  institutionId && !lookupsLoading && !taught && visibleOfferings.length === 0
+                    ? "No subjects are taught yet. Add one under Academic structure."
+                    : undefined
+                }
+              >
+                <option value="">{lookupsLoading ? "Loading subjects…" : "Choose a subject"}</option>
+                {visibleOfferings.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.label}
+                  </option>
+                ))}
+              </SelectField>
+              <TextField
+                id="assignment-title"
+                label="Assignment title"
+                required
+                maxLength={200}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+              <TextAreaField
+                id="assignment-description"
+                label="Instructions (optional)"
+                maxLength={2000}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+              />
+              <TextField
+                id="assignment-max"
+                label="Maximum marks"
+                type="number"
+                min="0.01"
+                step="0.01"
+                required
+                value={maxMarks}
+                error={maxMarksInvalid ? "Enter a number above 0." : undefined}
+                onChange={(e) => setMaxMarks(e.target.value)}
+              />
+              <TextField
+                id="assignment-due"
+                label="Due date and time"
+                type="datetime-local"
+                required
+                value={dueAt}
+                error={dueInPast ? "This time has already passed. Choose a later date and time." : undefined}
+                onChange={(e) => setDueAt(e.target.value)}
+              />
+              <CheckboxField
+                id="assignment-late"
+                label="Allow late submissions"
+                checked={allowLate}
+                onChange={(e) => setAllowLate(e.target.checked)}
+              />
+              <TextField
+                id="assignment-penalty"
+                label="Late penalty (% of maximum marks per day)"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={penalty}
+                error={penaltyInvalid ? "Enter a number from 0 to 100." : undefined}
+                onChange={(e) => setPenalty(e.target.value)}
+              />
+            </div>
+            <div className="app-inline-actions timetable-form-actions">
+              {disabledReason && (
+                <span className="app-hint" role="status">
+                  {disabledReason}
+                </span>
+              )}
+              <Button
+                type="submit"
+                busy={busy}
+                disabled={busy || Boolean(disabledReason) || !title.trim() || !dueAt}
+              >
+                Save assignment draft
+              </Button>
+            </div>
+          </Form>
+        </Panel>
+      )}
       {marking && tenantId && (
         <HomeworkMarkingModal
           tenantId={tenantId}

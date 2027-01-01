@@ -3,7 +3,10 @@ import { createPortal } from "react-dom";
 import { Icon } from "../../components/ui/Icon";
 import { cn } from "../../lib/utils";
 import Kicker from "./Kicker";
+import { DialogContext } from "./dialogContext";
+import { DiscardPrompt } from "./Modal";
 import { useDialogFocus } from "./useDialogFocus";
+import { useUnsavedGuard } from "./useUnsavedGuard";
 
 export type DrawerSide = "right" | "left";
 export type DrawerSize = "sm" | "md" | "lg";
@@ -20,6 +23,10 @@ export interface DrawerProps {
   side?: DrawerSide;
   size?: DrawerSize;
   closeOnBackdrop?: boolean;
+  /** While true (saving), the X button, Escape and a click outside do nothing. */
+  busy?: boolean;
+  /** Same as on Modal: closing with typed text asks first; pass a value only to decide it yourself. */
+  unsavedChanges?: boolean;
   className?: string;
 }
 
@@ -43,6 +50,8 @@ export function Drawer({
   side = "right",
   size = "md",
   closeOnBackdrop = true,
+  busy = false,
+  unsavedChanges,
   className,
 }: DrawerProps) {
   const panelRef = useRef<HTMLElement>(null);
@@ -50,7 +59,12 @@ export function Drawer({
   const titleId = `drawer-title-${reactId}`;
   const descriptionId = `drawer-description-${reactId}`;
 
-  useDialogFocus(panelRef, isOpen, onClose);
+  const guard = useUnsavedGuard(panelRef, isOpen, onClose, unsavedChanges);
+  const requestClose = () => {
+    if (!busy) guard.requestClose();
+  };
+
+  useDialogFocus(panelRef, isOpen, requestClose);
 
   if (!isOpen) return null;
 
@@ -59,7 +73,7 @@ export function Drawer({
       className="eds-drawer-backdrop"
       role="presentation"
       onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
+        if (closeOnBackdrop && e.target === e.currentTarget) requestClose();
       }}
     >
       <section
@@ -84,17 +98,24 @@ export function Drawer({
               </p>
             ) : null}
           </div>
-          <button type="button" className="app-icon-button app-modal__close" onClick={onClose} aria-label="Close">
+          <button type="button" className="app-icon-button app-modal__close" onClick={requestClose} disabled={busy} aria-label="Close">
             <Icon name="x" size={16} />
           </button>
         </header>
-        <div className="eds-drawer__body">{children}</div>
-        {footer ? <footer className="eds-drawer__footer">{footer}</footer> : null}
+        <DialogContext.Provider value={true}>
+          <div className="eds-drawer__body">{children}</div>
+          {footer ? <footer className="eds-drawer__footer">{footer}</footer> : null}
+        </DialogContext.Provider>
       </section>
     </div>
   );
 
-  return typeof document !== "undefined" ? createPortal(drawer, document.body) : drawer;
+  return (
+    <>
+      {typeof document !== "undefined" ? createPortal(drawer, document.body) : drawer}
+      {guard.asking && <DiscardPrompt isOpen onKeep={guard.keepEditing} onDiscard={guard.discard} />}
+    </>
+  );
 }
 
 export default Drawer;

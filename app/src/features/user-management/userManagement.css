@@ -115,3 +115,4 @@
   justify-content: space-between;
   gap: var(--space-3);
 }
+.um-cell-email { max-width: 18rem; min-width: 10rem; overflow-wrap: anywhere; }

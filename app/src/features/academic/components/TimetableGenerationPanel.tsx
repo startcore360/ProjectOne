@@ -14,6 +14,7 @@ import {
   SelectField,
   SkeletonCard,
   TextField,
+  useConfirm,
 } from "../../../design-system/components";
 import type { SectionItem } from "../../institution-admin/api/institutionService";
 import { WeeklyPeriodsGrid } from "./WeeklyPeriodsGrid";
@@ -410,6 +411,7 @@ export function TimetableGenerationPanel(props: {
   const [run, setRun] = useState<Run | null>(null),
     [confirmPublish, setConfirmPublish] = useState(false);
   const [currentStep, setCurrentStep] = useState(1);
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [swapFirst, setSwapFirst] = useState(""),
     [swapSecond, setSwapSecond] = useState("");
   const [substituteAllocation, setSubstituteAllocation] = useState(""),
@@ -781,6 +783,12 @@ export function TimetableGenerationPanel(props: {
     }
   }
   async function removePin(id: string) {
+    const ok = await confirm({
+      title: "Remove this fixed period?",
+      message: "The next timetable you make will not keep it.",
+      confirmLabel: "Remove",
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     try {
@@ -971,7 +979,7 @@ export function TimetableGenerationPanel(props: {
         </div>
       )}
       {error && !makeErrorShown && errorNotice}
-      {feedback && <Notice tone="info">{feedback}</Notice>}
+      {feedback && <Notice tone="success">{feedback}</Notice>}
       {showStepBar && (
         <div className="tg-steps" aria-label="Timetable setup progress">
           <strong className="tg-steps__label">Step {currentStep} of 2</strong>
@@ -1962,6 +1970,7 @@ export function TimetableGenerationPanel(props: {
           )}
         </Panel>
       )}
+      {confirmDialog}
     </div>
   );
   if (view !== "steps") return body;

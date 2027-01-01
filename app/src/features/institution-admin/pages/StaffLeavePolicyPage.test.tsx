@@ -238,6 +238,9 @@ describe("StaffLeavePolicyPage", () => {
     await screen.findByText("Casual leave");
     openTab("Leave types");
     fireEvent.click(screen.getByRole("button", { name: "Deactivate" }));
+    expect(staffLeavePolicyService.deactivateLeaveType).not.toHaveBeenCalled(); // asks first
+    const confirmButtons = screen.getAllByRole("button", { name: "Deactivate" });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]);
     await waitFor(() =>
       expect(staffLeavePolicyService.deactivateLeaveType).toHaveBeenCalledWith(
         "tenant-1",
@@ -245,6 +248,21 @@ describe("StaffLeavePolicyPage", () => {
         "leave-type-1",
       ),
     );
+  });
+
+  it("asks with the counts before applying carry-forward", async () => {
+    const data = { staffCount: 4, carryForwardDays: 10, daysForfeited: 2, message: "Preview ready." };
+    vi.mocked(staffLeavePolicyService.previewCarryForward).mockResolvedValue({ data } as never);
+    vi.mocked(staffLeavePolicyService.applyCarryForward).mockResolvedValue({ data } as never);
+    renderPolicyPage();
+    await screen.findByText("Casual leave");
+    openTab("Year-end");
+    fireEvent.click(screen.getByRole("button", { name: "Preview carry-forward" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply reviewed carry-forward" }));
+    expect(screen.getByText(/For 4 staff/)).toBeInTheDocument();
+    expect(staffLeavePolicyService.applyCarryForward).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, apply" }));
+    await waitFor(() => expect(staffLeavePolicyService.applyCarryForward).toHaveBeenCalled());
   });
 
   it("shows a denied state when the current role cannot manage policies", async () => {

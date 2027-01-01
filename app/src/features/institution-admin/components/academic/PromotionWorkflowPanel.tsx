@@ -169,7 +169,7 @@ export default function PromotionWorkflowPanel({
             />
           ) : (
             preview.sections.map((section) => (
-              <section key={section.sourceSectionId} className="app-section-block">
+              <section key={section.sourceSectionId} className="app-stack">
                 <h3>{section.sectionName}</h3>
                 <div
                   className="app-inline-actions"

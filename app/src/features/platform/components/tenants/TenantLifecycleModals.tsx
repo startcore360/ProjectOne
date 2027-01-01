@@ -37,19 +37,19 @@ export function SuspendTenantModal({
         <div style={{ marginBottom: "var(--space-4)" }}>
           <TextField
             id="suspend-reason-input"
-            label="Reason for suspension *"
+            label="Reason for suspension"
             required
             value={suspendReason}
             onChange={(e) => setSuspendReason(e.target.value)}
             placeholder="e.g. Non-payment, regulatory investigation, policy violation"
           />
         </div>
-        {error && <Notice tone="danger">{error}</Notice>}
+        {error && <Notice tone="danger" inline>{error}</Notice>}
         <footer style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
           <Button type="button" variant="secondary" onClick={onClose} disabled={suspending}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" busy={suspending}>
+          <Button type="submit" variant="danger" busy={suspending}>
             Confirm Suspension
           </Button>
         </footer>
@@ -66,6 +66,7 @@ export interface ArchiveTenantModalProps {
   archiveReason: string;
   setArchiveReason: (val: string) => void;
   archiving: boolean;
+  error?: string;
 }
 
 export function ArchiveTenantModal({
@@ -76,6 +77,7 @@ export function ArchiveTenantModal({
   archiveReason,
   setArchiveReason,
   archiving,
+  error = "",
 }: ArchiveTenantModalProps) {
   return (
     <Modal
@@ -91,18 +93,19 @@ export function ArchiveTenantModal({
         <div style={{ marginBottom: "var(--space-4)" }}>
           <TextField
             id="archive-reason-input"
-            label="Reason for archival *"
+            label="Reason for archival"
             required
             value={archiveReason}
             onChange={(e) => setArchiveReason(e.target.value)}
             placeholder="e.g. Contract elapsed, customer offboarding completed"
           />
         </div>
+        {error && <Notice tone="danger" inline>{error}</Notice>}
         <footer style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
           <Button type="button" variant="secondary" onClick={onClose} disabled={archiving}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" busy={archiving}>
+          <Button type="submit" variant="danger" busy={archiving}>
             Confirm Archival
           </Button>
         </footer>

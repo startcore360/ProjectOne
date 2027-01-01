@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import api from "../../../services/axios";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
-import { useFormErrors, useInstitutions } from "../../../hooks";
+import { useConfirm, useFormErrors, useInstitutions } from "../../../hooks";
 import { useAppSelector } from "../../../store/hooks";
 import {
   Form,
@@ -17,6 +17,7 @@ import {
   PhoneField,
   StatusBadge,
 } from "../../../design-system/components";
+import { formatDay } from "../../../utils/dateUtils";
 import { KpiRow, type DashCard } from "../../dashboard/components/kit";
 
 type Application = {
@@ -95,17 +96,23 @@ export default function ApplicantPortalPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const { fieldErrors, setFieldError, clearFieldError, clearAll, handleApiError } = useFormErrors();
-  const loadCycles = async () => {
+  const [cyclesLoading, setCyclesLoading] = useState(false);
+  const { confirm, dialog } = useConfirm();
+  // The open cycles fill in by themselves as soon as the institution is chosen.
+  useEffect(() => {
+    if (!tenantId || !institutionId) return;
+    let active = true;
+    setCycles([]);
+    setCycleId("");
+    setCyclesLoading(true);
     setError("");
-    try {
-      const r = await api.get(`/tenants/${tenantId}/admissions/cycles`, {
-        params: { institutionId },
-      });
-      setCycles(r.data.filter((x: Cycle) => x.status === "OPEN"));
-    } catch (e) {
-      setError(getApiErrorMessage(e));
-    }
-  };
+    api
+      .get(`/tenants/${tenantId}/admissions/cycles`, { params: { institutionId } })
+      .then((r) => { if (active) setCycles((r.data ?? []).filter((x: Cycle) => x.status === "OPEN")); })
+      .catch((e) => { if (active) setError(getApiErrorMessage(e)); })
+      .finally(() => { if (active) setCyclesLoading(false); });
+    return () => { active = false; };
+  }, [tenantId, institutionId]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -224,6 +231,11 @@ export default function ApplicantPortalPage() {
     }
   };
   const decideSeat = async (id: string, decision: string) => {
+    if (decision === "DECLINED" && !(await confirm({
+      title: "Decline this seat?",
+      message: "The seat offer is given up and cannot be taken back.",
+      confirmLabel: "Yes, decline the seat",
+    }))) return;
     setBusy(true);
     setError("");
     try {
@@ -262,11 +274,12 @@ export default function ApplicantPortalPage() {
         title="Applicant portal"
         description="Apply for admission online. Fill in your application, upload the required documents, and check the progress of your verification and fee payment here."
       />
+      {dialog}
       {error && <Notice tone="danger">{error}</Notice>}
       {message && <Notice tone="success">{message}</Notice>}
       <KpiRow cards={applicantCards(application, seats, loadStatus, retryLoad)} />
       {!application ? (
-        <Panel title="Application registration">
+        <Panel title="Application registration" description="Keep ready: your photo (JPG or PNG), your supporting documents and your application fee receipt. You upload them after registering.">
           <Form onSubmit={submit} className="app-form-grid">
             <SelectField
               autoSingle
@@ -288,22 +301,15 @@ export default function ApplicantPortalPage() {
               ))}
             </SelectField>
             <div className="app-form">
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => void loadCycles()}
-                disabled={!institutionId}
-              >
-                Load open cycles
-              </Button>
               <SelectField
                 id="applicant-admission-cycle"
                 label="Admission cycle"
                 value={cycleId}
                 onChange={(e) => setCycleId(e.target.value)}
                 required
+                hint={institutionId && !cyclesLoading && cycles.length === 0 ? "No admission is open at this institution now." : undefined}
               >
-                <option value="">Select an open admission cycle</option>
+                <option value="">{cyclesLoading ? "Loading…" : "Select an open admission cycle"}</option>
                 {cycles.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.cycle_name}
@@ -312,7 +318,7 @@ export default function ApplicantPortalPage() {
                       : c.program_name
                         ? ` · ${c.program_name}`
                         : ""}{" "}
-                    · {c.start_date} to {c.end_date} · Fee {c.application_fee}
+                    · {formatDay(c.start_date)} to {formatDay(c.end_date)} · Fee ₹{Number(c.application_fee).toLocaleString("en-IN")}
                   </option>
                 ))}
               </SelectField>
@@ -376,10 +382,10 @@ export default function ApplicantPortalPage() {
               value={category}
               onChange={(e) => setCategory(e.target.value)}
             >
-              <option>GENERAL</option>
-              <option>MERIT</option>
-              <option>SPORTS</option>
-              <option>MANAGEMENT</option>
+              <option value="GENERAL">General</option>
+              <option value="MERIT">Merit</option>
+              <option value="SPORTS">Sports</option>
+              <option value="MANAGEMENT">Management</option>
             </SelectField>
             <Button
               type="submit"
@@ -427,7 +433,7 @@ export default function ApplicantPortalPage() {
                 <tr key={seat.id}>
                   <td>
                     <strong>
-                      {seat.quota_code} {isSchool ? "reserved seat" : "quota"}
+                      {seat.quota_code.charAt(0) + seat.quota_code.slice(1).toLowerCase()} {isSchool ? "reserved seat" : "quota"}
                     </strong>
                   </td>
                   <td>

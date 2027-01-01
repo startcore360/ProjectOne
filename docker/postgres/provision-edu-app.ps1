@@ -111,9 +111,29 @@ function Run-Sql($file) {
         $has120Guard = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT coalesce(bool_or(prosrc LIKE '%ATTENDANCE_STEP_IN_REQUIRED%'), false) FROM pg_proc WHERE proname = 'fn_attendance_session_scope_guard'"
         if ($has120Guard.Trim() -eq "t") { return }
     }
+    # 67 drops the first app.assignment and app.assignment_submission of 01 and creates the real ones. Do not look at
+    # app.assignment to see if 67 ran: 01 creates that table too, so a fresh database never got 67. Look at
+    # app.submission_grade, which only 67 creates.
     if ($file -eq "67_v41_assignment_and_submission_schema.sql") {
-        $has67 = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.assignment') IS NOT NULL"
-        if ($has67.Trim() -eq "t") { return }
+        $has67 = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.submission_grade') IS NOT NULL"
+        if ($LASTEXITCODE -ne 0) { throw "Could not check the assignment tables in edu360db. Nothing was changed by sql\67." }
+        if ("$has67".Trim() -eq "t") { return }
+        # Never let 67 drop real work. CASCADE removes only links from other tables, never their rows.
+        foreach ($oldTable in @("assignment", "assignment_submission")) {
+            $oldExists = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.$oldTable') IS NOT NULL"
+            if ($LASTEXITCODE -ne 0) { throw "Could not check app.$oldTable in edu360db. Nothing was changed by sql\67." }
+            if ("$oldExists".Trim() -ne "t") { continue }
+            $oldRows = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT count(*) FROM app.$oldTable"
+            if ($LASTEXITCODE -ne 0) { throw "Could not count the rows of app.$oldTable in edu360db. Nothing was changed by sql\67." }
+            if ("$oldRows".Trim() -ne "0") {
+                throw "Set-up stopped to protect your data. The old table app.$oldTable holds $("$oldRows".Trim()) row(s), and sql\67 would delete them. Nothing was deleted. Save or move these rows, empty the table, then run the set-up again."
+            }
+        }
+        # 170 and 176 add a rule and an index to these tables. On a database that already had them, 67 removes both with
+        # the old tables, so apply 170 and 176 again (safe to run twice). Forget them before 67 runs, not after: if the
+        # set-up stops in between, the next run still applies them.
+        docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -v ON_ERROR_STOP=1 -q -c "CREATE TABLE IF NOT EXISTS public.edu360_applied_sql (file_name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())" -c "DELETE FROM public.edu360_applied_sql WHERE file_name IN ('170_v41_learning_features.sql', '176_v41_risk_features.sql')" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Could not prepare edu360db for sql\67. Nothing was deleted." }
     }
     if ($file -eq "68_v41_exam_cycle_marks_and_report_cards.sql") {
         $has68 = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.exam_cycle') IS NOT NULL"
@@ -136,12 +156,6 @@ function Run-Sql($file) {
         if ($has72.Trim() -eq "t") { return }
     }
     $target = "/tmp/edu360_provision_$file"
-    if ($file -eq "67_v41_assignment_and_submission_schema.sql") {
-        $has67 = docker exec -e PGPASSWORD=edu360 $container psql -h localhost -U edu360 -d edu360db -tAc "SELECT to_regclass('app.assignment') IS NOT NULL"
-        if ($has67.Trim() -eq "t") {
-            return
-        }
-    }
     # Migrations numbered 76 and up were written one-shot (several cannot be applied twice, for example
     # CREATE POLICY without a drop). So they are recorded here once applied and skipped afterwards, which
     # keeps dev-up safe to run every day. Older files stay idempotent and run every time, as before.
@@ -240,7 +254,7 @@ foreach ($f in @("12d_v41_platform_role_templates.sql", "14_v41_audit_foundation
                  "109_v41_c18_community_posts.sql", "110_v41_c18_community_events.sql", "111_v41_c19_engagement.sql",
                  "112_v41_file_purpose_reconcile.sql", "113_v41_staff_checkin_consent_and_retention.sql",
                  "114_v41_daily_modules_gaps_2.sql", "115_v41_platform_invoice_cancel_and_ticket_comments.sql",
-                 "116_v41_owner_post_grants.sql", "117_v41_school_admin_setup_permissions.sql", "118_v41_room_legacy_columns_optional.sql", "119_v41_school_exam_cycles.sql", "120_v41_attendance_step_in_marker.sql", "121_v41_term_open_until_locked.sql", "122_v41_school_admin_term_lock.sql", "123_v41_attendance_session_draft.sql", "124_v41_payroll_approval_processes.sql", "126_v41_school_admin_library_certificate_permissions.sql", "128_v41_admission_cycle_class.sql", "130_v41_owner_staff_checkin_review.sql", "131_v41_staff_emergency_contact.sql", "132_v41_standalone_owner_actions.sql", "133_v41_temporary_password_vault.sql", "134_v41_platform_temporary_password_vault.sql", "135_v41_checkin_location_address.sql", "136_v41_guardian_contact_without_login.sql", "137_v41_standalone_school_hierarchy.sql", "138_v41_standalone_management_visibility.sql", "139_v41_exam_timetable_approval.sql", "140_v41_weekly_off_half_day.sql", "141_v41_weekly_off_half_day_periods.sql", "142_v41_notification_triggers.sql", "143_v41_standalone_grievance_fallback.sql", "144_v41_staff_profile_full_details.sql", "145_v41_subject_allocation_reassign.sql", "146_v41_weekly_requirement_zero_periods.sql", "147_v41_standalone_school_admin_notice_submit.sql", "148_v41_student_record_borrowers_passengers.sql", "149_v41_exam_timetable_process.sql", "151_v41_id_card_template_holder_type.sql", "152_v41_qa_fee_payroll_permissions.sql", "153_v41_qa_retest_repairs.sql", "154_v41_id_card_without_sign_in.sql", "155_v41_exam_cycle_result_publication.sql", "156_v41_school_marks_paper_approval.sql", "157_v41_notice_reject_withdraw.sql", "158_v41_fee_balance_from_overdue_installments.sql", "159_v41_file_purpose_reconcile_again.sql", "160_v41_report_card_withdraw.sql", "161_v41_school_admin_fee_policy.sql", "162_v41_exam_draft_delete.sql", "163_v41_standalone_college_hierarchy.sql", "164_v41_student_leave.sql", "165_v41_document_designs.sql", "166_v41_rate_limit_and_calendar_types.sql", "167_v41_tenant_logo_by_admin.sql", "168_v41_homework_alert.sql", "169_v41_library_fee_type.sql", "170_v41_learning_features.sql", "171_v41_library_fine_waiver_process.sql", "172_v41_exam_features.sql", "173_v41_result_publisher.sql", "174_v41_leave_features.sql", "175_v41_attendance_features.sql", "176_v41_risk_features.sql", "178_v41_scholarships.sql", "179_v41_late_fee_rules_and_waivers.sql", "180_v41_unpaid_off_days.sql")) {
+                 "116_v41_owner_post_grants.sql", "117_v41_school_admin_setup_permissions.sql", "118_v41_room_legacy_columns_optional.sql", "119_v41_school_exam_cycles.sql", "120_v41_attendance_step_in_marker.sql", "121_v41_term_open_until_locked.sql", "122_v41_school_admin_term_lock.sql", "123_v41_attendance_session_draft.sql", "124_v41_payroll_approval_processes.sql", "126_v41_school_admin_library_certificate_permissions.sql", "128_v41_admission_cycle_class.sql", "130_v41_owner_staff_checkin_review.sql", "131_v41_staff_emergency_contact.sql", "132_v41_standalone_owner_actions.sql", "133_v41_temporary_password_vault.sql", "134_v41_platform_temporary_password_vault.sql", "135_v41_checkin_location_address.sql", "136_v41_guardian_contact_without_login.sql", "137_v41_standalone_school_hierarchy.sql", "138_v41_standalone_management_visibility.sql", "139_v41_exam_timetable_approval.sql", "140_v41_weekly_off_half_day.sql", "141_v41_weekly_off_half_day_periods.sql", "142_v41_notification_triggers.sql", "143_v41_standalone_grievance_fallback.sql", "144_v41_staff_profile_full_details.sql", "145_v41_subject_allocation_reassign.sql", "146_v41_weekly_requirement_zero_periods.sql", "147_v41_standalone_school_admin_notice_submit.sql", "148_v41_student_record_borrowers_passengers.sql", "149_v41_exam_timetable_process.sql", "151_v41_id_card_template_holder_type.sql", "152_v41_qa_fee_payroll_permissions.sql", "153_v41_qa_retest_repairs.sql", "154_v41_id_card_without_sign_in.sql", "155_v41_exam_cycle_result_publication.sql", "156_v41_school_marks_paper_approval.sql", "157_v41_notice_reject_withdraw.sql", "158_v41_fee_balance_from_overdue_installments.sql", "159_v41_file_purpose_reconcile_again.sql", "160_v41_report_card_withdraw.sql", "161_v41_school_admin_fee_policy.sql", "162_v41_exam_draft_delete.sql", "163_v41_standalone_college_hierarchy.sql", "164_v41_student_leave.sql", "165_v41_document_designs.sql", "166_v41_rate_limit_and_calendar_types.sql", "167_v41_tenant_logo_by_admin.sql", "168_v41_homework_alert.sql", "169_v41_library_fee_type.sql", "169b_v41_restore_learning_tables.sql", "170_v41_learning_features.sql", "171_v41_library_fine_waiver_process.sql", "172_v41_exam_features.sql", "173_v41_result_publisher.sql", "174_v41_leave_features.sql", "175_v41_attendance_features.sql", "176_v41_risk_features.sql", "177_v41_shared_trigger_fixes.sql", "178_v41_scholarships.sql", "179_v41_late_fee_rules_and_waivers.sql", "180_v41_unpaid_off_days.sql")) {
     Run-Sql $f
 }
 # 56 is re-run on every start: it rewrites app.fn_rolldown_resolve, which drops the standalone-school and

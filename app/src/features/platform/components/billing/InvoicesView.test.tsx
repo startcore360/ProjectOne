@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { MemoryRouter } from "react-router-dom";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { InvoicesView } from "./InvoicesView";
 import { platformOpsService } from "../../api/platformOpsService";
@@ -76,6 +76,8 @@ describe("InvoicesView", () => {
     expect(startInput.value).toBe(formatDisplay("date", getLocalMonthStart()));
     expect(endInput.value).toBe(formatDisplay("date", getLocalDateString()));
 
+    // PL-16: no institution is chosen for the person any more.
+    fireEvent.change(screen.getByLabelText(/Tenant Institution/i), { target: { value: "tenant-1" } });
     await user.type(screen.getByLabelText(/Subtotal Amount/i), "50000");
     await user.click(screen.getByRole("button", { name: "Save Draft Invoice" }));
 
@@ -87,5 +89,45 @@ describe("InvoicesView", () => {
     // Modal stays open and preserves input
     expect(screen.getByRole("heading", { name: "Create Tenant Invoice" })).toBeInTheDocument();
     expect(startInput.value).toBe(formatDisplay("date", getLocalMonthStart()));
+  });
+});
+
+describe("InvoicesView risky actions", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const invoice = {
+    invoiceId: "inv-1", invoiceNumber: "INV-1", tenantId: "tenant-1", status: "APPROVED",
+    periodStart: "2026-11-01", periodEnd: "2026-11-30", subtotalAmount: 100, discountAmount: 0,
+    totalAmount: 100, currencyCode: "INR", overdue: false,
+  };
+
+  async function openRowMenu() {
+    const user = userEvent.setup();
+    vi.mocked(platformOpsService.listInvoices).mockResolvedValue([invoice] as never);
+    vi.mocked(platformTenantService.getTenants).mockResolvedValue({
+      data: { items: [{ tenantId: "tenant-1", tenantName: "Springfield Academy", subdomain: "springfield" }], total: 1 },
+    } as never);
+    render(<MemoryRouter><InvoicesView /></MemoryRouter>);
+    await user.click(await screen.findByRole("button", { name: "Actions for invoice INV-1" }));
+    return user;
+  }
+
+  it("PL-04: does not make up a payment reference", async () => {
+    const user = await openRowMenu();
+    await user.click(screen.getByRole("menuitem", { name: "Record payment" }));
+    const reference = screen.getByLabelText(/Payment Reference/i) as HTMLInputElement;
+    expect(reference.value).toBe("");
+    fireEvent.change(reference, { target: { value: "   " } });
+    await user.click(screen.getByRole("button", { name: "Confirm Payment" }));
+    expect(platformOpsService.recordPayment).not.toHaveBeenCalled();
+  });
+
+  it("PL-15: asks before sending an invoice", async () => {
+    const user = await openRowMenu();
+    vi.mocked(platformOpsService.sendInvoice).mockResolvedValue({} as never);
+    await user.click(screen.getByRole("menuitem", { name: "Send" }));
+    expect(platformOpsService.sendInvoice).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Send invoice" }));
+    expect(platformOpsService.sendInvoice).toHaveBeenCalledWith("inv-1");
   });
 });

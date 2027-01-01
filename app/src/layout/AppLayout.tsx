@@ -6,13 +6,15 @@
 } from "../features/platform/platformAccess";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Button, Notice } from "../design-system/components";
+import { Button, Notice, toast } from "../design-system/components";
 import { idleLogout, logout } from "../services/authManager";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { Icon } from "../components/ui/Icon";
 import { NavSearch } from "./NavSearch";
 import { TENANT_FEATURES } from "./navFeatures";
 import { usePinnedNav } from "./usePinnedNav";
+import { getPageTitle } from "../routes/routeTitles";
+import { TENANT_ROUTE_ACTIONS } from "../routes/tenantRouteActions";
 import Edu360Logo from "../assets/Edu360Logo";
 import "./AppLayout.css";
 import { ThemeToggle } from "../components/ui";
@@ -37,6 +39,9 @@ import {
   platformNavigation,
   studentNavigation,
   STUDENT_LEAVE_PATH,
+  MY_LEAVE_PATH,
+  MY_REQUESTS_PATH,
+  phoneBarItems,
   guardianNavigation,
   supportSessionNavigation,
   tenantNavigation,
@@ -411,26 +416,22 @@ export default function AppLayout() {
       : user?.userType === "GUARDIAN"
         ? guardianNavigation.filter(canSee)
         : isStudent
-        ? studentNavigation.filter((item) => item.to !== STUDENT_LEAVE_PATH || canSee(item))
-        : tenantNavigation(navLevel).filter(canSee);
+        ? studentNavigation.filter((item) => (item.to !== STUDENT_LEAVE_PATH && item.to !== "/student/medical-exemptions") || canSee(item))
+        : tenantNavigation(navLevel).filter(canSee).map((item) =>
+          // Someone who can only raise or handle complaints finds them under that name.
+          item.to === "/governance" && !canTenantAny([...TENANT_ROUTE_ACTIONS.disciplinaryIncidents]) ? { ...item, label: "Grievances" } : item);
 
   const baseFeatureNavigation = baseNavigation;
   const hasPersonalNav = !isPlatformConsole && !isSupportSession;
   // Payslips exist only for staff; a parent or student has none (QA-079).
   const personalItems = personalNavigation.filter(
-    (item) => item.to !== "/self-service/payslips" || user?.userType === "STAFF",
+    (item) => {
+      if (item.to === MY_REQUESTS_PATH) return user?.userType === "STAFF" && !baseNavigation.some((entry) => entry.to === "/approvals");
+      if (item.to === MY_LEAVE_PATH || item.to === "/self-service/payslips") return user?.userType === "STAFF";
+      return true;
+    },
   );
   const navigation: NavItem[] = hasPersonalNav ? [...baseFeatureNavigation, ...personalItems] : baseFeatureNavigation;
-  // Name of the current page for the top breadcrumb: the most specific visible menu item for this path.
-  let currentPageLabel: string | undefined;
-  let currentPageRoute = "";
-  for (const item of navigation) {
-    const matches = location.pathname === item.to || location.pathname.startsWith(`${item.to}/`);
-    if (matches && item.to.length > currentPageRoute.length) {
-      currentPageLabel = item.label;
-      currentPageRoute = item.to;
-    }
-  }
 
   // Sidebar overflow hint: overlay scrollbars (macOS, touch laptops) hide until hovered, so a
   // long menu gives no sign that more items sit below. Track whether the list can scroll
@@ -521,8 +522,10 @@ export default function AppLayout() {
 
       const navBounds = nav.getBoundingClientRect();
       const linkBounds = link.getBoundingClientRect();
-      const topInset = nav.classList.contains("app-nav--more-above") ? 30 : 3;
-      const bottomInset = nav.classList.contains("app-nav--more-below") ? 30 : 3;
+      // The edges of a scrolling list fade out, so the current page must sit clear of both fades.
+      const inset = nav.scrollHeight > nav.clientHeight + 1 ? 34 : 3;
+      const topInset = inset;
+      const bottomInset = inset;
       const visibleTop = navBounds.top + nav.clientTop + topInset;
       const visibleBottom = navBounds.top + nav.clientTop + nav.clientHeight - bottomInset;
       const adjustment = linkBounds.top < visibleTop
@@ -547,7 +550,7 @@ export default function AppLayout() {
     setFoldedGroups((prev) => ({ ...prev, [menuLength]: next }));
   };
   const pinnedItems = pinned.map((to) => navigation.find((item) => item.to === to)).filter((item): item is NavItem => Boolean(item));
-  const importantNav = navigation.filter((item) => item.important).slice(0, 4);
+  const importantNav = phoneBarItems(navigation);
   const moreNav = navigation.filter((item) => !importantNav.includes(item));
 
   // Exactly one menu item is "current": the one whose address is the longest match for this page, or the one a
@@ -565,13 +568,21 @@ export default function AppLayout() {
     : navigation.filter((item) => matchesPath(item.to)).reduce<string | undefined>(
         (best, item) => (best === undefined || item.to.length > best.length ? item.to : best), undefined);
   const isPathActive = (to: string) => to === currentNavTo;
+  // Name of the current page for the top bar: its menu name, or the page's own title when it is not in this menu.
+  const currentPageLabel = navigation.find((item) => item.to === currentNavTo)?.label ?? getPageTitle(location.pathname);
 
   const isImportantRouteActive = importantNav.some((item) => item.to === currentNavTo);
   const isMoreActive = !isImportantRouteActive && moreNav.some((item) => item.to === currentNavTo);
 
+  const pinItem = (to: string) => {
+    const dropped = togglePin(to);
+    if (!dropped) return;
+    const label = navigation.find((item) => item.to === dropped)?.label;
+    toast.info(`You can pin 8 pages. ${label ? `${label} was` : "The oldest one was"} unpinned to make room.`);
+  };
   const navLink = (item: (typeof navigation)[number], size = 20, pinnable = false) =>
     pinnable && !("disabled" in item && item.disabled) && item.to !== "/dashboard" && item.to !== "/platform"
-      ? <div className="app-nav__row" key={item.to}>{navLink(item, size)}<button type="button" className={"app-nav__pin" + (isPinned(item.to) ? " is-pinned" : "")} aria-pressed={isPinned(item.to)} aria-label={isPinned(item.to) ? `Unpin ${item.label}` : `Pin ${item.label} to the top`} title={isPinned(item.to) ? "Unpin" : "Pin to the top"} onClick={() => togglePin(item.to)}><Icon name="star" size={14}/></button></div>
+      ? <div className="app-nav__row" key={item.to}>{navLink(item, size)}<button type="button" className={"app-nav__pin" + (isPinned(item.to) ? " is-pinned" : "")} aria-pressed={isPinned(item.to)} aria-label={isPinned(item.to) ? `Unpin ${item.label}` : `Pin ${item.label} to the top`} title={isPinned(item.to) ? "Unpin" : "Pin to the top"} onClick={() => pinItem(item.to)}><Icon name="star" size={14}/></button></div>
     : "disabled" in item && item.disabled
       ? <button key={item.label} type="button" disabled className="app-nav__link is-disabled" aria-label={`${item.label} — coming soon`}><Icon name={item.icon} size={size}/><span>{item.label} <small>Coming soon</small></span></button>
       : <NavLink key={item.to} to={item.to} end={item.to === "/" || item.to === "/dashboard" || item.to === "/platform"} title={item.label} onClick={() => setMoreOpen(false)} className={() => "app-nav__link" + (isPathActive(item.to) ? " is-active" : "")}><Icon name={item.icon} size={size}/><span>{item.label}</span></NavLink>;
@@ -761,7 +772,7 @@ export default function AppLayout() {
             <SchoolIdentity name={tenantName} logoUrl={tenantLogoUrl} loading={tenantBrandingLoading} roleLabel={schoolRoleLabel} variant="compact" />
           </div>
         )}
-        <div className="app-topbar__context"><span title={tenantName ?? undefined}>{(showSchoolIdentity && tenantName) || "EDU 360"}</span><span aria-hidden="true">/</span><strong>{contextLabel}</strong>{currentPageLabel && <><span aria-hidden="true">/</span><strong>{currentPageLabel}</strong></>}</div>
+        <div className="app-topbar__context"><span title={tenantName ?? undefined}>{(showSchoolIdentity && tenantName) || "EDU 360"}</span><span aria-hidden="true">/</span><strong title={contextLabel}>{contextLabel}</strong>{currentPageLabel && <><span aria-hidden="true">/</span><strong title={currentPageLabel}>{currentPageLabel}</strong></>}</div>
         <NavSearch pages={navigation} features={isPlatformConsole || isSupportSession ? [] : TENANT_FEATURES.filter((feature) => !feature.anyOf || canTenantAny([...feature.anyOf]))} />
         <div className="app-topbar__tools">
           {isPlatformConsole ? <PlatformNotificationBell /> : <NotificationBell />}

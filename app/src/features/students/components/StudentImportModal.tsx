@@ -129,6 +129,9 @@ export function StudentImportModal({
   const [job, setJob] = useState<ImportJobResponse | null>(null);
   const [rowErrors, setRowErrors] = useState<ImportRowErrorResponse[]>([]);
   const [finished, setFinished] = useState<ImportJobResponse | null>(null);
+  // The sign-in sheet can be downloaded only once, so closing before that asks first.
+  const [sheetSaved, setSheetSaved] = useState(false);
+  const [askClose, setAskClose] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -185,6 +188,8 @@ export function StudentImportModal({
     setRowErrors([]);
     setError(null);
     setFinished(null);
+    setSheetSaved(false);
+    setAskClose(false);
   };
 
   const downloadTemplate = async (format: "xlsx" | "csv") => {
@@ -278,6 +283,8 @@ export function StudentImportModal({
     try {
       const { data } = await userManagementService.downloadSignInSheet(tenantId, finished.importJobId);
       saveFile(data, "edu360-student-guardian-sign-in-sheet.pdf");
+      setSheetSaved(true);
+      setAskClose(false);
     } catch (cause) {
       setError(getApiErrorMessage(cause));
     } finally {
@@ -291,10 +298,14 @@ export function StudentImportModal({
     ? Math.max(0, (finished.errorRows ?? 0) - (job?.errorRows ?? 0))
     : 0;
 
+  const sheetPending = Boolean(finished?.signInSheetAvailable) && !sheetSaved;
+  const requestClose = () => (sheetPending ? setAskClose(true) : onClose());
+
   return (
     <Modal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={requestClose}
+      closeOnBackdrop={!sheetPending}
       kicker="ADD MANY STUDENTS"
       title="Add many students"
       titleId="student-import-title"
@@ -507,7 +518,13 @@ export function StudentImportModal({
               invoices can be raised for these students.
             </p>
             <div className="app-inline-actions timetable-form-actions">
-              <Link to="/finance/structures" onClick={onClose}>
+              <Link
+                to="/finance/structures"
+                onClick={(event) => {
+                  if (sheetPending) event.preventDefault();
+                  requestClose();
+                }}
+              >
                 Set up fees
               </Link>
               {finished.signInSheetAvailable && (
@@ -515,10 +532,23 @@ export function StudentImportModal({
                   Download sign-in sheet
                 </Button>
               )}
-              <Button type="button" onClick={onClose}>
+              <Button type="button" onClick={requestClose}>
                 Done
               </Button>
             </div>
+            {askClose && sheetPending && (
+              <Notice tone="warning" inline title="Download the sign-in sheet first?">
+                Without it you must reset passwords one by one from Users.
+                <span className="app-inline-actions">
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setAskClose(false)}>
+                    Keep this open
+                  </Button>
+                  <Button type="button" variant="danger" size="sm" onClick={onClose}>
+                    Close anyway
+                  </Button>
+                </span>
+              </Notice>
+            )}
           </section>
         )}
       </div>

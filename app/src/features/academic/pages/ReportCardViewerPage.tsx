@@ -535,7 +535,7 @@ export default function ReportCardViewerPage() {
             {rows.map((row) => (
               <option key={row.report_card_id} value={row.report_card_id}>
                 {row.full_name} ({row.student_code}) · {row.academic_session_label}
-                {row.semester_label ? ` · ${row.semester_label}` : ""} · {row.status}
+                {row.semester_label ? ` · ${row.semester_label}` : ""} · {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
               </option>
             ))}
           </SelectField>
@@ -666,7 +666,7 @@ export default function ReportCardViewerPage() {
               </tr>
             ))}
           </DataTable>
-          <p className="report-card__foot">Verification reference: {card.verification_hash}</p>
+          <p className="report-card__foot break-all">Verification reference: {card.verification_hash}</p>
           <div className="app-inline-actions">
             <Button
               type="button"

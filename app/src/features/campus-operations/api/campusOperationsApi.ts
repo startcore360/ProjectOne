@@ -92,7 +92,7 @@ export const campusOperationsApi = {
     api.post(`/tenants/${tenant}/notice-bulletins/${id}/acknowledgment`, null, { params: { institutionId: institution } }),
   catalog: async (tenant: string, institution: string, q = "") =>
     (await api.get<CatalogBook[]>(`/tenants/${tenant}/library/catalog`, { params: { institutionId: institution, q } })).data,
-  addBook: async (tenant: string, body: { institutionId: string; isbn: string; title: string; author: string; category: string; copies: number }) =>
+  addBook: async (tenant: string, body: { institutionId: string; isbn?: string; title: string; author: string; category: string; copies: number }) =>
     (await api.post(`/tenants/${tenant}/library/catalog`, body)).data,
   addCopy: async (tenant: string, bookId: string, body: { institutionId: string; accessionNumber: string }) =>
     (await api.post(`/tenants/${tenant}/library/catalog/${bookId}/copies`, body)).data,

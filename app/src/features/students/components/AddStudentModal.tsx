@@ -38,7 +38,14 @@ function dateOfBirthBounds(admissionDate: string): { min: string; max: string } 
 }
 
 
-const RELATIONS = ["Father", "Mother", "Guardian", "Grandparent", "Sibling", "Other"];
+/** The relationships the server stores, the same list as "Add guardian". */
+const RELATIONS = [
+  { value: "Father", label: "Father" },
+  { value: "Mother", label: "Mother" },
+  { value: "Guardian", label: "Legal guardian" },
+  { value: "LOCAL_SPONSOR", label: "Local sponsor" },
+  { value: "Other", label: "Other" },
+];
 
 const emptyForm = {
   fullName: "",
@@ -82,9 +89,13 @@ export function AddStudentModal({
   // Sign-ins made by this save. Shown once, because the password is kept nowhere the admin can read it later.
   const [logins, setLogins] = useState<NewLogin[] | null>(null);
 
+  // The X or Escape on the sign-in step asks first: a click must not lose passwords that are shown only once.
+  const [askClose, setAskClose] = useState(false);
+
   // Every way of closing also forgets the one-time sign-in details, so the next "Add a student" starts empty.
   const closeAndForget = () => {
     setLogins(null);
+    setAskClose(false);
     onClose();
   };
 
@@ -94,6 +105,7 @@ export function AddStudentModal({
     setForm(emptyForm);
     setError("");
     setLogins(null);
+    setAskClose(false);
     institutionService
       .listInstitutions(tenantId)
       .then((res) => {
@@ -232,13 +244,29 @@ export function AddStudentModal({
   return (
     <Modal
       isOpen={isOpen}
-      onClose={closeAndForget}
+      onClose={logins ? () => setAskClose(true) : closeAndForget}
+      closeOnBackdrop={!logins}
       title={logins ? "Student added" : "Add a student"}
       description={logins ? "Hand over the sign-in details below." : "Add one student and, if you like, their guardian. Use this for a student a file missed."}
       size="lg"
     >
       {logins ? (
-        <NewLogins logins={logins} onDone={closeAndForget} />
+        <>
+          {askClose && (
+            <Notice tone="warning" inline title="Have you copied these passwords?">
+              They cannot be shown again after you close.
+              <span className="app-inline-actions">
+                <Button type="button" variant="secondary" size="sm" onClick={() => setAskClose(false)}>
+                  Keep this open
+                </Button>
+                <Button type="button" variant="danger" size="sm" onClick={closeAndForget}>
+                  Close anyway
+                </Button>
+              </span>
+            </Notice>
+          )}
+          <NewLogins logins={logins} onDone={closeAndForget} />
+        </>
       ) : (
       <Form className="app-form" onSubmit={submit}>
         {error && <Notice tone="danger">{error}</Notice>}
@@ -354,8 +382,8 @@ export function AddStudentModal({
                 onChange={(e) => set("guardianRelation", e.target.value)}
               >
                 {RELATIONS.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
+                  <option key={item.value} value={item.value}>
+                    {item.label}
                   </option>
                 ))}
               </SelectField>

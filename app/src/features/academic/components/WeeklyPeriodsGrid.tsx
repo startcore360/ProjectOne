@@ -36,6 +36,8 @@ type Props = {
   academicSessionId: string;
   /** Called after a save, so the rest of the timetable wizard reloads. */
   onSaved?: () => void;
+  /** Told when there are typed but unsaved numbers, so the page can ask before leaving. */
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
 const apiPath = (tenantId: string) => `/api/tenants/${tenantId}/academic/timetable/generation`;
@@ -91,7 +93,7 @@ function draftFrom(rows: GridAllocation[]): Draft {
  * "Save all" sends everything in one call and one transaction.
  * WHY: the old form listed every subject + section + teacher in one dropdown and saved one at a time.
  */
-export function WeeklyPeriodsGrid({ tenantId, institutionId, academicSessionId, onSaved }: Props) {
+export function WeeklyPeriodsGrid({ tenantId, institutionId, academicSessionId, onSaved, onDirtyChange }: Props) {
   const [rows, setRows] = useState<GridAllocation[] | null>(null);
   const [loadError, setLoadError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -103,6 +105,9 @@ export function WeeklyPeriodsGrid({ tenantId, institutionId, academicSessionId, 
   });
   const [pickedClass, setPickedClass] = useState("");
   const [dirty, setDirty] = useState(false);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
   const [splitCell, setSplitCell] = useState<string | null>(null);
@@ -289,7 +294,7 @@ export function WeeklyPeriodsGrid({ tenantId, institutionId, academicSessionId, 
   return (
     <Panel
       title="1. Weekly periods"
-      description="Step 1 of 2: tell us how many periods a week each subject gets. In step 2 the timetable is made for you, with no teacher, class or room booked twice."
+      description="Type how many periods a week each subject gets. After you save, the timetable can be made, with no teacher, class or room booked twice."
       action={
         <Button
           type="button"
@@ -328,7 +333,7 @@ export function WeeklyPeriodsGrid({ tenantId, institutionId, academicSessionId, 
                   under the box). Click the names to change the share or leave a teacher out.
                 </li>
                 <li>
-                  Press <em>Save all</em>, then <em>Continue</em>.
+                  Press <em>Save all</em> before you move on.
                 </li>
               </ol>
             </Notice>
@@ -373,7 +378,7 @@ export function WeeklyPeriodsGrid({ tenantId, institutionId, academicSessionId, 
               ? "Loading…"
               : missing.length === 0
                 ? "Every subject has weekly periods."
-                : `${plural(missing.length, "subject")} still need weekly periods.`}
+                : `${plural(missing.length, "subject")} still ${missing.length === 1 ? "needs" : "need"} weekly periods.`}
             {dirty && !loading ? " Unsaved changes." : ""}
           </p>
         </div>

@@ -1,4 +1,4 @@
-﻿import { Children, cloneElement, isValidElement, useState, type HTMLAttributes, type ReactElement, type ReactNode } from "react";
+﻿import { Children, cloneElement, isValidElement, useState, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode } from "react";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { maxWidthQuery } from "../breakpoints";
 import Button from "./Button";
@@ -29,28 +29,67 @@ export interface DataTableProps {
   pageSizeOptions?: number[];
   /** Clicking (or pressing Enter on) a row opens its details in a popup. Buttons and links inside a row keep working. */
   rowDetails?: boolean;
+  /** Headings the person may sort by (exact header text). Sorts the rows already loaded; clicking a third time restores the order. */
+  sortable?: readonly string[];
+  /** Headings whose values are numbers or money: lined up on the right. */
+  numeric?: readonly string[];
 }
 
 type Detail = { title: string; fields: { label: string; value: string }[] };
 const INTERACTIVE = "a,button,summary,input,select,textarea,label,details,[role=button]";
 
 const MOBILE_QUERY = maxWidthQuery("sm");
+/** A last column with this heading holds the row's buttons, so it stays in view when the table scrolls sideways. */
+const ACTION_HEADER = /^(actions?|to do)$/i;
+
+type Sort = { column: number; descending: boolean };
+const collator = new Intl.Collator("en-IN", { numeric: true, sensitivity: "base" });
+
+function textOf(node: ReactNode): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(textOf).join(" ");
+  if (!isValidElement<{ children?: ReactNode; value?: unknown; label?: unknown; status?: unknown }>(node)) return "";
+  const { children, label, value, status } = node.props;
+  return textOf(children) || String(label ?? value ?? status ?? "");
+}
+
+const cellsOf = (row: TableRowElement) => Children.toArray(row.props.children).filter(
+  (cell): cell is TableCellElement => isValidElement(cell) && (cell.type === "td" || cell.type === "th"),
+);
+
+/** A cell may give `data-sort` (an ISO date, a plain number) when its text does not sort well. */
+function compareRows(a: TableRowElement, b: TableRowElement, { column, descending }: Sort) {
+  const read = (row: TableRowElement) => {
+    const cell = cellsOf(row)[column] as ReactElement<{ "data-sort"?: string | number; children?: ReactNode }> | undefined;
+    return String(cell?.props["data-sort"] ?? textOf(cell?.props.children)).trim();
+  };
+  const [left, right] = [read(a), read(b)];
+  if (!left || !right) return left ? -1 : right ? 1 : 0;
+  const numbers = [left, right].map((value) => (/^[^\d-]{0,3}\s?-?[\d,]+(\.\d+)?\s?%?$/.test(value) ? Number(value.replace(/[^\d.-]/g, "")) : NaN));
+  const order = numbers.some(Number.isNaN) ? collator.compare(left, right) : numbers[0] - numbers[1];
+  return descending ? -order : order;
+}
 
 export function DataTable({
   headers, children, empty, emptyMessage = "No matching records.", className = "",
   tableClassName = "", ariaLabel, loading = false, loadingLabel = "Loading data", loadingRows = 5,
   mobileCards = true, pagination = true,
   pageSize = 10, showPageSize = true, pageSizeOptions = [10, 25, 50], rowDetails = false,
+  sortable, numeric,
 }: DataTableProps) {
   const [detail, setDetail] = useState<Detail | null>(null);
   const isMobile = useMediaQuery(MOBILE_QUERY);
   const [currentPage, setCurrentPage] = useState(1);
   const [selectedPageSize, setSelectedPageSize] = useState(pageSize);
+  const [sort, setSort] = useState<Sort | null>(null);
+  // A table with few columns does not need the full width before it starts to scroll sideways.
+  const tableStyle = { "--app-table-min": `${Math.min(720, Math.max(1, headers.length) * 120)}px` } as CSSProperties;
+  const numericColumns = new Set(numeric ? headers.flatMap((header, index) => (numeric.includes(header) ? [index] : [])) : []);
   if (loading) {
     const rowCount = Math.max(1, loadingRows);
     const loadingTable = (
       <div className="app-table-scroll" aria-hidden="true">
-        <table className={`app-table ${tableClassName}`.trim()}>
+        <table className={`app-table ${tableClassName}`.trim()} style={tableStyle}>
           <thead>
             <tr>{headers.map((header, index) => (
               <th key={`${header}-${index}`} scope="col"><SkeletonText height="1rem" width="75%" /></th>
@@ -101,7 +140,8 @@ export function DataTable({
     );
   }
 
-  const rows = Children.toArray(children).filter((child): child is TableRowElement => isValidElement(child) && child.type === "tr");
+  const givenRows = Children.toArray(children).filter((child): child is TableRowElement => isValidElement(child) && child.type === "tr");
+  const rows = sort ? [...givenRows].sort((a, b) => compareRows(a, b, sort)) : givenRows;
   const cardRows = rows.filter((row) => {
     if (row.props["data-no-mobile-card"]) return false;
     const cells = Children.toArray(row.props.children).filter(
@@ -130,7 +170,22 @@ export function DataTable({
     onClick: (event) => { if (!(event.target as HTMLElement).closest(INTERACTIVE)) openDetails(event.currentTarget); },
     onKeyDown: (event) => { if ((event.key === "Enter" || event.key === " ") && event.target === event.currentTarget) { event.preventDefault(); openDetails(event.currentTarget); } },
   });
-  const decoratedRows = visibleRows.map(decorate);
+  const alignNumbers = (row: TableRowElement) => {
+    if (numericColumns.size === 0) return row;
+    let column = -1;
+    return cloneElement(row, undefined, Children.map(row.props.children, (cell) => {
+      if (!isValidElement<{ className?: string }>(cell) || (cell.type !== "td" && cell.type !== "th")) return cell;
+      column += 1;
+      return numericColumns.has(column) ? cloneElement(cell, { className: `${cell.props.className ?? ""} app-table__num`.trim() }) : cell;
+    }));
+  };
+  const decoratedRows = visibleRows.map(decorate).map((row) => alignNumbers(row as TableRowElement));
+  const sortBy = (column: number) => {
+    setCurrentPage(1);
+    setSort((now) => (now?.column !== column ? { column, descending: false } : now.descending ? null : { column, descending: true }));
+  };
+  const stickyActions = ACTION_HEADER.test((headers[headers.length - 1] ?? "").trim());
+  const tableClass = ["app-table", tableClassName, empty ? "app-table--empty" : stickyActions ? "app-table--sticky-actions" : "", !empty && stickyActions && headers.length >= 6 && headers[0].trim() ? "app-table--sticky-name" : ""].filter(Boolean).join(" ");
   const visibleCards = decoratedRows.filter((row) => cardRows.includes(visibleRows[decoratedRows.indexOf(row)]));
   // Keep the bar while the user has picked a non-default size (e.g. 50), so the rows-per-page control never disappears.
   const paginated = pagination && (rows.length > selectedPageSize || selectedPageSize !== pageSize);
@@ -144,8 +199,16 @@ export function DataTable({
         tabIndex={isMobile && mobileCards && !empty && cardRows.length > 0 ? -1 : 0}
         aria-hidden={isMobile && mobileCards && !empty && cardRows.length > 0 ? "true" : undefined}
       >
-        <table className={`app-table ${tableClassName}`.trim()}>
-          <thead><tr>{headers.map((h, index) => <th key={`${h}-${index}`} scope="col">{h}</th>)}</tr></thead>
+        <table className={tableClass} style={tableStyle}>
+          <thead><tr>{headers.map((h, index) => {
+            const canSort = Boolean(sortable?.includes(h)) && !empty;
+            const direction = sort?.column === index ? (sort.descending ? "descending" : "ascending") : undefined;
+            return (
+              <th key={`${h}-${index}`} scope="col" className={numericColumns.has(index) ? "app-table__num" : undefined} aria-sort={canSort ? direction ?? "none" : undefined}>
+                {canSort ? <button type="button" className="app-table__sort" onClick={() => sortBy(index)}>{h}<span aria-hidden="true">{direction === "ascending" ? "↑" : direction === "descending" ? "↓" : "↕"}</span></button> : h}
+              </th>
+            );
+          })}</tr></thead>
           <tbody>{empty ? <tr><td colSpan={headers.length} className="app-empty-cell">{emptyMessage}</td></tr> : decoratedRows}</tbody>
         </table>
       </div>

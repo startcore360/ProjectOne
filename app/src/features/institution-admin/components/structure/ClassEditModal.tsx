@@ -172,7 +172,7 @@ export function ClassEditModal({ tenantId, institutionId, schoolClass, sections,
 
         <fieldset className="app-stack" disabled={Boolean(busy)}>
           <legend>Sections</legend>
-          {sections.length === 0 && <p className="app-muted">No sections yet.</p>}
+          {sections.length === 0 && <p className="app-hint">No sections yet.</p>}
           {sections.map((section) => {
             const d = draftOf(section);
             return (

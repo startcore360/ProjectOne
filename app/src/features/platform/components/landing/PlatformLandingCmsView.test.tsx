@@ -116,4 +116,19 @@ describe("PlatformLandingCmsPage", () => {
       "Bring your entire institution into sync.",
     );
   });
+
+  it("PL-08: asks before deleting a testimonial", async () => {
+    const overview = await landingApi.getCmsOverview();
+    vi.mocked(landingApi.getCmsOverview).mockResolvedValueOnce({
+      ...overview,
+      testimonials: [{ testimonialId: "x1", authorName: "Asha", authorRole: "Principal", institutionName: "Greenwood", quote: "Good", rating: 5, active: true }],
+    } as never);
+    const remove = vi.spyOn(landingApi, "deleteTestimonial").mockResolvedValue(undefined as never);
+    render(<MemoryRouter><PlatformLandingCmsPage /></MemoryRouter>);
+    await screen.findByLabelText(/hero headline/i);
+    fireEvent.click(screen.getByRole("tab", { name: /testimonials/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
+    expect(screen.getByText("Delete this testimonial?")).toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+  });
 });

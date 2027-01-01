@@ -151,7 +151,7 @@ public class OnlinePaymentCheckoutService {
                     .addValue("paymentId", paymentId).addValue("institutionId", institutionId)
                     .addValue("accountId", request.studentFeeAccountId()).addValue("actorId", actor.userAccountId())
                     .addValue("amount", total).addValue("requestKey", request.requestKey())
-                    .addValue("expiresAt", Instant.now().plusSeconds(900)));
+                    .addValue("expiresAt", com.edu360.api.time.SqlTime.utc(Instant.now().plusSeconds(900))));
 
         for (Installment installment : installments) {
             jdbc.update("""

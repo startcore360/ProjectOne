@@ -20,6 +20,7 @@ import {
   type RetentionPolicyDto,
 } from "../../api/platformTenantService";
 import type { Tenant } from "../common/types";
+import { formatDateTime, formatDay } from "../../../../utils/dateUtils";
 
 interface TenantDataProtectionModalProps {
   isOpen: boolean;
@@ -276,9 +277,9 @@ function TenantDataProtectionContent({ onClose, tenant, activeTab, setActiveTab 
                     <td>
                       <StatusBadge value={exp.status} status={exp.status} />
                     </td>
-                    <td>{exp.createdAt ? new Date(exp.createdAt).toLocaleString() : "—"}</td>
+                    <td>{exp.createdAt ? formatDateTime(exp.createdAt) : "—"}</td>
                     <td>{exp.fileRef ?? "Pending"}</td>
-                    <td>{exp.downloadExpiresAt ? new Date(exp.downloadExpiresAt).toLocaleString() : "—"}</td>
+                    <td>{exp.downloadExpiresAt ? formatDateTime(exp.downloadExpiresAt) : "—"}</td>
                   </tr>
                 ))}
             </DataTable>
@@ -315,7 +316,7 @@ function TenantDataProtectionContent({ onClose, tenant, activeTab, setActiveTab 
                   gap: "var(--space-3)",
                 }}
               >
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+                <div className="app-form-grid">
                   <SelectField
                     id="retention-data-class"
                     label="Data Category"
@@ -381,7 +382,7 @@ function TenantDataProtectionContent({ onClose, tenant, activeTab, setActiveTab 
                       <strong>{rp.dataClassCode}</strong>
                     </td>
                     <td>{rp.retentionMonths} months</td>
-                    <td>{rp.effectiveFrom ? new Date(rp.effectiveFrom).toLocaleDateString() : "—"}</td>
+                    <td>{rp.effectiveFrom ? formatDay(rp.effectiveFrom) : "—"}</td>
                     <td>
                       <StatusBadge value={rp.status} status={rp.status} />
                     </td>
@@ -439,8 +440,8 @@ function TenantDataProtectionContent({ onClose, tenant, activeTab, setActiveTab 
                   <tr key={request.deletionRequestId}>
                     <td><code>{request.deletionRequestId.slice(0, 8)}…</code></td>
                     <td><StatusBadge value={request.status} status={request.status} /></td>
-                    <td>{request.createdAt ? new Date(request.createdAt).toLocaleString() : "—"}</td>
-                    <td>{request.poConfirmedAt ? new Date(request.poConfirmedAt).toLocaleString() : "—"}</td>
+                    <td>{request.createdAt ? formatDateTime(request.createdAt) : "—"}</td>
+                    <td>{request.poConfirmedAt ? formatDateTime(request.poConfirmedAt) : "—"}</td>
                     <td>{request.status === "REQUESTED" && canConfirmDeletion ? (
                       <Button size="sm" variant="secondary" onClick={() => openConfirmation(request)} disabled={deleting}>
                         Confirm request

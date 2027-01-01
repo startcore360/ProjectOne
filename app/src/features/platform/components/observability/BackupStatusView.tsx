@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { PageHeader, ErrorState, Button, Panel, DataTable, Notice } from "../../../../design-system/components";
 import { formatTimestamp, readErrorMessage, type FetchStatus } from "../common/types";
 import api from "../../../../services/axios";
+import { useTenantNames } from "../common/useTenantNames";
 
 export type BackupStatusEntry = {
   tenantId: string;
@@ -21,6 +22,7 @@ export type BackupStatus = {
 };
 
 export function BackupStatusView() {
+  const tenantName = useTenantNames();
   const [status, setStatus] = useState<FetchStatus>("loading");
   const [data, setData] = useState<BackupStatus | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -63,7 +65,7 @@ export function BackupStatusView() {
       <Panel title="Tenant backup status">
         <DataTable
           headers={[
-            "Tenant",
+            "Institution",
             "Last backup",
             "Backup outcome",
             "Restorable window",
@@ -80,7 +82,7 @@ export function BackupStatusView() {
         >
             {(data?.tenants ?? []).map((t) => (
               <tr key={t.tenantId}>
-                <td>{t.tenantId}</td>
+                <td>{tenantName(t.tenantId)}</td>
                 <td>{formatTimestamp(t.lastDailyBackupAt)}</td>
                 <td>{t.lastBackupOutcome ?? "—"}</td>
                 <td>

@@ -49,6 +49,7 @@ export function AllocateSubjectModal({
   const [offerings, setOfferings] = useState<CourseOfferingItem[]>([]);
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [teachers, setTeachers] = useState<TeacherLookupItem[]>([]);
+  const [classNames, setClassNames] = useState<Record<string, string>>({});
   const [courseOfferingId, setCourseOfferingId] = useState("");
   const [sectionId, setSectionId] = useState("");
   const [staffAssignmentId, setStaffAssignmentId] = useState("");
@@ -81,6 +82,16 @@ export function AllocateSubjectModal({
   useEffect(() => {
     if (!isOpen || !institutionId || !lookupKey) return undefined;
     let cancelled = false;
+    // Class names only make the choices easier to tell apart; a college has none.
+    institutionService
+      .listSchoolClasses(tenantId, institutionId)
+      .then((rows) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        setClassNames(Object.fromEntries(rows.map((row) => [row.classId, row.className])));
+      })
+      .catch(() => {
+        if (!cancelled) setClassNames({});
+      });
     Promise.all([
       institutionService.listAcademicSessions(tenantId, institutionId),
       institutionService.listSubjects(tenantId, institutionId),
@@ -119,7 +130,7 @@ export function AllocateSubjectModal({
           (item) => item.academicSessionId === offering.academicSessionId,
         );
         const classOrSemester = offering.classId
-          ? "School class"
+          ? (classNames[offering.classId] ?? "School class")
           : offering.semesterId
             ? "Semester"
             : "All sections";
@@ -134,7 +145,7 @@ export function AllocateSubjectModal({
             .join(" — "),
         };
       }),
-    [offerings, subjects, sessions],
+    [offerings, subjects, sessions, classNames],
   );
 
   const selectedOffering = offerings.find(

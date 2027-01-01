@@ -15,6 +15,16 @@ type Branding = {
 
 const HEX = /^#[0-9A-Fa-f]{6}$/;
 
+/** "white" or "black", whichever reads better on the tenant's colour (WCAG relative luminance). */
+export function textColorOn(hex: string): "white" | "black" {
+  const [r, g, b] = [1, 3, 5].map((start) => {
+    const channel = parseInt(hex.slice(start, start + 2), 16) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return 1.05 / (luminance + 0.05) >= (luminance + 0.05) / 0.05 ? "white" : "black";
+}
+
 interface CachedBranding {
   data: Branding;
   objectUrl: string | null;
@@ -136,6 +146,9 @@ export function useTenantBranding(tenantId: string | null | undefined): TenantBr
         const hover = `color-mix(in srgb, ${data.primary} 85%, black)`;
         root.style.setProperty("--color-action-primary-hover", hover);
         applied.push("--color-action-primary-hover");
+        // The text on that colour must stay readable, in the light and the dark theme.
+        root.style.setProperty("--color-text-on-brand", textColorOn(data.primary));
+        applied.push("--color-text-on-brand");
       }
       if (data.accent && HEX.test(data.accent)) {
         root.style.setProperty("--color-accent", data.accent);

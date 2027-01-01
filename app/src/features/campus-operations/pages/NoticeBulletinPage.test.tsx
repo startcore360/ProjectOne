@@ -91,6 +91,8 @@ describe("NoticeBulletinPage", () => {
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
     fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish notice" }));
+    expect(campusOperationsApi.publishNoticeDraft).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("button", { name: "Publish now" }));
     await waitFor(() => expect(campusOperationsApi.publishNoticeDraft).toHaveBeenCalled());
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
@@ -139,6 +141,7 @@ describe("NoticeBulletinPage", () => {
     fireEvent.change(within(dialog).getByLabelText(/^Title/), { target: { value: "Sports day" } });
     fireEvent.change(within(dialog).getByLabelText(/^Message/), { target: { value: "Bring a water bottle." } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish notice" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Publish now" }));
     // The error appears inside the still-open dialog, so the user can fix the mistake without hunting behind it.
     const stillOpen = await screen.findByRole("dialog");
     expect(await within(stillOpen).findByText(/could not be published/i)).toBeInTheDocument();

@@ -8,6 +8,7 @@ import {
   Kpi,
   Panel,
   SkeletonTable,
+  StatusBadge,
 } from "../../../design-system/components";
 import { getApiErrorMessage } from "../../../services/apiHelper";
 import { getLocalDateString } from "../../../utils/dateUtils";
@@ -33,11 +34,6 @@ const rupees = (value: unknown) =>
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(Number(value ?? 0));
-const readable = (code: string) =>
-  code
-    .replace(/_/g, " ")
-    .toLowerCase()
-    .replace(/^./, (c) => c.toUpperCase());
 const showDate = (value: string) =>
   new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -154,7 +150,7 @@ export function StudentFeesTab({
               <td>{rupees(row.netDue)}</td>
               <td>{rupees(row.paidAmount)}</td>
               <td>{rupees(row.outstandingAmount)}</td>
-              <td>{readable(row.status)}</td>
+              <td><StatusBadge value={row.status} /></td>
             </tr>
           ))}
         </DataTable>

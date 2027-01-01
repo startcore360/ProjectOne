@@ -65,6 +65,7 @@ export function StepInDialog({
           required
           value={reason}
           onChange={(e) => setReason(e.target.value)}
+          hint="At least 5 letters."
           placeholder="For example: The class teacher is absent today."
         />
         <footer className="app-modal__footer">

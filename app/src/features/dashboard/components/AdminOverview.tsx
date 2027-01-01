@@ -127,11 +127,11 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
           : { kicker: "Today", title: "You are all caught up", text: "Nothing needs your action right now.", to: "/executive-dashboard", action: "View reports" };
 
   const shortcuts: [string, string, string][] = [
-    ["Add student", "Admit one child or upload a file", "/admin/students?add=1"],
+    ["Add student", college ? "Admit one student or upload a file" : "Admit one child or upload a file", "/admin/students?add=1"],
     ["Add staff", "Create a staff account", "/admin/staff?add=1"],
     [college ? "Academic setup" : "Classes & sections", college ? "Departments and programmes" : "Classes, sections and subjects", "/admin/setup/structure"],
     ["Timetable", "Plan teaching periods", "/academic/timetable"],
-    ["Fee structure", "Set up what families pay", "/finance/structures"],
+    ["Fee structure", college ? "Set up what students pay" : "Set up what families pay", "/finance/structures"],
     ["Users & roles", "Give people access", "/admin/users"],
   ];
 
@@ -189,7 +189,7 @@ export function AdminOverview({ name, college, tenantId, institutionId, summary,
           <Panel title="To do today" description={jobs.length === 0 ? "Nothing needs your action." : `${plural(jobs.length, "item")} to look at.`}>
             {jobs.length === 0 && <EmptyState title="Nothing waiting for you" description="No open jobs right now." icon="check-circle" />}
             {jobs.length > 0 && (
-              <DataTable pagination={false} headers={["Item", "Status", "Action"]} ariaLabel="To do today">
+              <DataTable pagination={false} headers={["Item", "Status", "Action"]} ariaLabel="To do today" tableClassName="app-table--fit">
                 {jobs.map((job) => (
                   <tr key={job.key}>
                     <td>{job.label}</td>

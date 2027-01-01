@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../../../components/ui/Icon";
 import {
-  Badge,
   Button,
   EmptyState,
   ErrorState,
@@ -35,6 +34,8 @@ import {
   type PositionFix,
 } from "../lib/deviceCapture";
 import { LoadingBlock } from "../components/LoadingBlock";
+import { CheckInStatusBadge } from "../components/CheckInStatusBadge";
+import { DayEndPanels } from "../components/DayEndPanels";
 import "../StaffCheckIn.css";
 
 type Phase = "idle" | "starting" | "live" | "capturing" | "uploading" | "submitting";
@@ -106,11 +107,6 @@ function asCaptureError(error: unknown, fallback: CaptureFailureKind): CaptureEr
   return error instanceof CaptureError ? error : new CaptureError(fallback, "Capture failed.");
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const view = statusPresentation(status);
-  return <Badge tone={view.tone}>{view.label}</Badge>;
-}
-
 function TodayStatus({ record }: { record: CheckInStatusResponse }) {
   const view = statusPresentation(record.status);
   const time = new Date(record.capturedAt);
@@ -119,7 +115,7 @@ function TodayStatus({ record }: { record: CheckInStatusResponse }) {
     <div className="checkin-status-card" data-testid="today-status">
       <div className="checkin-status-card__top">
         <h3>Checked in at {timeText}</h3>
-        <StatusBadge status={record.status} />
+        <CheckInStatusBadge status={record.status} />
       </div>
       <p className="checkin-muted">{view.description}</p>
       {record.status === "REJECTED" && (
@@ -334,6 +330,7 @@ export default function StaffCheckInPage() {
     [history, justSubmitted],
   );
 
+  const institutionId = consent?.institutionId ?? history[0]?.institutionId ?? "";
   const busy = phase === "capturing" || phase === "uploading" || phase === "submitting";
   const busyLabel = phase === "capturing" ? "Taking photos…" : phase === "uploading" ? "Sending photo…" : "Checking in…";
 
@@ -490,7 +487,7 @@ export default function StaffCheckInPage() {
                   <li key={record.staffAttendanceCheckinId}>
                     <span className="checkin-history__top">
                       <span>{formatDateTime(record.capturedAt)}</span>
-                      <StatusBadge status={record.status} />
+                      <CheckInStatusBadge status={record.status} />
                     </span>
                     <span className="checkin-history__meta">
                       Distance {formatMeters(record.distanceFromInstitutionM)} · Accuracy ± {formatMeters(record.gpsAccuracyMeters)}
@@ -513,6 +510,15 @@ export default function StaffCheckInPage() {
           )}
         </Panel>
       </div>
+      {historyState === "ready" && institutionId && (
+        <div className="checkin-layout">
+          <DayEndPanels
+            tenantId={tenantId}
+            institutionId={institutionId}
+            waitingForApproval={today?.status === "PROVISIONAL" || today?.status === "CHECK_IN_ONLY"}
+          />
+        </div>
+      )}
     </div>
   );
 }

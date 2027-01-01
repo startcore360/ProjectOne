@@ -135,7 +135,7 @@ describe("Institution setup action screens", () => {
 
   it("shows the permission-denied state when there is no tenant identity", () => {
     renderWithTenant(<HodAssignmentPage />, null);
-    expect(screen.getByText(/requires a signed-in institution identity/i)).toBeInTheDocument();
+    expect(screen.getByText(/No school or college to work with/i)).toBeInTheDocument();
   });
 
   it("loads the school structure automatically using the institution returned by the initial lookup", async () => {
@@ -1515,6 +1515,8 @@ describe("Institution setup action screens", () => {
 
     const submitBtn = screen.getByRole("button", { name: /Apply bulk decision/i });
     fireEvent.click(submitBtn);
+    expect(api.post).not.toHaveBeenCalled(); // asks first
+    fireEvent.click(await screen.findByRole("button", { name: "Yes, approve" }));
 
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith(
@@ -1578,7 +1580,7 @@ describe("Institution setup action screens", () => {
     renderWithTenant(<AcademicGovernancePage />);
 
     await waitFor(() => {
-      expect(screen.getByText("rule-1")).toBeInTheDocument();
+      expect(screen.getByText("Min credits: 160")).toBeInTheDocument();
     });
 
     const openModalBtn = screen.getByRole("button", { name: /\+ Set Program Rules/i });

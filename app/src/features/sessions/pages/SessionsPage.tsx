@@ -19,18 +19,14 @@ import { sessionsService, type SessionResponse } from "../api/sessionsService";
 import { SessionDeviceCard, activityStatus, deviceTitle } from "../components";
 import { Icon } from "../../../components/ui/Icon";
 import "./SessionsPage.css";
+import { formatDateTime } from "../../../utils/dateUtils";
 
 // AUTH_DEVICES_MANAGE (Sign-in epic, Scope: Self): "see own active devices and log them out."
 // SES-01: every device the user is signed in on. Layout: a summary of active devices, then
 // "This device" as a highlighted card, then the other active devices as a card grid. Signing out
 // THIS device returns to /login; signing out OTHER devices ends them remotely.
 function formatInstant(value: string | null | undefined): string {
-  if (!value) return "Unknown";
-  try {
-    return new Date(value).toLocaleString();
-  } catch {
-    return value;
-  }
+  return value ? formatDateTime(value) : "Unknown";
 }
 
 function backendMessage(err: unknown): string | null {

@@ -17,8 +17,10 @@ import {
 import { useInstitutions } from "../../../hooks";
 import {
   institutionService,
+  type SchoolClassItem,
   type SectionItem,
 } from "../../institution-admin/api/institutionService";
+import { sectionDisplayLabel } from "../../institution-admin/lib/sectionLabel";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 type AttendanceRow = {
@@ -42,6 +44,13 @@ const todayLocal = () => {
   ].join("-");
 };
 
+const sessionKindLabel: Record<string, string> = {
+  PERIOD: "Period",
+  DAILY: "Full day",
+  SCHOOL_FIRST_HALF: "First half",
+  SCHOOL_SECOND_HALF: "Second half",
+};
+
 const statusLabel: Record<string, string> = {
   PRESENT: "Present",
   ABSENT: "Absent",
@@ -54,6 +63,7 @@ export default function AttendanceOversightPage() {
   const activeInstitutionId = useActiveInstitutionId();
   const { institutions } = useInstitutions(tenantId);
   const [sections, setSections] = useState<SectionItem[]>([]);
+  const [classes, setClasses] = useState<SchoolClassItem[]>([]);
   const [institutionId, setInstitutionId] = useState(activeInstitutionId);
   const [sectionId, setSectionId] = useState("");
   const [date, setDate] = useState(todayLocal());
@@ -77,6 +87,9 @@ export default function AttendanceOversightPage() {
         setSections(Array.isArray(items) ? items.filter((item) => item?.sectionId) : []),
       )
       .catch(() => setSections([]));
+    void Promise.resolve(institutionService.listSchoolClasses?.(tenantId, institutionId))
+      .then((items) => setClasses(Array.isArray(items) ? items : []))
+      .catch(() => setClasses([]));
   }, [tenantId, institutionId]);
 
   const loadReview = useCallback(async () => {
@@ -184,7 +197,7 @@ export default function AttendanceOversightPage() {
               onChange={(event) => setSectionId(event.target.value)}
               options={[
                 { value: "", label: "Choose section" },
-                ...sections.map((item) => ({ value: item.sectionId, label: item.sectionName })),
+                ...sections.map((item) => ({ value: item.sectionId, label: sectionDisplayLabel(item, classes) })),
               ]}
             />
             <DateField
@@ -234,16 +247,16 @@ export default function AttendanceOversightPage() {
                   onChange={(event) => setSelectedSessionId(event.target.value)}
                   options={sessions.map((item) => ({
                     value: item.attendance_session_id,
-                    label: `${item.session_kind.replaceAll("_", " ")} · ${item.held_status === "NOT_HELD" ? "Not held" : "Held"}`,
+                    label: `${sessionKindLabel[item.session_kind] ?? "Session"} · ${item.held_status === "NOT_HELD" ? "Not held" : "Held"}`,
                   }))}
                 />
               </div>
               {activeSession && (
                 <div className="attendance-oversight__session-meta">
                   <Badge tone={activeSession.submitted_at ? "success" : "warning"}>
-                    {activeSession.submitted_at ? "Submitted" : "Not confirmed submitted"}
+                    {activeSession.submitted_at ? "Submitted" : "Not submitted"}
                   </Badge>
-                  <span>{activeSession.session_kind.replaceAll("_", " ")}</span>
+                  <span>{sessionKindLabel[activeSession.session_kind] ?? "Session"}</span>
                   <span>
                     {activeSession.held_status === "NOT_HELD"
                       ? "Session not held"
@@ -301,7 +314,7 @@ export default function AttendanceOversightPage() {
                 attendance rate.
                 {activeSession?.submitted_at
                   ? " This session is submitted."
-                  : " Submission state is not confirmed by the current API response."}
+                  : " This session is not submitted yet."}
               </p>
             </div>
           </Panel>
@@ -309,15 +322,11 @@ export default function AttendanceOversightPage() {
       )}
 
       <Panel
-        title="Correction approvals"
-        description="Attendance corrections for colleges are approved by the Head of Department. Requesting a correction from this page is not available yet."
+        title="Attendance corrections"
+        description="To change a submitted register, raise a correction request. It is checked in the approval inbox."
       >
         <div className="app-panel__body">
-          <Notice tone="warning">
-            Approval actions are intentionally not shown until the correction-request API is
-            implemented and verified. This prevents an apparent approval control from failing or
-            bypassing the required original-value audit trail.
-          </Notice>
+          <Link to="/academic/attendance/corrections">Open attendance corrections</Link>
         </div>
       </Panel>
     </div>

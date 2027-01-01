@@ -162,6 +162,14 @@ export default function ResultsAndMarksheetPage() {
   const [publishingKey, setPublishingKey] = useState("");
   const { can } = useTenantAccess();
   const canPublish = can("RESULT_PUBLISH");
+  // Only one school to choose from: choose it.
+  useEffect(() => {
+    if (!institutionId && institutions.length === 1) setInstitutionId(institutions[0].institutionId);
+  }, [institutions, institutionId]);
+  const adminTitle =
+    institutions.find((item) => item.institutionId === institutionId)?.institutionType === "SCHOOL"
+      ? "School Admin"
+      : "College Admin";
 
   const loadInstitutionData = useCallback(async () => {
     if (!tenantId || !institutionId) return;
@@ -571,7 +579,7 @@ export default function ResultsAndMarksheetPage() {
       </Panel>
       <Panel
         title="Published results"
-        description="A withdrawal needs a reason. When a College Admin asks for it, the Principal must approve, or the person who approves when there is no Principal. The School Principal and the Controller of Examinations withdraw directly."
+        description={`A withdrawal needs a reason. When a ${adminTitle} asks for it, the Principal must approve, or the person who approves when there is no Principal. The School Principal and the Controller of Examinations withdraw directly.`}
       >
         {loading && publications.length === 0 ? (
           <SkeletonCard />
@@ -606,6 +614,7 @@ export default function ResultsAndMarksheetPage() {
                 />
                 <Button
                   type="button"
+                  variant="danger"
                   disabled={busy || !withdrawReason.trim()}
                   busy={busy}
                   onClick={() => void withdraw()}

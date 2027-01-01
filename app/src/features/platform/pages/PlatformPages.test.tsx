@@ -6,6 +6,7 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import api from "../../../services/axios";
 import authReducer, { setUser } from "../../../store/slices/authSlice";
+import { formatDay } from "../../../utils/dateUtils";
 import {
   AuditLogPage,
   BackupStatusPage,
@@ -242,8 +243,8 @@ describe("Sprint 1 platform screens", () => {
     // "Archived" is also a status-filter option, so check it inside the tenant's own row.
     const row = screen.getByText("Archived School").closest("tr") as HTMLElement;
     expect(within(row).getByText("Archived")).toBeInTheDocument();
-    expect(within(row).getByText(new Date(suspendedAt).toLocaleString())).toBeInTheDocument();
-    expect(within(row).getByText(new Date(archivedAt).toLocaleString())).toBeInTheDocument();
+    expect(within(row).getByText(`Suspended ${formatDay(suspendedAt)}`)).toBeInTheDocument();
+    expect(within(row).getByText(`Since ${formatDay(archivedAt)}`)).toBeInTheDocument();
   });
 
   it("opens the create trial tenant modal with statutory privacy note and fields", () => {
@@ -887,7 +888,7 @@ describe("Sprint 1 platform screens", () => {
 
     expect(screen.getByRole("heading", { name: /Suspend Tenant: Greenwood Public School/i })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText(/Reason for suspension \*/i), {
+    fireEvent.change(screen.getByLabelText(/Reason for suspension/i), {
       target: { value: "Statutory compliance audit pending." },
     });
 

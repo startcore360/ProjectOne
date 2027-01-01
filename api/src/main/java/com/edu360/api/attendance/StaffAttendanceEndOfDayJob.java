@@ -168,7 +168,7 @@ public class StaffAttendanceEndOfDayJob {
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,now())
                 ON CONFLICT (tenant_id,staff_user_id,attendance_date) DO NOTHING
                 """, institution.tenantId(), dailyId, institution.institutionId(), staffId, day,
-                    checkIn, capture == null ? null : capture.checkinId(), workedMinutes,
+                    com.edu360.api.time.SqlTime.utc(checkIn), capture == null ? null : capture.checkinId(), workedMinutes,
                     shiftStart.atZone(zone).toOffsetDateTime(), shiftEnd.atZone(zone).toOffsetDateTime(),
                     status,true,systemActor,systemActor);
             if (inserted == 1) created++;

@@ -80,8 +80,6 @@ describe("GrievanceCaseManagementPage", () => {
     mocks.evidence.mockResolvedValue([]);
     renderPage(<GrievanceCaseManagementPage mode="review" />);
     expect(await screen.findByText("Test School")).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
     expect(await screen.findByText("GRV-2026-001")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /GRV-2026-001/ }));
     await waitFor(() => expect(mocks.detail).toHaveBeenCalledWith("tenant-t9", "case-1"));
@@ -105,16 +103,12 @@ describe("GrievanceCaseManagementPage", () => {
   it("shows an empty state when the queue has no cases", async () => {
     mocks.list.mockResolvedValue([]);
     renderPage(<GrievanceCaseManagementPage mode="review" />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
     expect(await screen.findByText("No cases in this queue")).toBeInTheDocument();
   });
 
   it("shows a retry state when the queue cannot be loaded", async () => {
     mocks.list.mockRejectedValue(new Error("boom"));
     renderPage(<GrievanceCaseManagementPage mode="review" />);
-    await waitFor(() => expect(screen.getByRole("button", { name: "Load cases" })).toBeEnabled());
-    fireEvent.click(screen.getByRole("button", { name: "Load cases" }));
     expect(await screen.findByRole("button", { name: "Try again" })).toBeInTheDocument();
     expect(screen.queryByText("boom")).not.toBeInTheDocument();
   });
@@ -127,5 +121,24 @@ describe("GrievanceCaseManagementPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /cancel/i }));
     await waitFor(() => expect(screen.queryByText("Escalate overdue cases?")).not.toBeInTheDocument());
     expect(mocks.escalate).not.toHaveBeenCalled();
+  });
+
+  it("names the accused and offers no changes on a closed case", async () => {
+    const { userManagementService } = await import("../../user-management/api/userManagementService");
+    vi.mocked(userManagementService.listUsers).mockResolvedValue({
+      data: { users: [{ userAccountId: "accused-1", displayName: "Ravi Kumar", userType: "STAFF" }] },
+    } as never);
+    mocks.detail.mockResolvedValue({
+      grievanceCaseId: "case-2", caseNumber: "GRV-2026-002", institutionId: "institution-1",
+      category: "GENERAL", details: "Closed case details", accusedUserId: "accused-1",
+      anonymousSubmission: false, status: "RESOLVED", assignedToUserId: null,
+      nextHearingAt: null, resolutionNotes: "Done", submittedAt: "2026-11-26T10:00:00Z",
+    });
+    mocks.evidence.mockResolvedValue([]);
+    renderPage(<GrievanceCaseManagementPage mode="review" />, "/governance?tab=grievances&case=case-2");
+    expect(await screen.findByText("Accused: Ravi Kumar")).toBeInTheDocument();
+    for (const name of ["Assign", "Schedule", "Upload evidence", "Resolve", "Dismiss", "Record penalty"]) {
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+    }
   });
 });

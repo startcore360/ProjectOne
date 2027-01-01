@@ -153,7 +153,7 @@ export function IntegrationTypesView() {
           </Button>
         }
       />
-      {message && <Notice tone="success">{message}</Notice>}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
       {status === "error" && (
         <ErrorState
           message={`Could not load integration types: ${errorMessage}`}

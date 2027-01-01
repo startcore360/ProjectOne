@@ -296,14 +296,16 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
     setMarqueePaused(true);
     if (event.pointerType === "touch") return;
     marqueeDrag.current = { startX: event.clientX, startScrollLeft: event.currentTarget.scrollLeft };
-    if (typeof event.currentTarget.setPointerCapture === "function") {
-      event.currentTarget.setPointerCapture(event.pointerId);
-    }
   };
   const handleMarqueePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!marqueeDrag.current) return;
     const delta = event.clientX - marqueeDrag.current.startX;
     if (Math.abs(delta) > 3) {
+      // Capture only once it is a real drag. Capturing on press sent the mouse click to the strip, not to the
+      // video's play button.
+      if (!marqueeDragged.current && typeof event.currentTarget.setPointerCapture === "function") {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }
       marqueeDragged.current = true;
       event.preventDefault();
     }
@@ -312,6 +314,9 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
   const handleMarqueePointerEnd = () => {
     marqueeDrag.current = null;
     setMarqueePaused(false);
+  };
+  const handleMarqueePointerLeave = () => {
+    if (marqueeDrag.current) handleMarqueePointerEnd();
   };
   const handleMarqueeScroll = (event: ReactUIEvent<HTMLDivElement>) => {
     const track = marqueeTrack.current;
@@ -631,8 +636,6 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
         <div className="landing-wrap landing-nav">
           <a href="#top" className="landing-brand" aria-label="EDU 360 Home">
             <Edu360Logo className="landing-brand__logo" />
-            <span className="landing-brand__descriptor">Connected education, clearly managed</span>
-            <span className="landing-brand__tagline">Education Driven by Unity</span>
           </a>
           <nav className="landing-navlinks" aria-label="Primary navigation">
             <a href="#platform">Platform</a>
@@ -645,7 +648,15 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
           <div className="landing-nav__actions">
             <ThemeToggle variant="inline" />
             <Button
-              variant="secondary"
+              variant="tertiary"
+              size="sm"
+              className="landing-nav__signin-btn"
+              onClick={() => setSelectorOpen(true)}
+            >
+              Sign in
+            </Button>
+            <Button
+              variant="primary"
               size="sm"
               className="landing-nav__demo-link"
               onClick={() => {
@@ -655,14 +666,6 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               }}
             >
               Request a demo
-            </Button>
-            <Button
-              variant="tertiary"
-              size="sm"
-              className="landing-nav__signin-btn"
-              onClick={() => setSelectorOpen(true)}
-            >
-              Sign in ↗
             </Button>
             <button
               type="button"
@@ -1144,6 +1147,7 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
               onPointerMove={handleMarqueePointerMove}
               onPointerUp={handleMarqueePointerEnd}
               onPointerCancel={handleMarqueePointerEnd}
+              onPointerLeave={handleMarqueePointerLeave}
               onClickCapture={handleMarqueeClickCapture}
               onScroll={handleMarqueeScroll}
             >
@@ -1672,8 +1676,8 @@ export default function LandingPage({ onNavigate = defaultNavigate }: LandingPag
         size="md"
       >
         <Form className="selector-form" onSubmit={handleDemoSubmit} noValidate>
-          {demoError && <Notice tone="danger">{demoError}</Notice>}
-          {demoSuccess && <Notice tone="success">{demoSuccess}</Notice>}
+          {demoError && <Notice tone="danger" inline>{demoError}</Notice>}
+          {demoSuccess && <Notice tone="success" inline>{demoSuccess}</Notice>}
           <TextField
             id="demo-name"
             label="Your name"

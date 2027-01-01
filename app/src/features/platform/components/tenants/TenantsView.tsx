@@ -16,7 +16,9 @@ import { Form, PageHeader, ErrorState,
   Notice,
   SkeletonCard,
   SkeletonText,
+  EmptyState,
 } from "../../../../design-system/components";
+import { formatDay } from "../../../../utils/dateUtils";
 
 /** E1-S7: whole days left in a trial (0 once it has ended), or null when no end date is known. */
 function trialDaysLeft(trialEndsAt?: string): number | null {
@@ -312,6 +314,7 @@ export function TenantsView() {
   const [showArchive, setShowArchive] = useState(false);
   const [archiveReason, setArchiveReason] = useState("");
   const [archiving, setArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
 
   const [showSettings, setShowSettings] = useState(false);
   const [showPlanChange, setShowPlanChange] = useState(false);
@@ -377,7 +380,7 @@ export function TenantsView() {
         subdomain: t.subdomain,
         trialEndsAt: t.trialEndsAt,
         gates: t.state === "TRIAL" ? 1 : 0,
-        updated: t.createdAt ? new Date(t.createdAt).toLocaleDateString() : "Just now",
+        updated: t.createdAt ? formatDay(t.createdAt) : "Just now",
         suspendedAt: t.suspendedAt,
         archivedAt: t.archivedAt,
         rowVersion: t.rowVersion,
@@ -408,6 +411,7 @@ export function TenantsView() {
     void loadPlans();
   }, []);
 
+  const [readinessCheck, setReadinessCheck] = useState(0);
   const activateTenantId = selectedTenant?.id;
   useEffect(() => {
     if (!showActivate || !activateTenantId) return;
@@ -423,7 +427,7 @@ export function TenantsView() {
       })
       .catch(() => {
         if (!cancelled) {
-          setActivationPaymentsError("Unable to load verified paid invoices. Close and reopen this dialog to retry.");
+          setActivationPaymentsError("The paid invoices could not be loaded. Choose Check again.");
         }
       })
       .finally(() => {
@@ -438,14 +442,14 @@ export function TenantsView() {
       })
       .catch(() => {
         if (!cancelled) {
-          setActivationReadinessError("Unable to check statutory go-live readiness. Close and reopen this dialog to retry.");
+          setActivationReadinessError("The go-live requirements could not be checked. Choose Check again.");
         }
       })
       .finally(() => {
         if (!cancelled) setActivationReadinessLoading(false);
       });
     return () => { cancelled = true; };
-  }, [showActivate, activateTenantId]);
+  }, [showActivate, activateTenantId, readinessCheck]);
 
   const handleNameChange = (name: string) => {
     const slug = name
@@ -557,7 +561,7 @@ export function TenantsView() {
 
       const newTenant = response.data;
       const loginAddress = tenantLoginAddress(newTenant.subdomain, window.location);
-      setMessage(`Tenant "${newTenant.tenantName}" created successfully in TRIAL state.`);
+      setMessage(`Tenant "${newTenant.tenantName}" created. Its free trial has started.`);
       setCreatedCredentials(
         newTenant.firstAdminTemporaryPassword
           ? {
@@ -653,7 +657,7 @@ export function TenantsView() {
     setSuspending(true);
     try {
       await platformTenantService.suspendTenant(selectedTenant.id, reason, selectedTenant.rowVersion);
-      setMessage(`Tenant "${selectedTenant.name}" has been SUSPENDED.`);
+      setMessage(`Tenant "${selectedTenant.name}" is now suspended.`);
       setShowSuspend(false);
       void loadTenants();
     } catch (err: unknown) {
@@ -667,6 +671,7 @@ export function TenantsView() {
   const handleOpenArchive = (tenant: Tenant) => {
     setSelectedTenant(tenant);
     setArchiveReason("");
+    setArchiveError("");
     setShowArchive(true);
   };
 
@@ -674,13 +679,15 @@ export function TenantsView() {
     e.preventDefault();
     if (!selectedTenant) return;
     setArchiving(true);
+    setArchiveError("");
     try {
       await platformTenantService.archiveTenant(selectedTenant.id, archiveReason.trim() || undefined, selectedTenant.rowVersion);
-      setMessage(`Tenant "${selectedTenant.name}" has been ARCHIVED.`);
+      setMessage(`Tenant "${selectedTenant.name}" is now archived.`);
       setShowArchive(false);
       void loadTenants();
     } catch (err: unknown) {
-      setCreateError(readErrorMessage(err, "This tenant could not be archived. Please try again."));
+      // Shown inside the archive dialog so the user sees why nothing happened.
+      setArchiveError(readErrorMessage(err, "This tenant could not be archived. Please try again."));
     } finally {
       setArchiving(false);
     }
@@ -688,17 +695,24 @@ export function TenantsView() {
 
   const [reactivateTarget, setReactivateTarget] = useState<Tenant | null>(null);
   const [reactivating, setReactivating] = useState(false);
+  const [reactivateError, setReactivateError] = useState("");
+  const closeReactivate = () => {
+    setReactivateTarget(null);
+    setReactivateError("");
+  };
 
   const handleConfirmReactivate = async () => {
     if (!reactivateTarget) return;
     setReactivating(true);
+    setReactivateError("");
     try {
       await platformTenantService.reactivateTenant(reactivateTarget.id);
-      setMessage(`Tenant "${reactivateTarget.name}" reactivated to ACTIVE state.`);
+      setMessage(`Tenant "${reactivateTarget.name}" is active again.`);
       setReactivateTarget(null);
       void loadTenants();
     } catch (err: unknown) {
-      setMessage(readErrorMessage(err, "This tenant could not be reactivated. Please try again."));
+      // A failure must not look like success: it stays in the dialog, in the error tone.
+      setReactivateError(readErrorMessage(err, "This tenant could not be reactivated. Please try again."));
     } finally {
       setReactivating(false);
     }
@@ -906,7 +920,7 @@ export function TenantsView() {
         title={detail ? detail.name : "Tenants"}
         description={detail ? `${detail.type} · ${detail.subdomain ?? ""}` : "Create and manage the institutions on the platform. Follow each one through the steps needed before it goes live."}
         actions={detail ? <>{renderActions(detail, true)}<Button variant="secondary" onClick={() => navigate("/platform/tenants")}>Back to institutions</Button></> :
-          <Button
+          canCreate ? <Button
             onClick={() => {
               setMessage("");
               setCreateError("");
@@ -914,7 +928,7 @@ export function TenantsView() {
             }}
           >
             Create trial tenant
-          </Button>
+          </Button> : undefined
         }
       />
       {createdCredentials && (
@@ -949,7 +963,10 @@ export function TenantsView() {
         features: can("FEATURE_TOGGLE") ? <Button variant="secondary" onClick={() => setFeaturesTarget(detail)}>Edit features</Button> : undefined,
         usage: canViewUsage ? <Button variant="secondary" onClick={() => { setSelectedTenant(detail); setShowUsage(true); }}>Usage history</Button> : undefined,
         compliance: canViewCompliance ? <Button variant="secondary" onClick={() => { setSelectedTenant(detail); setShowDataProtection(true); }}>Open compliance</Button> : undefined,
-      }} /> : detailId ? <SkeletonCard><SkeletonText lines={4} /></SkeletonCard> : (
+      }} /> : detailId ? (loading || loadError
+        ? <SkeletonCard><SkeletonText lines={4} /></SkeletonCard>
+        : <EmptyState title="Institution not found" description="It may have been removed, or the address is wrong." action={<Button variant="secondary" onClick={() => navigate("/platform/tenants")}>Back to institutions</Button>} />
+      ) : (
       <>
       <div className="kpi-grid">
         <MetricCard label="All tenants" value={tenants.length} note="Live and trial directory" mark="book" />
@@ -999,7 +1016,7 @@ export function TenantsView() {
           <p className="app-empty-inline">Tenant data is unavailable until the request succeeds.</p>
         ) : (
           <DataTable
-            headers={["Institution", "Type", "Plan", "Status", "Open gates", "Last updated", "Suspended at", "Archived at", "Action"]}
+            headers={["Institution", "Type", "Plan", "Status", "Go-live steps", "Created", "Action"]}
             loading={loading && tenants.length === 0}
             loadingLabel="Loading tenants"
             empty={!loading && !filtered.length}
@@ -1010,7 +1027,7 @@ export function TenantsView() {
                 onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) navigate(`/platform/tenants/${tenant.id}`); }}>
                 <td>
                   <strong>{tenant.name}</strong>
-                  <small className="app-cell-sub">{tenant.id}</small>
+                  <small className="app-cell-sub">{tenant.subdomain ?? tenant.id}</small>
                 </td>
                 <td>{tenant.type}</td>
                 <td>{tenant.plan}</td>
@@ -1019,6 +1036,15 @@ export function TenantsView() {
                   <StatusBadge value={tenant.status === "Trial" && trialDaysLeft(tenant.trialEndsAt) === 0 ? "Trial ended" : tenant.status} />
                   {tenant.status === "Trial" && (trialDaysLeft(tenant.trialEndsAt) ?? 0) > 0 && (
                     <small className="app-cell-sub">{trialDaysLeft(tenant.trialEndsAt)} days left</small>
+                  )}
+                  {tenant.status === "Suspended" && tenant.suspendedAt && (
+                    <small className="app-cell-sub">Since {formatDay(tenant.suspendedAt)}</small>
+                  )}
+                  {tenant.status === "Archived" && tenant.archivedAt && (
+                    <small className="app-cell-sub">Since {formatDay(tenant.archivedAt)}</small>
+                  )}
+                  {tenant.status === "Archived" && tenant.suspendedAt && (
+                    <small className="app-cell-sub">Suspended {formatDay(tenant.suspendedAt)}</small>
                   )}
                 </td>
                 <td>
@@ -1029,8 +1055,6 @@ export function TenantsView() {
                   )}
                 </td>
                 <td>{tenant.updated}</td>
-                <td>{tenant.suspendedAt ? new Date(tenant.suspendedAt).toLocaleString() : "—"}</td>
-                <td>{tenant.archivedAt ? new Date(tenant.archivedAt).toLocaleString() : "—"}</td>
                 <td>
                   {renderActions(tenant)}
                 </td>
@@ -1071,6 +1095,7 @@ export function TenantsView() {
         setActivateNote={setActivateNote}
         activating={activating}
         activateError={activateError}
+        onRefresh={() => setReadinessCheck((value) => value + 1)}
       />
 
       <SuspendTenantModal
@@ -1092,23 +1117,24 @@ export function TenantsView() {
         archiveReason={archiveReason}
         setArchiveReason={setArchiveReason}
         archiving={archiving}
+        error={archiveError}
       />
 
       <Modal isOpen={showPlanChange} onClose={() => setShowPlanChange(false)} kicker="SUBSCRIPTION"
         title={`Change plan · ${selectedTenant?.name ?? "Tenant"}`}
         titleId="tenant-plan-change-title"
         description={planChangeRequiresRenewal
-          ? "V2 subscription changes are scheduled for renewal so the new pricing and active-enrolment snapshot apply to the full term."
-          : "Immediate legacy upgrades create a pro-rata draft invoice. Downgrades should be scheduled for renewal."}
+          ? "This plan change starts at renewal, so the new price covers the full term."
+          : "An upgrade made now creates a part-period draft invoice. Downgrades should start at renewal."}
         size="md">
         <Form onSubmit={handlePlanChangeSubmit} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)", padding: "var(--space-3)", background: "var(--color-bg-subtle)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border-divider)" }}>
+          <div className="app-form-grid" style={{ padding: "var(--space-3)", background: "var(--color-bg-subtle)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border-divider)" }}>
             <div>
-              <span style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--color-text-muted)" }}>Current Plan</span>
+              <span className="app-field-hint">Current Plan</span>
               <strong style={{ display: "block", fontSize: "var(--fs-body)", color: "var(--color-text)", marginTop: "var(--space-1)" }}>{selectedTenant?.plan ?? "—"}</strong>
             </div>
             <div>
-              <span style={{ fontSize: "11px", textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--color-text-muted)" }}>Target Plan</span>
+              <span className="app-field-hint">Target Plan</span>
               <strong style={{ display: "block", fontSize: "var(--fs-body)", color: planChangePlanId ? "var(--color-action-primary)" : "var(--color-text-muted)", marginTop: "var(--space-1)" }}>
                 {plans.find((p) => p.planId === planChangePlanId)?.planName ?? "Select below"}
               </strong>
@@ -1151,7 +1177,7 @@ export function TenantsView() {
 
           {planChangeRequiresRenewal && (
             <Notice tone="info">
-              This plan uses V2 pricing. Immediate price changes are disabled to avoid an inaccurate pro-rata amount. The existing plan remains active until renewal; the next invoice uses the selected plan’s pricing.
+              This plan cannot be changed straight away. The current plan stays until renewal, and the next invoice uses the new plan’s price.
             </Notice>
           )}
 
@@ -1227,7 +1253,7 @@ export function TenantsView() {
           onClose={() => setSetupTarget(null)}
           onRetried={(tenant) => {
             setSetupTarget(null);
-            setMessage(`Setup of "${tenant.tenantName}" finished. It is now in TRIAL.`);
+            setMessage(`Setup of "${tenant.tenantName}" finished. It is now in trial.`);
             setCreatedCredentials(
               tenant.firstAdminTemporaryPassword
                 ? {
@@ -1291,10 +1317,12 @@ export function TenantsView() {
 
       <ConfirmDialog
         isOpen={!!reactivateTarget}
-        onClose={() => setReactivateTarget(null)}
+        onClose={closeReactivate}
         onConfirm={() => void handleConfirmReactivate()}
         title={`Reactivate ${reactivateTarget?.name ?? "tenant"}?`}
-        message="This restores login access for all users of this institution immediately."
+        message={reactivateError
+          ? <><p>This restores login access for all users of this institution immediately.</p><Notice tone="danger" inline>{reactivateError}</Notice></>
+          : "This restores login access for all users of this institution immediately."}
         confirmLabel="Reactivate"
         confirmTone="primary"
         busy={reactivating}

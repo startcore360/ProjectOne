@@ -90,4 +90,15 @@ describe("ReleasesView", () => {
     fireEvent.change(screen.getByPlaceholderText(/Search version/), { target: { value: "  v4.2  " } });
     expect(screen.getByText("v4.2.0")).toBeTruthy();
   });
+
+  it("PL-05: asks before rolling back a release", async () => {
+    svc.listReleases.mockResolvedValue([{ ...staged, status: "DEPLOYED" }]);
+    svc.transitionRelease.mockResolvedValue({ ...staged, status: "ROLLED_BACK" });
+    render(<ReleasesView />);
+    fireEvent.click(await screen.findByRole("button", { name: "Rollback" }));
+    expect(screen.getByText("Roll back release v4.2.0?")).toBeTruthy();
+    expect(svc.transitionRelease).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Roll back release" }));
+    await waitFor(() => expect(svc.transitionRelease).toHaveBeenCalledWith("r1", "ROLLED_BACK"));
+  });
 });

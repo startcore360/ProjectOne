@@ -22,6 +22,7 @@ import {
   StatusBadge,
   Tabs,
   TextField,
+  useConfirm,
 } from "../../../design-system/components";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
 import { staffService } from "../../institution-admin/api/staffService";
@@ -43,7 +44,7 @@ import {
   visibleDays,
   type GridRow,
 } from "../lib/timetableDayPattern";
-import { sectionDisplayLabel } from "../../institution-admin/lib/sectionLabel";
+import { sectionYearLabel } from "../lib/sectionYearLabel";
 import {
   academicService,
   type SubjectAllocationItem,
@@ -162,6 +163,12 @@ export default function TimetableGridView() {
   const [dragged, setDragged] = useState<Slot | null>(null);
   const [toast, setToast] = useState("");
   const [feedback, setFeedback] = useState("");
+  // The result of something just done; the number makes the same sentence show again.
+  const [done, setDone] = useState({ text: "", n: 0 });
+  const showDone = (text: string) => setDone((value) => ({ text, n: value.n + 1 }));
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  // Unsaved weekly periods (step 1) are lost when the step changes, so the change asks first.
+  const [weeklyDirty, setWeeklyDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [studentAccessToken, setStudentAccessToken] = useState("");
   const [accessUrl, setAccessUrl] = useState("");
@@ -342,7 +349,7 @@ export default function TimetableGridView() {
       }
       setFeedback("");
     } catch (e) {
-      setFeedback(getApiErrorMessage(e));
+      setToast(getApiErrorMessage(e));
     } finally {
       setSlotsLoading(false);
     }
@@ -451,6 +458,13 @@ export default function TimetableGridView() {
   }
   async function publishSlot(slot: Slot) {
     if (!tenantId) return;
+    const ok = await confirm({
+      title: "Publish this period?",
+      message: "Students and teachers will see it.",
+      confirmLabel: "Publish",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
     setBusy(true);
     setFeedback("");
     setToast("");
@@ -460,7 +474,7 @@ export default function TimetableGridView() {
         {},
         { params: { institutionId } },
       );
-      setFeedback("Timetable slot published.");
+      showDone("Period published.");
       await load();
     } catch (e) {
       const code = (e as { response?: { data?: { code?: string } } }).response?.data?.code ?? "";
@@ -489,9 +503,9 @@ export default function TimetableGridView() {
         { accessToken: studentAccessToken },
       );
       setAccessUrl(response.data.meetingUrl);
-      setFeedback("Online meeting access verified.");
+      showDone("Online meeting access verified.");
     } catch (e) {
-      setFeedback(getApiErrorMessage(e));
+      setToast(getApiErrorMessage(e));
     } finally {
       setBusy(false);
     }
@@ -512,11 +526,11 @@ export default function TimetableGridView() {
       setAllocOffering("");
       setAllocSection("");
       setAllocTeacher("");
-      setFeedback(
+      showDone(
         "The teacher was allocated to the subject. You can now choose it when you add a period.",
       );
     } catch (e) {
-      setFeedback(getApiErrorMessage(e) + " Check the subject, class and teacher, then try again.");
+      setToast(getApiErrorMessage(e) + " Check the subject, class and teacher, then try again.");
     } finally {
       setBusy(false);
     }
@@ -546,7 +560,7 @@ export default function TimetableGridView() {
         "The room was added to this institution and is available for timetable selection. Review the room name and capacity before assigning it; contact your institution Admin or EDU 360 support if details need correction.",
       );
     } catch (e) {
-      setFeedback(
+      setToast(
         getApiErrorMessage(e) +
           " Next, check that you have structure-management access and try again. Contact your institution Admin or EDU 360 support if access is missing.",
       );
@@ -593,7 +607,7 @@ export default function TimetableGridView() {
       })
       .then(() => {
         setToast("");
-        setFeedback("Moved to " + DAYS[dayOfWeek - 1] + ".");
+        showDone("Moved to " + DAYS[dayOfWeek - 1] + ".");
         void load();
       })
       .catch((e: unknown) => {
@@ -696,8 +710,10 @@ export default function TimetableGridView() {
   const sectionName = (id: string | null) => {
     if (!id) return "Elective group";
     const section = sections.find((item) => item.sectionId === id);
-    return section ? sectionDisplayLabel(section, schoolClasses) : "Class";
+    return section ? sectionLabel(section) : "Class";
   };
+  const sectionLabel = (section: SectionItem) =>
+    sectionYearLabel(section, sections, schoolClasses, sessions);
   const subjectName = (offeringId: string) => subjectByOffering.get(offeringId) ?? "Subject";
   const allocationLabel = (allocation: SubjectAllocationItem) =>
     subjectName(allocation.courseOfferingId) +
@@ -876,6 +892,20 @@ export default function TimetableGridView() {
     setStepChosen(true);
     window.scrollTo?.({ top: 0, behavior: "smooth" });
   }, []);
+  /** A step chosen by the person. */
+  const changeStep = async (step: 1 | 2 | 3) => {
+    if (builderStep === 1 && step !== 1 && weeklyDirty) {
+      const ok = await confirm({
+        title: "Leave without saving?",
+        message: "The weekly periods you typed are not saved. Go back and press Save all to keep them.",
+        confirmLabel: "Leave without saving",
+        cancelLabel: "Go back",
+      });
+      if (!ok) return;
+      setWeeklyDirty(false);
+    }
+    goToStep(step);
+  };
   useEffect(() => {
     if (!openSubstitutes) return;
     setTab("substitutes");
@@ -1037,7 +1067,7 @@ export default function TimetableGridView() {
       await api.delete("/api/tenants/" + tenantId + "/timetable/slots/" + slotId, {
         params: { institutionId },
       });
-      setFeedback("Period removed.");
+      showDone("Period removed.");
       await load();
     } catch (e) {
       setToast(getApiErrorMessage(e));
@@ -1083,7 +1113,7 @@ export default function TimetableGridView() {
       );
       setToast("");
       setSwapOffer(null);
-      setFeedback("The two lessons were swapped.");
+      showDone("The two lessons were swapped.");
       await load();
     } catch (e) {
       setSwapOffer(null);
@@ -1108,6 +1138,14 @@ export default function TimetableGridView() {
   }
   async function publishAllDrafts() {
     if (!tenantId || draftSlots.length === 0) return;
+    const count = draftSlots.length;
+    const ok = await confirm({
+      title: count === 1 ? "Publish 1 draft period?" : `Publish ${count} draft periods?`,
+      message: "Students and teachers will see them.",
+      confirmLabel: "Publish",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
     setBusy(true);
     setFeedback("");
     setToast("");
@@ -1121,7 +1159,7 @@ export default function TimetableGridView() {
         );
         done++;
       }
-      setFeedback(done + (done === 1 ? " period was" : " periods were") + " published.");
+      showDone(done + (done === 1 ? " period was" : " periods were") + " published.");
     } catch (e) {
       setToast(
         getApiErrorMessage(e) +
@@ -1324,7 +1362,7 @@ export default function TimetableGridView() {
                     "tt-stepper__step" + (builderStep === step ? " tt-stepper__step--active" : "")
                   }
                   aria-current={builderStep === step ? "step" : undefined}
-                  onClick={() => goToStep(step)}
+                  onClick={() => void changeStep(step)}
                 >
                   <span className="tt-stepper__number" aria-hidden="true">
                     {step}
@@ -1394,7 +1432,7 @@ export default function TimetableGridView() {
               <option value="">All classes</option>
               {activeSections.map((item) => (
                 <option key={item.sectionId} value={item.sectionId}>
-                  {sectionDisplayLabel(item, schoolClasses)}
+                  {sectionLabel(item)}
                 </option>
               ))}
             </SelectField>
@@ -1468,7 +1506,7 @@ export default function TimetableGridView() {
                 aria-pressed={sectionId === item.sectionId}
                 onClick={() => setSectionId(item.sectionId)}
               >
-                {sectionDisplayLabel(item, schoolClasses)}
+                {sectionLabel(item)}
               </button>
             ))}
           </div>
@@ -1511,7 +1549,7 @@ export default function TimetableGridView() {
         <EmptyState
           title="Choose the school year"
           icon="building"
-          description="Pick the school and the school year above to start building its timetable."
+          description="Pick the institution and the academic year above to start building its timetable."
         />
       )}
       {canBuild && builderStep === 1 && tenantId && institutionId && sessionId && (
@@ -1529,9 +1567,10 @@ export default function TimetableGridView() {
             institutionId={institutionId}
             academicSessionId={sessionId}
             onSaved={() => setPanelKey((key) => key + 1)}
+            onDirtyChange={setWeeklyDirty}
           />
           <div className="tt-step-footer">
-            <Button onClick={() => goToStep(2)}>Next: Make the timetable</Button>
+            <Button onClick={() => void changeStep(2)}>Next: Make the timetable</Button>
           </div>
         </Panel>
       )}
@@ -1611,6 +1650,12 @@ export default function TimetableGridView() {
         </div>
       )}
       {optionsError && <Notice tone="danger">{optionsError}</Notice>}
+      {done.text && (
+        <Notice key={done.n} tone="success" onDismiss={() => setDone((value) => ({ ...value, text: "" }))}>
+          {done.text}
+        </Notice>
+      )}
+      {confirmDialog}
       {feedback && (
         <Notice tone="info" onDismiss={() => setFeedback("")}>
           {feedback}
@@ -1812,10 +1857,12 @@ export default function TimetableGridView() {
                 </p>
               )}
               <ul className="timetable-legend" aria-label="What the colours mean">
-                <li>
-                  <span className="timetable-legend__swatch timetable-legend__swatch--draft" />
-                  Draft: not visible to students yet
-                </li>
+                {canBuild && (
+                  <li>
+                    <span className="timetable-legend__swatch timetable-legend__swatch--draft" />
+                    Draft: not visible to students yet
+                  </li>
+                )}
                 <li>
                   <span className="timetable-legend__swatch timetable-legend__swatch--published" />
                   Published
@@ -2132,7 +2179,7 @@ export default function TimetableGridView() {
                           <option value="">Choose a class</option>
                           {activeSections.map((item) => (
                             <option key={item.sectionId} value={item.sectionId}>
-                              {sectionDisplayLabel(item, schoolClasses)}
+                              {sectionLabel(item)}
                             </option>
                           ))}
                         </SelectField>
@@ -2369,6 +2416,11 @@ export default function TimetableGridView() {
           description="Choose what is taught, when, and where. It is saved as a draft until you publish it."
           footer={
             <>
+              {!subjectAllocationId ? (
+                <span className="app-note">Choose the subject and teacher to add the period.</span>
+              ) : isOnline && !meetingUrl ? (
+                <span className="app-note">Add the meeting link to add the period.</span>
+              ) : null}
               <Button variant="secondary" onClick={() => setPeriodOpen(false)} disabled={busy}>
                 Cancel
               </Button>

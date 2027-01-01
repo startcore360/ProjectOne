@@ -3,9 +3,11 @@ import { useParams } from "react-router-dom";
 import { useAppSelector } from "../../../store/hooks";
 import { institutionService, type DepartmentItem } from "../api/institutionService";
 import { useInstitutions } from "../../../hooks";
+import { leaveService } from "../../leave/api/leaveService";
 import { formatDay, formatMonthYear } from "../lib/formatDate";
 import "../institutionAdmin.css";
 import { staffLeaveCalendarService, type StaffAwayItem } from "../api/staffLeaveCalendarService";
+import { getApiErrorMessage } from "../../../services/apiHelper";
 import {
   Button,
   CheckboxField,
@@ -18,6 +20,7 @@ import {
   SelectField,
   SkeletonTable,
   TextField,
+  toast,
 } from "../../../design-system/components";
 
 function localDate(date: Date) {
@@ -50,7 +53,7 @@ export default function StaffLeaveCalendarPage() {
   const [loading, setLoading] = useState(true);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState("");
-  const [loaded, setLoaded] = useState(false);
+  const [openingFile, setOpeningFile] = useState("");
 
   const [year, monthNumber] = month.split("-").map(Number);
   const from = `${month}-01`;
@@ -83,7 +86,6 @@ export default function StaffLeaveCalendarPage() {
         ...(isSchool ? { classTeachersOnly } : {}),
       });
       setItems(result.data);
-      setLoaded(true);
     } catch (cause) {
       const status = (cause as { response?: { status?: number } })?.response?.status;
       setDenied(status === 403);
@@ -172,17 +174,32 @@ export default function StaffLeaveCalendarPage() {
     [items, selectedDate],
   );
 
+  // Fetched with the sign-in token; a plain link would be refused.
+  const openDocument = async (fileId: string) => {
+    setOpeningFile(fileId);
+    try {
+      await leaveService.downloadPaper(tenantId, fileId, "supporting-document");
+    } catch (cause) {
+      toast.error("The document could not be opened", getApiErrorMessage(cause));
+    } finally {
+      setOpeningFile("");
+    }
+  };
+
   const downloadCell = (item: StaffAwayItem) => {
     if (!item.documentFileId) return "—";
     if (item.documentScanStatus === "PENDING") return "Document scan pending";
     if (item.documentScanStatus !== "CLEAN") return "Document unavailable";
+    const fileId = item.documentFileId;
     return (
-      <a
-        className="app-link"
-        href={`/api/tenants/${tenantId}/files/${item.documentFileId}/download`}
+      <Button
+        size="sm"
+        variant="secondary"
+        busy={openingFile === fileId}
+        onClick={() => void openDocument(fileId)}
       >
         Download document
-      </a>
+      </Button>
     );
   };
 
@@ -198,7 +215,7 @@ export default function StaffLeaveCalendarPage() {
               : "See approved staff absences for the selected month. Ask your Admin to confirm the institution type if this wording is unexpected."
         }
       />
-      <div className="app-inline-form">
+      <div className="app-filter-bar">
         <TextField
           id="away-month"
           label="Month"
@@ -242,7 +259,7 @@ export default function StaffLeaveCalendarPage() {
           Refresh calendar
         </Button>
       </div>
-      <div className="app-inline-form" role="group" aria-label="Calendar view">
+      <div className="ia-row" role="group" aria-label="Calendar view">
         <Button
           variant={view === "MONTH" ? "primary" : "secondary"}
           onClick={() => setView("MONTH")}
@@ -279,12 +296,6 @@ export default function StaffLeaveCalendarPage() {
       ) : (
         !error && (
           <>
-            {loaded && (
-              <Notice tone="success" inline>
-                The approved staff absence data loaded for {monthTitle}. If an expected absence is
-                missing, ask the approver to check its status or contact your Admin.
-              </Notice>
-            )}
             {view === "MONTH" ? (
               <Panel
                 title={monthTitle}

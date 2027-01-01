@@ -7,6 +7,7 @@ import { addMonths, equalPlan, isoDay, planProblem, scheduleFor, toPaise, type O
 import { institutionService } from "../../institution-admin/api/institutionService";
 import { money, plainStatus } from "../lib/feeText";
 import { getLocalDateString } from "../../../utils/dateUtils";
+import "./FeeSetupWizard.css";
 
 /**
  * One guided form that sets the fees for many classes (or programme years / semesters) at once.
@@ -92,7 +93,9 @@ export function FeeSetupWizard({ tenantId, institutionId, setup, existing, onClo
   const year = setup.academicYears.find((y) => y.id === yearId);
   const policyId = chosenPolicy || setup.feePolicies[0]?.id || "";
   const yearStart = isoDay(year?.startDate);
-  const startDate = isoDay(firstDate) || yearStart;
+  // A year that has already begun starts from today, not from a date in the past.
+  const today = getLocalDateString();
+  const startDate = isoDay(firstDate) || (yearStart && yearStart < today ? today : yearStart);
   // The school's weekly offs and holidays, so no instalment falls due on a day the office is shut.
   const [offDays, setOffDays] = useState<{ key: string; off: OffDays | null } | null>(null);
   const calendarKey = `${institutionId}|${yearStart}`;

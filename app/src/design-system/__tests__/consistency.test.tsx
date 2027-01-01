@@ -37,6 +37,13 @@ function modalTags(source: string): Array<{ tag: string; line: number }> {
 }
 
 describe("admin UI consistency", () => {
+  it("pressing a button never cancels the translate that centres it, so the click is not lost", () => {
+    const css = readFileSync(join(SRC, "design-system", "components.css"), "utf8");
+    const rule = /\nbutton:not\(:disabled\):active,[^{]*\{([^}]*)\}/.exec(css.replace(/\r/g, ""))?.[1].replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(rule).toContain("scale: 0.975");
+    expect(rule).not.toMatch(/(^|[\s;])transform\s*:/);
+  });
+
   it("every modal has a description under its heading, like a page title does", () => {
     const missing: string[] = [];
     for (const file of sourceFiles(SRC)) {

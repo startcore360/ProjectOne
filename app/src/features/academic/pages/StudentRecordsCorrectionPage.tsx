@@ -39,6 +39,37 @@ type Correction = {
   student_code: string;
 };
 
+const FIELD_LABELS: Record<string, string> = {
+  full_name: "Full name",
+  admission_id: "Admission number",
+  date_of_birth: "Date of birth",
+  admission_date: "Admission date",
+  gender: "Gender",
+  preferred_name: "Preferred name",
+  email: "Email",
+  mobile: "Mobile",
+  address_line1: "Address line 1",
+  address_line2: "Address line 2",
+  city: "City",
+  state_region: "State",
+  postal_code: "Postal code",
+  country_code: "Country",
+};
+
+/** "Mobile: 98…" instead of the stored data. The payload may arrive as text or wrapped in a value field. */
+function requestedChange(payload: unknown): string {
+  let data = payload;
+  try {
+    if (typeof data === "object" && data && "value" in data) data = (data as { value: unknown }).value;
+    if (typeof data === "string") data = JSON.parse(data);
+  } catch {
+    return String(data);
+  }
+  const { field, newValue } = (data ?? {}) as { field?: string; newValue?: string };
+  if (!field) return "Details not available";
+  return `${FIELD_LABELS[field] ?? field}: ${newValue ?? ""}`;
+}
+
 function noteTypeLabel(type: string) {
   return type === "DISCIPLINE"
     ? "Discipline note"
@@ -320,9 +351,7 @@ export default function StudentRecordsCorrectionPage() {
                 <td>{item.admission_id || item.student_code}</td>
                 <td>{item.details}</td>
                 <td>
-                  {typeof item.correction_payload === "string"
-                    ? item.correction_payload
-                    : JSON.stringify(item.correction_payload)}
+                  {requestedChange(item.correction_payload)}
                 </td>
                 <td>
                   <Button

@@ -370,7 +370,7 @@ describe("RoleWorkspace", () => {
     renderWorkspace("CLASS_TEACHER", "INSTITUTION", { actions: TEACHER_ACTIONS });
     expect(await screen.findByRole("link", { name: /Leave and requests.*12 days of leave left/ })).toHaveAttribute("href", "/self-service");
     expect(screen.getByRole("link", { name: /My check-in/i })).toHaveAttribute(
-      "href", "/admin/institutions/inst-1/staff-attendance/check-in"
+      "href", "/attendance/check-in"
     );
     expect(document.querySelector('[data-feature-slot="C19"]')).not.toBeInTheDocument();
   });
@@ -408,7 +408,7 @@ describe("RoleWorkspace", () => {
     expect(await screen.findByRole("link", { name: /Homework to check: 6/ })).toHaveAttribute("href", "/academic/assignments/review");
     expect(screen.getByRole("link", { name: /Marks due: 1/ })).toHaveAttribute("href", "/academic/marks");
     expect(screen.getByRole("link", { name: /Today's classes: 2/ })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Mark: Mark attendance: Class 6 · A" })).toHaveAttribute("href", "/academic/attendance");
+    expect(screen.getByRole("link", { name: "Mark: Mark attendance: Class 6 · A" })).toHaveAttribute("href", "/academic/attendance?section=s1");
     expect(screen.getByText("2 more homework tasks to check")).toBeInTheDocument();
     expect(screen.getByText("Class 6 · A · Sent back to you")).toBeInTheDocument();
     const maths = screen.getByText("Maths · Class 6 · A");

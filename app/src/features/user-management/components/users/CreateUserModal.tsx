@@ -202,7 +202,7 @@ export function CreateUserModal({
 
       <section className="app-form-section" aria-labelledby="create-user-scope-title">
         <h3 id="create-user-scope-title">Access scope</h3>
-        <ScopeFields tenantId={tenantId} scope={scope} onChange={setScope} idPrefix="create-user" />
+        <ScopeFields tenantId={tenantId} scope={scope} onChange={setScope} idPrefix="create-user" label="Create the user in" />
       </section>
 
       <div className="app-note">

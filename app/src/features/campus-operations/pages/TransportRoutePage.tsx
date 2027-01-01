@@ -51,6 +51,7 @@ export default function TransportRoutePage() {
   const [notice, setNotice] = useState("");
   // Messages shown next to the field the server complained about.
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const canListUsers = actions.includes("USER_VIEW");
   const clearField = (name: string) => setFieldErrors((old) => { if (!old[name]) return old; const next = { ...old }; delete next[name]; return next; });
 
   const load = useCallback(async () => {
@@ -85,30 +86,38 @@ export default function TransportRoutePage() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    if (!tenant || !institution || !canManage) return;
+    // The people list is refused without this permission; students are still listed by the picker.
+    if (!tenant || !institution || !canManage || !canListUsers) return;
     userManagementService.listUsers(tenant, { scopeType: "INSTITUTION", institutionId: institution })
       .then((result) => setPassengers(result.data?.users ?? []))
       .catch(() => { setPassengers([]); setError("We could not load the list of passengers. Reload the page to try again."); });
-  }, [tenant, institution, canManage]);
+  }, [tenant, institution, canManage, canListUsers]);
   useEffect(() => { void loadStops(selectedRoute); }, [selectedRoute, loadStops]);
 
   /** Runs one save, then refreshes. Server sentences are shown as written; field problems appear by the field. */
-  async function run(task: () => Promise<unknown>, success: string, failure: string) {
+  async function run(task: () => Promise<unknown>, success: string, failure: string, after?: () => void) {
     setBusy(true); setError(""); setNotice(""); setFieldErrors({});
     try {
       const result = await task();
       const serverMessage = result && typeof result === "object" && "message" in result ? String((result as { message?: unknown }).message ?? "") : "";
       setNotice(serverMessage || success);
+      after?.();
       await load();
     } catch (err) {
       setFieldErrors(feedback.fieldErrors(err));
       setError(feedback.formError(err, failure));
     } finally { setBusy(false); }
   }
-  function submit(event: FormEvent, task: () => Promise<unknown>, success: string) {
+  function submit(event: FormEvent, task: () => Promise<unknown>, success: string, after?: () => void) {
     event.preventDefault();
-    return run(task, success, "The transport change was not saved. Check the route, stops, passenger and seat limit, then try again.");
+    return run(task, success, "The transport change was not saved. Check the route, stops, passenger and seat limit, then try again.", after);
   }
+  const resetRouteForm = () => {
+    setRouteName(""); setVehicleNumber(""); setDriverName(""); setDriverPhone(""); setCapacity("40"); setFeeCode("");
+    setStopDrafts([emptyStop(0)]);
+  };
+  const phoneProblem = driverPhone.trim() && (!/^[+\d][\d\s()-]*$/.test(driverPhone.trim()) || driverPhone.replace(/\D/g, "").length < 7)
+    ? "Enter a phone number using digits, for example +91 98765 43210." : "";
 
   async function openManifest(route: TransportRoute) {
     setBusy(true); setError(""); setManifest([]);
@@ -151,6 +160,7 @@ export default function TransportRoutePage() {
     row.passenger_name ?? row.student_name ?? "Assigned passenger";
   const createBlocker = !routeName.trim() ? "Enter a route name." : !vehicleNumber.trim() ? "Enter the vehicle registration." : !driverName.trim() ? "Enter the driver's name."
     : stopDrafts.some((s) => !s.name.trim()) ? "Give every stop a name."
+      : phoneProblem ? "Check the driver phone number."
       : stopDrafts.some((s) => Number(s.feeAmount) > 0 && !s.feeStructureReference.trim()) ? "A stop with a fee needs a fee structure reference." : "";
   const allocateBlocker = !selectedRoute ? "Choose a route." : !selectedStop ? "Choose a pickup stop." : !selectedDropStop ? "Choose a drop stop." : !passengerId.trim() ? "Choose a passenger." : "";
   return <div className="app-page">
@@ -159,6 +169,7 @@ export default function TransportRoutePage() {
     {!canView && <Notice tone="warning">You do not have permission to view transport routes for this institution. Ask your Admin to grant transport access.</Notice>}
     {loadError && <ErrorState title="Transport data did not load" message={loadError} action={<Button variant="secondary" size="sm" onClick={() => void load()}>Try again</Button>} />}
     {error && <Notice tone="danger">{error}</Notice>}
+    {canManage && !canListUsers && <Notice tone="info">Only students can be chosen as passengers, because your role cannot see the staff list.</Notice>}
     {notice && <Notice tone="success">{notice}</Notice>}
     {loading && !routes.length && canView && <div role="status" aria-label="Loading transport routes"><SkeletonCard><SkeletonText height="1.25rem" width="30%" /><SkeletonText lines={3} /></SkeletonCard></div>}
 
@@ -190,12 +201,12 @@ export default function TransportRoutePage() {
           name: stop.name, pickupTime: stop.pickupTime, dropTime: stop.dropTime,
           feeAmount: Number(stop.feeAmount), order: stop.order, feeStructureReference: stop.feeStructureReference || undefined,
         })),
-      }), "Transport route created.")}>
+      }), "Transport route created.", resetRouteForm)}>
         <div className="app-form-grid">
           <TextField id="transport-route-name" label="Route name" required value={routeName} error={fieldErrors.routeName} onChange={(e) => { setRouteName(e.target.value); clearField("routeName"); }} />
           <TextField id="transport-vehicle-registration" label="Vehicle registration" required value={vehicleNumber} error={fieldErrors.vehicleNumber} onChange={(e) => { setVehicleNumber(e.target.value.toUpperCase()); clearField("vehicleNumber"); }} />
           <TextField id="transport-driver-name" label="Driver name" required value={driverName} error={fieldErrors.driverName} onChange={(e) => { setDriverName(e.target.value); clearField("driverName"); }} />
-          <TextField id="transport-driver-phone" label="Driver phone" value={driverPhone} error={fieldErrors.driverPhone} onChange={(e) => { setDriverPhone(e.target.value); clearField("driverPhone"); }} />
+          <TextField id="transport-driver-phone" label="Driver phone" value={driverPhone} type="tel" error={fieldErrors.driverPhone || phoneProblem || undefined} onChange={(e) => { setDriverPhone(e.target.value); clearField("driverPhone"); }} />
           <TextField id="transport-seat-capacity" label="Seat capacity" required type="number" min="1" max="500" value={capacity} error={fieldErrors.capacity} onChange={(e) => { setCapacity(e.target.value); clearField("capacity"); }} />
           <TextField id="transport-transport-fee-code-optional" label="Transport fee code (optional)" value={feeCode} error={fieldErrors.transportFeeCode} onChange={(e) => { setFeeCode(e.target.value.toUpperCase()); clearField("transportFeeCode"); }} placeholder="Active TRANSPORT fee head" />
         </div>
@@ -207,11 +218,11 @@ export default function TransportRoutePage() {
           <TextField id={`transport-stop-drop-time-${index}`} label="Drop time" type="time" value={stop.dropTime} onChange={(e) => updateStop(index, "dropTime", e.target.value)} />
           <TextField id={`transport-stop-stop-fee-inr-${index}`} label="Stop fee (INR)" required type="number" min="0" step="0.01" value={stop.feeAmount} onChange={(e) => updateStop(index, "feeAmount", e.target.value)} />
           <TextField id={`transport-stop-fee-structure-reference-${index}`} label="Fee structure reference" hint="Needed when this stop has a student fee above zero." value={stop.feeStructureReference} onChange={(e) => updateStop(index, "feeStructureReference", e.target.value)} />
-          <TextField id={`transport-stop-order-${index}`} label="Order" required type="number" min="0" value={stop.order} onChange={(e) => updateStop(index, "order", e.target.value)} />
+          <TextField id={`transport-stop-order-${index}`} label="Stop number" required type="number" min="1" value={stop.order + 1} onChange={(e) => updateStop(index, "order", String(Math.max(0, Number(e.target.value) - 1)))} />
           {stopDrafts.length > 1 && <div className="campus-form-actions"><Button variant="tertiary" onClick={() => setStopDrafts((current) => current.filter((item) => item.key !== stop.key))}>Remove stop</Button></div>}
         </fieldset>)}
         <div className="campus-row-actions">
-          <Button variant="secondary" onClick={() => setStopDrafts((current) => [...current, emptyStop(current.length)])}>Add another stop</Button>
+          <Button variant="secondary" onClick={() => setStopDrafts((current) => [...current, emptyStop(Math.max(-1, ...current.map((stop) => stop.order)) + 1)])}>Add another stop</Button>
         </div>
         <div className="campus-form-actions">
           <Button type="submit" busy={busy} disabled={Boolean(createBlocker)}>Create route</Button>
@@ -223,7 +234,7 @@ export default function TransportRoutePage() {
     {activeTab === "allocate" && canManage && <Panel title="Allocate passenger" description="Give a student or staff member a seat on a route. A full route does not accept more passengers.">
       <Form className="app-form" noValidate onSubmit={(e) => submit(e, () => campusOperationsApi.allocate(tenant, {
         institutionId: institution, routeId: selectedRoute, stopId: selectedStop, pickupStopId: selectedStop, dropStopId: selectedDropStop, ...personBody(passengerId, "passengerUserId", "passengerStudentId"),
-      }), "Passenger allocated to the route.")}>
+      }), "Passenger allocated to the route.", () => setPassengerId(""))}>
         <div className="app-form-grid">
           <SelectField id="transport-allocate-route" label="Route" required value={selectedRoute} error={fieldErrors.routeId} onChange={(e) => setSelectedRoute(e.target.value)}>
             <option value="">Select route</option>{routes.map((route) => <option key={route.id} value={route.id}>{route.route_name} ({route.allocated_seats}/{route.total_capacity})</option>)}
@@ -245,8 +256,8 @@ export default function TransportRoutePage() {
       </Form>
     </Panel>}
 
-    {manifest.length > 0 && <>
-      <Panel title={`Driver manifest — ${manifestRoute}`} description={`Driver: ${manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: ${manifest[0]?.vehicle_number ?? "Unassigned"}. Print a route-only sheet for the driver.`}>
+    {activeTab === "routes" && manifest.length > 0 && <>
+      <Panel action={<Button variant="tertiary" size="sm" onClick={() => setManifest([])}>Close manifest</Button>} title={`Driver manifest — ${manifestRoute}`} description={`Driver: ${manifest[0]?.driver_name ?? "Unassigned"} · Vehicle: ${manifest[0]?.vehicle_number ?? "Unassigned"}. Print a route-only sheet for the driver.`}>
         <div className="app-panel__body app-stack">
           <DataTable ariaLabel="Driver manifest" pagination={false} headers={["Stop", "Pickup", "Drop", "Passengers"]}>
             {manifestStops.map((stop) => {
@@ -254,8 +265,8 @@ export default function TransportRoutePage() {
               const pickup = atStop.filter((item) => item.pickup_stop_id === stop.stop_id);
               const drop = atStop.filter((item) => item.drop_stop_id === stop.stop_id);
               return <tr key={stop.stop_id}><td>{stop.stop_order + 1}. {stop.stop_name}</td>
-                <td>{stop.pickup_time ?? "—"}{pickup.map((item) => <div key={passengerKey(item)}>{riderName(item)}</div>)}</td>
-                <td>{stop.drop_time ?? "—"}{drop.map((item) => <div key={passengerKey(item)}>{riderName(item)}</div>)}</td>
+                <td>{stop.pickup_time?.slice(0, 5) ?? "—"}{pickup.map((item) => <div key={passengerKey(item)}>{riderName(item)}</div>)}</td>
+                <td>{stop.drop_time?.slice(0, 5) ?? "—"}{drop.map((item) => <div key={passengerKey(item)}>{riderName(item)}</div>)}</td>
                 <td>{atStop.map((item) => riderName(item)).filter((name, index, all) => all.indexOf(name) === index).join(", ") || "—"}</td>
               </tr>;
             })}
@@ -274,7 +285,7 @@ export default function TransportRoutePage() {
             const drop = atStop.filter((item) => item.drop_stop_id === stop.stop_id);
             const contacts = atStop.filter((item) => item.parent_phone).map((item) => item.parent_phone).filter((phone, index, all) => all.indexOf(phone) === index);
             return <tr key={stop.stop_id}>
-              <td>{stop.stop_order + 1}. {stop.stop_name}<div>Pickup: {stop.pickup_time ?? "—"} · Drop: {stop.drop_time ?? "—"}</div></td>
+              <td>{stop.stop_order + 1}. {stop.stop_name}<div>Pickup: {stop.pickup_time?.slice(0, 5) ?? "—"} · Drop: {stop.drop_time?.slice(0, 5) ?? "—"}</div></td>
               <td>{pickup.map((item) => riderName(item)).join(", ") || "—"}</td>
               <td>{drop.map((item) => riderName(item)).join(", ") || "—"}</td>
               {canManage && <td>{contacts.join(", ") || "No verified guardian contact on file"}</td>}

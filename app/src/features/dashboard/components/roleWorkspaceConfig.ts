@@ -38,7 +38,7 @@ const EXTRA_PAGES: Record<string, readonly string[] | null> = {
   "/academic/hall-tickets": ["HALL_TICKET_GENERATE", "HALL_TICKET_OVERRIDE", "HALL_TICKET_CHECKS_SET"],
   "/academic/attendance/shortage": ["ATTENDANCE_VIEW"],
   "/admin/institutions/:id/leave-calendar": A.staffRecords,
-  "/admin/institutions/:id/staff-attendance/check-in": A.staffCheckIn,
+  "/attendance/check-in": A.staffCheckIn,
 };
 
 const PAGE_ACTIONS = new Map<string, readonly string[] | null>([
@@ -283,13 +283,13 @@ const ROLE_SHORTCUTS: Record<string, string[]> = {
 };
 
 /** Up to six pages this person can really open: the role's own first, then the ones all staff share. */
-export function buildShortcuts(roleCode: string, allowedActions: readonly string[], institutionId: string): Shortcut[] {
+export function buildShortcuts(roleCode: string, allowedActions: readonly string[]): Shortcut[] {
   const paths = APPROVALS_ONLY_ROLES.has(roleCode)
     ? ["/approvals", "/self-service", "/profile"]
     : [...(ROLE_SHORTCUTS[roleCode] ?? []), ...COMMON_PATHS];
   return [...new Set(paths)].flatMap((path): Shortcut[] => {
-    const to = path !== "check-in" ? path
-      : institutionId ? `/admin/institutions/${institutionId}/staff-attendance/check-in` : "/attendance/check-in";
+    // The page with the consent step; the server refuses a check-in without it.
+    const to = path === "check-in" ? "/attendance/check-in" : path;
     if (!canOpen(to, allowedActions)) return [];
     const [label, description] = path === "check-in" ? ["My check-in", "Check in and out for your own work day"] : PAGES[path];
     return [{ label, description, to }];

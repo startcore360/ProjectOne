@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../store/slices/authSlice";
 import { meService, type UserRoleOption } from "../../features/profile/api/meService";
+import { toastRegistry } from "../../design-system/components/toastRegistry";
 import { RoleSwitcher } from "./RoleSwitcher";
 
 vi.mock("../../features/profile/api/meService", () => ({
@@ -182,5 +183,8 @@ describe("RoleSwitcher component (Story #6: ROLE_SWITCH)", () => {
     });
     expect(screen.getByText("Some other page")).toBeInTheDocument();
     expect(store.getState().auth.user?.roleCode).toBe("PROFESSOR");
+    await waitFor(() => {
+      expect(toastRegistry.get().some((item) => item.variant === "error")).toBe(true);
+    });
   });
 });

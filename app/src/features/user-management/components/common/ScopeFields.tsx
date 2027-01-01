@@ -10,9 +10,16 @@ export interface ScopeFieldsProps {
   scope: ActingScope;
   onChange: (next: ActingScope) => void;
   idPrefix: string;
+  label?: string;
 }
 
-export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFieldsProps) {
+export function ScopeFields({
+  tenantId,
+  scope,
+  onChange,
+  idPrefix,
+  label = "Show users of",
+}: ScopeFieldsProps) {
   // Departments are only looked up for a DEPARTMENT scope with an institution chosen. The list, loading
   // and error are all tied to that institution, so changing it needs no manual clearing.
   const departmentsKey =
@@ -67,7 +74,7 @@ export function ScopeFields({ tenantId, scope, onChange, idPrefix }: ScopeFields
     <div className="app-form-grid">
       <SelectField
         id={`${idPrefix}-scope-type`}
-        label="Acting scope"
+        label={label}
         value={scope.scopeType}
         onChange={(e) => handleScopeTypeChange(e.target.value as ScopeType)}
       >

@@ -158,6 +158,14 @@ export default function HallTicketManagementPage() {
 
   async function override() {
     if (!tenantId || !selectedTicketId || !reason.trim()) return;
+    const student = tickets.find((ticket) => ticket.hall_ticket_id === selectedTicketId)?.full_name ?? "this student";
+    const ok = await confirm({
+      title: "Release this hall ticket?",
+      message: `${student} failed a check. The ticket is released anyway and your reason is recorded.`,
+      confirmLabel: "Release ticket",
+      confirmTone: "primary",
+    });
+    if (!ok) return;
     setBusy(true);
     setError("");
     setMessage("");

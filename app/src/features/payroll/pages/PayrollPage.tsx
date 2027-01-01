@@ -12,7 +12,7 @@ import { getApiErrorMessage } from "../../../services/apiHelper";
 import { payrollService, type PayrollRunPreview, type SalaryComponent, type SalaryTemplate, type SalaryTemplateComponent, type SalaryAssignment, type Payslip, type AdminBankAccount } from "../api/payrollService";
 import { TENANT_ROUTE_ACTIONS } from "../../../routes/tenantRouteActions";
 import "./PayrollPage.css";
-import { getLocalDateString } from "../../../utils/dateUtils";
+import { formatDay, getLocalDateString } from "../../../utils/dateUtils";
 
 type TabId = "salary" | "run" | "payslips" | "bank";
 type Feedback = { tone: "success" | "danger" | "warning" | "info"; message: string };
@@ -21,8 +21,10 @@ const money = (amount: number | null | undefined) => new Intl.NumberFormat("en-I
   style: "currency", currency: "INR", maximumFractionDigits: 0,
 }).format(Math.round(amount ?? 0));
 
-const currentMonth = () => {
+/** Payroll can only be run once a month has ended, so the last finished month is offered first. */
+const lastEndedMonth = () => {
   const now = new Date();
+  now.setDate(0);
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 };
 
@@ -48,12 +50,15 @@ export default function PayrollPage() {
   ];
   const [institutionId, setInstitutionId] = useState("");
   const [tab, setTab] = useState<TabId>("salary");
-  const [month, setMonth] = useState(currentMonth());
+  const [month, setMonth] = useState(lastEndedMonth());
   const [loading, setLoading] = useState(true);
   const institutionList = useInstitutions(tenantId, { enabled: allowed });
   const institutions = institutionList.institutions;
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  // A problem with one month (not run yet, not ended) stays next to the month, not over the whole page.
+  const [monthError, setMonthError] = useState("");
+  const [staffError, setStaffError] = useState("");
   const [dialog, setDialog] = useState<"" | "component" | "template" | "assignment">("");
   // A pop-up's error stays in that pop-up and is cleared when a pop-up opens or closes.
   const [dialogError, setDialogError] = useState("");
@@ -102,12 +107,17 @@ export default function PayrollPage() {
     const requestId = ++institutionRequestRef.current; // FE-UX-006: only the newest request may write
     setLoading(true);
     setError("");
+    setStaffError("");
     try {
       const [componentRows, templateRows, staffRows, bankRows] = await Promise.all([
         canManageStructure ? payrollService.salaryComponents(tenantId, id) : Promise.resolve([]),
         canManageStructure ? payrollService.salaryTemplates(tenantId, id) : Promise.resolve([]),
         ((canManageStructure && canViewIndividualSalary) || canRunPayroll)
-          ? staffService.list(tenantId, "")
+          // A payroll officer may be refused the staff list; the payroll itself does not need it.
+          ? staffService.list(tenantId, "").catch((err) => {
+              if (requestId === institutionRequestRef.current) setStaffError(getApiErrorMessage(err));
+              return { items: [] as StaffProfile[] };
+            })
           : Promise.resolve({ items: [] as StaffProfile[] }),
         canViewIndividualSalary ? payrollService.bankAccounts(tenantId,id) : Promise.resolve([]),
       ]);
@@ -140,7 +150,7 @@ export default function PayrollPage() {
   const loadPreview = useCallback(async () => {
     if (!tenantId || !institutionId || !month) return;
     setWorking(true);
-    setError("");
+    setMonthError("");
     try {
       const result = await payrollService.preview(tenantId, institutionId, month);
       setPreview(result);
@@ -154,7 +164,7 @@ export default function PayrollPage() {
       }
     } catch (err) {
       setPreview(null);
-      setError(getApiErrorMessage(err));
+      setMonthError(getApiErrorMessage(err));
     } finally {
       setWorking(false);
     }
@@ -328,7 +338,7 @@ export default function PayrollPage() {
 
   const createDraft = async () => {
     if (!tenantId || !institutionId) return;
-    setWorking(true); setFeedback(null); setError("");
+    setWorking(true); setFeedback(null); setMonthError("");
     try {
       const result = await payrollService.createDraft(tenantId, institutionId, month);
       setPreview(result);
@@ -342,12 +352,24 @@ export default function PayrollPage() {
       }
       setTab("run");
       setFeedback({ tone: "success", message: "Payroll draft prepared. Review every staff breakdown before submitting it for approval." });
-    } catch (err) { setError(getApiErrorMessage(err)); }
+    } catch (err) { setMonthError(getApiErrorMessage(err)); }
     finally { setWorking(false); }
   };
 
+  const monthText = new Date(`${month}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const totalsText = preview ? `${preview.lines.length} staff, net payable ${money(preview.netTotal)}` : "";
+
   const runAction = async (action: "submit" | "lock") => {
     if (!tenantId || !institutionId || !preview) return;
+    const sure = await confirm({
+      title: action === "submit" ? `Submit ${monthText} payroll for approval?` : `Lock ${monthText} payroll?`,
+      message: action === "submit"
+        ? `${totalsText}. Another person must approve it.`
+        : `${totalsText}. A locked month can change only after an approved unlock request.`,
+      confirmLabel: action === "submit" ? "Yes, submit" : "Yes, lock",
+      confirmTone: "primary",
+    });
+    if (!sure) return;
     setWorking(true); setFeedback(null);
     try {
       if (action === "submit") await payrollService.submit(tenantId, institutionId, preview.payrollRunId);
@@ -366,6 +388,13 @@ export default function PayrollPage() {
     if (!paymentDraft.paymentReference.trim() || !paymentDraft.paymentDate) {
       setFeedback({ tone: "danger", message: "Enter both the payment reference and date." }); return;
     }
+    const sure = await confirm({
+      title: `Mark ${monthText} payroll as paid?`,
+      message: `${totalsText}. Reference ${paymentDraft.paymentReference.trim()}, paid on ${formatDay(paymentDraft.paymentDate)}. This only records a payment made at the bank.`,
+      confirmLabel: "Yes, mark as paid",
+      confirmTone: "primary",
+    });
+    if (!sure) return;
     setWorking(true); setFeedback(null);
     try {
       await payrollService.markPaid(tenantId, institutionId, preview.payrollRunId,
@@ -452,6 +481,19 @@ export default function PayrollPage() {
   if (!allowed) return <div className="app-page"><PageHeader title="Salary & payroll" description="Secure salary setup and monthly payroll." /><PermissionDeniedState details={{ reasonCode: null, actionCode: null, actionDescription: null, heldBy: [], message: "This page is for the people who prepare salaries and run payroll (the School Accountant or School Admin). If you approve salaries, open Approvals in the menu: each salary or payroll request waits there for your decision." }} variant="page" /></div>;
   if (!tenantId) return <div className="app-page"><ErrorState title="Institution session unavailable" message="Sign in with an institution account to access salary and payroll. Contact your institution Admin if the problem continues." /></div>;
 
+  const monthNotice = monthError && <Notice tone="warning" inline>{monthError}</Notice>;
+  // Payslips and bank export open the month here, so nobody has to go to the run tab first.
+  const monthPicker = (
+    <>
+      <div className="app-filter-bar">
+        <TextField id="payroll-view-month" label="Payroll month" type="month" value={month}
+          onChange={(e) => { setMonth(e.target.value); setPreview(null); setPayslips([]); setMonthError(""); }} />
+        <Button variant="secondary" onClick={() => void loadPreview()} busy={working}>Show month</Button>
+      </div>
+      {monthNotice}
+    </>
+  );
+
   return (
     <div className="app-page payroll-page">
       {confirmDialog}
@@ -470,6 +512,7 @@ export default function PayrollPage() {
 
           {activeTab === "salary" && (
             <>
+              {staffError && <Notice tone="warning" inline>The staff list could not be loaded, so staff names cannot be chosen here. {staffError}</Notice>}
               <Panel title="Salary components" description="Earnings and deductions, as a fixed amount or a share of basic pay."
                 action={<Button onClick={() => setDialog("component")}>Add component</Button>}>
                 {components.length === 0 ? <EmptyState title="No salary components yet" description="Add an earning or deduction to start building a salary template." /> : (
@@ -515,7 +558,7 @@ export default function PayrollPage() {
                     ? <EmptyState title="No salary revisions" description="Approved revisions will appear here after an independent decision." />
                     : <DataTable headers={["Effective from", "Basic salary", "Approval", "Reason"]} pagination={false}>
                         {salaryHistory.map((row) => <tr key={row.revisionId}>
-                          <td>{row.effectiveFrom}</td><td>{money(row.basicAmount)}</td>
+                          <td>{formatDay(row.effectiveFrom)}</td><td>{money(row.basicAmount)}</td>
                           <td><StatusBadge value={row.approvalStatus}>{humanize(row.approvalStatus)}</StatusBadge></td>
                           <td>{row.changeReason}</td>
                         </tr>)}
@@ -569,6 +612,7 @@ export default function PayrollPage() {
                       onChange={(e) => setTemplateDraft((current) => ({ ...current, basicAmount: e.target.value }))} required />
                     <fieldset className="app-check-row">
                       <legend>Include components</legend>
+                      {components.length === 0 && <p className="eds-field__hint">No components yet. Close this and use Add component first, or save with the basic salary only.</p>}
                       {components.map((item) => <CheckboxField key={item.componentId} id={`salary-template-component-${item.componentId}`} label={item.componentName}
                         checked={templateDraft.componentIds.includes(item.componentId)}
                         onChange={(e) => setTemplateDraft((current) => ({ ...current,
@@ -632,12 +676,16 @@ export default function PayrollPage() {
 
           {activeTab === "run" && (
             <div className="payroll-stack">
-              <Panel title="Monthly payroll preview" description="Choose the month, create a draft, check it, then send it for approval.">
+              <Panel title="Monthly payroll preview" description="Choose the month, create a draft, check it, then send it for approval."
+                action={preview?.status === "DRAFT"
+                  ? <Button onClick={() => void runAction("submit")} busy={working} disabled={preview.lines.length === 0}>Submit for approval</Button>
+                  : undefined}>
                 <div className="app-filter-bar">
-                  <TextField id="payroll-month" label="Payroll month" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setPreview(null); }} />
-                  <Button onClick={createDraft} busy={working}>Create draft preview</Button>
+                  <TextField id="payroll-month" label="Payroll month" type="month" value={month} onChange={(e) => { setMonth(e.target.value); setPreview(null); setPayslips([]); setMonthError(""); }} />
+                  <Button variant={preview ? "secondary" : "primary"} onClick={createDraft} busy={working}>Create draft preview</Button>
                   <Button variant="secondary" onClick={() => void loadPreview()} busy={working} disabled={!preview}>Refresh preview</Button>
                 </div>
+                {monthNotice}
                 {canAny(TENANT_ROUTE_ACTIONS.unpaidLeave) && <p className="app-note">A payroll cannot be sent for approval while unpaid leave of that month is not confirmed. <Link className="app-link" to="/admin/unpaid-leave">Open unpaid leave to confirm</Link></p>}
                 {!preview ? <EmptyState title="No payroll preview loaded" description="Choose a month and create a draft to calculate staff pay from approved salary revisions, attendance and leave." /> : <>
                   <div className="kpi-grid app-form">
@@ -672,7 +720,6 @@ export default function PayrollPage() {
                         onChange={(e) => setAdjustmentDraft((current) => ({ ...current, reason: e.target.value }))} required />
                       <Button type="submit" busy={working}>Add adjustment</Button>
                     </Form>
-                    <Button onClick={() => void runAction("submit")} busy={working} disabled={preview.lines.length === 0}>Submit for approval</Button>
                   </>}
                   {preview.status === "SUBMITTED" && <Notice tone="warning" inline>
                     Payroll is awaiting a different authorised approver. <Link to="/approvals">Open the Approvals inbox</Link> to review the request.
@@ -703,8 +750,9 @@ export default function PayrollPage() {
 
           {activeTab === "payslips" && (
             <Panel title="Payslips" description="Generate PDFs after locking payroll. Staff members can see only their own payslip in Self-service.">
+              {monthPicker}
               {preview && (preview.status === "LOCKED" || preview.status === "PAID") && <Button onClick={generatePayslips} busy={working}>Generate missing payslips</Button>}
-              {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Payslips are not ready" description="Lock an approved payroll month before generating payslip PDFs." /> :
+              {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Payslips are not ready" description="Choose a locked month above. A month is locked after it is approved." /> :
                 payslips.length === 0 ? <EmptyState title="No payslips generated yet" description="Generate payslips for this locked month. Each staff member will see only their own file." /> :
                 <DataTable headers={["Staff member", "Month", "PDF"]} pagination={false}>
                   {payslips.map((slip) => <tr key={slip.payslipId}><td>{slip.staffName}</td><td>{slip.month}</td><td><Button size="sm" variant="secondary" busy={working} onClick={() => void downloadAdminPayslip(slip)}>Download PDF</Button></td></tr>)}
@@ -715,7 +763,8 @@ export default function PayrollPage() {
           {activeTab === "bank" && (
             <>
             <Panel title="Bank export" description="Export whole-rupee net payments for a locked month. Every staff row is audited.">
-              {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Lock the payroll month before exporting bank payments." /> :
+              {monthPicker}
+              {!preview || !["LOCKED", "PAID"].includes(preview.status) ? <EmptyState title="Bank export is not ready" description="Choose a locked month above. A month is locked after it is approved." /> :
                 <div className="payroll-bank-export">
                   {bankAccounts.some((row)=>row.status==="MISSING")&&<Notice tone="warning" inline>{bankAccounts.filter((row)=>row.status==="MISSING").length} staff member(s) have no approved bank details. They are listed below and will be left out of the CSV, not exported with blank account fields.</Notice>}
                   <Button onClick={exportBank} busy={working}>Download bank CSV</Button>

@@ -13,6 +13,7 @@ import {
 import { useInstitutions } from "../../../hooks";
 
 import { getApiErrorMessage } from "../../../lib/apiErrors";
+import { formatDay } from "../../../utils/dateUtils";
 type ComplianceRow = {
   class_or_program: string;
   section_or_semester: string;
@@ -144,7 +145,7 @@ export default function HomeworkCompliancePage() {
               <td>{row.class_or_program}</td>
               <td>{row.section_or_semester}</td>
               <td>{row.teacher_name}</td>
-              <td>{row.week_start}</td>
+              <td>{formatDay(row.week_start)}</td>
               <td>{row.assignments}</td>
               <td>{row.expected_submissions}</td>
               <td>{row.submitted_submissions}</td>

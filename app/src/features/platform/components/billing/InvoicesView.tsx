@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
 import api from "../../../../services/axios";
 import { Form, PageHeader, ErrorState,
@@ -27,23 +28,16 @@ import {
 } from "../../api/platformOpsService";
 import { platformTenantService, type TenantItem } from "../../api/platformTenantService";
 import { usePlatformAccess } from "../../platformAccess";
-import { getLocalDateString, getLocalMonthStart } from "../../../../utils/dateUtils";
+import { formatDay, getLocalDateString, getLocalMonthStart } from "../../../../utils/dateUtils";
+import { useFloatingPlacement } from "../../../../design-system/components/useFloatingPlacement";
+import { useConfirm } from "../../../../hooks/useConfirm";
 import { BillingEstimateShareModal } from "./BillingEstimateShareModal";
 import "./InvoicesView.css";
 import { plainError } from "../plans/plainError";
 import type { EstimateData, EstimateLineItem } from "./estimateExportUtils";
 
-function formatInvoiceDate(value?: string): string {
-  if (!value) return "";
-  const d = new Date(`${value.split("T")[0]}T00:00:00`);
-  return Number.isNaN(d.getTime())
-    ? value
-    : d.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
-}
-
 function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoiceNumber?: string }) {
   const [open, setOpen] = useState(false);
-  const [alignLeft, setAlignLeft] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -51,28 +45,23 @@ function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoi
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener("mousedown", close);
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
 
-  // The geometry is read when the menu is opened (an event), not in an effect.
-  const toggle = () => {
-    if (!open && triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const spaceOnRight = window.innerWidth - rect.left;
-      setAlignLeft(window.innerWidth <= 640 || spaceOnRight >= 180 || rect.left < 200);
-    }
-    setOpen((v) => !v);
-  };
+  const place = useFloatingPlacement(triggerRef, open, { minWidth: 176, align: "end" });
+  const placed = place !== null;
+  const toggle = () => setOpen((v) => !v);
 
   useEffect(() => {
     if (open && menuRef.current) {
       const firstItem = menuRef.current.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])');
       firstItem?.focus();
     }
-  }, [open]);
+  }, [open, placed]);
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === "Escape") {
@@ -112,11 +101,12 @@ function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoi
       >
         ⋯
       </Button>
-      {open && (
+      {open && place && createPortal(
         <div
           ref={menuRef}
           role="menu"
-          className={`app-row-menu__dropdown invoice-row-menu__dropdown ${alignLeft ? "invoice-row-menu__dropdown--left" : "invoice-row-menu__dropdown--right"}`}
+          className="app-row-menu__dropdown invoice-row-menu__dropdown"
+          style={{ left: place.left, width: place.width, top: place.top, bottom: place.bottom, maxHeight: place.maxHeight }}
           aria-label={invoiceNumber ? `Actions for invoice ${invoiceNumber}` : "Row actions"}
           tabIndex={-1}
           onKeyDown={handleKeyDown}
@@ -126,7 +116,8 @@ function RowMenu({ children, invoiceNumber }: { children: React.ReactNode; invoi
           }}
         >
           {children}
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
@@ -155,7 +146,7 @@ const INVOICE_FILTERS = [
 ] as const;
 
 const money = (value: number | string | undefined) => `₹${Number(value ?? 0).toLocaleString("en-IN")}`;
-const shortDay = (value?: string | null) => value ? new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—";
+const shortDay = (value?: string | null) => value ? formatDay(value) : "—";
 
 /** The panels of one invoice, stacked full width like the staff and institution pages. Empty optional fields are left out. */
 function InvoiceDetailBody({ invoice, tenant, actions }: { invoice: InvoiceItem; tenant?: TenantItem; actions?: React.ReactNode }) {
@@ -167,7 +158,7 @@ function InvoiceDetailBody({ invoice, tenant, actions }: { invoice: InvoiceItem;
     platformOpsService.listInvoiceLines(invoice.invoiceId).then((rows) => { if (active) setLines(rows); }).catch(() => { if (active) setLines([]); });
     api.get<{ name?: string; email?: string }>(`/platform/tenants/${invoice.tenantId}/first-admin`).then((r) => { if (active) setAdmin(r.data); }).catch(() => { if (active) setAdmin(null); });
     return () => { active = false; };
-  }, [invoice.invoiceId, invoice.tenantId]);
+  }, [invoice.invoiceId, invoice.tenantId, invoice.totalAmount]);
   const show = (items: [string, React.ReactNode, boolean?][]) => (
     <dl className="app-definition-grid app-form">
       {items.filter(([, value, always]) => always || (value !== undefined && value !== null && value !== "" && value !== "—")).map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -228,6 +219,7 @@ export function InvoicesView() {
   const isProductOwner = role === "PRODUCT_OWNER";
   const { invoiceId: detailId } = useParams();
   const navigate = useNavigate();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
   const [tenants, setTenants] = useState<TenantItem[]>([]);
@@ -278,6 +270,7 @@ export function InvoicesView() {
       periodStart: getLocalMonthStart(),
       periodEnd: getLocalDateString(),
       subtotalAmount: 0,
+      tenantId: "",
     }));
   };
 
@@ -301,7 +294,7 @@ export function InvoicesView() {
 
   // Discount Modal
   const [discountInvoice, setDiscountInvoice] = useState<InvoiceItem | null>(null);
-  const [discountPercent, setDiscountPercent] = useState("10");
+  const [discountPercent, setDiscountPercent] = useState("");
   const [discountReason, setDiscountReason] = useState("");
   const [discountIdempotencyKey, setDiscountIdempotencyKey] = useState("");
   const [applyingDiscount, setApplyingDiscount] = useState(false);
@@ -344,7 +337,7 @@ export function InvoicesView() {
     setShareEstimate({
       title: `Invoice · ${inv.invoiceNumber}`,
       documentLabel: "INVOICE",
-      termLabel: `${formatInvoiceDate(inv.periodStart)} to ${formatInvoiceDate(inv.periodEnd)}`,
+      termLabel: `${formatDay(inv.periodStart)} to ${formatDay(inv.periodEnd)}`,
       referenceNumber: inv.invoiceNumber,
       institutionName: tenant ? tenant.tenantName : inv.tenantId,
       recipientName: tenant ? `${tenant.tenantName} (${tenant.subdomain})` : inv.tenantId,
@@ -380,11 +373,6 @@ export function InvoicesView() {
       if (loadDataReqIdRef.current !== reqId) return;
       setInvoices(invs);
       setTenants(tenantRes.data?.items ?? []);
-      if (tenantRes.data?.items?.length) {
-        setCreateDraft((prev) =>
-          prev.tenantId ? prev : { ...prev, tenantId: tenantRes.data.items[0].tenantId }
-        );
-      }
     } catch (err: unknown) {
       if (loadDataReqIdRef.current !== reqId) return;
       const msg = plainError(err, "Could not load invoices. Please try again.");
@@ -428,6 +416,10 @@ export function InvoicesView() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     setCreateError("");
+    if (!createDraft.tenantId) {
+      setCreateError("Choose the institution this invoice is for.");
+      return;
+    }
     const amountText = createAmount.trim();
     if (amountText === "") {
       setCreateError("Enter the invoice amount.");
@@ -481,6 +473,12 @@ export function InvoicesView() {
   };
 
   const handleApprove = async (inv: InvoiceItem) => {
+    if (!(await confirm({
+      title: `Approve invoice ${inv.invoiceNumber}?`,
+      message: `Amount ${money(inv.totalAmount)}. Check it before approving.`,
+      confirmLabel: "Approve invoice",
+      confirmTone: "primary",
+    }))) return;
     setActionError("");
     try {
       await platformOpsService.approveInvoice(inv.invoiceId, `invoice-approval-${inv.invoiceId}`);
@@ -492,10 +490,16 @@ export function InvoicesView() {
   };
 
   const handleSend = async (inv: InvoiceItem) => {
+    if (!(await confirm({
+      title: `Send invoice ${inv.invoiceNumber}?`,
+      message: `Amount ${money(inv.totalAmount)}. It is marked as sent to the institution.`,
+      confirmLabel: "Send invoice",
+      confirmTone: "primary",
+    }))) return;
     setActionError("");
     try {
       await platformOpsService.sendInvoice(inv.invoiceId);
-      setMessage(`Invoice ${inv.invoiceNumber} marked as SENT.`);
+      setMessage(`Invoice ${inv.invoiceNumber} marked as sent.`);
       void loadData();
     } catch (err: unknown) {
       setActionError(plainError(err, "Could not send the invoice. Please try again."));
@@ -516,12 +520,16 @@ export function InvoicesView() {
   const handleRecordPayment = async (e: FormEvent) => {
     e.preventDefault();
     if (!payInvoice) return;
-    setRecordingPay(true);
     setPayError("");
+    if (!paymentRef.trim()) {
+      setPayError("Enter the payment reference from the bank or gateway.");
+      return;
+    }
+    setRecordingPay(true);
     try {
       await platformOpsService.recordPayment(payInvoice.invoiceId, {
         paymentMode,
-        paymentReference: paymentRef.trim() || `TXN-${Date.now()}`,
+        paymentReference: paymentRef.trim(),
       });
       setMessage(`Payment recorded for ${payInvoice.invoiceNumber}.`);
       setPayInvoice(null);
@@ -652,6 +660,7 @@ export function InvoicesView() {
     const items = (
       <>
           {!buttons && <Act onClick={() => void openInvoiceLines(inv)}>View lines</Act>}
+          {buttons && inv.status === "DRAFT" && canManageInvoice && <Act onClick={() => void openInvoiceLines(inv)}>Edit lines</Act>}
           <Act onClick={() => void openInvoiceShare(inv)}>Share Bill</Act>
           {inv.status === "DRAFT" && isProductOwner && canManageInvoice && (
             <Act onClick={() => handleApprove(inv)}>Approve</Act>
@@ -663,7 +672,7 @@ export function InvoicesView() {
             <Act
               onClick={() => {
                 setPayInvoice(inv);
-                setPaymentRef(`TXN-${Date.now()}`);
+                setPaymentRef("");
                 setPayError("");
               }}
             >
@@ -680,7 +689,7 @@ export function InvoicesView() {
             <Act
               onClick={() => {
                 setDiscountInvoice(inv);
-                setDiscountPercent("10");
+                setDiscountPercent("");
                 setDiscountReason("");
                 setDiscountIdempotencyKey(crypto.randomUUID());
                 setDiscountError("");
@@ -718,18 +727,22 @@ export function InvoicesView() {
         }
       />
 
-      {message && <Notice tone="success">{message}</Notice>}
+      {confirmDialog}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
       <ConfirmDialog
         isOpen={cancelTarget !== null}
         onClose={() => setCancelTarget(null)}
         onConfirm={() => void handleCancelInvoice()}
-        title="Cancel this invoice?"
-        message="The invoice will be voided and can no longer be paid. This cannot be undone."
+        title="Void this invoice?"
+        message={cancelTarget
+          ? `Invoice ${cancelTarget.invoiceNumber} for ${money(cancelTarget.totalAmount)} will be voided and can no longer be paid. This cannot be undone.`
+          : ""}
         kicker="CANCEL INVOICE"
-        confirmLabel="Cancel invoice"
+        cancelLabel="Keep invoice"
+        confirmLabel={cancelTarget ? `Void invoice ${cancelTarget.invoiceNumber}` : "Void invoice"}
         busy={cancelling}
       />
-      {actionError && <Notice tone="danger">{actionError}</Notice>}
+      {actionError && <Notice tone="danger" onDismiss={() => setActionError("")}>{actionError}</Notice>}
       {loadError && (
         <ErrorState
           message={loadError}
@@ -742,12 +755,12 @@ export function InvoicesView() {
       )}
       {cycleResult && cycleResult.skipped.length > 0 && (
         <Notice tone="info">
-          Skipped tenants:{" "}
-          {cycleResult.skipped.map((item) => `${item.tenantId.substring(0, 8)} (${item.reason})`).join(", ")}
+          Not billed:{" "}
+          {cycleResult.skipped.map((item) => `${tenants.find((t) => t.tenantId === item.tenantId)?.tenantName ?? "Unknown institution"} (${item.reason.replace(/_/g, " ").toLowerCase()})`).join(", ")}
         </Notice>
       )}
 
-      {detailId ? (detail ? <InvoiceDetailBody invoice={detail} tenant={tenants.find((t) => t.tenantId === detail.tenantId)} actions={invoiceActions(detail, true)} /> : loading ? <SkeletonCard><SkeletonText lines={4} /></SkeletonCard> : <EmptyState title="Invoice not found" description="It may have been removed. Go back to the list." />) : (
+      {detailId ? (detail ? <InvoiceDetailBody invoice={detail} tenant={tenants.find((t) => t.tenantId === detail.tenantId)} actions={invoiceActions(detail, true)} /> : loading ? <SkeletonCard><SkeletonText lines={4} /></SkeletonCard> : loadError ? null : <EmptyState title="Invoice not found" description="It may have been removed. Go back to the list." />) : (
       <>
       {/* KPI Cards */}
       <div className="kpi-grid">
@@ -817,15 +830,13 @@ export function InvoicesView() {
                         {tenant.tenantName} · <small>{tenant.subdomain}.edu360</small>
                       </span>
                     ) : (
-                      <span>Tenant: {inv.tenantId.substring(0, 8)}...</span>
+                      <span>Institution name not available</span>
                     )}
                   </div>
-                  {/* Keep text for any test expecting "Tenant:" */}
-                  <span className="sr-only">Tenant: {inv.tenantId.substring(0, 8)}...</span>
                 </td>
                 <td>
                   <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                    {inv.periodStart} to {inv.periodEnd}
+                    {formatDay(inv.periodStart)} to {formatDay(inv.periodEnd)}
                   </span>
                 </td>
                 <td>
@@ -843,7 +854,7 @@ export function InvoicesView() {
                 </td>
                 <td>
                   {inv.overdueFlaggedAt ? (
-                    <span style={{ color: "var(--color-status-danger-fg)", fontWeight: "bold" }}>REVIEW FLAGGED</span>
+                    <StatusBadge value="Review flagged" />
                   ) : (
                     "—"
                   )}
@@ -927,12 +938,12 @@ export function InvoicesView() {
               value={createDraft.tenantId}
               onChange={(e) => setCreateDraft({ ...createDraft, tenantId: e.target.value })}
               required
-              options={tenants.map((t) => ({
-                value: t.tenantId,
-                label: `${t.tenantName} (${t.subdomain})`,
-              }))}
+              options={[
+                { value: "", label: "Select an institution" },
+                ...tenants.map((t) => ({ value: t.tenantId, label: `${t.tenantName} (${t.subdomain})` })),
+              ]}
             />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+            <div className="app-form-grid">
               <TextField
                 id="invoice-period-start"
                 label="Period Start"
@@ -1043,7 +1054,7 @@ export function InvoicesView() {
               onChange={(e) => setLineDescription(e.target.value)}
               required
             />
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+            <div className="app-form-grid">
               <TextField
                 id="invoice-line-quantity"
                 label="Quantity"
@@ -1163,6 +1174,11 @@ export function InvoicesView() {
               onChange={(e) => setDiscountPercent(e.target.value)}
               required
             />
+            {discountInvoice && Number(discountPercent) > 0 && Number(discountPercent) <= 100 && (
+              <p className="app-field-hint">
+                Discount {money(Math.round(Number(discountInvoice.subtotalAmount) * Number(discountPercent)) / 100)} on a subtotal of {money(discountInvoice.subtotalAmount)}. About {money(Math.round(Number(discountInvoice.subtotalAmount) * (100 - Number(discountPercent))) / 100)} after discount, before any other charges.
+              </p>
+            )}
             <TextField
               id="discount-reason"
               label="Reason"

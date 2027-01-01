@@ -16,7 +16,8 @@ export function usePinnedNav(userId: string | undefined) {
   const [saved, setSaved] = useState<{ key: string; pinned: string[] }>(() => ({ key, pinned: read() }));
   const pinned = saved.key === key ? saved.pinned : read();
 
-  const toggle = useCallback((to: string) => {
+  /** Pins or unpins a page. Returns the page that had to make room (at most 8 are kept), or null. */
+  const toggle = useCallback((to: string): string | null => {
     let current: string[] = [];
     try {
       const stored = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -25,6 +26,7 @@ export function usePinnedNav(userId: string | undefined) {
     const next = current.includes(to) ? current.filter((item) => item !== to) : [...current, to].slice(-8);
     try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage unavailable: keep it for this visit only */ }
     setSaved({ key, pinned: next });
+    return current.includes(to) || current.length < 8 ? null : current[0];
   }, [key]);
 
   return { pinned, toggle, isPinned: (to: string) => pinned.includes(to) };

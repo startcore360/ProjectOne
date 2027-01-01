@@ -34,6 +34,8 @@ export function StaffAttendanceRulesPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [feedback, setFeedback] = useState("");
+  // A failed save stays beside the button and keeps what was typed.
+  const [saveError, setSaveError] = useState("");
   const load = useCallback(async () => {
     if (!tenantId || !institutionId) return;
     const requestVersion = ++requestVersionRef.current;
@@ -87,7 +89,7 @@ export function StaffAttendanceRulesPage() {
     event.preventDefault(); if (!tenantId || !institutionId || !policy) return;
     const requestVersion = requestVersionRef.current;
     const isCurrent = () => requestVersionRef.current === requestVersion;
-    setSaving(true); setError(null); setFeedback("");
+    setSaving(true); setError(null); setSaveError(""); setFeedback("");
     try {
       const weeklyOffDays = weeklyDays.split(",").map((v) => Number(v.trim())).filter((v) => Number.isInteger(v) && v >= 1 && v <= 7);
       // The time zone is set with the attendance location, not here, so it is not sent with the rules.
@@ -96,13 +98,13 @@ export function StaffAttendanceRulesPage() {
       const res = await api.put<Policy>("/api/tenants/" + tenantId + "/institutions/" + institutionId + "/attendance-policy", { ...policyRequest, weeklyOffDays });
       if (!isCurrent()) return;
       setPolicy(res.data); setWeeklyDays(res.data.weeklyOffDays.join(",")); setFeedback("Attendance rules saved.");
-    } catch (e) { if (isCurrent()) setError(e); } finally { if (isCurrent()) setSaving(false); }
+    } catch (e) { if (isCurrent()) setSaveError(getApiErrorMessage(e)); } finally { if (isCurrent()) setSaving(false); }
   };
   return (
     <div className="page-container staff-attendance-page">
-      <PageHeader title="Attendance rules" description={`Configure the ${isCollege ? "Faculty" : "Staff"} working day and attendance thresholds. C2 bell schedule remains the default unless this institution saves a shift override.`} />
+      <PageHeader title="Attendance rules" description={`Configure the ${isCollege ? "Faculty" : "Staff"} working day and attendance thresholds. The school or college bell timings are used unless you set shift times here.`} />
       {Boolean(error) && errorState(error, () => void load())}
-      {feedback && <Notice tone="success" inline>{feedback}</Notice>}
+      {feedback && <Notice tone="success" onDismiss={() => setFeedback("")}>{feedback}</Notice>}
       {loading ? <SkeletonPage title="Loading attendance rules" /> : policy ? <Panel title="Institution attendance policy">
         <Form className="staff-attendance-policy-grid" onSubmit={(event) => void save(event)}>
           <TextField id="shiftStart" label="Shift starts" type="time" value={policy.shiftStart ?? ""} onChange={(e) => update("shiftStart",e.target.value)} required />
@@ -112,17 +114,18 @@ export function StaffAttendanceRulesPage() {
           <TextField id="lateAfterMinutes" label="Late-after minutes" type="number" min="0" max="720" value={String(policy.lateAfterMinutes)} onChange={(e) => update("lateAfterMinutes",Number(e.target.value))} />
           <TextField id="halfDayMinutes" label="Half-day minimum minutes" type="number" min="1" max="1440" value={String(policy.halfDayMinutes)} onChange={(e) => update("halfDayMinutes",Number(e.target.value))} />
           <TextField id="minimumFullDayMinutes" label="Minimum full-day minutes" type="number" min="1" max="1440" value={String(policy.minimumFullDayMinutes)} onChange={(e) => update("minimumFullDayMinutes",Number(e.target.value))} />
-          <TextField id="weeklyOffDays" label="Weekly off ISO days (1=Mon…7=Sun)" value={weeklyDays} onChange={(e) => setWeeklyDays(e.target.value)} />
+          <TextField id="weeklyOffDays" label="Weekly off days (1 = Monday … 7 = Sunday)" value={weeklyDays} onChange={(e) => setWeeklyDays(e.target.value)} />
           <TextField id="alternateSaturdayAnchor" label="Alternate Saturday anchor" type="date" value={policy.alternateSaturdayAnchor ?? ""} onChange={(e) => update("alternateSaturdayAnchor",e.target.value || null)} />
           <label className="staff-attendance-check"><input type="checkbox" checked={policy.alternateSaturdayOff} onChange={(e) => update("alternateSaturdayOff",e.target.checked)} /> Alternate Saturdays off</label>
+          {saveError && <div className="staff-attendance-form-actions"><Notice tone="danger" inline>{saveError}</Notice></div>}
           <div className="staff-attendance-form-actions"><Button type="submit" disabled={saving}>{saving ? "Saving…" : "Save attendance rules"}</Button></div>
         </Form>
         <Notice tone="info" inline>Holidays are read from the academic calendar. Do not add a separate holiday list here. School terminology uses Staff and Class; College terminology uses Faculty and Department.</Notice>
       </Panel> : null}
       {!loading && location && (
         <Panel title="Attendance location" description="Set the GPS check-in area, accuracy threshold and local time zone for this institution.">
+          <p>This is the same setting as <Link to="/admin/setup/check-in-location">Check-in location</Link>, which also has a map. A change in either place applies to both.</p>
           {locationError && <Notice tone="danger" inline>{locationError} {!locationAccessDenied && <Button type="button" size="sm" variant="secondary" onClick={() => void load()}>Try again</Button>}</Notice>}
-          {locationFeedback && <Notice tone="success" inline>{locationFeedback}</Notice>}
           {!locationError && (
             <Notice tone={locationAccessDenied ? "warning" : locationConfigured ? "success" : "warning"} inline>
               {locationAccessDenied ? "Your role cannot view or change this setting. Contact your Admin." : locationConfigured ? "Attendance location is configured." : "Attendance location is not set. Complete this before enabling staff GPS check-in."}
@@ -135,11 +138,12 @@ export function StaffAttendanceRulesPage() {
             <TextField id="locationAccuracy" label="GPS accuracy threshold (metres)" type="number" min="1" disabled={locationAccessDenied} value={String(location.gpsAccuracyThresholdMeters)} onChange={(e) => setLocation((current) => current ? { ...current, gpsAccuracyThresholdMeters: Number(e.target.value) } : current)} required />
             <TextField id="locationTimezone" label="Institution time zone" disabled={locationAccessDenied} value={location.timezone} onChange={(e) => setLocation((current) => current ? { ...current, timezone: e.target.value } : current)} required />
             <TextField id="locationRetention" label="Location evidence retention (days)" type="number" min="1" disabled={locationAccessDenied} value={String(location.retentionDays)} onChange={(e) => setLocation((current) => current ? { ...current, retentionDays: Number(e.target.value) } : current)} required />
+            {locationFeedback && <div className="staff-attendance-form-actions"><Notice tone="success" inline>{locationFeedback}</Notice></div>}
             <div className="staff-attendance-form-actions"><Button type="submit" disabled={locationSaving || locationAccessDenied}>{locationSaving ? "Saving…" : "Save attendance location"}</Button></div>
           </Form>
         </Panel>
       )}
-      <Panel title="Principal leave approver" description="C7 provides a separate institution-level setting for who approves the Principal’s own leave.">
+      <Panel title="Principal leave approver" description="A separate setting decides who approves the Principal’s own leave.">
         <p>Choose an eligible Management or Governing Body approver in the institution settings. If the option is unavailable to your role, contact your University Admin.</p>
         <Link to="/admin/institutions">Open institution settings</Link>
       </Panel>

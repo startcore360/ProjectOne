@@ -380,3 +380,153 @@ describe("MarksEntrySheetPage (school, single tier)", () => {
     expect((document.getElementById("marks-student") as HTMLSelectElement).value).toBe("");
   });
 });
+
+describe("Marks stay with their student, and only saved marks are sent", () => {
+  const box = () => document.getElementById("marks-obtained") as HTMLInputElement;
+  const gridBox = (id: string) => document.getElementById(`sheet-marks-${id}`) as HTMLInputElement;
+  const pick = (id: string) =>
+    fireEvent.change(document.getElementById("marks-student") as HTMLSelectElement, { target: { value: id } });
+  const sendButton = () => screen.getByRole("button", { name: "Send for approval" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLookups([], [{ sectionId: "sec-a", sectionLabel: "Grade 1-A", students: 2, missingMarks: 0, status: "NOT_SUBMITTED" }]);
+    const base = vi.mocked(api.get).getMockImplementation() as unknown as (url: string) => Promise<unknown>;
+    vi.mocked(api.get).mockImplementation(((url: string) =>
+      url.endsWith("/marks-sheet")
+        ? Promise.resolve({
+            data: {
+              maxMarks: 50,
+              students: [
+                { student_profile_id: "student-1", student_name: "Asha Rao", student_code: "S-1", marks_obtained: 45, status: "ENTERED" },
+                { student_profile_id: "student-2", student_name: "Diya Rao", student_code: "S-2", marks_obtained: 30, status: "ENTERED" },
+              ],
+            },
+          })
+        : base(url)) as never);
+    vi.mocked(api.post).mockResolvedValue({ data: {} } as never);
+  });
+
+  async function openPaper(withGrid = false) {
+    render(<MarksEntrySheetPage />);
+    await fillForm();
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    if (!withGrid) return;
+    fireEvent.click(screen.getByRole("button", { name: "Load class list" }));
+    await waitFor(() => expect(gridBox("student-1")).toBeInTheDocument());
+  }
+
+  it("TCH-01: choosing another student empties the mark, so it cannot be saved for them", async () => {
+    await openPaper();
+    fireEvent.change(box(), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(box().value).toBe(""));
+    await waitFor(() => expect(document.getElementById("marks-student")).toBeEnabled());
+    pick("student-2");
+    expect(box().value).toBe("");
+    expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
+  });
+
+  it("TCH-01: Student absent is cleared too", async () => {
+    await openPaper();
+    fireEvent.click(document.getElementById("marks-absent") as HTMLInputElement);
+    pick("student-2");
+    expect(document.getElementById("marks-absent")).not.toBeChecked();
+  });
+
+  it("TCH-02: a mark changed in the class list blocks sending until it is saved or put back", async () => {
+    await openPaper(true);
+    expect(sendButton()).toBeEnabled();
+    fireEvent.change(gridBox("student-1"), { target: { value: "12" } });
+    expect(sendButton()).toBeDisabled();
+    expect(screen.getByText(/Some marks are not saved yet: Asha Rao · S-1\./)).toBeInTheDocument();
+    fireEvent.change(gridBox("student-1"), { target: { value: "45" } });
+    expect(sendButton()).toBeEnabled();
+    fireEvent.change(gridBox("student-1"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all marks" }));
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    expect(screen.queryByText(/Some marks are not saved yet/)).not.toBeInTheDocument();
+  });
+
+  it("TCH-02: a mark typed for one student blocks sending until it is saved", async () => {
+    await openPaper();
+    fireEvent.change(box(), { target: { value: "12" } });
+    expect(sendButton()).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+  });
+
+  it("TCH-02: emptying a saved mark is reported, not skipped", async () => {
+    await openPaper(true);
+    fireEvent.change(gridBox("student-1"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all marks" }));
+    expect(await screen.findByText("The saved mark was not removed. Enter a mark, or tick Absent.")).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+  });
+
+  it("saving one student updates the open class list, so Save all does not put the old mark back", async () => {
+    await openPaper(true);
+    fireEvent.change(box(), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
+    await waitFor(() => expect(gridBox("student-1").value).toBe("12"));
+    expect(sendButton()).toBeEnabled();
+  });
+
+  it("keeps the paper and the marks locked while a save is running", async () => {
+    await openPaper(true);
+    let finish: (value: unknown) => void = () => {};
+    vi.mocked(api.post).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }) as never);
+    fireEvent.change(box(), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
+    await waitFor(() => expect(screen.getByLabelText(/Exam paper/)).toBeDisabled());
+    expect(screen.getByLabelText(/Exam cycle/)).toBeDisabled();
+    expect(document.getElementById("marks-student")).toBeDisabled();
+    expect(gridBox("student-2")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save all marks" })).toBeDisabled();
+    finish({ data: {} });
+    await waitFor(() => expect(screen.getByLabelText(/Exam paper/)).toBeEnabled());
+  });
+
+  it("says so when a typed mark was not saved before another student was chosen", async () => {
+    await openPaper();
+    fireEvent.change(box(), { target: { value: "12" } });
+    pick("student-2");
+    expect(screen.getByText(/The mark typed for Asha Rao · S-1 was not saved/)).toBeInTheDocument();
+  });
+
+  it("empties the top form after a save, so an older mark cannot be saved again over a newer one", async () => {
+    await openPaper(true);
+    fireEvent.change(box(), { target: { value: "45" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save marks" }));
+    await waitFor(() => expect(gridBox("student-1")).toBeEnabled());
+    fireEvent.change(gridBox("student-1"), { target: { value: "12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save all marks" }));
+    await waitFor(() => expect(sendButton()).toBeEnabled());
+    expect(box().value).toBe("");
+    expect((document.getElementById("marks-student") as HTMLSelectElement).value).toBe("");
+    expect(screen.getByRole("button", { name: "Save marks" })).toBeDisabled();
+  });
+
+  it("AC-05: asks before Reload class list removes unsaved marks", async () => {
+    await openPaper(true);
+    fireEvent.change(gridBox("student-1"), { target: { value: "12" } });
+    const calls = vi.mocked(api.get).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Reload class list" }));
+    expect(screen.getByText(/Marks for 1 student are not saved/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep my marks" }));
+    expect(vi.mocked(api.get).mock.calls.length).toBe(calls);
+    expect(gridBox("student-1").value).toBe("12");
+    fireEvent.click(screen.getByRole("button", { name: "Reload class list" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reload and lose changes" }));
+    await waitFor(() => expect(gridBox("student-1").value).toBe("45"));
+  });
+
+  it("AC-05: reloads straight away when nothing is unsaved", async () => {
+    await openPaper(true);
+    const calls = vi.mocked(api.get).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Reload class list" }));
+    expect(screen.queryByText("Reload the class list?")).not.toBeInTheDocument();
+    await waitFor(() => expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(calls));
+  });
+});

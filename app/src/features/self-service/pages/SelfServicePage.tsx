@@ -80,6 +80,9 @@ export default function SelfServicePage() {
 
   const [balances, setBalances] = useState<LeaveBalanceItem[]>([]);
   const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
+  const [typeNames, setTypeNames] = useState<Record<string, string>>({});
+  // Once shown, the leave form stays on screen while the lists reload, so its messages are not lost.
+  const [leavesShown, setLeavesShown] = useState(false);
   const [leavesLoading, setLeavesLoading] = useState(true);
   const [leavesError, setLeavesError] = useState<string | null>(null);
   const [leavesNoProfile, setLeavesNoProfile] = useState(false);
@@ -116,6 +119,12 @@ export default function SelfServicePage() {
     setLeavesError(null);
     setLeavesNoProfile(false);
     try {
+      // Only for the names on the balance cards; the year is shown if this cannot be read.
+      if (userType === "STAFF") {
+        void Promise.resolve(selfServiceApi.getStaffLeaveTypes(tenantId))
+          .then((types) => setTypeNames(Object.fromEntries((types ?? []).map((type) => [type.leaveTypeId, type.leaveName]))))
+          .catch(() => undefined);
+      }
       const [balsResult, reqsResult] = await Promise.allSettled([
         selfServiceApi.getLeaveBalances(tenantId),
         selfServiceApi.getLeaveRequests(tenantId),
@@ -141,8 +150,9 @@ export default function SelfServicePage() {
       setLeavesError("Leave records could not be loaded. Please try again.");
     } finally {
       setLeavesLoading(false);
+      setLeavesShown(true);
     }
-  }, [tenantId]);
+  }, [tenantId, userType]);
 
   const mayCancelLeave = userType === "STAFF" && (!permissions || canAny(["LEAVE_CANCEL_OWN"]));
   const today = getLocalDateString();
@@ -186,7 +196,7 @@ export default function SelfServicePage() {
     <div className="app-page">
       <PageHeader
         title="Self-service"
-        description="Read institution notices, check your remaining leave balance and see your notifications."
+        description="Read institution notices, apply for leave, check your leave balance and see your notifications."
       />
 
       {/* tabRole="tab" (default) gives correct tablist/tab/tabpanel semantics and aria-controls */}
@@ -237,10 +247,10 @@ export default function SelfServicePage() {
                 </div>
                 <p className="app-card__body">{n.body}</p>
                 {n.requiresAcknowledgment && !n.acknowledged && n.institutionId && (
-                  <Button variant="secondary" onClick={async () => { try { await selfServiceApi.acknowledgeNotice(tenantId, n.institutionId!, n.noticeId); await loadNotices(); } catch { setNoticesError("Notice acknowledgment could not be saved. Please try again."); } }}>Acknowledge</Button>
+                  <Button variant="secondary" onClick={async () => { try { await selfServiceApi.acknowledgeNotice(tenantId, n.institutionId!, n.noticeId); await loadNotices(); } catch { setNoticesError("Your acknowledgement could not be saved. Please try again."); } }}>Acknowledge</Button>
                 )}
                 <div className="app-card__meta">
-                  Posted by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : humanizeCode(n.authoredActiveRole)} •{n.publishedAt ? formatDay(n.publishedAt) : "Just now"}
+                  Posted by: {n.authoredActiveRole === "NOTICE_BULLETIN" ? "Your institution" : humanizeCode(n.authoredActiveRole)} • {n.publishedAt ? formatDay(n.publishedAt) : "Just now"}
                 </div>
               </div>
             ))
@@ -255,7 +265,7 @@ export default function SelfServicePage() {
         hidden={activeTab !== "leaves"}
         className="app-stack"
       >
-        {leavesLoading && balances.length === 0 && requests.length === 0 && (
+        {leavesLoading && !leavesShown && balances.length === 0 && requests.length === 0 && (
           <div className="app-stack" role="status" aria-busy="true" aria-label="Loading leave information">
             <span className="sr-only">Loading leave information...</span>
             <div className="kpi-grid" aria-hidden="true">
@@ -273,7 +283,7 @@ export default function SelfServicePage() {
         {leavesNoProfile && !leavesLoading && (
           <NoStaffProfileNotice school={isSchoolRoleCode(roleCode)} feature="Leave balances and requests" />
         )}
-        {(!leavesLoading || balances.length > 0 || requests.length > 0) && !leavesError && !leavesNoProfile && (
+        {(!leavesLoading || leavesShown || balances.length > 0 || requests.length > 0) && !leavesError && !leavesNoProfile && (
           <>
             {userType === "STAFF" && (
               <StaffLeaveApplicationPanel tenantId={tenantId} onSubmitted={() => void loadLeaves()} />
@@ -290,7 +300,7 @@ export default function SelfServicePage() {
                   balances.map((b) => (
                     <MetricCard
                       key={b.leaveBalanceId}
-                      label={`Year ${b.leaveYear}`}
+                      label={typeNames[b.leaveTypeId] ? `${typeNames[b.leaveTypeId]} · ${b.leaveYear}` : `Year ${b.leaveYear}`}
                       value={b.remainingDays}
                       unit="days left"
                       context={`Credited: ${b.creditedDays} • Used: ${b.usedDays}`}
@@ -335,7 +345,7 @@ export default function SelfServicePage() {
                             aria-label={`Cancel leave for ${leaveDates(r.startDate, r.endDate)}`}
                             onClick={() => void cancelLeave(r)}
                           >
-                            Cancel
+                            Cancel leave
                           </Button>
                         ) : "—"}
                       </td>

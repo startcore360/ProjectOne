@@ -8,7 +8,11 @@ import authReducer, { setUser } from "../../../store/slices/authSlice";
 import { institutionService } from "../api/institutionService";
 import { staffLeaveCalendarService } from "../api/staffLeaveCalendarService";
 import StaffLeaveCalendarPage from "./StaffLeaveCalendarPage";
+import { leaveService } from "../../leave/api/leaveService";
 
+vi.mock("../../leave/api/leaveService", () => ({
+  leaveService: { downloadPaper: vi.fn().mockResolvedValue(undefined) },
+}));
 vi.mock("../api/institutionService", () => ({
   institutionService: { listInstitutions: vi.fn(), listDepartments: vi.fn() },
 }));
@@ -99,6 +103,27 @@ describe("StaffLeaveCalendarPage school and college language", () => {
     fireEvent.click(await screen.findByRole("button", { name: "List view" }));
     expect(await screen.findByRole("columnheader", { name: "Away dates" })).toBeInTheDocument();
     expect(screen.getByText("Ravi Das")).toBeInTheDocument();
+  });
+
+  it("downloads a supporting document with the sign-in, not through a plain link", async () => {
+    renderCalendar("SCHOOL", [
+      {
+        staffProfileId: "staff-3",
+        staffName: "Meena K",
+        designation: "Teacher",
+        startDate: "2026-11-08",
+        endDate: "2026-11-08",
+        documentFileId: "file-9",
+        documentScanStatus: "CLEAN",
+      },
+    ]);
+    fireEvent.change(screen.getByLabelText("Month"), { target: { value: "2026-11" } });
+    fireEvent.click(await screen.findByRole("button", { name: "List view" }));
+    expect(screen.queryByRole("link", { name: "Download document" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Download document" }));
+    await waitFor(() =>
+      expect(leaveService.downloadPaper).toHaveBeenCalledWith("tenant-1", "file-9", "supporting-document"),
+    );
   });
 
   it("filters college absences by department", async () => {

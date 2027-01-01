@@ -462,6 +462,23 @@ export default function LoginPage() {
           <Button type="submit" size="lg" block busy={busy} className="auth-submit">
             {busy ? "Signing in…" : "Sign in"}
           </Button>
+          {(step === "code" || step === "backup") && (
+            <div className="auth-options auth-options--centered">
+              <LinkButton
+                onClick={() => {
+                  setStep("password");
+                  setPassword("");
+                  setCode("");
+                  setBackupCode("");
+                  setShowCodeHelp(false);
+                  setError("");
+                  setNotice("");
+                }}
+              >
+                Use a different account
+              </LinkButton>
+            </div>
+          )}
         </Form>
         )}
         <p className="auth-security">

@@ -4,6 +4,7 @@ import type { ReactNode, SelectHTMLAttributes } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { useFloatingPlacement } from "./useFloatingPlacement";
 import { useFieldValidation } from "./useFieldValidation";
+import { announceEdit } from "./useUnsavedGuard";
 
 export type SelectOption = {
   value: string | number;
@@ -83,9 +84,12 @@ function MenuSelect({ id, choices, value, disabled, onChange, describedBy, inval
     if (choice.disabled) return;
     setOpen(false);
     onChange?.({ target: { value: choice.value }, currentTarget: { value: choice.value } } as unknown as ChangeEvent<HTMLSelectElement>);
+    // The hidden <select> beside the button carries the value.
+    announceEdit(box.current?.parentElement?.querySelector("select"));
   };
   const keys = (e: KeyboardEvent) => {
-    if (e.key === "Escape") { setOpen(false); return; }
+    // With the list open, Escape closes the list only, not the dialog around it.
+    if (e.key === "Escape") { if (open) { e.preventDefault(); e.stopPropagation(); setOpen(false); } return; }
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       if (!open) { setActive(Math.max(0, choices.findIndex((c) => c.value === value))); setOpen(true); return; }

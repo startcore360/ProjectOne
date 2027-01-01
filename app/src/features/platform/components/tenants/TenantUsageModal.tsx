@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal, Button, DataTable, Notice } from "../../../../design-system/components";
 import { platformTenantService, type TenantUsageMonthlyDto } from "../../api/platformTenantService";
 import type { Tenant } from "../common/types";
+import { formatDateTime } from "../../../../utils/dateUtils";
 
 interface TenantUsageModalProps {
   isOpen: boolean;
@@ -90,7 +91,7 @@ export function TenantUsageModal({ isOpen, onClose, tenant }: TenantUsageModalPr
                     <td>{u.metricCode}</td>
                     <td>{u.measured ? Number(u.quantity).toLocaleString() : "Not measured"}</td>
                     <td>{u.measured ? "Yes" : "No"}</td>
-                    <td>{u.computedAt ? new Date(u.computedAt).toLocaleString() : "—"}</td>
+                    <td>{u.computedAt ? formatDateTime(u.computedAt) : "—"}</td>
                     <td>{u.isFinal ? "Yes" : "No"}</td>
                   </tr>
                 ))}

@@ -14,7 +14,9 @@ import { Form, PageHeader, ErrorState,
   SkeletonText,
   StatusBadge,
   TextField,
+  useReasonDialog,
 } from "../../../../design-system/components";
+import { formatDay } from "../../../../utils/dateUtils";
 import {
   platformOpsService,
   type SecurityPolicyItem,
@@ -25,6 +27,8 @@ import { usePlatformAccess } from "../../platformAccess";
 export function SecurityPolicyView() {
   const { can } = usePlatformAccess();
   const canEditPolicy = can("SECURITY_POLICY_SET");
+
+  const { ask, dialog: reasonDialog } = useReasonDialog();
 
   const [policy, setPolicy] = useState<SecurityPolicyItem | null>(null);
   const [incidents, setIncidents] = useState<SecurityIncidentItem[]>([]);
@@ -221,13 +225,25 @@ export function SecurityPolicyView() {
   };
 
   const handleUpdateIncidentStatus = async (id: string, newStatus: string) => {
+    let closureNote: string | undefined;
+    if (newStatus === "CLOSED") {
+      const note = await ask({
+        title: "Close this incident?",
+        description: "A closed incident cannot be worked on again. Your note is saved with it.",
+        label: "Closing note",
+        confirmLabel: "Close incident",
+        confirmTone: "danger",
+      });
+      if (!note) return;
+      closureNote = note;
+    }
     setActionError("");
     try {
       await platformOpsService.updateSecurityIncident(id, {
         status: newStatus,
-        closureNote: newStatus === "CLOSED" ? "Resolved by Data Protection / Security Officer" : undefined,
+        closureNote,
       });
-      setMessage(`Incident marked as ${newStatus}.`);
+      setMessage(`Incident marked as ${newStatus.toLowerCase()}.`);
       void loadIncidents();
     } catch (err: unknown) {
       setActionError(readErrorMessage(err, "Failed to update incident status"));
@@ -251,8 +267,9 @@ export function SecurityPolicyView() {
         }
       />
 
-      {message && <Notice tone="success">{message}</Notice>}
-      {actionError && <Notice tone="danger">{actionError}</Notice>}
+      {reasonDialog}
+      {message && <Notice tone="success" onDismiss={() => setMessage("")}>{message}</Notice>}
+      {actionError && <Notice tone="danger" onDismiss={() => setActionError("")}>{actionError}</Notice>}
 
       <div className="kpi-grid">
         <MetricCard
@@ -365,7 +382,7 @@ export function SecurityPolicyView() {
                   required
                 />
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+                <div className="app-form-grid">
                   <TextField
                     id="sec-max-failed-logins"
                     label="Max Failed Logins"
@@ -391,7 +408,7 @@ export function SecurityPolicyView() {
                   />
                 </div>
 
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)" }}>
+                <div className="app-form-grid">
                   <TextField
                     id="sec-idle-timeout"
                     label="Idle Session Timeout (mins)"
@@ -475,7 +492,7 @@ export function SecurityPolicyView() {
                   <td>
                     <strong>{inc.title}</strong>
                     <small className="app-cell-sub">
-                      Detected {new Date(inc.detectedAt).toLocaleDateString()}
+                      Detected {formatDay(inc.detectedAt)}
                     </small>
                   </td>
                   <td>

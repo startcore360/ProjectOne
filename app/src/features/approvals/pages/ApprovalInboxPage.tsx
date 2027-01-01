@@ -13,7 +13,7 @@ import {
   TextAreaField,
   TextField,
 } from "../../../design-system/components";
-import { useConfirm, useFeedback } from "../../../hooks";
+import { useConfirm, useFeedback, useMediaQuery } from "../../../hooks";
 import { leaveService } from "../../leave/api/leaveService";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { useAppSelector } from "../../../store/hooks";
@@ -28,6 +28,7 @@ import {
   type ExamTimetableDetail,
   type FeeStructureDetail,
 } from "../../institution-admin/api/approvalDelegationService";
+import "./ApprovalInboxPage.css";
 
 type Decision = "APPROVED" | "REJECTED";
 // TC-02 (flow report 22 Dec): the browser default printed "12/22/2026, 4:44:21 PM"; every other screen
@@ -150,6 +151,15 @@ function ExamMarksList({ marks }: { marks: ExamMarksDetail }) {
 }
 
 const DECIDED_NOTICES_SHOWN = 5;
+const REQUESTS_PER_PAGE = 10;
+/** A longer title (often a whole typed reason) moves under a short heading. */
+const LONG_TITLE = 90;
+
+function requestTitle(item: ApprovalInboxItem): string {
+  const title = item.subjectDisplay || readable(item.processCode || item.subjectType);
+  // A check-in review has no name in its title, so the date tells one from another.
+  return item.processCode === "STAFF_ATTENDANCE_REVIEW" ? `${title} · ${formatDay(item.requestedAt)}` : title;
+}
 
 /** Newest first: notices that were approved (published) or rejected. */
 function recentlyDecided(notices: NoticeItem[]): NoticeItem[] {
@@ -176,11 +186,17 @@ export default function ApprovalInboxPage() {
   const [search, setSearch] = useState("");
   const [decisionError, setDecisionError] = useState("");
   const [openingPaper, setOpeningPaper] = useState(false);
+  const [shown, setShown] = useState(REQUESTS_PER_PAGE);
+  // On a phone the list and the open request take turns, so the buttons are not far below the list.
+  const narrow = useMediaQuery("(max-width: 900px)");
+  const [detailOpen, setDetailOpen] = useState(false);
   // A notification links here with ?request=<id>, and &view=mine when it is about the reader's own request.
   const [params, setParams] = useSearchParams();
   const linkedId = params.get("request") ?? "";
   const linkedView = params.get("view") === "mine" ? "mine" : "waiting";
-  const { key: locationKey } = useLocation();
+  const { key: locationKey, pathname } = useLocation();
+  // The same screen opened from the "My requests" menu entry, for people without an Approvals page.
+  const ownRequestsPage = pathname === "/my-requests";
   // Changes on every click of such a link, also when the same one is clicked again.
   const linkKey = linkedId ? locationKey : "";
   const [view, setView] = useState<"waiting" | "mine">(linkedView);
@@ -275,6 +291,7 @@ export default function ApprovalInboxPage() {
     setSearch("");
     setSelectedId("");
     setView(linkedView);
+    setDetailOpen(true);
   }, [linkKey, linkedView]);
 
   useEffect(() => {
@@ -375,6 +392,7 @@ export default function ApprovalInboxPage() {
           : "Request rejected. The requester can read your remark.",
       );
       setRemark("");
+      setDetailOpen(false);
       await loadInbox();
     } catch (cause) {
       // Show the server's own reason when it gave one, so the approver knows what to fix.
@@ -436,11 +454,18 @@ export default function ApprovalInboxPage() {
     (request?.subject.type === "EXAM_CYCLE" && !timetable) ||
     (request?.subject.type === "EXAM_PAPER_SUBMISSION" && !marks);
 
+  const showList = !narrow || !detailOpen || !selectedId;
+  const showDetail = !narrow || !showList;
+
   return (
     <div className="app-page app-approval-page">
       <PageHeader
-        title="Approval inbox"
-        description="See the requests that are waiting for your decision. Open a request to read its details and approval steps, then record your decision."
+        title={ownRequestsPage ? "My requests" : "Approval inbox"}
+        description={
+          ownRequestsPage
+            ? "See the requests you raised and where each one is now. You can cancel a request that is still waiting."
+            : "See the requests that are waiting for your decision. Open a request to read its details and approval steps, then record your decision."
+        }
       />
       <div className="app-filter-tabs" role="group" aria-label="Choose which requests to show">
         {([["waiting", "Waiting for me"], ["mine", "My requests"]] as const).map(([id, label]) => (
@@ -449,7 +474,7 @@ export default function ApprovalInboxPage() {
             type="button"
             className={`app-filter-tab${view === id ? " app-filter-tab--active" : ""}`}
             aria-pressed={view === id}
-            onClick={() => { setSelectedId(""); setView(id); if (linkedId) setParams({}, { replace: true }); }}
+            onClick={() => { setSelectedId(""); setView(id); setDetailOpen(false); setShown(REQUESTS_PER_PAGE); if (linkedId) setParams({}, { replace: true }); }}
           >
             {label}
           </button>
@@ -458,7 +483,7 @@ export default function ApprovalInboxPage() {
       <div className="app-approval-summary">
         <div>
           <span className="app-eyebrow">{view === "mine" ? "Raised by you" : "Pending with you"}</span>
-          <strong>{loading ? "…" : items.length}</strong>
+          <strong>{loading ? "…" : error ? "—" : items.length}</strong>
           <span>
             {view === "mine"
               ? "Requests you have raised"
@@ -472,7 +497,7 @@ export default function ApprovalInboxPage() {
           onClick={() => void loadInbox()}
           disabled={loading || Boolean(busy)}
         >
-          <Icon name="refresh" size={16} /> Refresh inbox
+          <Icon name="refresh" size={16} /> {ownRequestsPage ? "Refresh" : "Refresh inbox"}
         </Button>
       </div>
       {error && (
@@ -509,7 +534,7 @@ export default function ApprovalInboxPage() {
       )}
 
       <div className="app-approval-layout">
-        <Panel
+        {showList && <Panel
           title={view === "mine" ? "My requests" : "Assigned requests"}
           description={
             view === "mine"
@@ -522,7 +547,7 @@ export default function ApprovalInboxPage() {
               id="approval-search"
               label="Search approval requests"
               value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              onChange={(event) => { setSearch(event.target.value); setShown(REQUESTS_PER_PAGE); }}
               placeholder="Search by request details or role"
             />
           </div>
@@ -531,7 +556,7 @@ export default function ApprovalInboxPage() {
               <SkeletonCard />
               <SkeletonCard />
             </div>
-          ) : filteredItems.length === 0 ? (
+          ) : error && items.length === 0 ? null : filteredItems.length === 0 ? (
             <div className="app-approval-empty">
               <Icon name="check-circle" size={26} />
               <strong>
@@ -551,23 +576,20 @@ export default function ApprovalInboxPage() {
             </div>
           ) : (
             <div className="app-approval-list">
-              {filteredItems.map((item) => (
-                <Button
+              {filteredItems.slice(0, shown).map((item) => (
+                <button
                   type="button"
                   key={item.approvalRequestId}
-                  variant="tertiary"
-                  block
                   className={
                     item.approvalRequestId === selectedId
-                      ? "app-approval-item is-selected"
-                      : "app-approval-item"
+                      ? "app-approval-item approval-list-item is-selected"
+                      : "app-approval-item approval-list-item"
                   }
-                  onClick={() => setSelectedId(item.approvalRequestId)}
+                  aria-pressed={item.approvalRequestId === selectedId}
+                  onClick={() => { setSelectedId(item.approvalRequestId); setDetailOpen(true); }}
                 >
                   <span className="app-approval-item__top">
-                    <strong>
-                      {item.subjectDisplay || readable(item.processCode || item.subjectType)}
-                    </strong>
+                    <strong>{requestTitle(item)}</strong>
                     <StatusBadge status={view === "mine" ? item.requestStatus ?? "PENDING" : "PENDING"} />
                   </span>
                   <span className="app-approval-item__meta">
@@ -579,16 +601,26 @@ export default function ApprovalInboxPage() {
                     Requested by {readable(item.requesterActiveRole)}
                   </span>
                   <span className="app-approval-item__date">{formatDate(item.requestedAt)}</span>
-                </Button>
+                </button>
               ))}
+              {filteredItems.length > shown && (
+                <Button type="button" variant="secondary" size="sm" onClick={() => setShown((count) => count + REQUESTS_PER_PAGE)}>
+                  Show more ({filteredItems.length - shown} left)
+                </Button>
+              )}
             </div>
           )}
-        </Panel>
+        </Panel>}
 
-        <Panel
+        {showDetail && <Panel
           title="Request details"
           description="Review the approval chain before making a decision."
         >
+          {narrow && (
+            <Button type="button" variant="tertiary" size="sm" className="approval-back" onClick={() => setDetailOpen(false)}>
+              Back to the list
+            </Button>
+          )}
           {!selectedId ? (
             <div className="app-approval-empty">
               <Icon name="file-text" size={26} />
@@ -609,10 +641,17 @@ export default function ApprovalInboxPage() {
               <div className="app-approval-detail__heading">
                 <div>
                   <span className="app-eyebrow">{readable(request.processCode)}</span>
-                  <h2>{request.subject.display || readable(request.subject.type)}</h2>
+                  <h2>
+                    {(request.subject.display?.length ?? 0) > LONG_TITLE
+                      ? readable(request.processCode)
+                      : request.subject.display || readable(request.subject.type)}
+                  </h2>
                 </div>
                 <StatusBadge status={request.status} />
               </div>
+              {(request.subject.display?.length ?? 0) > LONG_TITLE && (
+                <p className="approval-full-text">{request.subject.display}</p>
+              )}
               <dl className="app-approval-facts">
                 <div>
                   <dt>Current step</dt>
@@ -747,7 +786,7 @@ export default function ApprovalInboxPage() {
                     onChange={(event) => setRemark(event.target.value)}
                     placeholder="Add context for your decision"
                   />
-                  <div className="app-approval-decision__actions">
+                  <div className="approval-actions">
                     <Button
                       type="button"
                       variant="danger"
@@ -768,8 +807,7 @@ export default function ApprovalInboxPage() {
                     </Button>
                   </div>
                   <p className="app-approval-muted">
-                    The server rechecks your active role, approval sequence, delegation and
-                    institution/department scope when you submit.
+                    Your permission to decide this is checked again when you submit.
                   </p>
                 </div>
               )}
@@ -779,7 +817,7 @@ export default function ApprovalInboxPage() {
                 </p>
               )}
               {canCancel && request?.subject.type !== "LEAVE_REQUEST" && (
-                <div className="app-approval-decision__actions">
+                <div className="approval-actions">
                   <Button type="button" variant="danger" disabled={Boolean(busy)} onClick={() => void cancelRequest()}>
                     Cancel request
                   </Button>
@@ -787,7 +825,7 @@ export default function ApprovalInboxPage() {
               )}
             </div>
           )}
-        </Panel>
+        </Panel>}
       </div>
       {canApproveNotices && (waitingNotices.length > 0 || decidedNotices.length > 0) && (
         <Panel

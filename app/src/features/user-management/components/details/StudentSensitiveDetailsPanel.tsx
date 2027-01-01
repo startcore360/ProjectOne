@@ -57,7 +57,7 @@ export function StudentSensitiveDetailsPanel({ tenantId, studentId }: { tenantId
           />
         ) : null}
         {!loading && !error && details && (
-          <dl className="app-definition-list">
+          <dl className="app-approval-amounts">
             {fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value || "Not provided"}</dd></div>)}
           </dl>
         )}

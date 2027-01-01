@@ -158,6 +158,11 @@ describe("SelfServicePage (Story #7: SELF_SERVICE_VIEW)", () => {
     await waitFor(() => expect(notificationsApi.markRead).toHaveBeenCalledWith("tenant-1", "notif-1"));
   });
 
+  it("N5: names the leave type on each balance card", async () => {
+    renderWithStore(<SelfServicePage />, "/self-service?tab=leaves");
+    expect(await screen.findByText("Casual leave · 2026")).toBeInTheDocument();
+  });
+
   it("switches to leaves tab and displays balances and requests", async () => {
     renderWithStore(<SelfServicePage />);
 

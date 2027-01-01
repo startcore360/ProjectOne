@@ -396,7 +396,7 @@ describe("UserDetailPage", () => {
 
   it("asks for a scope first when none was supplied in the URL", () => {
     renderDetail("/admin/users/ua-1");
-    expect(screen.getByText(/Choose a scope/i)).toBeInTheDocument();
+    expect(screen.getByText(/Where is this user/i)).toBeInTheDocument();
     expect(userManagementService.getUser).not.toHaveBeenCalled();
   });
 

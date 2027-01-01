@@ -11,6 +11,7 @@ import {
   Notice,
   PageHeader,
   Panel,
+  SearchBox,
   SelectField,
   SkeletonText,
   TextAreaField,
@@ -77,10 +78,17 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
   const [listError, setListError] = useState("");
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [personQuery, setPersonQuery] = useState("");
 
   const isCollege = institutions.find((item) => item.institutionId === institutionId)?.institutionType === "COLLEGE";
   const authorityLabel = isCollege ? "Dean or HOD" : "Principal";
   const noInstitution = !institutionId.trim();
+  const closed = selected?.status === "RESOLVED" || selected?.status === "DISMISSED";
+  const personName = (userId: string) =>
+    institutionUsers.find((person) => person.userAccountId === userId)?.displayName ?? "Recorded (your role cannot see the name)";
+  const accusedChoices = institutionUsers.filter(
+    (person) => person.userAccountId === accused || person.displayName.toLowerCase().includes(personQuery.trim().toLowerCase()),
+  );
 
   useEffect(() => {
     if (!tenantId || !institutionId) return;
@@ -103,11 +111,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
     setListState("loading");
     setListError("");
     try {
-      setCases(await governanceApi.grievances(tenantId, institutionId));
-      setSelected(null);
-      setEvidence([]);
-      setActions([]);
-      setHearings([]);
+      setCases((await governanceApi.grievances(tenantId, institutionId)) ?? []);
       setListState("ready");
     } catch (e) {
       setListError(notify.formError(e, "The cases could not be loaded. Check your connection and try again."));
@@ -121,6 +125,11 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
     setSelected((current) => (current && current.institutionId === institutionId ? current : null));
     setListState("idle");
   }, [institutionId]);
+
+  // The queue shows as soon as the institution is chosen; the button only refreshes it.
+  useEffect(() => {
+    void load();
+  }, [load]);
 
   /** Runs one write. Clears the old error first and shows a failure inline above the forms. */
   async function run(work: () => Promise<void>, fallback: string) {
@@ -175,6 +184,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
       setActions(history);
       setHearings(hearingRows);
       setEvidence(files);
+      requestAnimationFrame(() => casePanel.current?.scrollIntoView?.({ block: "start", behavior: "smooth" }));
       return d;
     } catch (e) {
       setSelected(null);
@@ -208,6 +218,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
     await run(async () => {
       setSelected(await governanceApi.assignGrievance(tenantId!, selected.grievanceCaseId, { investigatorUserId: investigator, notes }));
       notify.success("The investigator was assigned.");
+      await openCase(selected.grievanceCaseId);
       await load();
     }, "The investigator could not be assigned. Check the chosen staff member and try again.");
   }
@@ -223,6 +234,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
         }),
       );
       notify.success("The hearing was scheduled. Tell the people who need to attend.");
+      await openCase(selected.grievanceCaseId);
       await load();
     }, "The hearing could not be scheduled. Check the date and try again.");
   }
@@ -255,7 +267,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
       const u = URL.createObjectURL(r.data);
       const a = document.createElement("a");
       a.href = u;
-      a.download = "grievance-evidence";
+      a.download = `grievance-evidence${fileExtension(r.data.type)}`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(u), 1000);
     }, "You cannot download this evidence. Ask your Admin to check your committee role.");
@@ -272,6 +284,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
     await run(async () => {
       setSelected(await governanceApi.resolveGrievance(tenantId!, selected.grievanceCaseId, { outcome, notes: reason.trim() }));
       notify.success(outcome === "RESOLVED" ? "The case was resolved." : "The case was dismissed.");
+      await openCase(selected.grievanceCaseId);
       await load();
     }, "The case was not closed. Check the reason and try again.");
   }
@@ -318,12 +331,15 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
           <Form className="space-y-3" onSubmit={submit}>
             <InstitutionPicker id="grievance-submit-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
             <SelectField id="grievance-category" label="Category" value={category} onChange={(e) => setCategory(e.target.value)} options={CATEGORY_OPTIONS} />
+            {institutionUsers.length > 10 && (
+              <SearchBox value={personQuery} onChange={setPersonQuery} label="Find the accused person" placeholder="Type part of a name" />
+            )}
             <SelectField
               id="grievance-accused"
               label="Accused person (optional)"
               value={accused}
               onChange={(e) => setAccused(e.target.value)}
-              options={[{ value: "", label: "Not recorded" }, ...institutionUsers.map((person) => ({ value: person.userAccountId, label: `${person.displayName} (${PERSON_KIND[person.userType] ?? "Other"})` }))]}
+              options={[{ value: "", label: "Not recorded" }, ...accusedChoices.map((person) => ({ value: person.userAccountId, label: `${person.displayName} (${PERSON_KIND[person.userType] ?? "Other"})` }))]}
             />
             <CheckboxField id="grievance-anonymous" label="Submit anonymously" checked={anonymous} onChange={(e) => setAnonymous(e.target.checked)} />
             <TextAreaField id="grievance-details" label="Details" required maxLength={10000} value={details} onChange={(e) => setDetails(e.target.value)} />
@@ -337,7 +353,18 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
         </Panel>
         {receipt && (
           <Panel title="Submission receipt">
-            <p className="font-semibold">{receipt.caseNumber}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="font-semibold">{receipt.caseNumber}</p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(receipt.caseNumber).then(() => notify.success("Receipt number copied."));
+                }}
+              >
+                Copy receipt number
+              </Button>
+            </div>
             <p className="text-sm">
               {statusLabel(receipt.status)} · {formatReceiptTime(receipt.submittedAt)}
             </p>
@@ -355,8 +382,8 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
       {dialog}
       {confirmDialog}
       <PageHeader
-        title="ICC grievance case management"
-        description={`Manage confidential grievance cases. Review each case, assign it, schedule hearings, keep the evidence and record the final decision. Only authorised committee members can open these cases. Institution escalation contact: ${authorityLabel}.`}
+        title="Grievance cases"
+        description={`Manage confidential grievance cases. Review each case, assign it, schedule hearings, keep the evidence and record the final decision. Only authorised members of the complaints committee can open these cases. Late cases go to the ${authorityLabel}.`}
       />
       {!canView && (
         <Notice tone="warning">
@@ -370,8 +397,8 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
           <div className="min-w-0 flex-1 basis-60">
             <InstitutionPicker id="grievance-review-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
           </div>
-          <Button onClick={() => void load()} busy={listState === "loading"} disabled={noInstitution}>
-            Load cases
+          <Button variant="secondary" onClick={() => void load()} busy={listState === "loading"} disabled={noInstitution}>
+            Refresh cases
           </Button>
           {canAssign && (
             <Button variant="secondary" onClick={() => void escalateOverdue()} busy={busy} disabled={noInstitution}>
@@ -383,7 +410,6 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
         <div className="mt-3">
           {listState === "loading" && <SkeletonText lines={4} />}
           {listState === "error" && <ErrorState message={listError} action={<Button variant="secondary" onClick={() => void load()}>Try again</Button>} />}
-          {listState === "idle" && !noInstitution && <p className="text-sm text-[var(--color-text-muted)]">Select Load cases to see the queue.</p>}
           {listState === "ready" && cases.length === 0 && (
             <EmptyState title="No cases in this queue" description="Check that the right institution is selected and that your committee role is active." />
           )}
@@ -394,7 +420,8 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
                   <button
                     type="button"
                     onClick={() => void openCase(c.grievanceCaseId)}
-                    className="block w-full rounded-lg border border-[var(--color-border)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
+                    aria-current={selected?.grievanceCaseId === c.grievanceCaseId ? "true" : undefined}
+                    className="block w-full rounded-lg border border-[var(--color-border)] aria-[current=true]:border-[var(--color-focus)] aria-[current=true]:bg-[var(--color-bg-subtle)] p-3 text-left hover:bg-[var(--color-bg-subtle)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-focus)]"
                   >
                     <b>{c.caseNumber}</b>
                     <span className="ml-3 text-xs">{statusLabel(c.status)}</span>
@@ -412,14 +439,17 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
       <div ref={casePanel} tabIndex={-1} className="focus:outline-none">
       {selected && (
         <Panel title={`Case ${selected.caseNumber}`} description="Case details are shown only to authorised committee members.">
+          {closed && (
+            <p className="mb-3 text-sm text-[var(--color-text-muted)]">This case is closed, so it cannot be changed.</p>
+          )}
           <div className="grid gap-2 text-sm md:grid-cols-2">
             <p>Category: {categoryLabel(selected.category)}</p>
             <p>Status: {statusLabel(selected.status)}</p>
-            <p>Accused: {selected.accusedUserId ? "Recorded" : "Not recorded"}</p>
-            <p>Assigned: {selected.assignedToUserId ? "Assigned" : "Unassigned"}</p>
+            <p>Accused: {selected.accusedUserId ? personName(selected.accusedUserId) : "Not recorded"}</p>
+            <p>Assigned to: {selected.assignedToUserId ? personName(selected.assignedToUserId) : "Nobody yet"}</p>
             <p>Next hearing: {selected.nextHearingAt ? formatReceiptTime(selected.nextHearingAt) : "Not scheduled"}</p>
           </div>
-          <p className="mt-3 whitespace-pre-wrap rounded bg-[var(--color-bg-subtle)] p-3 text-sm">{selected.details}</p>
+          <p className="mt-3 whitespace-pre-wrap break-words rounded bg-[var(--color-bg-subtle)] p-3 text-sm">{selected.details}</p>
 
           <section className="mt-4 border-t border-[var(--color-border)] pt-3">
             <h3 className="font-semibold">Confidential case history</h3>
@@ -430,7 +460,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
                     <b>{actionLabel(a.actionType)}</b>
                     <time className="text-xs text-[var(--color-text-muted)]">{new Date(a.actionAt).toLocaleString()}</time>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap">{a.actionNotes}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{a.actionNotes}</p>
                   {a.penalty && <p className="mt-1 font-medium">Penalty: {a.penalty}</p>}
                 </li>
               ))}
@@ -447,11 +477,11 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
                     <b>{hearingStatusLabel(h.status)}</b>
                     <time className="text-xs text-[var(--color-text-muted)]">{new Date(h.hearingAt).toLocaleString()}</time>
                   </div>
-                  <p className="mt-1 whitespace-pre-wrap">{h.hearingNotes}</p>
+                  <p className="mt-1 whitespace-pre-wrap break-words">{h.hearingNotes}</p>
                   {h.minutesNotes && (
                     <div className="mt-2 rounded bg-[var(--color-bg-subtle)] p-2">
                       <b>Minutes</b>
-                      <p className="whitespace-pre-wrap">{h.minutesNotes}</p>
+                      <p className="whitespace-pre-wrap break-words">{h.minutesNotes}</p>
                     </div>
                   )}
                 </li>
@@ -460,7 +490,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
             </ol>
           </section>
 
-          {canAssign && (
+          {canAssign && !closed && (
             <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
               <h3 className="font-semibold">Assign investigator</h3>
               <StaffPicker id="grievance-investigator" label="Investigator" valueKind="user" tenantId={tenantId} required value={investigator} onChange={(id) => setInvestigator(id)} />
@@ -473,7 +503,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
               </div>
             </section>
           )}
-          {canHearing && (
+          {canHearing && !closed && (
             <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
               <h3 className="font-semibold">Hearing</h3>
               <DateTimeField id="grievance-hearing-at" label="Hearing date and time" value={hearingAt} onChange={(e) => setHearingAt(e.target.value)} />
@@ -489,7 +519,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
               </div>
             </section>
           )}
-          {canUpload && (
+          {canUpload && !closed && (
             <section className="mt-4 space-y-2 border-t border-[var(--color-border)] pt-3">
               <h3 className="font-semibold">Evidence</h3>
               <FileInput id="grievance-evidence-file" label="Evidence file" accept=".pdf,.png,.jpg,.jpeg" hint="PDF, PNG or JPG." onChange={(files) => setFile(files[0] ?? null)} />
@@ -515,7 +545,7 @@ export default function GrievanceCaseManagementPage({ mode }: Props) {
               ))}
             </section>
           )}
-          {canResolve && (
+          {canResolve && !closed && (
             <section className="mt-4 flex flex-wrap gap-2 border-t border-[var(--color-border)] pt-3">
               <Button size="sm" variant="secondary" onClick={() => void penalty()} busy={busy}>
                 Record penalty
@@ -546,7 +576,7 @@ function formatReceiptTime(value: string): string {
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 }
 function statusLabel(value: string): string {
-  const labels: Record<string, string> = { SUBMITTED: "Submitted", UNDER_REVIEW: "Under review", ESCALATED: "Escalated", RESOLVED: "Resolved", DISMISSED: "Dismissed" };
+  const labels: Record<string, string> = { SUBMITTED: "Submitted", UNDER_REVIEW: "Under review", UNDER_INVESTIGATION: "Under investigation", HEARING_SCHEDULED: "Hearing scheduled", ESCALATED: "Escalated", RESOLVED: "Resolved", DISMISSED: "Dismissed" };
   return labels[value] ?? "Case update";
 }
 function hearingStatusLabel(value: string): string {
@@ -566,4 +596,8 @@ function actionLabel(value: string): string {
     ESCALATED: "Escalated for overdue review",
   };
   return labels[value] ?? "Case update";
+}
+/** The server does not let the browser read the file name, so give the download the right ending. */
+function fileExtension(type: string): string {
+  return ({ "application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg" } as Record<string, string>)[type] ?? "";
 }

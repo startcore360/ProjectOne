@@ -33,6 +33,8 @@ export default function AttendanceShortagePage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const { institutions } = useInstitutions(tenantId);
   const [institutionId, setInstitutionId] = useState("");
+  // A school has classes and a college has programs; only the one that applies is shown.
+  const institutionType = institutions.find((item) => item.institutionId === institutionId)?.institutionType;
   const [classes, setClasses] = useState<SchoolClassItem[]>([]);
   const [programs, setPrograms] = useState<ProgramItem[]>([]);
   const [classId, setClassId] = useState("");
@@ -149,40 +151,44 @@ export default function AttendanceShortagePage() {
               </option>
             ))}
           </SelectField>
-          <SelectField
-            id="shortage-class"
-            label="Class (school)"
-            value={classId}
-            disabled={!institutionId || classes.length === 0}
-            onChange={(event) => {
-              setClassId(event.target.value);
-              setProgramId("");
-            }}
-          >
-            <option value="">All classes</option>
-            {classes.map((item) => (
-              <option key={item.classId} value={item.classId}>
-                {item.className}
-              </option>
-            ))}
-          </SelectField>
-          <SelectField
-            id="shortage-program"
-            label="Program (college)"
-            value={programId}
-            disabled={!institutionId || programs.length === 0}
-            onChange={(event) => {
-              setProgramId(event.target.value);
-              setClassId("");
-            }}
-          >
-            <option value="">All programs</option>
-            {programs.map((item) => (
-              <option key={item.programId} value={item.programId}>
-                {item.programName}
-              </option>
-            ))}
-          </SelectField>
+          {institutionType !== "COLLEGE" && (
+            <SelectField
+              id="shortage-class"
+              label="Class (school)"
+              value={classId}
+              disabled={!institutionId || classes.length === 0}
+              onChange={(event) => {
+                setClassId(event.target.value);
+                setProgramId("");
+              }}
+            >
+              <option value="">All classes</option>
+              {classes.map((item) => (
+                <option key={item.classId} value={item.classId}>
+                  {item.className}
+                </option>
+              ))}
+            </SelectField>
+          )}
+          {institutionType !== "SCHOOL" && (
+            <SelectField
+              id="shortage-program"
+              label="Program (college)"
+              value={programId}
+              disabled={!institutionId || programs.length === 0}
+              onChange={(event) => {
+                setProgramId(event.target.value);
+                setClassId("");
+              }}
+            >
+              <option value="">All programs</option>
+              {programs.map((item) => (
+                <option key={item.programId} value={item.programId}>
+                  {item.programName}
+                </option>
+              ))}
+            </SelectField>
+          )}
         </div>
         <div className="app-inline-actions">
           <Button

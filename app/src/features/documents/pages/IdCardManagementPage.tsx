@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import {
   Form,
   Button, DataTable, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge,
-  Tabs, TextField, useReasonDialog,
+  Tabs, TextField, useReasonDialog, ActionMenu, SearchBox,
 } from "../../../design-system/components";
 import { feedback, useConfirm, useInstitutions } from "../../../hooks";
 import { useTenantAccess } from "../../profile/hooks/useTenantAccess";
@@ -24,7 +24,7 @@ import {
   type IdCardTemplate,
 } from "../api/documentsApi";
 import "./documents.css";
-import { getLocalDateString } from "../../../utils/dateUtils";
+import { formatDay, getLocalDateString } from "../../../utils/dateUtils";
 
 function idCardStatusLabel(value:string):string {
   const labels:Record<string,string>={ACTIVE:"Active",REVOKED:"Revoked",REPLACEMENT_REQUESTED:"Replacement requested",
@@ -74,6 +74,7 @@ export default function IdCardManagementPage() {
   const [previewTitle, setPreviewTitle] = useState("");
   // One job per tab. Empty = the first tab this person is allowed to use.
   const [tab, setTab] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -101,6 +102,9 @@ export default function IdCardManagementPage() {
       }
       if (canIssue || canRequestReplacement) {
         tasks.push(documentsApi.idCards(tenantId, institutionId).then(setCards));
+      } else if (canProcessReplacement) {
+        // Only to name the card on a replacement request; if it is refused the request is still shown.
+        tasks.push(Promise.resolve().then(() => documentsApi.idCards(tenantId, institutionId)).then(setCards).catch(() => undefined));
       }
       if (canProcessReplacement) {
         tasks.push(documentsApi.replacementRequests(tenantId, institutionId).then(setReplacements));
@@ -329,6 +333,14 @@ export default function IdCardManagementPage() {
   const activeTab = tabItems.some((item) => item.id === tab) ? tab : (tabItems[0]?.id ?? "");
   const today = getLocalDateString();
   const issueBlocker = !institutionId ? "Choose an institution first." : !templateId ? "Choose a card design." : !profileId ? "Choose who the card is for." : "";
+  const term = search.trim().toLowerCase();
+  const shownCards = term
+    ? cards.filter((card) => `${card.fullName} ${card.cardNumber} ${card.profileCode}`.toLowerCase().includes(term))
+    : cards;
+  const cardOf = (issuanceId: string) => cards.find((card) => card.issuanceId === issuanceId);
+  const refresh = (
+    <Button variant="secondary" size="sm" onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Refresh</Button>
+  );
   const batchBlocker = !institutionId ? "Choose an institution first." : !batchScopeId ? "Choose an academic group." : !templateId ? "Choose a card design." : "";
   return (
     <div className="app-page">
@@ -336,7 +348,8 @@ export default function IdCardManagementPage() {
       {confirmDialog}
       <PageHeader title="ID cards" description={canIssue || canManageTemplate
         ? "Manage identity cards for students and staff. Set up card designs, issue new or replacement cards, cancel cards that are no longer valid, and print cards in batches. Batch scope uses Class/Section for schools and Program/Semester for colleges."
-        : "See the identity cards of students and staff, and ask for a replacement card."} />
+        : "See the identity cards of students and staff, and ask for a replacement card."}
+        actions={institutions.length === 1 ? refresh : undefined} />
       {!canView && <Notice tone="warning">You do not have permission to view identity-card records for this institution. Ask your Admin to grant the appropriate card access.</Notice>}
       {Boolean(institutionsError) && (
         <ErrorState title="Institutions did not load" message="We could not load your institutions. Check your connection and try again."
@@ -345,17 +358,20 @@ export default function IdCardManagementPage() {
       {error && <Notice tone="danger">{error}</Notice>}
       {notice && <Notice tone="success">{notice}</Notice>}
 
-      <Panel title="Institution scope" description="All card operations are restricted to the selected institution.">
-        <div className="app-panel__body docs-toolbar">
-          <div className="docs-toolbar__grow">
-            <InstitutionPicker id="id-card-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+      {institutions.length === 1
+        // One school or college: nothing to choose. The picker still selects it and tells screen readers which.
+        ? <InstitutionPicker id="id-card-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+        : <Panel title="Institution" description="Cards are shown for one institution at a time.">
+          <div className="app-panel__body docs-toolbar">
+            <div className="docs-toolbar__grow">
+              <InstitutionPicker id="id-card-institution" institutions={institutions} value={institutionId} onChange={setInstitutionId} />
+            </div>
+            <div className="docs-form-actions">
+              {refresh}
+              {!institutionId.trim() && <p className="eds-field__hint">Choose an institution first.</p>}
+            </div>
           </div>
-          <div className="docs-form-actions">
-            <Button onClick={() => void load()} busy={busy} disabled={!institutionId.trim()}>Load records</Button>
-            {!institutionId.trim() && <p className="eds-field__hint">Choose an institution first.</p>}
-          </div>
-        </div>
-      </Panel>
+        </Panel>}
       <Tabs ariaLabel="ID card sections" activeId={activeTab} onChange={setTab} items={tabItems} />
 
       {activeTab === "templates" && canManageTemplate && (studio
@@ -421,23 +437,29 @@ export default function IdCardManagementPage() {
       {activeTab === "issued" && previewSvg && <Panel title="Card preview" description={previewTitle} action={<Button size="sm" onClick={printPreview}>Open print preview</Button>}><div className="app-panel__body"><PrintableIdCard svg={previewSvg} title={previewTitle} /></div></Panel>}
 
       {activeTab === "issued" && (canIssue || canRequestReplacement || canExport) && <Panel title="Issued cards" description="Cardholder details and status are scoped to this institution." action={canExport ? <Button size="sm" variant="secondary" onClick={() => void downloadBatch()} disabled={busy || selectedCount === 0} title={selectedCount === 0 ? "Select at least one active card first" : undefined}>Download PDF ({selectedCount})</Button> : undefined}>
+        {cards.length > 0 && <div className="app-panel__body"><SearchBox label="Find a card" placeholder="Name, card number or ID" value={search} onChange={setSearch} /></div>}
         {!listLoading && cards.length === 0 ? (
           <EmptyState icon="file-text" title="No identity cards yet"
             description={institutionId ? "Issue cards for eligible students or staff and they will appear here." : "Choose an institution and load its records to see its cards."} />
         ) : (
-          <DataTable ariaLabel="Issued identity cards" loading={listLoading && cards.length === 0} loadingLabel="Loading identity cards" showPageSize={false}
+          <DataTable ariaLabel="Issued identity cards" empty={shownCards.length === 0} emptyMessage="No card matches your search." loading={listLoading && cards.length === 0} loadingLabel="Loading identity cards" showPageSize={false}
             headers={["Select", "Card number", "Cardholder", "Profile", "Status", "Expiry", "Actions"]}>
-            {cards.map((card) => {
+            {shownCards.map((card) => {
               const expired = !!card.expiryDate && card.expiryDate < today;
               return <tr key={card.issuanceId}>
                 <td><input aria-label={`Select ${card.cardNumber}`} type="checkbox" disabled={card.status !== "ACTIVE" || expired} checked={selectedIds.includes(card.issuanceId)} onChange={(e) => setSelectedIds((ids) => e.target.checked ? [...ids, card.issuanceId] : ids.filter((id) => id !== card.issuanceId))} /></td>
-                <td><strong>{card.cardNumber}</strong></td><td>{card.fullName}</td><td>{card.profileCode}</td>
-                <td><StatusBadge value={card.status} label={idCardStatusLabel(card.status)} /></td><td>{card.expiryDate ?? "No expiry"}</td>
+                <td style={{ whiteSpace: "nowrap" }}><strong>{card.cardNumber}</strong></td><td>{card.fullName}</td><td>{card.profileCode}</td>
+                <td>{expired && card.status === "ACTIVE"
+                  ? <StatusBadge value="EXPIRED" label="Expired" />
+                  : <StatusBadge value={card.status} label={idCardStatusLabel(card.status)} />}</td>
+                <td>{card.expiryDate ? formatDay(card.expiryDate) : "No expiry"}</td>
                 <td><div className="docs-item__actions">
                   <Button size="sm" variant="secondary" onClick={() => void showCard(card)}>Preview</Button>
                   {canExport && <Button size="sm" variant="secondary" onClick={() => void downloadSinglePdf(card)} busy={busy}>Download PDF</Button>}
-                  {(canRequestReplacement || canProcessReplacement) && card.status === "ACTIVE" && <Button size="sm" variant="secondary" onClick={() => void requestReplacement(card)}>Report lost or damaged</Button>}
-                  {canRevoke && card.status === "ACTIVE" && <Button size="sm" variant="danger" onClick={() => void revoke(card)}>Revoke</Button>}
+                  {card.status === "ACTIVE" && <ActionMenu label="More" items={[
+                    ...((canRequestReplacement || canProcessReplacement) ? [{ label: "Report lost or damaged", onSelect: () => void requestReplacement(card) }] : []),
+                    ...(canRevoke ? [{ label: "Revoke", separated: true, onSelect: () => void revoke(card) }] : []),
+                  ]} />}
                 </div></td>
               </tr>;
             })}
@@ -453,7 +475,9 @@ export default function IdCardManagementPage() {
             <ul className="docs-list">
               {replacements.map((request) => <li key={request.replacementId} className="docs-item">
                 <div className="docs-item__main">
-                  <p className="docs-item__title">Identity-card replacement request</p>
+                  <p className="docs-item__title">{cardOf(request.originalIssuanceId)
+                    ? `${cardOf(request.originalIssuanceId)!.fullName} · card ${cardOf(request.originalIssuanceId)!.cardNumber}`
+                    : "Identity-card replacement request"}</p>
                   <p className="docs-item__meta">{request.reason}</p>
                   <div><StatusBadge value={request.status} label={idCardStatusLabel(request.status)} /></div>
                 </div>

@@ -146,4 +146,16 @@ describe("TenantsView settings: only the opened tenant's own settings can be sav
     expect(screen.queryByText(/could not be saved/)).not.toBeInTheDocument();
     expect(await domain()).toHaveValue("beta.example");
   });
+
+  it("PL-03: a failed reactivation is explained inside the dialog", async () => {
+    http.get.mockImplementation((url: string) => Promise.resolve(url.includes("/platform/tenants?")
+      ? { data: { items: [{ ...tenantRow("alpha", "Alpha School"), state: "SUSPENDED" }], totalElements: 1, totalPages: 1, page: 0, size: 50 } }
+      : { data: [] }));
+    http.post.mockRejectedValue({ response: { data: { error: "Keycloak is not reachable." } } });
+    await renderView();
+    fireEvent.click(screen.getByRole("button", { name: "Reactivate" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(Array.from(dialog.querySelectorAll("button")).find((b) => b.textContent === "Reactivate")!);
+    await waitFor(() => expect(screen.getByRole("dialog")).toHaveTextContent(/Keycloak is not reachable|could not be reactivated/));
+  });
 });

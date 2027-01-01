@@ -6,6 +6,7 @@ import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { formatDay, getLocalDateString } from "../../../utils/dateUtils";
 import { useConfirm, useFeedback, useInstitutions } from "../../../hooks";
 import {
+  ConfirmDialog,
   Form,
   Button,
   CheckboxField,
@@ -60,6 +61,7 @@ type PaperPart = {
   passMarks?: number | null;
 };
 type PartMarks = Record<string, string>;
+type StoredMark = { marks: string; parts: PartMarks; absent: boolean };
 type SheetRow = {
   student_profile_id: string;
   student_name: string;
@@ -70,6 +72,8 @@ type SheetRow = {
   status?: string | null;
   saved?: boolean;
   error?: string;
+  /** What the server holds for this student, so typed changes that are not saved can be found. */
+  stored: StoredMark;
 };
 type CycleRow = {
   exam_cycle_id: string;
@@ -120,6 +124,16 @@ function partsTotal(parts: PaperPart[], marks: PartMarks): number {
     100
   );
 }
+const sameMark = (a = "", b = "") =>
+  a.trim() === "" || b.trim() === "" ? a.trim() === b.trim() : Number(a) === Number(b);
+/** TCH-02: true when the row shows something other than what is saved. */
+function rowUnsaved(row: SheetRow, parts: PaperPart[]): boolean {
+  if (row.absent !== row.stored.absent) return true;
+  if (row.absent) return false;
+  return parts.length > 0
+    ? parts.some((part) => !sameMark(row.parts[part.componentId], row.stored.parts[part.componentId]))
+    : !sameMark(row.marks, row.stored.marks);
+}
 const partsPayload = (parts: PaperPart[], marks: PartMarks, absent: boolean) =>
   parts.length === 0
     ? {}
@@ -156,6 +170,10 @@ export default function MarksEntrySheetPage() {
   const [absent, setAbsent] = useState(false);
   const [parts, setParts] = useState<PaperPart[]>([]);
   const [partMarks, setPartMarks] = useState<PartMarks>({});
+  // TCH-02: something was typed for the chosen student and is not saved yet.
+  const [entryChanged, setEntryChanged] = useState(false);
+  const [droppedNote, setDroppedNote] = useState("");
+  const [confirmReload, setConfirmReload] = useState(false);
   const [formError, setFormError] = useState("");
   const [busy, setBusy] = useState(false);
   const [approval, setApproval] = useState<SectionApproval[] | null>(null);
@@ -180,6 +198,10 @@ export default function MarksEntrySheetPage() {
   const [sheetLoaded, setSheetLoaded] = useState(false);
   const [lookupNote, setLookupNote] = useState("");
   const scopeRef = useRef(0);
+  // While marks are saved or the class list loads, the paper and the marks cannot be changed: a late answer
+  // would put one paper's marks under another.
+  const working = busy || sheetBusy;
+  const approvalRequest = useRef(0);
   const { offeringOptions } = useAcademicLookups(tenantId, institutionId, ["offerings"]);
 
   // Exam cycles of the chosen institution. A late answer for a previous choice is dropped.
@@ -247,6 +269,8 @@ export default function MarksEntrySheetPage() {
 
   // Where each section of the chosen paper stands in the approval chain.
   const loadApproval = useCallback(() => {
+    approvalRequest.current += 1;
+    const request = approvalRequest.current;
     setApprovalError("");
     if (!tenantId || !scheduleId || !approvalReady) {
       setApproval(null);
@@ -256,8 +280,11 @@ export default function MarksEntrySheetPage() {
       .get<{ sections: SectionApproval[] }>(
         `/api/tenants/${tenantId}/academic/exams/schedules/${scheduleId}/approval-status`,
       )
-      .then((response) => setApproval(response.data.sections ?? []))
+      .then((response) => {
+        if (request === approvalRequest.current) setApproval(response.data.sections ?? []);
+      })
       .catch((error) => {
+        if (request !== approvalRequest.current) return;
         setApproval(null);
         setApprovalError(getApiErrorMessage(error));
       });
@@ -280,8 +307,20 @@ export default function MarksEntrySheetPage() {
     loadSentBack();
   }, [loadSentBack]);
 
+  // TCH-01: a mark belongs to one student. It used to stay in the box when another student was chosen,
+  // and was then saved for the wrong student.
+  function chooseStudent(id: string) {
+    setStudentId(id);
+    setMarks("");
+    setAbsent(false);
+    setPartMarks({});
+    setEntryChanged(false);
+    setDroppedNote("");
+    setFormError("");
+  }
+
   function openSentBack(row: SentBackPaper) {
-    setStudentId("");
+    chooseStudent("");
     if (row.exam_cycle_id === cycleId) {
       setScheduleId(row.exam_schedule_id);
     } else {
@@ -291,7 +330,7 @@ export default function MarksEntrySheetPage() {
   }
 
   async function submitForApproval() {
-    if (!tenantId || !scheduleId) return;
+    if (!tenantId || !scheduleId || unsavedStudents.length > 0) return;
     const ok = await confirm({
       title: "Send this paper for approval?",
       message: `Each section goes to ${isSchool ? "its class teacher to review" : "the Head of Department"}, then to the Principal${isSchool ? "" : " (or the person who approves when there is no Principal)"}. You cannot change these marks while they wait. If they are sent back, you can correct them.`,
@@ -340,14 +379,30 @@ export default function MarksEntrySheetPage() {
       : marksClosed
         ? `Marks open on ${formatDay(chosenPaper?.exam_date)}.`
         : !studentId
-          ? "Find and choose the student."
+          ? "To save one mark, choose a student."
           : marksMissing
             ? "Enter the marks, or tick Student absent."
             : marksError;
 
+  // TCH-02: only saved marks go to the approver, so sending waits until nothing on the screen is unsaved.
+  const unsavedStudents = [
+    ...new Set([
+      ...(entryChanged && !marksMissing
+        ? [paperStudents?.find((item) => item.id === studentId)?.label ?? "the student above"]
+        : []),
+      ...sheetRows
+        .filter((row) => rowUnsaved(row, parts))
+        .map((row) => [row.student_name, row.student_code].filter(Boolean).join(" · ")),
+    ]),
+  ];
+  const unsavedInList = sheetRows.filter((row) => rowUnsaved(row, parts)).length;
+  const unsavedNames =
+    unsavedStudents.slice(0, 3).join(", ") +
+    (unsavedStudents.length > 3 ? ` and ${unsavedStudents.length - 3} more` : "");
+
   async function enter(event: FormEvent) {
     event.preventDefault();
-    if (!tenantId || disabledReason) return;
+    if (!tenantId || working || disabledReason) return;
     setBusy(true);
     setFormError("");
     try {
@@ -359,6 +414,21 @@ export default function MarksEntrySheetPage() {
         externalExaminerUserId: null,
         ...partsPayload(parts, partMarks, absent),
       });
+      // Keep the class list in step, or "Save all marks" would put the older mark back.
+      const stored: StoredMark = {
+        marks: absent || hasParts ? "" : marks,
+        parts: absent ? {} : partMarks,
+        absent,
+      };
+      setSheetRows((rows) =>
+        rows.map((row) =>
+          row.student_profile_id === studentId
+            ? { ...row, ...stored, stored, status: "ENTERED", saved: true, error: undefined }
+            : row,
+        ),
+      );
+      // Empty the form: a saved mark left here could be saved again over a newer one from the class list.
+      chooseStudent("");
       toast.success("Marks saved. When every student has marks, send the paper for approval.");
       loadApproval();
     } catch (error) {
@@ -376,12 +446,8 @@ export default function MarksEntrySheetPage() {
     setSheetSaved("");
     setSheetLoaded(false);
     // EX-15: the last paper's student and mark must never be saved under the new paper.
-    setStudentId("");
-    setMarks("");
-    setAbsent(false);
+    chooseStudent("");
     setParts([]);
-    setPartMarks({});
-    setFormError("");
   }, [scheduleId]);
 
   useEffect(() => {
@@ -426,19 +492,25 @@ export default function MarksEntrySheetPage() {
       setSheetMax(response.data.maxMarks != null ? Number(response.data.maxMarks) : null);
       setParts(response.data.parts ?? []);
       setSheetRows(
-        (response.data.students ?? []).map((s: Record<string, unknown>) => ({
-          student_profile_id: String(s.student_profile_id),
-          student_name: String(s.student_name ?? ""),
-          student_code: (s.student_code as string | null) ?? null,
-          marks: s.marks_obtained != null ? String(s.marks_obtained) : "",
-          parts: Object.fromEntries(
-            Object.entries((s.parts as Record<string, number | null> | undefined) ?? {}).map(
-              ([id, value]) => [id, value != null ? String(value) : ""],
+        (response.data.students ?? []).map((s: Record<string, unknown>) => {
+          const stored: StoredMark = {
+            marks: s.marks_obtained != null ? String(s.marks_obtained) : "",
+            parts: Object.fromEntries(
+              Object.entries((s.parts as Record<string, number | null> | undefined) ?? {}).map(
+                ([id, value]) => [id, value != null ? String(value) : ""],
+              ),
             ),
-          ),
-          absent: Boolean(s.is_absent),
-          status: (s.status as string | null) ?? null,
-        })),
+            absent: Boolean(s.is_absent),
+          };
+          return {
+            student_profile_id: String(s.student_profile_id),
+            student_name: String(s.student_name ?? ""),
+            student_code: (s.student_code as string | null) ?? null,
+            ...stored,
+            stored,
+            status: (s.status as string | null) ?? null,
+          };
+        }),
       );
       setSheetLoaded(true);
     } catch (error) {
@@ -474,7 +546,13 @@ export default function MarksEntrySheetPage() {
       const row = next[i];
       if (sheetRowLocked(row.status)) continue;
       if (!row.absent && (hasParts ? partsEmpty(parts, row.parts) : row.marks.trim() === "")) {
-        next[i] = { ...row, error: undefined };
+        // A saved mark that was emptied is not removed on the server, so say so instead of skipping it.
+        next[i] = {
+          ...row,
+          error: rowUnsaved(row, parts)
+            ? "The saved mark was not removed. Enter a mark, or tick Absent."
+            : undefined,
+        };
         continue;
       }
       const value = row.absent ? null : hasParts ? partsTotal(parts, row.parts) : Number(row.marks);
@@ -496,7 +574,13 @@ export default function MarksEntrySheetPage() {
           externalExaminerUserId: null,
           ...partsPayload(parts, row.parts, row.absent),
         });
-        next[i] = { ...row, status: "ENTERED", saved: true, error: undefined };
+        next[i] = {
+          ...row,
+          status: "ENTERED",
+          saved: true,
+          error: undefined,
+          stored: { marks: row.marks, parts: row.parts, absent: row.absent },
+        };
         savedCount += 1;
       } catch (error) {
         next[i] = {
@@ -507,12 +591,19 @@ export default function MarksEntrySheetPage() {
       }
     }
     setSheetRows(next);
+    // AC-21: a partly saved class must not read as a full success.
+    const failed = next.filter((row) => row.error).map((row) => row.student_name);
+    if (failed.length > 0) {
+      setSheetError(
+        `${failed.length} student${failed.length === 1 ? "" : "s"} not saved: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? ` and ${failed.length - 3} more` : ""}. See the note on each row.`,
+      );
+    }
     if (savedCount > 0) {
       setSheetSaved(
         `${savedCount} student${savedCount === 1 ? "" : "s"} saved. When every student has marks, send the paper for approval.`,
       );
       loadApproval();
-    } else {
+    } else if (failed.length === 0) {
       setSheetError(
         "No marks were saved. Enter a mark or tick Absent for at least one student, then try again.",
       );
@@ -547,6 +638,7 @@ export default function MarksEntrySheetPage() {
             </Notice>
           )}
           {lookupNote && <Notice tone="warning">{lookupNote}</Notice>}
+          {droppedNote && <Notice tone="warning">{droppedNote}</Notice>}
           {marksClosed && (
             <Notice tone="warning">
               This exam is on {formatDay(chosenPaper?.exam_date)}. Marks can be entered from that
@@ -556,6 +648,7 @@ export default function MarksEntrySheetPage() {
           <div className="app-form-grid">
             <InstitutionPicker
               id="marks-institution"
+              disabled={working}
               institutions={institutions}
               loading={institutionsLoading}
               value={institutionId}
@@ -569,7 +662,7 @@ export default function MarksEntrySheetPage() {
               label="Exam cycle"
               required
               value={cycleId}
-              disabled={!institutionId || cycles.length === 0}
+              disabled={working || !institutionId || cycles.length === 0}
               onChange={(e) => setCycleId(e.target.value)}
               hint={
                 institutionId && !cyclesLoading && cycles.length === 0
@@ -591,7 +684,7 @@ export default function MarksEntrySheetPage() {
               label="Exam paper"
               required
               value={scheduleId}
-              disabled={!cycleId || schedules.length === 0}
+              disabled={working || !cycleId || schedules.length === 0}
               onChange={(e) => setScheduleId(e.target.value)}
               hint={
                 cycleId && schedules.length === 0
@@ -631,9 +724,17 @@ export default function MarksEntrySheetPage() {
                   id="marks-student"
                   label="Student"
                   value={studentId}
-                  onChange={(event) => setStudentId(event.target.value)}
+                  onChange={(event) => {
+                    const previous = paperStudents?.find((item) => item.id === studentId)?.label;
+                    const dropped = entryChanged && !marksMissing && previous;
+                    chooseStudent(event.target.value);
+                    if (dropped)
+                      setDroppedNote(
+                        `The mark typed for ${previous} was not saved. Choose that student again to enter it.`,
+                      );
+                  }}
                   required
-                  disabled={!paperStudents || Boolean(paperStudentsError)}
+                  disabled={working || !paperStudents || Boolean(paperStudentsError)}
                   error={paperStudentsError || undefined}
                   options={[
                     {
@@ -658,7 +759,7 @@ export default function MarksEntrySheetPage() {
                       type="number"
                       min="0"
                       step="0.01"
-                      disabled={absent || marksClosed}
+                      disabled={working || absent || marksClosed}
                       error={
                         (partMarks[part.componentId] ?? "").trim() === ""
                           ? undefined
@@ -666,9 +767,10 @@ export default function MarksEntrySheetPage() {
                             undefined
                       }
                       value={partMarks[part.componentId] ?? ""}
-                      onChange={(e) =>
-                        setPartMarks((all) => ({ ...all, [part.componentId]: e.target.value }))
-                      }
+                      onChange={(e) => {
+                        setPartMarks((all) => ({ ...all, [part.componentId]: e.target.value }));
+                        setEntryChanged(true);
+                      }}
                     />
                   ))
                 ) : (
@@ -678,18 +780,24 @@ export default function MarksEntrySheetPage() {
                     type="number"
                     min="0"
                     step="0.01"
-                    disabled={absent || marksClosed}
+                    disabled={working || absent || marksClosed}
                     error={marksError || undefined}
                     value={marks}
-                    onChange={(e) => setMarks(e.target.value)}
+                    onChange={(e) => {
+                      setMarks(e.target.value);
+                      setEntryChanged(true);
+                    }}
                   />
                 )}
                 <CheckboxField
                   id="marks-absent"
                   label="Student absent"
                   checked={absent}
-                  disabled={marksClosed}
-                  onChange={(e) => setAbsent(e.target.checked)}
+                  disabled={working || marksClosed}
+                  onChange={(e) => {
+                    setAbsent(e.target.checked);
+                    setEntryChanged(true);
+                  }}
                 />
               </>
             )}
@@ -707,13 +815,25 @@ export default function MarksEntrySheetPage() {
                   {disabledReason}
                 </span>
               )}
-              <Button type="submit" busy={busy} disabled={busy || Boolean(disabledReason)}>
+              <Button type="submit" busy={busy} disabled={working || Boolean(disabledReason)}>
                 Save marks
               </Button>
             </div>
           )}
         </Form>
       </Panel>
+      <ConfirmDialog
+        isOpen={confirmReload}
+        onClose={() => setConfirmReload(false)}
+        onConfirm={() => {
+          setConfirmReload(false);
+          void loadSheet();
+        }}
+        title="Reload the class list?"
+        message={`Marks for ${unsavedInList} student${unsavedInList === 1 ? " are" : "s are"} not saved. Reloading removes them and shows the saved marks.`}
+        confirmLabel="Reload and lose changes"
+        cancelLabel="Keep my marks"
+      />
       {approvalReady && !uploadOnly && scheduleId && !marksClosed && (
         <Panel
           title="Fill the whole class"
@@ -723,8 +843,8 @@ export default function MarksEntrySheetPage() {
               type="button"
               variant="secondary"
               busy={sheetBusy && !sheetLoaded}
-              disabled={sheetBusy}
-              onClick={() => void loadSheet()}
+              disabled={working}
+              onClick={() => (unsavedInList > 0 ? setConfirmReload(true) : void loadSheet())}
             >
               {sheetLoaded ? "Reload class list" : "Load class list"}
             </Button>
@@ -796,7 +916,7 @@ export default function MarksEntrySheetPage() {
                                     min="0"
                                     step="0.01"
                                     value={row.parts[part.componentId] ?? ""}
-                                    disabled={locked || row.absent || sheetBusy}
+                                    disabled={locked || row.absent || working}
                                     onChange={(e) =>
                                       updateSheetRow(row.student_profile_id, {
                                         parts: { ...row.parts, [part.componentId]: e.target.value },
@@ -827,7 +947,7 @@ export default function MarksEntrySheetPage() {
                                 min="0"
                                 step="0.01"
                                 value={row.marks}
-                                disabled={locked || row.absent || sheetBusy}
+                                disabled={locked || row.absent || working}
                                 error={row.error}
                                 onChange={(e) =>
                                   updateSheetRow(row.student_profile_id, {
@@ -844,7 +964,7 @@ export default function MarksEntrySheetPage() {
                               id={`sheet-absent-${row.student_profile_id}`}
                               label={`Absent: ${row.student_name}`}
                               checked={row.absent}
-                              disabled={locked || sheetBusy}
+                              disabled={locked || working}
                               onChange={(e) =>
                                 updateSheetRow(row.student_profile_id, {
                                   absent: e.target.checked,
@@ -875,7 +995,7 @@ export default function MarksEntrySheetPage() {
                 <Button
                   type="button"
                   busy={sheetBusy}
-                  disabled={sheetBusy}
+                  disabled={working}
                   onClick={() => void saveSheet()}
                 >
                   Save all marks
@@ -917,7 +1037,12 @@ export default function MarksEntrySheetPage() {
               <Button
                 type="button"
                 busy={submitting}
-                disabled={submitting || !canSubmitPaper}
+                disabled={
+                  submitting ||
+                  working ||
+                  !canSubmitPaper ||
+                  unsavedStudents.length > 0
+                }
                 onClick={() => void submitForApproval()}
               >
                 Send for approval
@@ -928,6 +1053,12 @@ export default function MarksEntrySheetPage() {
           {approvalError && (
             <Notice tone="danger" onDismiss={() => setApprovalError("")}>
               {approvalError}
+            </Notice>
+          )}
+          {canSubmitPaper && unsavedStudents.length > 0 && (
+            <Notice tone="warning">
+              Some marks are not saved yet: {unsavedNames}. Save them before you send the paper, so
+              the approver sees the same marks as you.
             </Notice>
           )}
           {!approval && !approvalError && <p role="status">Loading the sections…</p>}
@@ -997,7 +1128,12 @@ export default function MarksEntrySheetPage() {
                   {row.decided_by ? <span className="app-hint"> · {row.decided_by}</span> : null}
                 </td>
                 <td>
-                  <Button type="button" variant="secondary" onClick={() => openSentBack(row)}>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={working}
+                    onClick={() => openSentBack(row)}
+                  >
                     {row.source === "EXTERNAL" ? "Upload again" : "Correct"}
                   </Button>
                 </td>

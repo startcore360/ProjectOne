@@ -1,6 +1,7 @@
-import { Children, isValidElement, useEffect, useState, type ReactNode } from "react";
+import { Children, isValidElement, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../../components/ui/Icon";
 import { cn } from "../../lib/utils";
+import { DialogContext } from "./dialogContext";
 import Toast from "./Toast";
 import { toastRegistry, type ToastPosition, type ToastVariant } from "./toastRegistry";
 
@@ -72,6 +73,8 @@ function textOf(node: ReactNode): string {
  * - success / danger = the result of something you just did: a toast (top, one shared stack, same text shown once).
  * - warning / info = the state of the page or help text: stays in the page. Use `inline` on a danger notice
  *   for a failure that must stay on screen (for example "could not load", with a Try again button).
+ * - danger inside a Modal or Drawer stays in that window, above or beside the form it is about (a toast would
+ *   vanish and cover the title). It scrolls into view.
  * - a wrong field = red text under the field, never a toast.
  */
 export function Notice({
@@ -92,7 +95,10 @@ export function Notice({
   // Results of an action (success, error) pop up as a toast so they are easy to spot; guidance (info, warning)
   // stays in the page. `inline` or `popup={false}` keeps any notice in the page.
   const wantsPopup = alert || popup || asToast || (popup === undefined && (tone === "success" || tone === "danger"));
-  const isPopup = !inline && popup !== false && Boolean(wantsPopup);
+  const inDialog = useContext(DialogContext);
+  const askedForPopup = Boolean(alert || popup || asToast);
+  const staysInDialog = inDialog && tone === "danger" && !askedForPopup;
+  const isPopup = !inline && !staysInDialog && popup !== false && Boolean(wantsPopup);
   const variant = VARIANT_MAP[tone] ?? "info";
   const message = `${title ?? ""} ${textOf(children)}`.trim();
   // Pop-ups go to the shared toast stack. Only when no stack is on the page (a small test, an isolated screen) does
@@ -117,6 +123,11 @@ export function Notice({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPopup, routed, variant, message]);
 
+  const boxRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (staysInDialog && !isPopup) boxRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [staysInDialog, isPopup, message]);
+
   if (isPopup) {
     if (routed) return null;
     return (
@@ -138,6 +149,7 @@ export function Notice({
 
   return (
     <div
+      ref={boxRef}
       role={tone === "danger" ? "alert" : "status"}
       aria-live={tone === "danger" ? "assertive" : "polite"}
       className={cn("eds-notice", TONE_CLASS[tone], className)}

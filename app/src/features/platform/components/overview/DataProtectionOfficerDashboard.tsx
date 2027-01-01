@@ -24,7 +24,8 @@ export function DataProtectionOfficerDashboard() {
 
   const waiting = <T extends { status: string }>(rows?: T[]) => (rows ?? []).filter((row) => row.status === "REQUESTED");
   const pendingExports = waiting(exports.data);
-  const pendingDeletions = waiting(deletions.data);
+  // A deletion reaches the DPO at PENDING_DPO (earlier steps belong to the Product Owner).
+  const pendingDeletions = (deletions.data ?? []).filter((row) => row.status === "PENDING_DPO");
   const pendingRetention = waiting(retention.data);
   const pending = pendingExports.length + pendingDeletions.length + pendingRetention.length;
 
@@ -60,7 +61,7 @@ export function DataProtectionOfficerDashboard() {
     })),
     // Stand-ins, used only when a queue above is not allowed.
     sourceCard(exports, { key: "exports-done", label: "Exports decided", icon: "check-circle", to: QUEUE }, (data) => ({ value: decided(data), context: "No longer waiting" })),
-    sourceCard(deletions, { key: "deletions-done", label: "Deletions decided", icon: "check-circle", to: QUEUE }, (data) => ({ value: decided(data), context: "No longer waiting" })),
+    sourceCard(deletions, { key: "deletions-done", label: "Deletions decided", icon: "check-circle", to: QUEUE }, (data) => ({ value: data.filter((row) => ["APPROVED", "REJECTED", "DELETED"].includes(row.status)).length, context: "Decided by the DPO" })),
     sourceCard(retention, { key: "retention-done", label: "Retention changes decided", icon: "check-circle", to: QUEUE }, (data) => ({ value: decided(data), context: "No longer waiting" })),
   ], refreshKey);
 

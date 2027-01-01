@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../../../services/axios";
 import { getApiErrorMessage, getPermissionDenialDetails } from "../../../services/apiHelper";
 import { attendanceRulesApi, type MarkingPattern } from "../api/attendanceRulesApi";
@@ -24,6 +24,7 @@ import {
   Panel,
   Notice,
   SkeletonCard,
+  useConfirm,
 } from "../../../design-system/components";
 import {
   institutionService,
@@ -46,6 +47,14 @@ type TimetableSlot = {
 };
 
 const OWNER_POSTS = ["MANAGEMENT", "UNIVERSITY_ADMIN", "SCHOOL_ADMIN", "COLLEGE_ADMIN"];
+const localToday = () => {
+  const now = new Date();
+  return [
+    now.getFullYear(),
+    String(now.getMonth() + 1).padStart(2, "0"),
+    String(now.getDate()).padStart(2, "0"),
+  ].join("-");
+};
 const STATUS_TEXT: Record<string, string> = {
   PRESENT: "Present",
   ABSENT: "Absent",
@@ -80,24 +89,30 @@ export default function AttendanceRegisterPage() {
   const [sections, setSections] = useState<SectionItem[]>([]);
   const [classes, setClasses] = useState<SchoolClassItem[]>([]);
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
-  const [institutionId, setInstitutionId] = useState(activeInstitutionId);
-  const [sectionId, setSectionId] = useState("");
+  // A dashboard row may open the register on one class.
+  const [query] = useSearchParams();
+  const [institutionId, setInstitutionId] = useState(query.get("institution") || activeInstitutionId);
+  const [sectionId, setSectionId] = useState(query.get("section") ?? "");
   const [slotId, setSlotId] = useState("");
   const [subjectAllocationId, setSubjectAllocationId] = useState("");
-  const [date, setDate] = useState(() => {
-    const now = new Date();
-    return [
-      now.getFullYear(),
-      String(now.getMonth() + 1).padStart(2, "0"),
-      String(now.getDate()).padStart(2, "0"),
-    ].join("-");
-  });
+  const [date, setDate] = useState(localToday);
+  const today = localToday();
   const [sessionKind, setSessionKind] = useState<SessionKind>("PERIOD");
   const [students, setStudents] = useState<Student[]>([]);
   const [marks, setMarks] = useState<Record<string, Status>>({});
   const [notHeld, setNotHeld] = useState(false);
   // A submitted register is changed only through an attendance correction, so Save is switched off for it (QA-032).
   const [alreadySubmitted, setAlreadySubmitted] = useState(false);
+  // The register just sent from this screen. It stays read-only until another class, date or period is chosen.
+  const [submittedKey, setSubmittedKey] = useState("");
+  const [loadedMarks, setLoadedMarks] = useState<Record<string, Status>>({});
+  const [sectionsState, setSectionsState] = useState<"loading" | "ready" | "error">("loading");
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  // A period and its subject belong to one class and date.
+  const clearPeriod = () => {
+    setSlotId("");
+    setSubjectAllocationId("");
+  };
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [isError, setIsError] = useState(false);
@@ -149,6 +164,7 @@ export default function AttendanceRegisterPage() {
       return;
     }
     let cancelled = false; // FE-UX-010: ignore answers for an earlier institution
+    setSectionsState("loading");
     void institutionService
       .listSections(tenantId, institutionId)
       .then((res) => {
@@ -158,9 +174,12 @@ export default function AttendanceRegisterPage() {
           const valid = res.filter((s) => s && typeof s.sectionId === "string" && (!s.status || s.status === "ACTIVE"));
           setSections(valid);
         }
+        setSectionsState("ready");
       })
       .catch(() => {
-        if (!cancelled) setSections([]);
+        if (cancelled) return;
+        setSections([]);
+        setSectionsState("error");
       });
     void institutionService
       .listSchoolClasses(tenantId, institutionId)
@@ -249,7 +268,9 @@ export default function AttendanceRegisterPage() {
       }
       setStudents(rosterData);
       setAlreadySubmitted(submitted);
-      setMarks(Object.fromEntries(rosterData.map((x) => [x.enrollment_id, saved[x.enrollment_id] ?? ""])));
+      const next = Object.fromEntries(rosterData.map((x) => [x.enrollment_id, saved[x.enrollment_id] ?? ""]));
+      setMarks(next);
+      setLoadedMarks(next);
       setIsError(false);
     } catch (e) {
       if (requestId !== rosterRequestRef.current) return;
@@ -282,9 +303,36 @@ export default function AttendanceRegisterPage() {
     setMarks(Object.fromEntries(students.map((s) => [s.enrollment_id, status])));
   }
 
-  function submit(event: FormEvent) {
+  const registerKey = [institutionId, sectionId, date, sessionKind, sessionKind === "PERIOD" ? slotId : ""].join("|");
+  const locked = alreadySubmitted || submittedKey === registerKey;
+
+  async function reloadRoster() {
+    const unsaved = !locked && students.some((s) => (marks[s.enrollment_id] ?? "") !== (loadedMarks[s.enrollment_id] ?? ""));
+    if (
+      unsaved &&
+      !(await confirm({
+        title: "Reload the class list?",
+        message: "The marks you have not submitted will be cleared.",
+        confirmLabel: "Reload",
+      }))
+    )
+      return;
+    await loadRoster();
+  }
+
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    void save();
+    const of = chosenSection ? sectionDisplayLabel(chosenSection, classes) : "this class";
+    const summary = notHeld
+      ? "This session will be saved as not held."
+      : `${counts.present} present, ${counts.absent} absent, ${counts.leave} on approved leave.`;
+    const ok = await confirm({
+      title: "Submit attendance?",
+      message: `${of}, ${date}. ${summary} After you submit, you cannot change it here. A change then needs a correction request.`,
+      confirmLabel: "Submit",
+      confirmTone: "primary",
+    });
+    if (ok) await save();
   }
 
   async function save() {
@@ -324,7 +372,9 @@ export default function AttendanceRegisterPage() {
         null,
         { params: { institutionId } },
       );
-      setFeedback("Attendance session and entries saved.");
+      setSubmittedKey(registerKey);
+      setLoadedMarks(marks);
+      setFeedback("Attendance submitted.");
       setIsError(false);
     } catch (e) {
       if (getPermissionDenialDetails(e)?.reasonCode === "STEP_IN_REQUIRED") {
@@ -335,6 +385,8 @@ export default function AttendanceRegisterPage() {
         setIsError(false); // a normal next step, not a failure (UX-09)
         setStepInOpen(true);
       } else {
+        if ((e as { response?: { data?: { code?: string } } }).response?.data?.code === "ATTENDANCE_ALREADY_SUBMITTED")
+          setSubmittedKey(registerKey);
         setFeedback(getApiErrorMessage(e));
         setIsError(true);
       }
@@ -355,6 +407,19 @@ export default function AttendanceRegisterPage() {
     [(student) => STATUS_TEXT[marks[student.enrollment_id] ?? ""] ?? "Not marked", "Attendance"],
   ];
   const periodIncomplete = sessionKind === "PERIOD" && (!slotId || !subjectAllocationId);
+  const futureDate = date > today;
+  const unmarked = notHeld ? 0 : students.filter((s) => !marks[s.enrollment_id]).length;
+  // Why Submit is off, said next to the button.
+  const blockReason =
+    locked || students.length === 0
+      ? ""
+      : futureDate
+        ? "You cannot submit attendance for a future date."
+        : periodIncomplete
+          ? "Choose the timetable period and subject first."
+          : unmarked > 0
+            ? "Mark every student to submit."
+            : "";
 
   return (
     <div className="app-page">
@@ -380,6 +445,7 @@ export default function AttendanceRegisterPage() {
             onChange={(e) => {
               setInstitutionId(e.target.value);
               setSectionId("");
+              clearPeriod();
             }}
             options={[
               { value: "", label: "-- Choose an institution --" },
@@ -397,7 +463,10 @@ export default function AttendanceRegisterPage() {
             label="Class / section"
             aria-label="Class / section"
             value={sectionId}
-            onChange={(e) => setSectionId(e.target.value)}
+            onChange={(e) => {
+              setSectionId(e.target.value);
+              clearPeriod();
+            }}
             options={[
               {
                 value: "",
@@ -416,7 +485,11 @@ export default function AttendanceRegisterPage() {
             id="att-date"
             label="Attendance date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => {
+              setDate(e.target.value);
+              clearPeriod();
+            }}
+            max={today}
             required
           />
 
@@ -460,8 +533,8 @@ export default function AttendanceRegisterPage() {
                     value: "",
                     label:
                       slots.length === 0
-                        ? "No slots available for date/section"
-                        : "Select period slot...",
+                        ? "No periods found"
+                        : "Choose a period",
                   },
                   ...slots.map((s) => ({
                     value: s.timetable_slot_id,
@@ -504,7 +577,7 @@ export default function AttendanceRegisterPage() {
           <div className="att-session__actions">
             <Button
               type="button"
-              onClick={() => void loadRoster()}
+              onClick={() => void reloadRoster()}
               disabled={busy || !institutionId || !sectionId}
               busy={busy}
             >
@@ -514,7 +587,22 @@ export default function AttendanceRegisterPage() {
         </div>
       </section>
 
-      {canMark && alreadySubmitted && (
+      {institutionId && sectionsState === "ready" && sections.length === 0 && (
+        <Notice tone="info">
+          No class sections to show. A section appears here once it is set up and your class or department is linked to
+          you. Ask your admin.
+        </Notice>
+      )}
+      {institutionId && sectionsState === "error" && (
+        <Notice tone="warning">The class sections could not be loaded. Refresh the page to try again.</Notice>
+      )}
+      {sessionKind === "PERIOD" && sectionId && slots.length === 0 && (
+        <Notice tone="info">
+          No timetable periods found for this class and date. Pick another date, or check the timetable.
+        </Notice>
+      )}
+
+      {canMark && locked && (
         <Notice tone="info">
           Attendance for this class and date is already submitted, so it can no longer be edited here.{" "}
           {canRequestCorrection ? (
@@ -598,10 +686,11 @@ export default function AttendanceRegisterPage() {
             <CheckboxField
               id="att-not-held"
               label="Session not held"
+              disabled={locked}
               checked={notHeld}
               onChange={(e) => setNotHeld(e.target.checked)}
             />
-            {!notHeld && students.length > 0 && (
+            {!notHeld && !locked && students.length > 0 && (
               <>
                 <Button
                   type="button"
@@ -642,6 +731,7 @@ export default function AttendanceRegisterPage() {
                 student={student}
                 mark={marks[student.enrollment_id]}
                 notHeld={notHeld}
+                locked={locked}
                 isTabStop={focusedRowId ? focusedRowId === student.enrollment_id : index === 0}
                 onMark={setMark}
                 onFocusRow={setFocusedRowId}
@@ -668,6 +758,7 @@ export default function AttendanceRegisterPage() {
               </>
             )}
           </p>
+          {blockReason && <p className="app-note">{blockReason}</p>}
           <Button
             type="submit"
             disabled={
@@ -676,15 +767,17 @@ export default function AttendanceRegisterPage() {
               !institutionId ||
               !sectionId ||
               periodIncomplete ||
-              alreadySubmitted ||
-              (!notHeld && students.some((s) => !marks[s.enrollment_id]))
+              locked ||
+              futureDate ||
+              unmarked > 0
             }
             busy={busy}
           >
-            Save attendance
+            Submit attendance
           </Button>
         </footer>
       </Form>}
+      {confirmDialog}
 
       {canMark && tenantId && (
         <StepInDialog

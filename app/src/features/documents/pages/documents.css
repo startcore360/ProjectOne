@@ -101,3 +101,10 @@
 .missing-photos__list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 2.75rem; border-bottom: 1px solid var(--color-border-divider); }
 .missing-photos__list small { display: block; color: var(--color-text-muted); }
 .missing-photos__failed { margin: 0; padding-left: var(--space-4); }
+
+/* Long names and numbers wrap instead of being cut off. */
+.docs-item__main,
+.docs-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
