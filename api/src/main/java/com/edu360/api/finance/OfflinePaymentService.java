@@ -74,6 +74,7 @@ public class OfflinePaymentService {
         }
 
         settlement.lockSources(tenantId, installmentIds);
+        InstallmentLock.lock(jdbc, tenantId, installmentIds);
         List<Installment> installments = jdbc.query("""
             SELECT si.student_installment_id, si.institution_id, si.student_fee_account_id,
                    fs.academic_session_id, nd.net_due, si.status

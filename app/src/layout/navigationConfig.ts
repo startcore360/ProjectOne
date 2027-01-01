@@ -109,6 +109,7 @@ const TENANT_NAV: readonly TenantNavDef[] = [
   // BLK-04 (retest 22 Dec): the collect-fees screen had a route but no menu item, so it could not be found by search.
   T({ label: "Collect fees", to: "/finance/collect", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feeCollection }),
   T({ label: "Fee invoices", to: "/finance/invoices", icon: "file-text", important: false, group: GROUP.finance, anyOf: A.feeInvoices }),
+  T({ label: "Scholarships", to: "/finance/scholarships", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.scholarships }),
   T({ label: "Pay fees", to: "/finance/payments", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.feePayments }),
   T({ label: "Salary & payroll", to: "/admin/payroll", icon: "wallet", important: false, group: GROUP.finance, anyOf: A.payroll }),
   T({ label: "Unpaid leave", to: "/admin/unpaid-leave", icon: "calendar", important: false, group: GROUP.finance, anyOf: ["LOSS_OF_PAY_CONFIRM"] }),

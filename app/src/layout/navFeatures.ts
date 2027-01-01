@@ -75,6 +75,7 @@ export const TENANT_FEATURES: readonly NavFeature[] = [
   { label: "Generate a merit list", to: "/admissions/merit", page: "/admissions/merit", keywords: "seats rank" },
   { label: "Create a fee structure", to: "/finance/structures", page: "/finance/structures", keywords: "fees amount installment" },
   { label: "Collect a fee at the counter", to: "/finance/collect", page: "/finance/collect", keywords: "receipt pay cash cheque record payment counter accountant" },
+  { label: "Give a scholarship", to: "/finance/scholarships", page: "/finance/scholarships", keywords: "scholarship scheme merit students discount fee reduce" },
   { label: "See fee invoices", to: "/finance/invoices", page: "/finance/invoices", keywords: "dues outstanding installment ledger" },
   { label: "Run payroll", to: "/admin/payroll", page: "/admin/payroll", keywords: "salary pay month" },
   { label: "Set a salary", to: "/admin/payroll", page: "/admin/payroll", keywords: "pay component template" },

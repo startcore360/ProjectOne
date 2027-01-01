@@ -41,6 +41,7 @@ public class OnlinePaymentCheckoutService {
     public Map<String, Object> start(UUID tenantId, TenantPrincipal actor, CheckoutRequest request) {
         validate(request);
         List<UUID> installmentIds = request.installmentIds().stream().sorted().toList();
+        InstallmentLock.lock(jdbc, tenantId, installmentIds);
 
         List<Installment> installments = jdbc.query("""
             SELECT si.student_installment_id, si.institution_id, si.student_fee_account_id,

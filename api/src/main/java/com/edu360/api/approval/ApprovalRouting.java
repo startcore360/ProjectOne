@@ -170,10 +170,10 @@ public class ApprovalRouting {
         if (standaloneSchool(tenantId)) {
             return storedRole(tenantId, request, step);
         }
-        // A standalone college's concession steps are written explicitly by the college MONEY ladder
-        // (StandaloneCollegeApprovals), so they are not rewritten either. Scholarship lists are not raised
-        // through the ladder anywhere in code yet, so they keep the PO-T04 rewrite.
-        if ("CONCESSION".equalsIgnoreCase(process) && standaloneCollege(tenantId)) {
+        // A standalone college's concession and scholarship steps are written explicitly by the college MONEY ladder
+        // (StandaloneCollegeApprovals), so they are not rewritten either.
+        if (("CONCESSION".equalsIgnoreCase(process) || "SCHOLARSHIP_LIST".equalsIgnoreCase(process))
+                && standaloneCollege(tenantId)) {
             return storedRole(tenantId, request, step);
         }
         if (!"CONCESSION".equalsIgnoreCase(process) && !"SCHOLARSHIP_LIST".equalsIgnoreCase(process)) {
