@@ -128,12 +128,12 @@ run edu360_v4_test 88_v41_payroll_run.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/88t_tests_payroll_run.sql" > /dev/null
 run edu360_v4_test 89_v41_payroll_approval_lock_payslips.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/89t_tests_payroll_approval_lock_payslips.sql" > /dev/null
-# 177 also changes payroll_line, which exists only here (88r removes it below): apply, rollback, apply twice, test.
-run edu360_v4_test 177_v41_unpaid_off_days.sql > /dev/null
-run edu360_v4_test 177r_v41_unpaid_off_days_rollback.sql > /dev/null
-run edu360_v4_test 177_v41_unpaid_off_days.sql > /dev/null
-run edu360_v4_test 177_v41_unpaid_off_days.sql > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/177t_tests_unpaid_off_days.sql" > /dev/null
+# 180 also changes payroll_line, which exists only here (88r removes it below): apply, rollback, apply twice, test.
+run edu360_v4_test 180_v41_unpaid_off_days.sql > /dev/null
+run edu360_v4_test 180r_v41_unpaid_off_days_rollback.sql > /dev/null
+run edu360_v4_test 180_v41_unpaid_off_days.sql > /dev/null
+run edu360_v4_test 180_v41_unpaid_off_days.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/180t_tests_unpaid_off_days.sql" > /dev/null
 # C7 deterministic timetable generation schema and rollback contracts.
 run edu360_v4_test 90_v41_timetable_requirements_and_teacher_availability.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/90t_tests_timetable_requirements_and_teacher_availability.sql" > /dev/null
@@ -311,8 +311,8 @@ run edu360_v4_test 175_v41_attendance_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/175t_tests_attendance_features.sql" > /dev/null
 run edu360_v4_test 176_v41_risk_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/176t_tests_risk_features.sql" > /dev/null
-run edu360_v4_test 177_v41_unpaid_off_days.sql > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/177t_tests_unpaid_off_days.sql" > /dev/null
+run edu360_v4_test 180_v41_unpaid_off_days.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/180t_tests_unpaid_off_days.sql" > /dev/null
 run edu360_v4_test 167_v41_tenant_logo_by_admin.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_test -f "$D/167t_tests_tenant_logo_by_admin.sql" > /dev/null
 $PSQL -At -d edu360_v4_test -c "SELECT test_id||' | '||outcome||' | '||rule||' | '||detail FROM public.test_result ORDER BY id" >> "$OUT"
@@ -662,13 +662,13 @@ $PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 176 rollback | '||CASE WHEN NOT
 run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
 run edu360_v4_ref 176_v41_risk_features.sql > /dev/null
 $PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/176t_tests_risk_features.sql" > /dev/null
-# 177 round trip: apply, rollback, re-apply twice (idempotent), test.
-run edu360_v4_ref 177_v41_unpaid_off_days.sql > /dev/null
-run edu360_v4_ref 177r_v41_unpaid_off_days_rollback.sql > /dev/null
-$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 177 rollback | '||CASE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND column_name IN ('off_days_between','unpaid_off_days')) THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
-run edu360_v4_ref 177_v41_unpaid_off_days.sql > /dev/null
-run edu360_v4_ref 177_v41_unpaid_off_days.sql > /dev/null
-$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/177t_tests_unpaid_off_days.sql" > /dev/null
+# 180 round trip: apply, rollback, re-apply twice (idempotent), test.
+run edu360_v4_ref 180_v41_unpaid_off_days.sql > /dev/null
+run edu360_v4_ref 180r_v41_unpaid_off_days_rollback.sql > /dev/null
+$PSQL -At -d edu360_v4_ref -c "SELECT 'RBCHECK | 180 rollback | '||CASE WHEN NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'app' AND column_name IN ('off_days_between','unpaid_off_days')) THEN 'OK' ELSE 'MISMATCH' END" >> "$OUT"
+run edu360_v4_ref 180_v41_unpaid_off_days.sql > /dev/null
+run edu360_v4_ref 180_v41_unpaid_off_days.sql > /dev/null
+$PSQL -q -v ON_ERROR_STOP=1 -d edu360_v4_ref -f "$D/180t_tests_unpaid_off_days.sql" > /dev/null
 run edu360_v4_ref 53_v41_platform_approval_delegation.sql > /dev/null
 $PSQL -q -d edu360_v4_ref -f "$D/53t_tests_platform_approval_delegation.sql" > /dev/null
 run edu360_v4_ref 44_v41_release_scheduling.sql > /dev/null  # E7-S1 release scheduling

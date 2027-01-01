@@ -1,12 +1,12 @@
--- 177: unpaid leave also cuts pay for the off days in between (UD-59, NB-27).
+-- 180: unpaid leave also cuts pay for the off days in between (UD-59, NB-27).
 -- WHAT: 1. app.leave_request.off_days_between: the off days that the switch "count the off days in between" (174) covered
 --          when the request was made. Dates, not a number, so each off day belongs to one month and payroll can see that a
 --          day it treats as a working day is not cut twice.
 --       2. app.payroll_line.unpaid_off_days: how many of the loss-of-pay days are such off days. The payslip shows it.
 -- SAFE: only additions. Every existing request keeps an empty list and every existing payroll line keeps 0, so leave made
---       before 177 and payroll already prepared keep exactly the same pay.
+--       before 180 and payroll already prepared keep exactly the same pay.
 -- NOTE: the payroll table is changed only where it exists. The SQL test databases remove it; every real database has it (88).
--- Idempotent. Rollback: 177r_v41_unpaid_off_days_rollback.sql.
+-- Idempotent. Rollback: 180r_v41_unpaid_off_days_rollback.sql.
 BEGIN;
 
 ALTER TABLE app.leave_request ADD COLUMN IF NOT EXISTS off_days_between date[] NOT NULL DEFAULT '{}';

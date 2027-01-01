@@ -1,4 +1,4 @@
--- Rollback of 177. Refuses to run while a request or a payroll line uses it, so no pay can change silently.
+-- Rollback of 180. Refuses to run while a request or a payroll line uses it, so no pay can change silently.
 BEGIN;
 DO $$
 DECLARE v_used boolean := false;
@@ -7,7 +7,7 @@ BEGIN
     EXECUTE 'SELECT EXISTS (SELECT 1 FROM app.payroll_line WHERE unpaid_off_days > 0)' INTO v_used;
   END IF;
   IF v_used OR EXISTS (SELECT 1 FROM app.leave_request WHERE cardinality(off_days_between) > 0) THEN
-    RAISE EXCEPTION '177r: off days between leave days are in use by leave requests or payroll; the rollback would change pay';
+    RAISE EXCEPTION '180r: off days between leave days are in use by leave requests or payroll; the rollback would change pay';
   END IF;
 END $$;
 ALTER TABLE IF EXISTS app.payroll_line DROP CONSTRAINT IF EXISTS ck_payroll_line_unpaid_off_days;
