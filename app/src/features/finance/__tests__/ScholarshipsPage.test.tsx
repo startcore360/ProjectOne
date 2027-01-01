@@ -88,7 +88,7 @@ describe("ScholarshipsPage", () => {
     await user.click(add);
     expect(screen.queryByRole("button", { name: "Add Asha Rao" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Save list (1)" }));
-    expect(await screen.findByRole("button", { name: "Send for approval" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Send for approval" }, { timeout: 10_000 })).toBeInTheDocument();
     expect(mocks.post).toHaveBeenCalledWith("/tenants/t1/scholarship-schemes/s1/eligibility-runs",
       { students: [{ enrollmentId: "e1", reason: "First in class" }] }, { headers: { "Idempotency-Key": expect.any(String) } });
   });

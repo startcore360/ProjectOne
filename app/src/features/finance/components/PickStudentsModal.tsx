@@ -102,14 +102,14 @@ export function PickStudentsModal({ tenantId, schemeId, schemeName, initial = []
       {found?.more && <p className="eds-field__hint">Only the first 200 students are shown. Search or choose a class.</p>}
       {picked.length >= MAX && <Notice tone="warning" inline>A list can have {MAX} students at most.</Notice>}
 
-      <h3>Picked students ({picked.length})</h3>
+      <h3 className="app-section-title">Picked students ({picked.length})</h3>
       <DataTable headers={["Student", "Reason", "Action"]} ariaLabel="Picked students" empty={picked.length === 0}
         emptyMessage="Nobody is picked yet." pageSize={10} showPageSize={false}>
         {picked.map((student) => (
           <tr key={student.enrollmentId}>
             <td><strong>{student.studentName}</strong><span className="app-cell-sub">{student.className ?? student.studentCode}</span></td>
             <td>
-              <TextField id={`reason-${student.enrollmentId}`} label={`Reason for ${student.studentName}`} required maxLength={300}
+              <TextField id={`reason-${student.enrollmentId}`} label="Reason" aria-label={`Reason for ${student.studentName}`} maxLength={300}
                 value={student.reason} error={goodReason(student.reason) ? undefined : "Write at least 3 letters."}
                 onChange={(e) => setPicked((now) => now.map((one) =>
                   one.enrollmentId === student.enrollmentId ? { ...one, reason: e.target.value } : one))} />
