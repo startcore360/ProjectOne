@@ -17,6 +17,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
 import org.junit.jupiter.api.AfterEach;
@@ -81,7 +85,8 @@ import jakarta.persistence.EntityManager;
  * Late fee rules, the nightly fine and the waiver on a real Postgres (UD-60, UD-63).
  *
  * The approval engine, its repositories, the permission check and the grants are the real ones. Test data is written by
- * the login user; every service call runs as edu_app with row security on. One transaction, rolled back.
+ * the login user; every service call runs as edu_app with row security on. One transaction, rolled back
+ * (the test with two approvers saves its data and removes it again).
  * Run: set EDU360_T10_JDBC_URL, _USER and _PASSWORD (a superuser of a database with all migrations), then
  * mvnw -Dtest=LateFeeWaiverIT test
  */
@@ -455,6 +460,71 @@ class LateFeeWaiverIT {
                 .isInstanceOf(ResourceNotFoundException.class);
         denied(() -> as(accountant, other, () -> waivers.listFines(tenant, accountant.principal(), school, null)));
         assertThat(as(accountant, other, () -> waivers.listFines(tenant, accountant.principal(), other, null))).isEmpty();
+    }
+
+    /** The only test that saves its data: two connections must see it. It is removed again at the end. */
+    @Test
+    void ofTwoApproversAtTheSameMomentOnlyOneCounts() throws Exception {
+        seed("STANDALONE_SCHOOL");
+        Actor accountant = accountant(), principal = principal();
+        rule(JAN_1, 0, "FLAT_DAILY", "10", null);
+        UUID due = due(JAN_10, "1000");
+        night(JAN_10.plusDays(1));
+        night(JAN_10.plusDays(2));
+        asApplication();
+        UUID request = (UUID) ask(accountant, due).get("approvalRequestId");
+        ApprovalRequest waiting = stored(request);
+        em.getTransaction().commit();
+        em.getTransaction().begin();
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        try (Connection first = approver(); Connection second = approver()) {
+            int blocked = new JdbcTemplate(new SingleConnectionDataSource(second, true)).queryForObject("SELECT pg_backend_pid()", Integer.class);
+            handlerOn(first).apply(tenant, waiting, true, principal.user());
+            Future<?> late = pool.submit(() -> handlerOn(second).apply(tenant, waiting, true, principal.user()));
+            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+            while (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT cardinality(pg_blocking_pids(?)) > 0", Boolean.class, blocked))) {
+                assertThat(System.nanoTime()).as("the second approver waits for the first").isLessThan(end);
+                Thread.sleep(50);
+            }
+            first.commit();
+            assertThatThrownBy(() -> late.get(60, TimeUnit.SECONDS)).cause()
+                    .isInstanceOfSatisfying(BusinessRuleViolationException.class, e -> assertThat(e.getErrorCode()).isEqualTo("LATE_FEE_WAIVER_NOT_PENDING"));
+            second.rollback();
+            assertThat(count("FROM app.ledger_entry WHERE tenant_id=? AND entry_type='LATE_FEE_WAIVER'", tenant)).isEqualTo(2);
+            assertThat(netDue(due)).isEqualByComparingTo("1000");
+        } finally {
+            pool.shutdownNow();
+            removeTenant();
+        }
+    }
+
+    private Connection approver() throws Exception {
+        Connection own = DriverManager.getConnection(System.getenv("EDU360_T10_JDBC_URL"),
+                System.getenv("EDU360_T10_JDBC_USER"), System.getenv("EDU360_T10_JDBC_PASSWORD"));
+        own.setAutoCommit(false);
+        JdbcTemplate session = new JdbcTemplate(new SingleConnectionDataSource(own, true));
+        session.queryForList("SELECT set_config('app.tenant_id',?,true),set_config('app.institution_scope','LIST',true),set_config('app.institution_ids',?,true)",
+                tenant.toString(), school.toString());
+        session.execute("SET LOCAL ROLE edu_app");
+        return own;
+    }
+
+    private LateFeeWaiverApprovalOutcomeHandler handlerOn(Connection own) {
+        SingleConnectionDataSource source = new SingleConnectionDataSource(own, true);
+        return new LateFeeWaiverApprovalOutcomeHandler(new NamedParameterJdbcTemplate(source), mock(AuditLogService.class), new TenantClock(source));
+    }
+
+    /** Only this test's own tenant, in the test database. */
+    private void removeTenant() {
+        jdbc.execute("SET LOCAL session_replication_role = replica");
+        for (String table : jdbc.queryForList("""
+                SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
+                 WHERE c.table_schema='app' AND c.column_name='tenant_id' AND t.table_type='BASE TABLE'
+                """, String.class)) {
+            jdbc.update("DELETE FROM app." + table + " WHERE tenant_id=?", tenant);
+        }
+        em.getTransaction().commit();
+        em.getTransaction().begin();
     }
 
     // ---------------------------------------------------------------- calls
