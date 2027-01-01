@@ -138,10 +138,12 @@ function AccountView({ tenantId, accountId }: { tenantId: string; accountId: str
     <>
       <Panel title={account.studentName} description={[account.studentCode, account.institutionName].filter(Boolean).join(" · ")}
         action={closed ? <Badge tone="neutral">Closed</Badge> : undefined}>
-        <div className="kpi-grid">
-          <MetricCard label="Still to pay" value={money(balance.stillToPay)} icon="wallet" context="All unpaid instalments" />
-          <MetricCard label="Overdue" value={money(balance.overdue)} icon="clock" context="The due date has passed" />
-          <MetricCard label="Paid extra" value={money(balance.creditBalance)} icon="check-circle" context="Kept for the next fee" />
+        <div className="app-panel__body">
+          <div className="kpi-grid">
+            <MetricCard label="Still to pay" value={money(balance.stillToPay)} icon="wallet" context="All unpaid instalments" />
+            <MetricCard label="Overdue" value={money(balance.overdue)} icon="clock" context="The due date has passed" />
+            <MetricCard label="Paid extra" value={money(balance.creditBalance)} icon="check-circle" context="Kept for the next fee" />
+          </div>
         </div>
         {closed && <Notice tone="info">This account is closed. You can look at it, but nothing can be changed here.</Notice>}
       </Panel>

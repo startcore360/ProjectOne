@@ -25,7 +25,7 @@ type Props = {
 };
 
 /** The problem with a typed discount amount, or null when it may be sent. */
-export function amountProblem(text: string, largest: number): string | null {
+function amountProblem(text: string, largest: number): string | null {
   const value = text.trim();
   if (!/^\d+(\.\d{1,2})?$/.test(value)) return "Enter the amount in rupees, with at most 2 digits after the point.";
   const paise = Math.round(Number(value) * 100);

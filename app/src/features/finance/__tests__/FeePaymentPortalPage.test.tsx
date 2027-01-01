@@ -20,6 +20,7 @@ describe("FeePaymentPortalPage", () => {
       if (url.includes("/me/student-fee-accounts")) {
         return Promise.resolve({ data: [{ accountId: "account-123", studentProfileId: "child-1", studentName: "Test Student", institutionName: "Test College" }] });
       }
+      if (url.endsWith("/ledger")) return Promise.resolve({ data: { entries: [] } });
       return Promise.resolve({ data: [
         { invoiceId: "installment-1", installmentNumber: 1, dueDate: "2026-12-01", outstandingAmount: 1200, status: "ISSUED" },
         { invoiceId: "installment-2", installmentNumber: 2, dueDate: "2027-01-01", outstandingAmount: 0, status: "PAID" },
@@ -86,6 +87,7 @@ describe("FeePaymentPortalPage", () => {
             { accountId: "account-1", studentProfileId: "child-1", studentName: "Asha", institutionName: "School" },
             { accountId: "account-2", studentProfileId: "child-2", studentName: "Ravi", institutionName: "School" },
           ]
+        : url.endsWith("/ledger") ? { entries: [] }
         : [1, 2].map((n) => ({ invoiceId: `${url.includes("account-2") ? "ravi" : "asha"}-${n}`, installmentNumber: n,
             dueDate: "2027-01-10", outstandingAmount: 500 * n, status: "UNPAID" })) }));
     afterEach(() => window.history.replaceState(null, "", "/"));

@@ -1,5 +1,13 @@
 /* Printing a receipt prints the receipt alone: not the page behind it, the dialog title or its close button. */
 @media print {
+  /* The paper is white in the dark theme too. */
+  html:has(.fee-receipt-sheet),
+  html:has(.fee-receipt-sheet) body,
+  .app-modal:has(.fee-receipt-sheet) {
+    color-scheme: light;
+    background: var(--color-print-paper) !important;
+  }
+
   body:has(.fee-receipt-sheet) * {
     visibility: hidden;
   }
