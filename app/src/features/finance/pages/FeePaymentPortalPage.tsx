@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import api from "../../../services/axios";
 import { useAppSelector } from "../../../store/hooks";
 import RazorpayCheckoutModal, { type CheckoutSession } from "../components/RazorpayCheckoutModal";
-import MyReceipts from "../components/MyReceipts";
+import PaymentHistory from "../components/PaymentHistory";
 import {
   Button, EmptyState, ErrorState, Notice, PageHeader, Panel, SelectField, SkeletonCard, SkeletonText, StatusBadge, TextField,
 } from "../../../design-system/components";
@@ -28,13 +28,16 @@ const canPayInvoice = (invoice: Invoice) =>
 export default function FeePaymentPortalPage() {
   const tenantId = useAppSelector((state) => state.auth.user?.tenantId);
   const notify = useFeedback();
+  // Only staff who may see the ledger can open an account that is not their own by pasting its reference.
+  const seesLedger = useAppSelector((state) => state.tenantPermissions?.current?.allowedActions?.includes("LEDGER_VIEW") === true);
   const [accountId, setAccountId] = useState("");
   const [accounts, setAccounts] = useState<FeeAccountOption[]>([]);
   const [provider, setProvider] = useState<Provider>("RAZORPAY");
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [session, setSession] = useState<CheckoutSession | null>(null);
-  const [receiptsRefresh, setReceiptsRefresh] = useState(0);
+  // Raised to read the past payments again: after paying, and with Refresh when the provider confirms later.
+  const [paymentsVersion, setPaymentsVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [accountsLoading, setAccountsLoading] = useState(Boolean(tenantId));
   const [invoicesLoading, setInvoicesLoading] = useState(false);
@@ -156,7 +159,7 @@ export default function FeePaymentPortalPage() {
 
   function paymentSubmitted() {
     checkoutIntentRef.current = null;
-    setReceiptsRefresh((n) => n + 1);
+    setPaymentsVersion((n) => n + 1);
     setSession(null);
     setNotice("Payment submitted. The account updates once the payment provider confirms it with us.");
     setSelected([]);
@@ -169,7 +172,7 @@ export default function FeePaymentPortalPage() {
     <div className="app-page">
       <PageHeader
         title="Fee payment portal"
-        description="Choose the instalments you want to pay and pay the exact amount due through a secure payment gateway. Your receipts are at the end of this page."
+        description="Choose the instalments you want to pay and pay the exact amount due through a secure payment gateway. The receipts of your payments are at the end of this page."
       />
       {accountsError && (
         <ErrorState
@@ -190,13 +193,15 @@ export default function FeePaymentPortalPage() {
                 <option value="">Choose a student</option>
                 {accounts.map((account) => <option key={account.accountId} value={account.accountId}>{account.studentName} · {account.institutionName}</option>)}
               </SelectField>
-            ) : (
+            ) : seesLedger ? (
               <TextField id="payment-fee-account-reference" label="Fee account reference" value={accountId}
                 onChange={(e) => chooseAccount(e.target.value)}
-                hint="No fee accounts are linked to this login. Staff can paste the reference shown on a receipt or in the student record." />
-            )}
+                hint="No fee accounts are linked to this login. Staff can paste the reference from the student record." />
+            ) : !accountsError ? (
+              <p className="app-hint">No fee account is linked to you yet. It appears here after the school gives your child a fee structure. Only the main parent can see it. Ask the school office.</p>
+            ) : null}
             <div className="fee-portal__refresh">
-              <Button variant="secondary" disabled={invoicesLoading || !accountId.trim()} busy={invoicesLoading} onClick={() => void loadInvoices()}>Refresh</Button>
+              <Button variant="secondary" disabled={invoicesLoading || !accountId.trim()} busy={invoicesLoading} onClick={() => { void loadInvoices(); setPaymentsVersion((n) => n + 1); }}>Refresh</Button>
               {!accountId.trim() && <p className="eds-field__hint">Choose a fee account first.</p>}
             </div>
           </div>
@@ -231,7 +236,7 @@ export default function FeePaymentPortalPage() {
           <EmptyState
             icon="file-text"
             title={hasLoadedInvoices ? "No invoices for this account" : "No instalments to show yet"}
-            description={hasLoadedInvoices ? "No invoices were found for this fee account." : accounts.length > 0 ? "Choose a student to see their instalments." : "Enter a fee account reference and select Refresh to load its instalments."}
+            description={hasLoadedInvoices ? "No invoices were found for this fee account." : accounts.length > 0 || !seesLedger ? "Choose a student to see their instalments." : "Enter a fee account reference and select Refresh to load its instalments."}
           />
         ) : null}
       </Panel>
@@ -253,7 +258,7 @@ export default function FeePaymentPortalPage() {
           {payable.length === 0 && !busy && <p className="eds-field__hint">Select at least one instalment to continue.</p>}
         </Panel>
       )}
-      {tenantId && <MyReceipts tenantId={tenantId} refreshKey={receiptsRefresh} />}
+      {tenantId && accountIsListed && <PaymentHistory tenantId={tenantId} accountId={accountId} version={paymentsVersion} />}
       {session && <RazorpayCheckoutModal session={session} onClose={() => setSession(null)} onSubmitted={paymentSubmitted} />}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { Form, Button, DataTable, ErrorState, Notice, Panel, TextField, humanizeStatus } from "../../../design-system/components";
+import { Form, Button, DataTable, ErrorState, Notice, Panel, TextField, StatusBadge } from "../../../design-system/components";
 import { useInstitutions } from "../../../hooks";
 import { getApiErrorMessage } from "../../../lib/apiErrors";
 import { InstitutionPicker } from "../../institution-admin/components/InstitutionPicker";
@@ -80,7 +80,7 @@ export default function StaffInvoiceList({ tenantId }: { tenantId: string }) {
                 <td>{money(row.netDue)}</td>
                 <td>{money(row.paidAmount)}</td>
                 <td><strong>{money(row.outstandingAmount)}</strong></td>
-                <td>{humanizeStatus(row.status)}</td>
+                <td><StatusBadge value={row.status} /></td>
                 <td>
                   <div className="app-inline-actions">
                     <Link className="app-link" to={`/finance/accounts?account=${row.studentFeeAccountId}`} aria-label={`See the account of ${row.studentName}`}>See account</Link>

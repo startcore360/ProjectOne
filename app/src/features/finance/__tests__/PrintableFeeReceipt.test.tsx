@@ -30,7 +30,7 @@ describe("PrintableFeeReceipt", () => {
     expect(screen.getByText("₹0.01")).toBeInTheDocument();
     expect(screen.queryByText(/payment-123/)).not.toBeInTheDocument();
     // The print style finds the receipt by this class, and a button must never be on the paper.
-    expect(container.querySelector("article.fee-receipt")).toBeInTheDocument();
+    expect(container.querySelector("article.fee-receipt-sheet")).toBeInTheDocument();
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

@@ -1,24 +1,43 @@
-/* Print only the receipt: not the menu, the page behind the window, or the buttons around it. */
+/* Printing a receipt prints the receipt alone: not the page behind it, the dialog title or its close button. */
 @media print {
-  body:has(.fee-receipt) :not(.fee-receipt, .fee-receipt *, :has(.fee-receipt)) { display: none !important; }
-
-  body:has(.fee-receipt) :has(.fee-receipt) {
-    display: block !important;
-    position: static !important;
-    width: auto !important;
-    max-width: none !important;
-    height: auto !important;
-    max-height: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    overflow: visible !important;
-    background: var(--color-print-paper) !important;
-    box-shadow: none !important;
-    transform: none !important;
-    animation: none !important;
+  body:has(.fee-receipt-sheet) * {
+    visibility: hidden;
   }
 
-  .fee-receipt { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .fee-receipt tr { break-inside: avoid; }
+  body:has(.fee-receipt-sheet) .fee-receipt-sheet,
+  body:has(.fee-receipt-sheet) .fee-receipt-sheet * {
+    visibility: visible;
+  }
+
+  body:has(.fee-receipt-sheet) .fee-receipt-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+  }
+
+  body:has(.app-modal .fee-receipt-sheet) > #root {
+    display: none;
+  }
+
+  .app-modal-backdrop:has(.fee-receipt-sheet) {
+    position: static;
+    display: block;
+    padding: 0;
+    overflow: visible;
+    background: none;
+  }
+
+  .app-modal:has(.fee-receipt-sheet) {
+    max-width: 100%;
+    max-height: none;
+    overflow: visible;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  body:has(.app-modal .fee-receipt-sheet) .app-modal .fee-receipt-sheet {
+    position: static;
+  }
 }

@@ -140,16 +140,24 @@ describe("FeePaymentPortalPage", () => {
     expect(paidRow.closest("label")?.querySelector("input")).toBeDisabled();
   });
 
-  it("lists the family's own receipts to open, without asking for a payment reference (FIN-04)", async () => {
+  it("lists the payments of the chosen child to open, without asking for a payment reference (FIN-04)", async () => {
     const user = userEvent.setup();
+    const paid = { entryType: "PAYMENT", postingDate: "2026-12-15", receiptStatus: "ISSUED" };
     mocks.get.mockImplementation((url: string) => Promise.resolve({ data:
-      url.endsWith("/me/fee-receipts") ? [{ paymentId: "pay-7", receiptLabel: "R26/7", status: "ISSUED", amount: 0.01, financialYear: "2026",
-        paidAt: "2026-12-15T10:00:00Z", paymentMethod: "STRIPE", studentName: "Asha", studentCode: "S-1" }]
-        : url.endsWith("/receipt") ? { receiptLabel: "R26/7", paymentId: "pay-7", studentName: "Asha", institutionName: "School",
-          paidAt: "2026-12-15T10:00:00Z", paymentMethod: "STRIPE", amount: 0.01, allocations: [] }
-          : [] }));
+      url.includes("/me/student-fee-accounts") ? [{ accountId: "account-123", studentName: "Asha", institutionName: "School" }]
+        : url.endsWith("/ledger") ? { entries: [
+          // One payment for two instalments is one row; a cancelled receipt cannot be opened.
+          { ...paid, paymentId: "pay-7", amount: 0.01, receiptLabel: "R26/7" },
+          { ...paid, paymentId: "pay-7", amount: 5, receiptLabel: "R26/7" },
+          { ...paid, paymentId: "pay-8", amount: 9, receiptLabel: "R26/8", receiptStatus: "VOID" },
+        ] }
+          : url.endsWith("/receipt") ? { receiptLabel: "R26/7", paymentId: "pay-7", studentName: "Asha", institutionName: "School",
+            paidAt: "2026-12-15T10:00:00Z", paymentMethod: "STRIPE", amount: 5.01, allocations: [] }
+            : [] }));
     render(<FeePaymentPortalPage />);
-    await user.click(await screen.findByRole("button", { name: "Open receipt R26/7" }));
+    expect(await screen.findByText("₹5.01")).toBeInTheDocument();
+    expect(screen.getByText("R26/8 (cancelled)")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "View receipt" }));
     expect(await screen.findByText("Official fee receipt")).toBeInTheDocument();
     expect(mocks.get).toHaveBeenCalledWith("/tenants/tenant-123/payments/pay-7/receipt");
     expect(screen.queryByLabelText("Payment reference")).not.toBeInTheDocument();
