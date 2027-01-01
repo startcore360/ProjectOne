@@ -2,6 +2,7 @@ package com.edu360.api.finance;
 
 import com.edu360.api.approval.ApprovalOutcomeHandler;
 import com.edu360.api.approval.ApprovalRequest;
+import com.edu360.api.audit.AuditEntry;
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
 import com.edu360.api.exception.BusinessRuleViolationException;
@@ -138,7 +139,9 @@ public class ConcessionApprovalOutcomeHandler implements ApprovalOutcomeHandler 
             credits.settleWhenNothingLeft(tenantId, List.of(installmentId), actorUserId);
         }
 
-        audit.record(AuditEventType.APPROVAL, null, actorUserId.toString(), tenantId.toString(),
-                "Fee concession " + concessionId + (approved ? " approved and applied." : " rejected."));
+        audit.record(new AuditEntry(AuditEventType.APPROVAL, "CONCESSION_APPROVE", "CONCESSION", concessionId,
+                (UUID) concession.get("institutionId"), Map.of("status", "REQUESTED"),
+                approved ? Map.of("status", "APPLIED", "amount", concession.get("amount")) : Map.of("status", "REJECTED"),
+                1, "F", "SUCCESS"));
     }
 }
