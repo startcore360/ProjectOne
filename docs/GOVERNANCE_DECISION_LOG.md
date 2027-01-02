@@ -22,7 +22,7 @@ Cross-referenced from `docs/V4.0_SPEC_SUMMARY.md` §2 and §8 (navigation table)
 | Part | What is in it |
 |---|---|
 | Part 1 | Official decisions: OD, SOURCE-GAP, TPA, SES, MFA and SAC numbers |
-| Part 2 | User decisions of December 2026 (UD-01 to UD-63), and older ones from November |
+| Part 2 | User decisions of December 2026 (UD-01 to UD-67), and older ones from November |
 | Part 3 | Platform decisions (PD-7 to PD-11). Moved from `PLATFORM_COMPLETION_PLAN.md` |
 | Part 4 | Tenant decisions (PO-T01 to PO-T06). Moved from `TENANT_COMPLETION_PLAN.md` |
 | Annex A to E | Full text of five rule files that were separate before |
@@ -628,6 +628,10 @@ Moved from `PROJECT_TRACKER.md` on 2026-12-29. A TPA or OD number in a row point
 | UD-61 | 31 Dec | Which fee a scholarship reduces | Split evenly over the unpaid instalments. Never a paid one, never below zero. An amount that cannot be used is shown on the list. The code called this question OD-30 |
 | UD-62 | 31 Dec | Who gets a scholarship (OD-30, rule format) | The Accountant picks the students by hand, then sends the list for approval. No automatic rules |
 | UD-63 | 31 Dec | Start of a late fee rule | Only instalments due on or after the rule's start date are fined. Older dues are not fined by it |
+| UD-64 | 2 Jan 2027 | Batch 5, notices and complaints (PART-1c) | Build all 5: university notice, emergency notice, class message, failed messages list, escalated complaints. SMS, email and push stay off until real accounts exist (UD-45), so the emergency notice stays "Partly" |
+| UD-65 | 2 Jan 2027 | Emergency notice by the School or College Admin | It goes out at once, without the Principal's approval, and the Principal gets an alert. Only emergency notices change (D1 §7.1). Normal notices still need the Principal where they do today (UD-46) |
+| UD-66 | 2 Jan 2027 | Escalated complaints for the University Admin | Case number, institution, type, dates, status and who handles it. Names of the complainant and the accused, the details and the proof stay hidden |
+| UD-67 | 2 Jan 2027 | Night rule, 9 pm to 7 am | Class, group and private messages to teachers and parents are refused with a clear reason. Emergency notices always go out (D1 §7.10, CM-02, CM-18) |
 
 ### Product Owner decisions, 7 November 2026
 
