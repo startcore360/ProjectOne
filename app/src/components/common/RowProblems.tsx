@@ -17,7 +17,7 @@ export function RowProblems({
   const problems = problemsIn(rowData);
   if (problems.length === 0) return <>{fallback}</>;
   return (
-    <ul className="app-cell-lines" style={{ margin: 0, paddingLeft: "1.1rem" }}>
+    <ul className="app-row-problems">
       {problems.map((p, i) => (
         <li key={`${p.field}-${i}`}>
           <strong>{plainField(p.field, labels)}:</strong> {p.message}

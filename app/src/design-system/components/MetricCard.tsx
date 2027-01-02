@@ -68,7 +68,7 @@ export const KpiSparkline = memo(function KpiSparkline({
   const gradId = `spark-grad-${Math.abs(Math.round(values.reduce((a, b) => a + b, 0) * 10) + label.length)}`;
 
   return (
-    <div className="kpi__sparkline-wrap" style={{ width: "100%", height: `${height}px`, margin: "var(--space-2) 0 var(--space-1)" }}>
+    <div className="kpi__sparkline-wrap" style={{ height: `${height}px` }}>
       <svg
         viewBox={`0 0 ${width} ${height}`}
         role="img"
@@ -159,19 +159,7 @@ export const MetricCard = memo(function MetricCard({
       <div className="kpi__metric-row">
         <p className="kpi__value">
           <span>{value}</span>
-          {unit && (
-            <span
-              className="kpi__unit"
-              style={{
-                marginLeft: "var(--space-1)",
-                fontSize: "0.875rem",
-                fontWeight: "normal",
-                color: "var(--color-text-muted)",
-              }}
-            >
-              {unit}
-            </span>
-          )}
+          {unit && <span className="kpi__unit">{unit}</span>}
         </p>
         {trend ? (
           <span className={`kpi__trend-badge kpi__trend-badge--${trend.tone ?? "up"}`}>

@@ -6,6 +6,25 @@
 - **Audit date:** 2027-01-01
 - **Method:** Source-level inspection of component markup and shared CSS. This is not a rendered visual-regression or browser QA sign-off.
 
+## Review result (2027-01-02)
+
+Each finding was checked against the code and the Master Design System (deliverable 09). **UX-001 and UX-002 are rejected. Do not apply them.**
+
+| ID | Result | Reason or action |
+|---|---|---|
+| UX-001 | **Rejected** | Deliverable 09 sets these exact text sizes, and the code matches. No approved request for a four-size scale was found. |
+| UX-002 | **Rejected** | Deliverable 09, section F4: "A 4 px base unit. This is the only spacing scale in the system." The code matches. |
+| UX-003 | Fixed | KPI text uses the existing tokens. The main number is now 30px (`--fs-metric`), as in the design. |
+| UX-004 | Fixed | Styles in the cited block that no screen used were removed. The rest use the existing tokens. |
+| UX-005 | Closed | No screen used `StatusToggleRoster`. It was removed. |
+| UX-006 | Closed | No screen used `WarningsPanel`. It was removed. |
+| UX-007 | Fixed | The inline indent is now a shared class. |
+| UX-008 | Fixed | The unit size and chart margins moved to the shared stylesheet. |
+| UX-009 | Not done, low | The pickers look correct. `SubjectAllocationPicker` was not used by any screen and was removed. |
+| UX-010 | Not done, optional | Clean-up only, not a fault. |
+
+This changes the "Recommended correction order" below: skip steps 1 and 2. "Approved tokens" means the existing tokens, not four sizes. Open work is tracked only in `PROJECT_TRACKER.md`.
+
 ## Executive assessment
 
 The shared design system has a sound foundation: semantic colour tokens, Manrope/DM Sans typography, component classes, responsive breakpoints, and reusable controls. However, the implementation does not consistently enforce the requested **four-size type scale** or a strict **8-point spacing grid**. Several shared components also bypass the design-system composition patterns.

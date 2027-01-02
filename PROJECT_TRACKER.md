@@ -1156,6 +1156,12 @@ Six areas were read in code, then tried in a browser on a copy of the local data
   - [x] UX-E High: community comments fail as well as posts, shared trigger (`sql/109_v41_c18_community_posts.sql:429`).
   - [x] UX-F Medium: a fresh database never gets the new assignment tables, because `provision-edu-app.ps1` skips SQL 67.
 
+- **Shared component audit, batch 01 (`docs/ui-ux-audit/EDU360_UI_UX_AUDIT_BATCH_01.md`), checked 2 Jan 2027:**
+  - [x] UX-003, 004, 007, 008 fixed: number cards, role preview and import problem lists use the design tokens. Big card numbers are 30px, as in the design.
+  - [x] UX-005, 006: `StatusToggleRoster` and `WarningsPanel` were on no screen, so they were removed. So was `SubjectAllocationPicker`.
+  - UX-001 (four text sizes) and UX-002 (8-point spacing) are **rejected**: they go against the Master Design System.
+  - [ ] UX-009, UX-010 Low, clean-up only: move the two old-style pickers and the file drop to the shared field parts.
+
 **Fix first**
 
 | Order | What | Where | Rows |
