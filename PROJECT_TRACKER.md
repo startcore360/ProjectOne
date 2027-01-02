@@ -1,7 +1,7 @@
 # EDU 360 Project Tracker
 
 **This is the only tracker.** Progress, features, open work, bugs, retests, decisions and go-live items are all here.
-**Last updated:** 2026-12-31 | **Branch:** `manoj_feature`, batch 3 included
+**Last updated:** 2027-01-02 | **Branch:** `manoj_feature`, batch 4 included
 
 It replaces these files, removed on 2026-12-29. Their full text is in git at commit `da2daa26d`:
 `PHASE1_PROGRESS_CHECKLIST.md`, `TODO_CHECKLIST.md`, and in `docs/`: `OPEN_ITEMS_AND_DECISIONS.md`,
@@ -22,15 +22,15 @@ It replaces these files, removed on 2026-12-29. Their full text is in git at com
 
 ## 1. Progress
 
-Checked feature by feature in the code on 2026-12-29, and updated on 2026-12-30. A feature counts as **built** only when both the
+Checked feature by feature in the code on 2026-12-29, and updated on 2027-01-01. A feature counts as **built** only when both the
 server part and the screen exist. Partly built counts as half.
 
 | Phase | Features | Built | Partly | Not built | Score | **Ready** | Server only |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Phase 1: main school and college system | 238 | 178 | 20 | 40 | 188 | **79%** | 80% |
+| Phase 1: main school and college system | 238 | 187 | 17 | 34 | 195.5 | **82%** | 82% |
 | Phase 2: payroll, library, admissions, placement | 32 | 12 | 10 | 10 | 17 | **53%** | 55% |
 | Phase 3: transport, hostel, alumni, research, API and integrations | 12 | 0 | 3 | 9 | 1.5 | **12%** | 12% |
-| **All 3 phases** | **282** | **190** | **33** | **59** | **206.5** | **73%** | **74%** |
+| **All 3 phases** | **282** | **199** | **30** | **53** | **214** | **76%** | **76%** |
 
 There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
@@ -63,7 +63,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | 1 | Communication | 13 | 5 | 4 | 4 | 54% |
 | 1 | Governance and data protection | 16 | 7 | 3 | 6 | 53% |
 | 1 | Reports and dashboards | 6 | 1 | 4 | 1 | 50% |
-| 1 | Fees | 31 | 9 | 3 | 19 | 34% |
+| 1 | Fees | 31 | 18 | 0 | 13 | 58% |
 | 1 | Risk monitoring | 4 | 4 | 0 | 0 | 100% |
 | 1 | Policies and documents | 5 | 0 | 0 | 5 | 0% |
 | 2 | Admissions | 7 | 5 | 1 | 1 | 79% |
@@ -80,8 +80,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 **100% built** means every feature below works on the server and on a screen. **100% ready** also needs steps 2 to 7.
 
-1. **Finish the features: 92 left** (57 to build from the start, 35 to finish). Listed below. The reason for each one is in section 2.
-   The table above says 59 not built because it also counts 2 features that have some server code but no screen.
+1. **Finish the features: 83 left** (53 to build from the start, 30 to finish). Listed below. The reason for each one is in section 2.
 2. **Fix the bugs:** section 3.2 first, then 3.3, 3.5 and the audit findings in section 10.
 3. **Check on a live system and retest:** section 4.
 4. **Run the remaining tests:** section 9.
@@ -89,7 +88,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 6. **Complete the production setup:** section 8.
 7. **Product Owner accepts each feature.** Accepted today: 0 of 282.
 
-**Phase 1: 60 left** (38 to build, 22 to finish)
+**Phase 1: 51 left** (34 to build, 17 to finish)
 
 - [ ] **Platform** (1). Finish: Upload, test, deploy and roll back releases.
 - [ ] **Complaints** (1). Finish: Review escalated complaints.
@@ -100,7 +99,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 - [ ] **Governance and data protection** (9). Build: Record audit findings; Prepare compliance reports and statutory returns (AISHE, UDISE+ and the like); Upload accreditation documents and map evidence; Approve or reject items in own governance area; Ask for own personal data, a correction or deletion; Handle personal-data requests. Finish: See audit logs; Export audit logs; Record a parent's consent with its date.
 - [ ] **Reports and dashboards** (5). Build: Export UDISE+, AISHE and affiliating-university files. Finish: See fixed reports with filters; See the buyer dashboard (fees, attendance, results); Export ID card data (photo + details); See every tenant area read-only (oversight).
 - [ ] **Timetable** (1). Finish: Mark a period as online (meeting created automatically). Everything is built except the link to a real meeting app, which needs an account (UD-45).
-- [ ] **Fees** (22). Build: Enter fee policy data for the Finance Director; Ask for an out-of-range fee; First approval of a fee exception; Principal approval of a fee exception; Create scholarship schemes and run eligibility; Set late-fee rules; Ask to waive a late fee; Approve a late-fee waiver; Mark an online payment as paid by hand; Ask to cancel a wrong receipt; Approve a receipt cancellation; Lock a financial month; Ask to unlock a locked month; Approve unlocking a month; Send a manual fee reminder; See whether a student has dues (yes / no only); Export the ledger as a Tally-format file. Finish: Approve the scholarship list; Ask for a one-off discount for a student; Set the fee policy (heads, ranges, schemes, penalty policy); Download a receipt; See student ledgers, collections and fee reports.
+- [ ] **Fees** (13). Build: Enter fee policy data for the Finance Director; Ask for an out-of-range fee; First approval of a fee exception; Principal approval of a fee exception; Mark an online payment as paid by hand; Ask to cancel a wrong receipt; Approve a receipt cancellation; Lock a financial month; Ask to unlock a locked month; Approve unlocking a month; Send a manual fee reminder; See whether a student has dues (yes / no only); Export the ledger as a Tally-format file.
 - [ ] **Policies and documents** (5). Build: Draft a university policy; Publish a policy; Read and accept a policy; Upload department documents; Approve or reject a university policy.
 
 **Phase 2: 20 left** (10 to build, 10 to finish)
@@ -156,6 +155,11 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 | UI and UX fixes: backend unit tests | 1 Jan 2027 | 2,814 tests, **1 failed**, 1 skipped. The failure is the ID card speed test on a busy computer (104 seconds, limit 60). Run alone on a quiet computer it **passed** (31 seconds) |
 | Check-in, event and payment time faults on a real database | 1 Jan 2027 | **Passed.** 8 of 8 |
 | Database bundle (`sql/run_all.sh`) with SQL 169b and 177 | 1 Jan 2027 | **Passed.** 212 tests, 26 rollback checks, 133 order checks |
+| Batch 4 (fees and scholarships), joined with the UI and UX fixes: backend unit tests | 1 Jan 2027 | **Passed.** 2,851 tests, 0 failed, 1 skipped. The ID card speed test passed too (37 seconds, limit 60) |
+| Batch 4: real database tests (scholarships, student account, late fees, leave, attendance, staff approvals, ledger) | 1 Jan 2027 | **Passed.** 100 of 100 |
+| Batch 4: database bundle with SQL 178, 179 and 180 | 1 Jan 2027 | **Passed.** 213 checks, and all three can be rolled back |
+| Batch 4: frontend tests, type check, lint, build | 1 Jan 2027 | 2,082 tests. One dashboard test ran past its 15 second limit in the full run and passed when run alone. Type check and build passed; lint 0 errors, 5 warnings |
+| Batch 4: new screens looked at in a browser with sample data (laptop, phone, light, dark) | 1 Jan 2027 | No layout fault left. Not tried with a real login. Looked at before the new green colours of 2 Jan |
 
 ---
 
@@ -163,7 +167,7 @@ There is no Phase 4. The feature list is `ref.action_catalog` in `sql/`.
 
 All 282 features. "Server" is the backend, "Screen" is what the user sees.
 
-### 2.1 Phase 1: main school and college system (188 of 238, 79%)
+### 2.1 Phase 1: main school and college system (195.5 of 238, 82%)
 
 **Community and events: 8 of 8**
 
@@ -453,7 +457,7 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | Build and publish the timetable (`TIMETABLE_BUILD`) | Built | Built | Manual slots, generator and publish all work. |
 | See the timetable (`TIMETABLE_VIEW`) | Built | Built | Staff grid and student portal timetable. |
 
-**Fees: 10.5 of 31**
+**Fees: 18 of 31**
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
@@ -461,12 +465,12 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | Ask for an out-of-range fee (`FEE_EXCEPTION_REQUEST`) | Not built | Not built | No fee exception code. |
 | First approval of a fee exception (`FEE_EXCEPTION_APPROVE_FIRST`) | Not built | Not built | No exception approval chain. |
 | Principal approval of a fee exception (`FEE_EXCEPTION_APPROVE_PRINCIPAL`) | Not built | Not built | No exception approval chain. |
-| Create scholarship schemes and run eligibility (`SCHOLARSHIP_MANAGE`) | Not built | Not built | No scheme or eligibility endpoints. |
-| Approve the scholarship list (`SCHOLARSHIP_LIST_APPROVE`) | Partly | Not built | Handler only; nothing creates lists, no action mapped. |
-| Ask for a one-off discount for a student (`CONCESSION_REQUEST`) | Built | Not built | API only; no screen raises a concession. |
-| Set late-fee rules (`LATE_FEE_RULES_SET`) | Not built | Not built | Nightly calculator reads rules; nothing writes them. |
-| Ask to waive a late fee (`LATE_FEE_WAIVER_REQUEST`) | Not built | Not built | Only library fine waivers exist. |
-| Approve a late-fee waiver (`LATE_FEE_WAIVER_APPROVE`) | Not built | Not built | No late fee waiver. |
+| Create scholarship schemes and run eligibility (`SCHOLARSHIP_MANAGE`) | Built | Built | Scholarships page: scheme, then pick students by hand with a reason (UD-62). No automatic rules, by decision. |
+| Approve the scholarship list (`SCHOLARSHIP_LIST_APPROVE`) | Built | Built | Same approvers as a discount. The amount is split evenly over unpaid instalments (UD-61). |
+| Ask for a one-off discount for a student (`CONCESSION_REQUEST`) | Built | Built | From the Student account and the Discounts page. |
+| Set late-fee rules (`LATE_FEE_RULES_SET`) | Built | Built | A rule counts only for fees due on or after its start date (UD-63). |
+| Ask to waive a late fee (`LATE_FEE_WAIVER_REQUEST`) | Built | Built | From Late fees and the Student account. |
+| Approve a late-fee waiver (`LATE_FEE_WAIVER_APPROVE`) | Built | Built | Approval inbox. Same approvers as a discount. |
 | Mark an online payment as paid by hand (`PAYMENT_MARK_PAID_MANUAL`) | Not built | Not built | No manual mark-paid. |
 | Ask to cancel a wrong receipt (`RECEIPT_CANCEL_REQUEST`) | Not built | Not built | No cancellation endpoint. |
 | Approve a receipt cancellation (`RECEIPT_CANCEL_APPROVE`) | Not built | Not built | No cancellation approval. |
@@ -476,9 +480,9 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | Send a manual fee reminder (`FEE_REMINDER_SEND`) | Not built | Not built | Interface only, never used. |
 | See whether a student has dues (yes / no only) (`DUES_STATUS_VIEW`) | Not built | Not built | Dues flag used internally only. |
 | Export the ledger as a Tally-format file (`TALLY_EXPORT`) | Not built | Not built | Only a generic collection CSV. |
-| Set the fee policy (heads, ranges, schemes, penalty policy) (`FEE_POLICY_SET`) | Partly | Partly | Heads and ranges; no schemes, penalty is note only. |
-| Download a receipt (`RECEIPT_DOWNLOAD`) | Built | Partly | Print view; guardian receipt list, lookup needs payment reference. |
-| See student ledgers, collections and fee reports (`LEDGER_VIEW`) | Built | Partly | Dues and collections shown; no student ledger screen. |
+| Set the fee policy (heads, ranges, schemes, penalty policy) (`FEE_POLICY_SET`) | Built | Built | Heads and ranges in the fee policy, schemes on Scholarships, late fee rules on Late fees. |
+| Download a receipt (`RECEIPT_DOWNLOAD`) | Built | Built | Receipts page for staff, receipt list for the family. Print, or save as PDF from the server. |
+| See student ledgers, collections and fee reports (`LEDGER_VIEW`) | Built | Built | Student account page with instalments, account lines and payments. |
 | Build a fee structure (`FEE_STRUCTURE_CREATE`) | Built | Built | Wizard creates structures. |
 | Approve a fee structure (`FEE_STRUCTURE_APPROVE`) | Built | Built | Submit then approve in inbox. |
 | Define installments (`INSTALLMENT_SET`) | Built | Built | Done inside fee structure creation. |
@@ -489,7 +493,7 @@ All 282 features. "Server" is the backend, "Screen" is what the user sees.
 | See the daily collection report (`DAILY_COLLECTION_REPORT_VIEW`) | Built | Built | Includes CSV download. |
 | See own or own child's fees, dues and receipts (`FEE_VIEW_OWN`) | Built | Built | Dues and receipts. |
 
-**Risk monitoring: 0.5 of 4**
+**Risk monitoring: 4 of 4**
 
 | Feature | Server | Screen | Note |
 |---|---|---|---|
@@ -616,8 +620,7 @@ Reporting a community post is already built early (section 11.1).
 - [ ] PERF-1 the 500 ID card test takes about 60 seconds (119 on a busy computer, 30 Dec), right at its limit, so it passes on some runs and fails on others. Make it faster or change the limit.
 - [ ] COL-S5 college: 75% attendance per subject for exams, backlogs and supplementary exams, report-card withdraw. Mentor assignment exists.
 - [ ] NOTIF-2 phone push alerts (installable app). Needs its own plan and approval.
-- [ ] PART-1b (asked 31 Dec) **Batch 4, fees and scholarships: approved, being built.** 9 features: scholarship schemes and list approval, discount request, late fee rules, late fee waiver request and approval, fee policy, receipts, student account. Decisions UD-60 to UD-63. The edge cases must be tested too. NB-27 (UD-59) is built at the same time.
-- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. All 9 are complete since 30 Dec. 39 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Built and tested on 30 Dec** (SQL 174 to 176), waiting for live checks in section 4.1. 10 of 11 are complete; the online period waits for a meeting account. 32 of the 55 left (3 of the 11 were not half-built before). Next: batch 4 (fees and scholarships), plan not sent yet.
+- [ ] PART-1 (asked by the user, 29 Dec) finish every half-built feature of Phase 1 and Phase 2, with screen, server and database, tested end to end. 55 features: 45 in Phase 1 (35 partly built, and 10 with server parts but no screen) and 10 in Phase 2. The first count of 52 missed 3 with no screen: submit an assignment, confirm loss of pay, ask for a discount. Overall plan approved on 29 Dec (UD-44, UD-45). Each batch needs its own yes. Principal approvals stay the same (UD-46). Batch 1 (learning, with homework status marking): approved on 29 Dec, **built and tested on 29 Dec** (SQL 170), waiting for live checks in section 4.1. 48 of the 55 left. Batch 2 (exams and results, 9 features, with NB-3 and COL-S3): approved on 29 Dec, college marks go to the HOD and then the Principal (UD-47). **Built and tested on 29 Dec** (SQL 172), waiting for live checks in section 4.1. All 9 are complete since 30 Dec. 39 of the 55 left. Next: batch 3 (attendance, leave, online periods, risk, 11 features): plan approved on 29 Dec (UD-52 to UD-57). **Built and tested on 30 Dec** (SQL 174 to 176), waiting for live checks in section 4.1. 10 of 11 are complete; the online period waits for a meeting account. 32 of the 55 left (3 of the 11 were not half-built before). Batch 4 (fees and scholarships, 9 features, with NB-27): approved on 31 Dec (UD-59 to UD-63). **Built and tested on 1 Jan** (SQL 178 to 180), waiting for live checks in section 4.1. 27 of the 55 left (4 of the 9 were not half-built before). Next: batch 5 (notices and complaints), plan not sent yet.
 - [ ] DOCS-1 clean-up of `docs/` done on 29 Dec: 69 files removed, useful rules moved to `docs/ENGINEERING_RULES.md`. Still open, waiting for the user: keep or remove `docs/E2E_FLOW/` (6 files), the Platform Owner manual (Word) and `docs/user-manual/school/TEST_DATA_LIST.md`.
 - [ ] Features marked "Not built" in section 2.
 
@@ -628,7 +631,9 @@ Status on 29 December. **Confirmed** means the fault was read in the code twice.
 - [ ] NB-24 (found 30 Dec, read in the code) **A result withdrawal can get stuck.** The approver is chosen by role, not by person. If the College Admin who asks is also the only Principal or Management person, nobody can decide it (`ResultPublicationService.java`). Not approved yet.
 - [ ] NB-25 (found 30 Dec, read in the code) **A college code in capital letters shows wrongly on the detail page**, for example "NBC" shows as "Nbc" (`DetailPageFrame.tsx`). Small. Not approved yet.
 - [ ] NB-26 (found 30 Dec, read in the code) **"Odd and even Saturdays" are counted by the week of the year in the daily activity job and the engagement page.** Everywhere else they mean the 1st, 3rd and 5th of the month (`EngagementDailyJob.java`, `EngagementService.java`). Not approved yet.
-- [ ] NB-27 (found 30 Dec, read in the code) **Payroll and leave use different off days.** Payroll reads the staff attendance policy (Sunday by default), leave reads the weekly off rules. So "count the off days in between" takes leave days but does not cut pay. **Decided 31 Dec (UD-59): cut the pay for those off days too. Being built.**
+- [ ] NB-35 (found 1 Jan, read in the code) **A leave whose first or last day later becomes a holiday** cuts pay for fewer days than the HR Manager confirmed. Never more. Not approved yet.
+- [ ] NB-36 (found 1 Jan, read in the code) **"Pay fees" does not open the chosen child** when a parent has two or more children. The parent must choose the child again. Not approved yet.
+- [ ] NB-37 (found 1 Jan, read in the code) **Approvers outside standalone schools and colleges get no alert** for a discount or a late fee waiver. They see it only in Approvals. Not approved yet.
 - [ ] NB-28 (found 30 Dec, read in the code) **A prepared payroll is not worked out again** when a leave is cancelled. The screen names the month to check. Not approved yet.
 - [ ] NB-29 (found 30 Dec, read in the code) **Unpaid leave approved after that month's payroll is approved never reaches the pay.** Not approved yet.
 - [ ] NB-30 (found 30 Dec, read in the code) **The document link on the staff leave calendar probably does not open**, because it is a plain link without the sign-in (`StaffLeaveCalendarPage.tsx`). Small. Not approved yet.
@@ -701,10 +706,16 @@ Moved here from the old problem lists and test logs. 60 of 86 points there are f
 
 ## 4. Built, needs a live check or retest
 
-**Do this first:** run `.\dev-up.ps1`. It applies the waiting database changes (167 to 176 and any earlier ones) and restarts the backend.
+**Do this first:** run `.\dev-up.ps1`. It applies the waiting database changes (167 to 180 and any earlier ones) and restarts the backend.
 Never build `api/` while the backend runs from the same folder. That caused the TC-30 timetable error.
 
 ### 4.1 Live checks by the team
+- [ ] Scholarships (1 Jan, SQL 178, UD-60 to UD-62): create a scheme, pick students with a reason, send the list. Management approves. Each unpaid instalment goes down by an equal part, and an amount that cannot be used is shown. Send one list back and check the reason shows. Library fines, a student who left, and an instalment with an online payment still open are not reduced.
+- [ ] Discount (1 Jan): ask from the Student account. Nobody approves their own. Once it is approved, the amount to pay goes down. A locked month is refused with a message.
+- [ ] Late fee rules (1 Jan, SQL 179, UD-63): add a rule that starts today. Only fees due from today get it. Old fines do not change.
+- [ ] Late fee waiver (1 Jan, SQL 179): ask from Late fees or the Student account, for all or part of the fine. After approval the fine goes down, and the nightly job does not add it back.
+- [ ] Student account and receipts (1 Jan): open a student, compare instalments, account lines and payments with the paper record. Open, print and save a receipt as staff and as a parent.
+- [ ] NB-27 (fixed 1 Jan, SQL 180, UD-59) with "count the off days in between" on, a new unpaid Friday to Monday leave cuts pay for 4 days. Pay never goes below zero. Old requests do not change.
 - [ ] UI fixes of 1 Jan, already opened (read only) in the browser for 7 roles on laptop, tablet and phone, light and dark: no crash. Still to try by hand **with saving**: submit attendance, approve a staff check-in (STF-01), publish a community post and a comment (STF-02), collect a fee and open its receipt again, add a second library book without an ISBN, add a college subject, clear a profile box and save.
 - [ ] Pop-ups: type something, then press Escape or click outside. It must ask "Close without saving?". A new password window must ask whether you copied it.
 - [ ] Landing page on a laptop: the video play button, the password eye and the side menu button must work on the first click. The nav bar floats, with no slogan beside the logo.
@@ -818,7 +829,7 @@ Never build `api/` while the backend runs from the same folder. That caused the 
 - [ ] **Homework compliance:** it counts only work handed in online, so a school that marks homework by hand shows 0%. Count the teacher's marks too?
 - [ ] **University exams:** may college staff choose the invigilators?
 - [ ] **Undo publish for exam dates** (asked 30 Dec): today nobody can change or take back published dates. Add an undo for the person who may publish, only until the first hall ticket or mark?
-- [ ] **NB-24 to NB-34** (NB-24 and NB-25 asked 30 Dec): fix these small faults before batch 4?
+- [ ] **NB-24 to NB-37** (NB-24 and NB-25 asked 30 Dec; NB-27 is done): fix these small faults before batch 5?
 - [ ] **Unpaid leave stand-in** (30 Dec, built, not in UD-52): if nobody else holds the right, Management, the Admin or the Principal may confirm, so payroll is never stuck. Keep it?
 - [ ] **Risk at the start of a year** (30 Dec): with 2 classes held, one absence already gives "Critical". Wait until a number of classes is held, for example 10?
 - [ ] **Passing a paper with parts:** pass on the total only (today), or in each part too?
@@ -913,7 +924,6 @@ When a decision from section 6 is taken, add it to that file and remove it from 
 - [ ] ID card replacement needs a typed receipt number. There is no receipt picker.
 - [ ] Year-end: rollover does not fill `academic_year_rollover_item`. The admission fee link to the main ledger is not checked.
 - [ ] Figures per college for a university owner. Needs institution scope (Foundation Item 7). Do not set scope to `ALL`.
-- [ ] Fee receipts have no server PDF, only browser print. No late-fee screen.
 - [ ] Design-system pass over all screens, including `BillingEstimateShareModal`.
 - [ ] Scheduled jobs need an active SYSTEM user in each tenant. Test this for new and old tenants.
 - [ ] Rows marked `REVIEW_REQUIRED` in `app.leave_balance_duplicate_report` block leave credits until an Admin fixes them.
@@ -959,7 +969,7 @@ When a decision from section 6 is taken, add it to that file and remove it from 
 
 ### 10.2 Frontend audit (Dec 2026), checked again 29 Dec
 
-All 240 entries were compared with today's code: **81 fixed, 114 open, 32 partly fixed, 13 not a bug.**
+All 240 entries were compared with today's code: **84 fixed, 114 open, 29 partly fixed, 13 not a bug.** (3 more fixed with batch 4 on 1 Jan.)
 The table leaves out 6 entries that repeat another one, so it has 140 rows.
 
 - Rows marked "confirmed" in section 3.2 were checked twice. The others were checked once, by reading code.
@@ -1003,7 +1013,7 @@ The table leaves out 6 entries that repeat another one, so it has 140 rows.
 | FE-DATA-007 | Open | `TransportRoutePage.tsx:214` | Removing then adding a stop can still give two stops the same order. |
 | FE-DATA-008 | Open | `CommunityPage.tsx:267` | Retry after a tag failure uploads and adds the photo again. |
 | FE-DATA-009 | Open | `RoleWorkspace.tsx:201` | Same role at another school does not trigger reload of dashboard figures. |
-| FE-DATA-013 | Partly | `FeePaymentPortalPage.tsx:167` | Failed lookup clears the receipt; editing the reference still leaves the old one. |
+| FE-DATA-013 | **Fixed** (1 Jan) | `FeePaymentPortalPage.tsx:167` | Failed lookup clears the receipt; editing the reference still leaves the old one. |
 | FE-DATA-014 | Open | `AddMasterEventModal.tsx:41` | A chosen session is kept after the session list changes. |
 | FE-DATA-015 | Open | `AddProgramModal.tsx:34` | A chosen department is kept after the institution's department list changes. |
 | FE-ERROR-007 | Partly | `InstitutionSetupPages.tsx:3071` | Year and semester are fixed; curriculum version can still report a saved item as failed. |
@@ -1058,7 +1068,7 @@ The table leaves out 6 entries that repeat another one, so it has 140 rows.
 | FE-STATE-006 | Partly | `EngagementPanels.tsx:304` | Panels now ignore late answers; the on/off switch still does not. |
 | FE-STATE-008 | Open | `CommunityPage.tsx:104` | Late answer from the previous institution can replace the current feed. |
 | FE-STATE-010 | Open | `CertificateRequestPage.tsx:86` | Certificate and ID card pages still accept late answers from the previous institution. |
-| FE-STATE-012 | Partly | `StudentFeeInvoicesPage.tsx:66` | Payment page is guarded; own-invoices page can still show the previous student's invoices. |
+| FE-STATE-012 | **Fixed** (1 Jan) | `StudentFeeInvoicesPage.tsx:66` | Payment page is guarded; own-invoices page can still show the previous student's invoices. |
 | FE-STATE-013 | Open | `FeeStructureManagementPage.tsx:62` | Late answer from the previous institution can replace fee options and structures. |
 | FE-STATE-014 | Open | `StaffInvoiceList.tsx:36` | Late answer can show invoices from an earlier search or institution. |
 | FE-STATE-015 | Open | `AcademicSchedulePanel.tsx:114` | Late answer from the previous institution can replace years, periods and rooms. |
@@ -1077,7 +1087,7 @@ The table leaves out 6 entries that repeat another one, so it has 140 rows.
 | FE-UX-023 | Open | `StudentRecordsCorrectionPage.tsx:67` | Late responses can refill students or notes; corrections list not cleared. |
 | FE-UX-024 | Open | `ResultsAndMarksheetPage.tsx:188` | Exam, publication and marksheet responses unguarded. |
 | FE-UX-026 | Open | `TimetableGridView.tsx:290` | Slot load has no stale-response guard. |
-| FE-UX-027 | Partly | `StudentFeeInvoicesPage.tsx:66` | Portal invoices guarded; own-invoice page and receipt lookup still accept late responses. |
+| FE-UX-027 | **Fixed** (1 Jan) | `StudentFeeInvoicesPage.tsx:66` | Portal invoices guarded; own-invoice page and receipt lookup still accept late responses. |
 | FE-UX-029 | Open | `FeeStructureManagementPage.tsx:62` | Setup and structure loaders still accept late responses from earlier institution. |
 | FE-UX-033 | Open | `InvoicesView.tsx:561` | Late invoice lines can show under another invoice. |
 | FE-UX-041 | Open | `useActiveInstitutionId.ts:6` | Cached institution never cleared after a new institution is created. |
@@ -1440,7 +1450,7 @@ Short names: A = `academic/pages`, D = `dashboard/components`, IA = `Institution
 | SF-19 | Medium | No | AddStudentModal.tsx:340 | app-form-section__title has no CSS | Define | **Fixed** |
 | SF-20 | Medium | No | students/components/StudentPicker.tsx:41,76 | Two stacked fields break grids; 25 cap silent | Combobox | **Partly: only a "first 25 shown" hint** |
 | SF-21 | Medium | Yes | StudentDirectoryPage.tsx:722 | No Collect fee/Certificate/ID links on student; single search result not preselected | Deep links | **Fixed** |
-| SF-22 | Medium | Yes | finance/components/PrintableFeeReceipt.tsx:38,54 | No admission no/class/cheque no; raw CASH; two print buttons | Add; one button | **Partly: admission number, class and cheque number need the server** |
+| SF-22 | Medium | Yes | finance/components/PrintableFeeReceipt.tsx:38,54 | No admission no/class/cheque no; raw CASH; two print buttons | Add; one button | **Partly: admission number added; class and cheque number need the server** |
 | SF-23 | Medium | No | FeeStructureManagementPage.tsx:345 | Send for approval no confirm | Confirm | **Fixed** |
 | SF-24 | Medium | Yes | finance/components/FeeSetupWizard.tsx:260 and other modals | Escape/backdrop discards filled form | Guard when dirty | **Fixed** |
 | SF-25 | Medium | No | AddStudentModal.tsx:244 etc. | Form errors are auto-dismissing toasts | inline | **Left: not done** |
