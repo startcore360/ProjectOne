@@ -1,0 +1,15 @@
+/* The printed or shared estimate is paper: the same colours in both themes. */
+.estimate-document {
+  --est-paper: #ffffff;
+  --est-panel: #f8fafc;
+  --est-ink: #0f172a;
+  --est-ink-soft: #334155;
+  --est-muted: #475569;
+  --est-brand: #047857;
+  --est-brand-tint: #f0fdf4;
+  --est-brand-tint-strong: #dcfce7;
+  --est-brand-line: #bbf7d0;
+  --est-line: #cbd5e1;
+  --est-divider: #f1f5f9;
+  --est-danger: #dc2626;
+}

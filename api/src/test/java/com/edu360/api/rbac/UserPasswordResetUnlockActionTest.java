@@ -31,7 +31,7 @@ import com.edu360.api.identity.UserIdentityLinkId;
 import com.edu360.api.identity.UsernameKind;
 import com.edu360.api.identity.UserIdentityLinkRepository;
 import com.edu360.api.identity.UserType;
-import com.edu360.api.rbac.dto.InstitutionScopeRequest;
+import com.edu360.api.rbac.dto.PasswordScopeRequest;
 import com.edu360.api.rbac.dto.PasswordResetResponse;
 import com.edu360.api.tenant.Tenant;
 import com.edu360.api.tenant.TenantRepository;
@@ -174,7 +174,7 @@ class UserPasswordResetUnlockActionTest {
         TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Admin", false);
         when(authentication.getPrincipal()).thenReturn(principal);
 
-        InstitutionScopeRequest request = new InstitutionScopeRequest(INSTITUTION_ID);
+        PasswordScopeRequest request = new PasswordScopeRequest(INSTITUTION_ID);
 
         assertThrows(ResourceNotFoundException.class, () ->
                 controller.resetPassword(TENANT_ID, TARGET_USER_ID, request, authentication));
@@ -213,7 +213,7 @@ class UserPasswordResetUnlockActionTest {
         TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Admin", false);
         when(authentication.getPrincipal()).thenReturn(principal);
 
-        InstitutionScopeRequest request = new InstitutionScopeRequest(INSTITUTION_ID);
+        PasswordScopeRequest request = new PasswordScopeRequest(INSTITUTION_ID);
 
         ch.qos.logback.classic.Logger root = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent> captured = new ch.qos.logback.core.read.ListAppender<>();

@@ -1,4 +1,4 @@
--- EDU 360 V4.1 — platform role tests DB-98 … DB-112 (12_v41_platform_roles.sql). Run after
+-- EDU 360 V4.1 — platform role tests DB-98 … DB-112 plus DB-300 … DB-301 (12_v41_platform_roles.sql). Run after
 -- 11_tests_rolldown.sql in the same database, because the expect_* helpers come from 04_tests.sql.
 \set ON_ERROR_STOP 1
 SET client_min_messages = warning;
@@ -6,7 +6,8 @@ SET client_min_messages = warning;
 INSERT INTO ref.action_catalog (action_code, action_no, module_name, phase, description, is_approval_action)
 VALUES ('V41_TEST_ACTION', 271, 'Platform', 1, 'Test action', false),
        ('TENANT_DELETION_APPROVE', 272, 'Governance and data protection', 1, 'Approve tenant deletion', true),
-       ('PLATFORM_USER_MANAGE', 273, 'Platform', 1, 'Manage platform users', false)
+       ('PLATFORM_USER_MANAGE', 273, 'Platform', 1, 'Manage platform users', false),
+       ('TENANT_DELETION_REQUEST', 196, 'Governance and data protection', 1, 'Request tenant deletion', false)
 ON CONFLICT DO NOTHING;
 
 INSERT INTO platform.platform_user (platform_user_id, email, full_name, platform_role, status, mfa_required, identity_subject, created_by, updated_by)
@@ -26,6 +27,12 @@ SELECT public.expect_fail('DB-98', 'TPA-04 a custom role can never hold a data p
 SELECT public.expect_fail('DB-99', 'Addendum rule 11 a custom role can never add platform staff',
   $q$INSERT INTO platform.platform_role_action (platform_role_action_id, platform_role_id, action_code, created_by) VALUES ('00000000-0000-0000-0000-00000000f302', '00000000-0000-0000-0000-00000000f101', 'PLATFORM_USER_MANAGE', '00000000-0000-0000-0000-00000000f001')$q$,
   'ck_platform_role_action_reserved');
+
+SELECT public.expect_ok('DB-300', 'A custom platform role can hold a Product Owner-granted tenant deletion request',
+  $q$INSERT INTO platform.platform_role_action (platform_role_action_id, platform_role_id, action_code, created_by) VALUES ('00000000-0000-0000-0000-00000000f305', '00000000-0000-0000-0000-00000000f101', 'TENANT_DELETION_REQUEST', '00000000-0000-0000-0000-00000000f001')$q$);
+
+SELECT public.expect_ok('DB-301', 'A platform role template can include a Product Owner-granted tenant deletion request',
+  $q$INSERT INTO platform.platform_role_template_action (platform_role_template_action_id, platform_role_template_id, action_code, created_by) VALUES ('00000000-0000-0000-0000-00000000f304', '00000000-0000-0000-0000-00000000f201', 'TENANT_DELETION_REQUEST', '00000000-0000-0000-0000-00000000f001')$q$);
 
 SELECT public.expect_ok('DB-100', 'TPA-02 a permission can be handed over',
   $q$INSERT INTO platform.platform_role_action (platform_role_action_id, platform_role_id, action_code, access_mode, created_by) VALUES ('00000000-0000-0000-0000-00000000f303', '00000000-0000-0000-0000-00000000f101', 'V41_TEST_ACTION', 'HANDED_OVER', '00000000-0000-0000-0000-00000000f001')$q$);

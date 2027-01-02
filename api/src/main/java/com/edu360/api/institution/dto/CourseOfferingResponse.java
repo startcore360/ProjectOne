@@ -8,5 +8,7 @@ public record CourseOfferingResponse(
         UUID subjectId,
         UUID academicSessionId,
         UUID semesterId,
-        UUID classId
+        UUID classId,
+        /** For If-Match when removing it. */
+        int rowVersion
 ) {}

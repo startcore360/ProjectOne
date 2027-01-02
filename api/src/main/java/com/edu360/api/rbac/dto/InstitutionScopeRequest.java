@@ -2,15 +2,12 @@ package com.edu360.api.rbac.dto;
 
 import java.util.UUID;
 
-import jakarta.validation.constraints.NotNull;
-
 /**
- * WHAT: the request body shared by USER_DEACTIVATE, and the two USER_PASSWORD_RESET_UNLOCK
- * operations (password-reset, unlock) - all three are specified as "Own institution" scope only
- * (sql/05_ref_data.sql ref.standard_role_action rows for these action codes), unlike USER_VIEW/
- * USER_EDIT which allow any scope shape. institutionId is therefore required here, never
- * optional, and the evaluator is always called with RbacScope.institution(institutionId) - never
- * RbacScope.tenant()/department() - for these three operations.
+ * WHAT: the request body of USER_DEACTIVATE.
+ *
+ * HOW: institutionId present -> checked at RbacScope.institution(institutionId), the spec's "Own institution".
+ * institutionId absent -> checked at RbacScope.tenant(), only for tenant-wide governance accounts and only for
+ * the owner Admin (TPA-24, UserGovernanceGuard.requireOwnerAdmin).
  */
-public record InstitutionScopeRequest(@NotNull UUID institutionId) {
+public record InstitutionScopeRequest(UUID institutionId) {
 }

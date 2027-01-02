@@ -10,5 +10,8 @@ public record SubjectResponse(
         String subjectName,
         BigDecimal credits,
         boolean isElective,
-        String status
+        String category,
+        String status,
+        /** app.subject.row_version: send it back as If-Match to edit, archive or restore (D5 updateSubject). */
+        int rowVersion
 ) {}

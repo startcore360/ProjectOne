@@ -43,6 +43,12 @@ public class AuthChallengeException extends RuntimeException {
                 "Enter the 6-digit code from your authenticator app to finish signing in.");
     }
 
+    /** The password is right but the sign-in service holds an unfinished set-up step an admin must clear. */
+    public static AuthChallengeException accountSetupIncomplete() {
+        return new AuthChallengeException(403, "ACCOUNT_SETUP_INCOMPLETE",
+                "Your account setup is incomplete. Please contact your administrator.");
+    }
+
     public static AuthChallengeException invalidCredentials() {
         return new AuthChallengeException(401, "INVALID_CREDENTIALS", "Invalid credentials");
     }

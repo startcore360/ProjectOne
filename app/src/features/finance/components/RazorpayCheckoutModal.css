@@ -1,0 +1,31 @@
+/* Checkout dialog body: only design-system tokens. */
+.razorpay-modal__amount {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+}
+
+.razorpay-modal__amount p {
+  margin: 0;
+}
+
+.razorpay-modal__amount-value {
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.razorpay-modal__reference {
+  font-size: var(--fs-caption);
+  overflow-wrap: anywhere;
+}
+
+.razorpay-modal__note {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-caption);
+  color: var(--color-text-muted);
+}

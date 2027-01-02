@@ -19,6 +19,7 @@ import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.identity.UserAccount;
 import com.edu360.api.identity.UserAccountId;
 import com.edu360.api.identity.UserAccountRepository;
+import com.edu360.api.identity.UserType;
 import com.edu360.api.rbac.dto.UserListResponse;
 import com.edu360.api.rbac.dto.UserSummaryResponse;
 
@@ -28,6 +29,8 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 /**
  * Controller for USER_VIEW - listing and inspecting user accounts in scope.
  * Enforces T01 boundary so institution-scoped callers cannot see users outside their institution.
+ * The reserved SYSTEM job actor (TenantSystemActorProvisioner) is never listed, and reading it
+ * directly is refused with 403 (UserGovernanceGuard.SYSTEM_ACCOUNT_MESSAGE).
  */
 @RestController
 @RequestMapping("/api/tenants/{tenantId}/users")
@@ -74,26 +77,45 @@ public class UserViewController {
                 "USER_VIEW", scope, RbacTarget.NONE);
 
         List<UserSummaryResponse> users;
-        if (scopeType != ScopeType.TENANT && institutionId != null && userRoleAssignmentRepository != null) {
-            Set<UUID> institutionUserIds = userRoleAssignmentRepository
-                    .findByIdTenantIdAndInstitutionIdAndStatus(tenantId, institutionId, AssignmentStatus.ACTIVE)
+        if (scopeType != ScopeType.TENANT && institutionId != null) {
+            users = userAccountRepository
+                    .findByTenantIdAndInstitutionIdAndAssignmentStatus(tenantId, institutionId, AssignmentStatus.ACTIVE)
                     .stream()
-                    .map(UserRoleAssignment::getUserAccountId)
-                    .collect(Collectors.toSet());
-
-            users = userAccountRepository.findAll().stream()
-                    .filter(account -> tenantId.equals(account.getId().getTenantId())
-                            && institutionUserIds.contains(account.getId().getUserAccountId()))
+                    // The query already excludes SYSTEM; kept here so the list never depends on one place.
+                    .filter(account -> account.getUserType() != UserType.SYSTEM)
                     .map(this::toSummary)
                     .toList();
         } else {
-            users = userAccountRepository.findAll().stream()
-                    .filter(account -> tenantId.equals(account.getId().getTenantId()))
+            users = userAccountRepository.findByIdTenantIdAndUserTypeNot(tenantId, UserType.SYSTEM)
+                    .stream()
                     .map(this::toSummary)
                     .toList();
         }
 
-        return ResponseEntity.ok(new UserListResponse(users));
+        return ResponseEntity.ok(new UserListResponse(withRoles(tenantId, institutionId, users)));
+    }
+
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired(required = false)
+    public void setJdbcTemplate(org.springframework.jdbc.core.JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    /** Everyone's active roles in one query. An institution's list shows roles held there or in the whole tenant, never another institution's. */
+    private List<UserSummaryResponse> withRoles(UUID tenantId, UUID institutionId, List<UserSummaryResponse> users) {
+        if (jdbc == null || users.isEmpty()) return users;
+        java.util.Map<UUID, List<String>> roles = new java.util.HashMap<>();
+        for (java.util.Map<String, Object> row : jdbc.queryForList("""
+                SELECT DISTINCT ura.user_account_id, rd.role_name
+                  FROM app.user_role_assignment ura
+                  JOIN app.role_definition rd ON rd.tenant_id=ura.tenant_id AND rd.role_definition_id=ura.role_definition_id
+                 WHERE ura.tenant_id=? AND ura.status='ACTIVE' AND (ura.effective_to IS NULL OR ura.effective_to>now())
+                   AND (?::uuid IS NULL OR ura.institution_id IS NULL OR ura.institution_id=?::uuid)
+                 ORDER BY rd.role_name
+                """, tenantId, institutionId, institutionId)) {
+            roles.computeIfAbsent((UUID) row.get("user_account_id"), key -> new java.util.ArrayList<>()).add((String) row.get("role_name"));
+        }
+        return users.stream().map(u -> new UserSummaryResponse(u.userAccountId(), u.userType(), u.displayName(), u.email(),
+                u.mobile(), u.status(), roles.getOrDefault(u.userAccountId(), List.of()))).toList();
     }
 
     @GetMapping("/{userId}")
@@ -119,6 +141,7 @@ public class UserViewController {
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         return ResponseEntity.ok(toSummary(account));
     }

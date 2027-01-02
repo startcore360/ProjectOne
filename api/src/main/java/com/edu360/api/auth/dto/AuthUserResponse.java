@@ -56,10 +56,6 @@ public record AuthUserResponse(
                 principal.userType(), null, roleCode, roleName, photoUrl, principal.mustChangePassword(), mfaRequired);
     }
 
-    public static AuthUserResponse fromPlatform(PlatformPrincipal principal) {
-        return fromPlatform(principal, true);
-    }
-
     public static AuthUserResponse fromPlatform(PlatformPrincipal principal, boolean mfaRequired) {
         return new AuthUserResponse(principal.platformUserId(), principal.email(), null, null,
                 principal.platformRole(), null, null, null, principal.mustChangePassword(), mfaRequired);

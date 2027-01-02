@@ -7,5 +7,6 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface UserLeaveRequestRepository extends JpaRepository<UserLeaveRequest, UserLeaveRequestId> {
-    List<UserLeaveRequest> findByIdTenantIdAndRequestedByUserIdOrderByCreatedAtDesc(UUID tenantId, UUID requestedByUserId);
+    /** Staff leave only: a staff member who is also a parent must not see their child's student leave in "My leave". */
+    List<UserLeaveRequest> findByIdTenantIdAndRequestedByUserIdAndForStaffProfileIdIsNotNullOrderByCreatedAtDesc(UUID tenantId, UUID requestedByUserId);
 }

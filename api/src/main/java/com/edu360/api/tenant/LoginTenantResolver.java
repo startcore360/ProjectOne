@@ -45,30 +45,42 @@ public class LoginTenantResolver {
     }
 
     public Resolution resolve(HttpServletRequest request) {
-        String host = request.getServerName();
+        String host = request.getHeader("Host");
+        if (host != null && host.contains(":")) {
+            host = host.split(":")[0].trim();
+        }
+        if (host == null || host.isBlank()) {
+            host = request.getServerName();
+        }
         String label = stripLocalDevSuffix(host);
 
         if (label.equals(keycloakProperties.getPlatformHostLabel())) {
             return new PlatformLogin(keycloakProperties.getPlatformRealm());
         }
 
-        Tenant tenant = tenantRepository.findBySubdomain(label)
-                .filter(t -> t.getState() == TenantState.ACTIVE || t.getState() == TenantState.TRIAL)
+        Tenant tenant = tenantRepository.findByCustomDomainIgnoreCase(host)
+                .or(() -> tenantRepository.findBySubdomain(label))
                 .orElseThrow(() -> new InvalidCredentialsException("Unknown sign-in address"));
+        if (tenant.getState() == TenantState.SUSPENDED) {
+            // Still refused; only the message differs, so the school's users know why.
+            throw new TenantSuspendedException();
+        }
+        if (tenant.getState() != TenantState.ACTIVE && tenant.getState() != TenantState.TRIAL) {
+            throw new InvalidCredentialsException("Unknown sign-in address");
+        }
         return new TenantLogin(tenant);
     }
 
-    // PRODUCTION (docker/PRODUCTION_TENANT_ROUTING.txt, P4 and P9): the suffix is blank in production today, so
-    // abc.edu360.com is looked up as the full name and login fails. Custom domains aren't read
-    // here either. Required before the first production deployment.
+    // Custom domains are matched exactly before the subdomain fallback above. Local-dev suffixes
+    // continue to be stripped only for the configured local hostname forms.
     //
-    // Several endings may be configured (comma-separated), so more than one address style works
-    // at once - e.g. ".edu360.local" (abc.edu360.local) and "-edu360.duckdns.org"
+    // Several tenant endings may be configured (comma-separated), including the production
+    // domain and legacy local-development styles - e.g. ".edu360.com" and ".edu360.local".
     // (abc-edu360.duckdns.org, one DuckDNS name per tenant). The longest matching ending wins,
     // and what is left must be a single, non-empty label: "x.abc" or "" is never a tenant.
     private String stripLocalDevSuffix(String host) {
         String lowerHost = host == null ? "" : host.toLowerCase(java.util.Locale.ROOT);
-        return keycloakProperties.getLocalDevHostSuffixes().stream()
+        return keycloakProperties.getTenantHostSuffixes().stream()
                 .sorted(java.util.Comparator.comparingInt(String::length).reversed())
                 .filter(lowerHost::endsWith)
                 .map(suffix -> lowerHost.substring(0, lowerHost.length() - suffix.length()))

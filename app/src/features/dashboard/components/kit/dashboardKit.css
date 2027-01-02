@@ -1,0 +1,43 @@
+/* One dashboard look for every role. Tokens only; both themes come from the tokens. */
+.dash__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dash__updated { color: var(--color-text-muted); font-size: var(--fs-caption); }
+
+/* Compact enough that banner, figures and the start of the work list fit a laptop screen. */
+.dash .hero { min-height: 0; padding: var(--space-5) var(--space-6); border-radius: var(--radius-lg); }
+.dash .hero__title { margin: var(--space-2) 0 var(--space-1); font-size: var(--fs-h2); line-height: var(--lh-h2); letter-spacing: var(--ls-h2); }
+.dash .hero p { margin-bottom: var(--space-3); }
+.dash .hero p.kicker { margin-bottom: 0; }
+.dash .hero p:last-child { margin-bottom: 0; }
+.dash .hero__art { transform: scale(.82); }
+
+/* Always four cards: four across on a laptop, two by two below (D9 P9). */
+.dash .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1099px) { .dash .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.dash .kpi { min-height: 128px; padding: var(--space-4) var(--space-5); border-radius: var(--radius-lg); box-shadow: var(--elevation-card); }
+.dash .kpi__value { font-size: var(--fs-metric); overflow-wrap: anywhere; }
+.dash .app-dashboard__metric-link { color: inherit; text-decoration: none; border-radius: var(--radius-lg); }
+.dash .app-dashboard__metric-link:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.dash div.app-dashboard__metric-link .kpi:hover { transform: none; border-color: var(--color-border-divider); box-shadow: var(--elevation-card); }
+
+/* Tone colours the icon only; the words carry the meaning. */
+.dash [data-tone="urgent"] :is(.kpi__icon, .dash-list__icon), .dash-list__row[data-tone="urgent"] .dash-list__icon { background: var(--color-status-danger-bg); color: var(--color-status-danger-fg); }
+.dash [data-tone="warning"] :is(.kpi__icon, .dash-list__icon), .dash-list__row[data-tone="warning"] .dash-list__icon { background: var(--color-status-warning-bg); color: var(--color-status-warning-fg); }
+.dash [data-tone="good"] :is(.kpi__icon, .dash-list__icon), .dash-list__row[data-tone="good"] .dash-list__icon { background: var(--color-status-success-bg); color: var(--color-status-success-fg); }
+.dash [data-tone="info"] :is(.kpi__icon, .dash-list__icon), .dash-list__row[data-tone="info"] .dash-list__icon { background: var(--color-status-info-bg); color: var(--color-status-info-fg); }
+
+.dash-columns > * { height: 100%; }
+.dash-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.dash-list__row { display: flex; align-items: center; gap: var(--space-3); min-width: 0; padding: var(--space-3) 0; border-top: 1px solid var(--color-border-divider); }
+.dash-list__row:first-child { padding-top: 0; border-top: 0; }
+.dash-list__row:last-child { padding-bottom: 0; }
+.dash-list__icon { display: grid; flex: none; width: 36px; height: 36px; place-items: center; border-radius: var(--radius-md); background: var(--color-bg-subtle); color: var(--color-text-brand); }
+.dash-list__body { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.dash-list__body strong { color: var(--color-text); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.dash-list__body small { color: var(--color-text-muted); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .dash .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .dash .kpi { min-height: 116px; padding: var(--space-3); }
+  .dash .kpi__value { font-size: 1.5rem; }
+}
+@media (prefers-reduced-motion: reduce) { .dash .kpi, .dash .kpi:hover { transition: none; transform: none; } }

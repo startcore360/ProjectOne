@@ -2,6 +2,8 @@ package com.edu360.api.rbac;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -14,12 +16,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 
 import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.exception.UnauthorizedException;
+import com.edu360.api.identity.UserAccount;
+import com.edu360.api.identity.UserAccountId;
 import com.edu360.api.identity.UserAccountRepository;
+import com.edu360.api.identity.UserAccountStatus;
 import com.edu360.api.identity.UserType;
+import com.edu360.api.rbac.dto.UserListResponse;
 
 /**
  * Covers the USER_VIEW story ("See user accounts", GET /api/tenants/{tenantId}/users and
@@ -153,5 +160,103 @@ class UserViewActionTest {
                 controller.listUsers(TENANT_ID, ScopeType.TENANT, null, null, authentication));
 
         verifyNoInteractions(userAccountRepository);
+    }
+
+    // ------------------------------------------------------------------------------- PERF-02a (DATABASE QUERIES)
+
+    private UserAccount sampleUser(UUID tenantId, UUID userAccountId, String name) {
+        return UserAccount.builder()
+                .id(new UserAccountId(tenantId, userAccountId))
+                .userType(UserType.STAFF)
+                .displayName(name)
+                .email(name.toLowerCase() + "@example.com")
+                .status(UserAccountStatus.ACTIVE)
+                .build();
+    }
+
+    @Test
+    void userView_tenantScope_queriesByTenantIdAndNeverCallsFindAll() {
+        PermissionEvaluatorService mockEvaluator = org.mockito.Mockito.mock(PermissionEvaluatorService.class);
+        UserViewController controller = new UserViewController(mockEvaluator, userAccountRepository);
+
+        TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Principal", false);
+        when(authentication.getPrincipal()).thenReturn(principal);
+
+        UserAccount user1 = sampleUser(TENANT_ID, UUID.randomUUID(), "Alice");
+        UserAccount user2 = sampleUser(TENANT_ID, UUID.randomUUID(), "Bob");
+        when(userAccountRepository.findByIdTenantIdAndUserTypeNot(TENANT_ID, UserType.SYSTEM)).thenReturn(List.of(user1, user2));
+
+        ResponseEntity<UserListResponse> response = controller.listUsers(TENANT_ID, ScopeType.TENANT, null, null, authentication);
+
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().users()).hasSize(2);
+        assertThat(response.getBody().users().get(0).displayName()).isEqualTo("Alice");
+        assertThat(response.getBody().users().get(1).displayName()).isEqualTo("Bob");
+
+        verify(userAccountRepository).findByIdTenantIdAndUserTypeNot(TENANT_ID, UserType.SYSTEM);
+        verify(userAccountRepository, never()).findAll();
+    }
+
+    @Test
+    void userView_institutionScope_queriesByTenantAndInstitutionWithActiveStatusAndNeverCallsFindAll() {
+        PermissionEvaluatorService mockEvaluator = org.mockito.Mockito.mock(PermissionEvaluatorService.class);
+        UserViewController controller = new UserViewController(mockEvaluator, userAccountRepository);
+
+        TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Principal", false);
+        when(authentication.getPrincipal()).thenReturn(principal);
+
+        UserAccount user = sampleUser(TENANT_ID, UUID.randomUUID(), "College Faculty");
+        when(userAccountRepository.findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(user));
+
+        ResponseEntity<UserListResponse> response = controller.listUsers(TENANT_ID, ScopeType.INSTITUTION, INSTITUTION_ID, null, authentication);
+
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().users()).hasSize(1);
+        assertThat(response.getBody().users().get(0).displayName()).isEqualTo("College Faculty");
+
+        verify(userAccountRepository).findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE);
+        verify(userAccountRepository, never()).findAll();
+    }
+
+    @Test
+    void userView_institutionScope_emptyWhenNoActiveAssignmentsInInstitution() {
+        PermissionEvaluatorService mockEvaluator = org.mockito.Mockito.mock(PermissionEvaluatorService.class);
+        UserViewController controller = new UserViewController(mockEvaluator, userAccountRepository);
+
+        TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Principal", false);
+        when(authentication.getPrincipal()).thenReturn(principal);
+
+        when(userAccountRepository.findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of());
+
+        ResponseEntity<UserListResponse> response = controller.listUsers(TENANT_ID, ScopeType.INSTITUTION, INSTITUTION_ID, null, authentication);
+
+        assertThat(response.getBody()).isNotNull();
+        assertThat(response.getBody().users()).isEmpty();
+
+        verify(userAccountRepository).findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE);
+        verify(userAccountRepository, never()).findAll();
+    }
+
+    /** BC-9: the list carries each person's active roles, limited to the asked institution. */
+    @Test
+    void userView_listCarriesRoleNames() {
+        UserViewController controller = new UserViewController(org.mockito.Mockito.mock(PermissionEvaluatorService.class), userAccountRepository);
+        org.springframework.jdbc.core.JdbcTemplate jdbc = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        controller.setJdbcTemplate(jdbc);
+        UUID withRole = UUID.randomUUID(), without = UUID.randomUUID();
+        when(authentication.getPrincipal()).thenReturn(new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Admin", false));
+        when(userAccountRepository.findByTenantIdAndInstitutionIdAndAssignmentStatus(TENANT_ID, INSTITUTION_ID, AssignmentStatus.ACTIVE))
+                .thenReturn(List.of(UserAccount.builder().id(new UserAccountId(TENANT_ID, withRole)).userType(UserType.STAFF).build(),
+                        UserAccount.builder().id(new UserAccountId(TENANT_ID, without)).userType(UserType.STAFF).build()));
+        when(jdbc.queryForList(org.mockito.ArgumentMatchers.contains("rd.role_name"), org.mockito.ArgumentMatchers.eq(TENANT_ID),
+                org.mockito.ArgumentMatchers.eq(INSTITUTION_ID), org.mockito.ArgumentMatchers.eq(INSTITUTION_ID)))
+                .thenReturn(List.of(java.util.Map.of("user_account_id", withRole, "role_name", "Class Teacher")));
+
+        var users = controller.listUsers(TENANT_ID, ScopeType.INSTITUTION, INSTITUTION_ID, null, authentication).getBody().users();
+
+        assertThat(users.get(0).roleNames()).containsExactly("Class Teacher");
+        assertThat(users.get(1).roleNames()).isEmpty();
     }
 }

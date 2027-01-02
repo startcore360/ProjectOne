@@ -1,0 +1,70 @@
+/* The student look (user request 25 Dec 2026): a brighter accent on the shared dashboard, not a new design.
+   Tokens only, so light and dark both follow. Muted text on every soft tint is at least 4.5:1 in both themes. */
+.dash--student { --student-tint: var(--color-bg-brand-soft); }
+
+/* Figures: one soft tint per card. The tint is decoration and never says good or bad. */
+.dash--student .kpi-grid > :nth-child(4n + 2) { --student-tint: var(--color-bg-info-soft); }
+.dash--student .kpi-grid > :nth-child(4n + 3) { --student-tint: var(--color-bg-accent-soft); }
+.dash--student .kpi-grid > :nth-child(4n + 4) { --student-tint: var(--color-bg-rose-soft); }
+.dash--student .kpi-grid .kpi { border-color: transparent; background: var(--student-tint); }
+.dash--student .kpi-grid .kpi__icon,
+.dash--student .kpi-grid .kpi:hover .kpi__icon { border-color: transparent; border-radius: var(--radius-pill); background: var(--color-bg-surface); color: var(--color-text-brand); }
+.dash--student .kpi-grid progress.progress,
+.dash--student .kpi-grid progress.progress::-webkit-progress-bar { background: var(--color-bg-surface); }
+
+/* Rounded chips */
+.dash--student .student-chip,
+.dash--student .student-streak { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); padding: var(--space-1) var(--space-3); border-radius: var(--radius-pill); font-size: var(--fs-caption); font-weight: var(--fw-semibold); line-height: var(--lh-tight); white-space: nowrap; }
+.dash--student .student-chip { background: var(--color-bg-subtle); color: var(--color-text-muted); }
+.dash--student .student-streak { background: var(--color-action-accent); color: var(--color-text-on-accent); }
+
+/* Today's classes */
+.dash--student .student-timeline { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.dash--student .student-timeline__item { display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); }
+.dash--student .student-timeline__time { color: var(--color-text-muted); font-size: var(--fs-caption); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.dash--student .student-timeline__body { display: grid; gap: 2px; min-width: 0; }
+.dash--student .student-timeline__body strong { color: var(--color-text); font-size: var(--fs-body-sm); font-weight: var(--fw-semibold); overflow-wrap: anywhere; }
+.dash--student .student-timeline__body small { color: var(--color-text-muted); font-size: var(--fs-caption); overflow-wrap: anywhere; }
+.dash--student .student-timeline__item[data-state="now"] { background: var(--color-bg-brand-soft); }
+.dash--student .student-timeline__item[data-state="now"] .student-chip { background: var(--color-action-primary); color: var(--color-text-on-brand); }
+.dash--student .student-timeline__item[data-state="next"] { background: var(--color-bg-accent-soft); }
+.dash--student .student-timeline__item[data-state="next"] .student-chip { background: var(--color-action-accent); color: var(--color-text-on-accent); }
+
+.dash--student .dash-list__icon { border-radius: var(--radius-pill); }
+
+/* Streaks and badges, shown proudly */
+.dash--student .app-engagement__stat { border-color: transparent; border-radius: var(--radius-lg); background: var(--color-bg-accent-soft); }
+.dash--student .app-engagement__stat:nth-child(2) { background: var(--color-bg-brand-soft); }
+.dash--student .app-engagement__stat:nth-child(3) { background: var(--color-bg-info-soft); }
+.dash--student .app-engagement__stat > strong { font: var(--fw-bold) var(--fs-metric)/1.1 var(--font-display); }
+.dash--student .app-engagement__badge-mark { background: var(--color-action-accent); color: var(--color-text-on-accent); }
+
+/* Marks keep their honest words but are not painted red for a student. */
+.dash--student .app-results-feed .eds-badge--danger { border-color: var(--color-status-neutral-border); background: var(--color-status-neutral-bg); color: var(--color-status-neutral-fg); }
+
+.dash--student .app-action-tile { border-radius: var(--radius-lg); }
+
+/* A panel with no neighbour (feature off, or not allowed) uses the full width. */
+.dash--student .dash-columns:empty { display: none; }
+.dash--student .dash-columns > :only-child,
+.dash--student .dash-columns:has(> .app-dashboard__extension-slot:empty) > .app-panel { grid-column: 1 / -1; }
+.dash--student .app-dashboard__extension-slot > .app-panel { height: 100%; }
+
+@media (max-width: 480px) {
+  .dash--student .student-timeline__item { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-1) var(--space-2); }
+  .dash--student .student-timeline__time { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dash--student .kpi-grid > * { animation: student-rise var(--motion-slow) var(--ease-standard) backwards; }
+  .dash--student .kpi-grid > :nth-child(2) { animation-delay: 40ms; }
+  .dash--student .kpi-grid > :nth-child(3) { animation-delay: 80ms; }
+  .dash--student .kpi-grid > :nth-child(4) { animation-delay: 120ms; }
+  .dash--student .app-action-tile { transition: transform var(--motion-base) var(--ease-standard), border-color var(--motion-base), background-color var(--motion-base); }
+  .dash--student .app-action-tile:hover { transform: translateY(-2px); }
+}
+@keyframes student-rise { from { opacity: 0; transform: translateY(8px); } }
+
+/* Marks table fits its half-width panel, so the result column is never cut off. */
+.dash--student .app-results-feed table { width: 100%; min-width: 0; }
+.dash--student .app-results-feed :is(th, td) { padding-inline: var(--space-2); }

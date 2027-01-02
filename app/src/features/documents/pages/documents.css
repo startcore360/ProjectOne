@@ -1,0 +1,110 @@
+/* Layout for the ID card and certificate screens. Colours and spacing come from design-system tokens only. */
+.docs-span-all { grid-column: 1 / -1; }
+
+.docs-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.docs-toolbar__grow { flex: 1 1 18rem; min-width: 0; }
+
+.docs-form-actions { display: grid; gap: var(--space-2); justify-items: start; }
+.docs-form-actions__row { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+
+.docs-two-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.docs-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+
+.docs-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+
+.docs-item__main { flex: 1 1 16rem; min-width: 0; display: grid; gap: var(--space-1); }
+.docs-item__title { margin: 0; font-weight: var(--fw-semibold); color: var(--color-text); }
+.docs-item__meta { margin: 0; color: var(--color-text-muted); font-size: var(--fs-body-sm); }
+.docs-item__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-end; }
+.docs-item__problem { margin: 0; color: var(--color-status-danger-fg); font-size: var(--fs-body-sm); }
+
+.docs-blockers {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-5);
+  color: var(--color-status-warning-fg);
+  font-size: var(--fs-body-sm);
+}
+
+.docs-mono textarea { font-family: var(--font-mono, ui-monospace, monospace); }
+
+.docs-code {
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: var(--fs-body-sm);
+  overflow-wrap: anywhere;
+}
+
+/* Preview frames show a sample certificate; the paper inside is always white (print colour token). */
+.docs-frame {
+  width: 100%;
+  height: 26rem;
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  background: var(--color-print-paper);
+}
+
+.docs-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-3);
+  margin: var(--space-4) 0 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+}
+
+.docs-facts dt { color: var(--color-text-muted); font-size: var(--fs-body-sm); }
+.docs-facts dd { margin: 0; font-weight: var(--fw-semibold); color: var(--color-text); }
+
+/* Page opened by scanning an ID card: the answer first, readable at arm's length on a phone. */
+.card-check { display: grid; gap: var(--space-4); max-width: 30rem; margin: 0 auto; padding: var(--space-5) var(--space-4); }
+.card-check__brand { margin: 0; color: var(--color-text-muted); font-size: var(--fs-body-sm); text-align: center; }
+.card-check__answer { display: grid; justify-items: center; gap: var(--space-2); padding: var(--space-5) var(--space-4); border: 2px solid currentColor; border-radius: var(--radius-lg); text-align: center; }
+.card-check__answer--good { background: var(--color-status-success-bg); color: var(--color-status-success-fg); }
+.card-check__answer--bad { background: var(--color-status-danger-bg); color: var(--color-status-danger-text); }
+.card-check__answer svg { width: 3.5rem; height: 3.5rem; }
+.card-check__answer h1 { margin: 0; color: inherit; font-size: var(--fs-h2); }
+.card-check__answer p { margin: 0; }
+.card-check .docs-facts { margin: 0; }
+
+/* Who has no photo, before a batch of cards is made. */
+.missing-photos { display: grid; gap: var(--space-3); padding: var(--space-4); border-top: 1px solid var(--color-border-divider); }
+.missing-photos h3 { margin: 0; font-size: var(--fs-h4); }
+.missing-photos p, .missing-photos .eds-field__hint { margin: 0; }
+.missing-photos__many, .missing-photos__job, .missing-photos__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+.missing-photos__job progress { flex: 1 1 12rem; height: 0.5rem; accent-color: var(--color-action-primary); }
+.missing-photos__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 0 var(--space-5); max-height: 40vh; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.missing-photos__list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 2.75rem; border-bottom: 1px solid var(--color-border-divider); }
+.missing-photos__list small { display: block; color: var(--color-text-muted); }
+.missing-photos__failed { margin: 0; padding-left: var(--space-4); }
+
+/* Long names and numbers wrap instead of being cut off. */
+.docs-item__main,
+.docs-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

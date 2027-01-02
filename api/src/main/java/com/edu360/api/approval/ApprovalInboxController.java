@@ -41,6 +41,23 @@ public class ApprovalInboxController {
         return ResponseEntity.ok(response);
     }
 
+    @GetMapping({"/v1/tenants/{tenantId}/approvals/my-requests", "/api/tenants/{tenantId}/approvals/my-requests"})
+    @Operation(summary = "List the approval requests the caller raised")
+    public ResponseEntity<ApprovalInboxResponseDto> listMyRequests(
+            @PathVariable UUID tenantId,
+            Authentication authentication) {
+        return ResponseEntity.ok(approvalInboxService.listMyRequests(tenantId, extractPrincipal(authentication, tenantId)));
+    }
+
+    @PostMapping({"/v1/tenants/{tenantId}/approval-requests/{id}/cancellation", "/api/tenants/{tenantId}/approval-requests/{id}/cancellation"})
+    @Operation(summary = "Requester cancels their own request before any approver acts")
+    public ResponseEntity<ApprovalSummaryDto> cancelRequest(
+            @PathVariable UUID tenantId,
+            @PathVariable UUID id,
+            Authentication authentication) {
+        return ResponseEntity.ok(approvalInboxService.cancelRequest(tenantId, id, extractPrincipal(authentication, tenantId)));
+    }
+
     @GetMapping({"/v1/tenants/{tenantId}/approval-requests/{id}", "/api/tenants/{tenantId}/approval-requests/{id}"})
     @Operation(summary = "Get approval request with steps (requester sees own, approver sees in-scope)")
     public ResponseEntity<ApprovalSummaryDto> getApprovalRequest(

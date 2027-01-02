@@ -15,6 +15,7 @@ describe("authSlice", () => {
       user: null,
       isAuthenticated: false,
       loading: true,
+      bootError: false,
     });
   });
 

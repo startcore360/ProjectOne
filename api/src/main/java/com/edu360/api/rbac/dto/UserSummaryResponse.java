@@ -17,5 +17,12 @@ public record UserSummaryResponse(
         String displayName,
         String email,
         String mobile,
-        UserAccountStatus status) {
+        UserAccountStatus status,
+        /** Active role names, on the list only; null elsewhere. */
+        java.util.List<String> roleNames) {
+
+    public UserSummaryResponse(UUID userAccountId, UserType userType, String displayName, String email, String mobile,
+            UserAccountStatus status) {
+        this(userAccountId, userType, displayName, email, mobile, status, null);
+    }
 }

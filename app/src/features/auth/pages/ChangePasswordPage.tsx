@@ -1,10 +1,23 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
-import { Button, Kicker, LinkButton, PasswordField } from "../../../design-system/components";
+import { Form, Button, Kicker, LinkButton, PasswordField } from "../../../design-system/components";
+import Edu360Logo from "../../../assets/Edu360Logo";
 import { useAppSelector } from "../../../store/hooks";
 import { changePassword, idleLogout, logout } from "../../../services/authManager";
 import { startInactivityTracker } from "../../../services/inactivityTracker";
+// The server's rules (PasswordPolicyService.validate), listed so they can be met before saving. A tenant
+// policy can ask for more than 12 characters; the server's own message says so then.
+const PASSWORD_RULES: { label: string; met: (value: string) => boolean }[] = [
+  { label: "12 characters or more", met: (v) => v.length >= 12 },
+  { label: "A capital letter", met: (v) => /\p{Lu}/u.test(v) },
+  { label: "A small letter", met: (v) => /\p{Ll}/u.test(v) },
+  { label: "A number", met: (v) => /\p{Nd}/u.test(v) },
+  { label: "A symbol, such as ! or @", met: (v) => /[^\p{L}\p{Nd}]/u.test(v) },
+];
+
+type Field = "current" | "new" | "confirm";
+
 // Used both when a new account's admin-set password must be replaced before anything else is
 // usable (MustChangePasswordFilter enforces this server-side too, not just this redirect), and
 // later as an ordinary "change my password" screen - same form, same endpoint either way.
@@ -15,6 +28,7 @@ export default function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [busy, setBusy] = useState(false);
 
   useEffect(() => startInactivityTracker(() => { void idleLogout(); }), []);
@@ -22,18 +36,14 @@ export default function ChangePasswordPage() {
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
-    if (!currentPassword || !newPassword || !confirmPassword) {
-      setError("Fill in all three fields.");
-      return;
-    }
-    if (newPassword.length < 8) {
-      setError("New password must be at least 8 characters.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError("New password and confirmation don't match.");
-      return;
-    }
+    const problems: Partial<Record<Field, string>> = {};
+    if (!currentPassword) problems.current = "Enter your current password.";
+    if (!newPassword) problems.new = "Enter a new password.";
+    else if (!PASSWORD_RULES.every((rule) => rule.met(newPassword))) problems.new = "Your new password does not meet all the rules below.";
+    if (!confirmPassword) problems.confirm = "Type the new password again.";
+    else if (newPassword !== confirmPassword) problems.confirm = "This does not match the new password.";
+    setFieldErrors(problems);
+    if (Object.keys(problems).length > 0) return;
     setBusy(true);
     try {
       await changePassword(currentPassword, newPassword);
@@ -42,7 +52,8 @@ export default function ChangePasswordPage() {
       const backendMessage = axios.isAxiosError<{ error?: string }>(err)
         ? err.response?.data?.error
         : undefined;
-      setError(backendMessage ?? "Could not change your password. Please try again.");
+      // Server messages start with an internal rule number; the person does not need it.
+      setError(backendMessage?.replace(/^Rule [A-Z0-9-]+:\s*/, "") ?? "Could not change your password. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -51,10 +62,7 @@ export default function ChangePasswordPage() {
   return (
     <main className="auth-screen">
       <div className="auth-brand">
-        <span className="auth-brand__mark">e</span>
-        <span>
-          EDU <strong>360</strong>
-        </span>
+        <Edu360Logo className="auth-brand__logo" />
       </div>
       <section className="auth-card" aria-labelledby="change-password-title">
         <Kicker>{mustChangePassword ? "ACTION REQUIRED" : "ACCOUNT"}</Kicker>
@@ -71,13 +79,14 @@ export default function ChangePasswordPage() {
             {error}
           </div>
         )}
-        <form onSubmit={submit} noValidate>
+        <Form onSubmit={submit} noValidate>
           <PasswordField
             id="current-password"
             label="Current password"
             autoComplete="current-password"
             value={currentPassword}
             onChange={(e) => setCurrentPassword(e.target.value)}
+            error={fieldErrors.current}
             required
           />
           <PasswordField
@@ -86,25 +95,48 @@ export default function ChangePasswordPage() {
             autoComplete="new-password"
             value={newPassword}
             onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="At least 8 characters"
+            error={fieldErrors.new}
+            aria-describedby="new-password-rules"
             required
           />
+          <ul id="new-password-rules" className="auth-help-list" aria-label="Password rules">
+            {PASSWORD_RULES.map((rule) => {
+              const met = rule.met(newPassword);
+              return (
+                <li key={rule.label}>
+                  {rule.label}
+                  {newPassword && <strong>{met ? " - done" : " - still needed"}</strong>}
+                </li>
+              );
+            })}
+            <li>Not a common password</li>
+          </ul>
           <PasswordField
             id="confirm-password"
             label="Confirm new password"
             autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
+            error={fieldErrors.confirm}
             required
           />
           <Button type="submit" size="lg" block busy={busy} className="auth-submit">
             {busy ? "Saving…" : "Save new password"}
           </Button>
-        </form>
-        {!mustChangePassword && (
+        </Form>
+        {mustChangePassword ? (
           <LinkButton className="auth-cancel-link" onClick={() => void logout()}>
-            Cancel and sign out
+            Sign out
           </LinkButton>
+        ) : (
+          <>
+            <LinkButton className="auth-cancel-link" onClick={() => navigate("/profile")}>
+              Back to profile
+            </LinkButton>
+            <LinkButton className="auth-cancel-link" onClick={() => void logout()}>
+              Cancel and sign out
+            </LinkButton>
+          </>
         )}
       </section>
       <footer className="auth-footer">

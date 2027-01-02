@@ -3,6 +3,8 @@ package com.edu360.api.imports;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -16,8 +18,10 @@ import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Propagation;
 
 import com.edu360.api.audit.AuditEventType;
 import com.edu360.api.audit.AuditLogService;
@@ -26,10 +30,14 @@ import com.edu360.api.exception.ResourceNotFoundException;
 import com.edu360.api.files.FileObject;
 import com.edu360.api.files.FileObjectId;
 import com.edu360.api.files.FileObjectRepository;
+import com.edu360.api.files.FileScanner;
 import com.edu360.api.files.LocalFileStorage;
+import com.edu360.api.config.TenantPrincipal;
+import com.edu360.api.identity.StudentCreateRequest;
+import com.edu360.api.identity.StudentProfileResponse;
 import com.edu360.api.identity.UserAccountRepository;
-import com.edu360.api.identity.UserAccountService;
 import com.edu360.api.identity.UserType;
+import com.edu360.api.institution.InstitutionRepository;
 import com.edu360.api.imports.dto.ImportJobResponse;
 import com.edu360.api.imports.dto.ImportRowErrorResponse;
 import com.edu360.api.imports.dto.ImportTemplateResponse;
@@ -40,6 +48,7 @@ import com.edu360.api.rbac.RbacPrincipal;
 import com.edu360.api.rbac.RbacScope;
 import com.edu360.api.rbac.RbacTarget;
 import com.edu360.api.rbac.dto.CreateUserRequest;
+import com.edu360.api.rbac.dto.CreateUserResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -66,22 +75,49 @@ public class UserBulkUploadService {
     private final LocalFileStorage localFileStorage;
     private final PermissionEvaluatorService permissionEvaluatorService;
     private final UserAccountRepository userAccountRepository;
-    private final UserAccountService userAccountService;
+    private final UserBulkImportRowService rowService;
     private final AuditLogService auditLogService;
+    private final StudentImportResolver studentImportResolver;
+    private final com.edu360.api.identity.StudentProfileRepository studentProfileRepository;
+    private final com.edu360.api.institution.InstitutionIdFormatService idFormatService;
+    private final InstitutionRepository institutionRepository;
+    private final StudentCredentialHandoff studentCredentialHandoff;
+
+    @Autowired(required = false)
+    private SignInSheetService signInSheetService;
+
+    @Autowired(required = false)
+    private FileScanner fileScanner;
+
+    /** Import kind for the owner-friendly "students and their guardians" file (names, not ids). */
+    public static final String KIND_STUDENT_FAMILIES = "STUDENT_FAMILIES";
 
     /**
      * Downloads CSV template for user bulk uploads (Rule MD-26).
      */
     public ImportTemplateResponse getImportTemplate(String kind) {
         String effectiveKind = kind != null ? kind.toUpperCase() : "USERS";
-        List<String> headers = List.of("email", "fullName", "userType", "mobile", "nationalIdLast4", "roleCode", "institutionId");
-        List<List<String>> sampleRows = List.of(
-                List.of("john.doe@northbridge.edu.in", "John Doe", "STAFF", "+919876543210", "4821", "OFFICE_STAFF", ""),
-                List.of("priya.sharma@northbridge.edu.in", "Priya Sharma", "STAFF", "+919812345678", "9034", "TEACHER", "")
-        );
+        List<String> headers;
+        List<List<String>> sampleRows;
+        if (KIND_STUDENT_FAMILIES.equals(effectiveKind)
+                || "STUDENT_FAMILIES_SCHOOL".equals(effectiveKind)) {
+            return studentFamilyTemplate(effectiveKind, false, StudentImportTemplate.Example.GENERIC);
+        } else if ("STUDENT_FAMILIES_COLLEGE".equals(effectiveKind)) {
+            return studentFamilyTemplate(effectiveKind, true, StudentImportTemplate.Example.GENERIC);
+        } else if ("STUDENTS".equals(effectiveKind)) {
+            headers = List.of("fullName", "userType", "institutionId", "sectionId", "academicSessionId",
+                    "admissionDate", "dateOfBirth", "rollNumber", "createLogin");
+            sampleRows = List.of(List.of("Asha Rao", "STUDENT", "", "SECTION_UUID", "SESSION_UUID",
+                    "2026-06-01", "", "R-01", ""));
+        } else {
+            headers = List.of("email", "fullName", "userType", "mobile", "nationalIdLast4", "roleCode", "institutionId");
+            sampleRows = List.of(
+                    List.of("john.doe@northbridge.edu.in", "John Doe", "STAFF", "+919876543210", "4821", "OFFICE_STAFF", ""),
+                    List.of("priya.sharma@northbridge.edu.in", "Priya Sharma", "STAFF", "+919812345678", "9034", "TEACHER", "")
+            );
+        }
         String csvTemplate = String.join(",", headers) + "\n" +
-                String.join(",", sampleRows.get(0)) + "\n" +
-                String.join(",", sampleRows.get(1)) + "\n";
+                sampleRows.stream().map(row -> String.join(",", row)).collect(java.util.stream.Collectors.joining("\n")) + "\n";
 
         return new ImportTemplateResponse(
                 effectiveKind,
@@ -90,6 +126,62 @@ public class UserBulkUploadService {
                 sampleRows,
                 csvTemplate
         );
+    }
+
+    /** Selects the owner-friendly template from the institution's persisted type. */
+    public ImportTemplateResponse getStudentFamilyTemplate(UUID tenantId, UUID institutionId) {
+        boolean college = isCollege(tenantId, institutionId);
+        return getImportTemplate(college ? "STUDENT_FAMILIES_COLLEGE" : "STUDENT_FAMILIES_SCHOOL");
+    }
+
+    /**
+     * The template for this school, with its own year, dates and a real class and section in the notes and the
+     * example row. Reads the school's set-up, so the caller must be allowed to import into it.
+     */
+    public ImportTemplateResponse getStudentFamilyTemplate(RbacPrincipal principal, UUID tenantId, UUID institutionId) {
+        authorizeStudentImport(principal, tenantId, institutionId);
+        boolean college = isCollege(tenantId, institutionId);
+        return studentFamilyTemplate(college ? "STUDENT_FAMILIES_COLLEGE" : "STUDENT_FAMILIES_SCHOOL", college,
+                college ? StudentImportTemplate.Example.GENERIC : studentImportResolver.example(tenantId, institutionId));
+    }
+
+    /** The same template as an Excel file: every cell is Text, choice columns have dropdowns, and an Instructions sheet. */
+    public byte[] studentFamilyTemplateXlsx(RbacPrincipal principal, UUID tenantId, UUID institutionId) {
+        authorizeStudentImport(principal, tenantId, institutionId);
+        boolean college = isCollege(tenantId, institutionId);
+        StudentImportTemplate.Example example = college ? StudentImportTemplate.Example.GENERIC
+                : studentImportResolver.example(tenantId, institutionId);
+        return XlsxSheets.template("Students", StudentImportTemplate.instructions(example),
+                StudentImportTemplate.columns(college, example), List.of(StudentImportTemplate.sample(college, example)));
+    }
+
+    /** An uploaded .xlsx (or .csv) students file: turned into rows and checked exactly like pasted CSV text. */
+    @Transactional
+    public ImportJobResponse checkStudentFamilyFile(RbacPrincipal principal, UUID tenantId, UUID institutionId, byte[] bytes) {
+        if (bytes == null || bytes.length == 0) throw new BusinessRuleViolationException("EMPTY_IMPORT_FILE",
+                "Choose your students file before checking it. If you need one, download the template first.");
+        String csv = XlsxSheets.looksLikeXlsx(bytes) ? XlsxSheets.toCsv(XlsxSheets.read(bytes))
+                : new String(bytes, StandardCharsets.UTF_8);
+        return createUserImport(principal, tenantId, new UserImportRequest(csv, institutionId, KIND_STUDENT_FAMILIES));
+    }
+
+    private ImportTemplateResponse studentFamilyTemplate(String kind, boolean college, StudentImportTemplate.Example example) {
+        List<String> headers = StudentImportTemplate.headers(college);
+        List<List<String>> sampleRows = List.of(StudentImportTemplate.sample(college, example));
+        String csvTemplate = XlsxSheets.toCsv(java.util.stream.Stream.concat(java.util.stream.Stream.of(headers), sampleRows.stream()).toList());
+        return new ImportTemplateResponse(kind, "students_and_guardians_template.csv", headers, sampleRows, csvTemplate,
+                StudentImportTemplate.guide(college, example));
+    }
+
+    private boolean isCollege(UUID tenantId, UUID institutionId) {
+        var institution = institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .orElseThrow(() -> new ResourceNotFoundException("The selected institution could not be found. Check the institution and ask your Tenant Admin if it is missing."));
+        return "COLLEGE".equalsIgnoreCase(institution.getInstitutionType());
+    }
+
+    private void authorizeStudentImport(RbacPrincipal principal, UUID tenantId, UUID institutionId) {
+        verifyTenantAccess(principal, tenantId);
+        permissionEvaluatorService.authorize(principal, "USER_BULK_UPLOAD", RbacScope.institution(institutionId), RbacTarget.NONE);
     }
 
     /**
@@ -120,6 +212,16 @@ public class UserBulkUploadService {
         UUID fileId = UUID.randomUUID();
 
         byte[] csvBytes = request.csvContent().getBytes(StandardCharsets.UTF_8);
+        FileScanner.ScanResult scanResult = fileScanner == null
+                ? FileScanner.ScanResult.PENDING : fileScanner.scan(csvBytes);
+        if (scanResult == FileScanner.ScanResult.PENDING) {
+            throw new BusinessRuleViolationException("FILE_SCAN_PENDING",
+                    "Files are waiting for the virus check. The import has not started. Wait for the check and try again; contact your institution Admin if the message continues.");
+        }
+        if (scanResult == FileScanner.ScanResult.INFECTED) {
+            throw new BusinessRuleViolationException("FILE_INFECTED",
+                    "The file was blocked because the virus check found a threat. Do not upload it again; contact your institution Admin.");
+        }
         String storageKey = localFileStorage.store(tenantId, fileId, new ByteArrayInputStream(csvBytes));
 
         // Save file_object metadata
@@ -154,6 +256,9 @@ public class UserBulkUploadService {
 
         List<ImportRowError> errorList = new ArrayList<>();
         Set<String> seenEmailsInFile = new HashSet<>();
+        Set<String> seenAdmissionNumbers = new HashSet<>();
+        Map<String, Boolean> guardiansInFile = new HashMap<>(); // mobile -> a row of this file gives an email
+        FamilyFileState familyFile = new FamilyFileState(guardiansInFile);
         int validRows = 0;
 
         for (int lineIdx = 1; lineIdx < lines.length; lineIdx++) {
@@ -168,8 +273,11 @@ public class UserBulkUploadService {
             String email = getCell(cells, headerMap, "email");
             String fullName = getCell(cells, headerMap, "fullname");
             if (fullName == null) fullName = getCell(cells, headerMap, "name");
+            boolean familyImport = isStudentFamilyImport(request.importKind());
+            if (fullName == null && familyImport) fullName = getCell(cells, headerMap, "studentname");
             String userType = getCell(cells, headerMap, "usertype");
             if (userType == null) userType = getCell(cells, headerMap, "type");
+            if (userType == null && familyImport) userType = "STUDENT"; // every row of this file is a student
             String mobile = getCell(cells, headerMap, "mobile");
             if (mobile == null) mobile = getCell(cells, headerMap, "phone");
             String nationalIdLast4 = getCell(cells, headerMap, "nationalidlast4");
@@ -177,11 +285,14 @@ public class UserBulkUploadService {
             if (nationalIdLast4 == null) nationalIdLast4 = getCell(cells, headerMap, "aadhaar");
 
             List<RowValidationError> rowErrors = new ArrayList<>();
+            String normalizedType = userType == null ? "" : userType.trim().toUpperCase();
+            boolean studentRow = "STUDENT".equals(normalizedType);
+            boolean studentImport = familyImport || "STUDENTS".equalsIgnoreCase(request.importKind());
 
-            // 1. Email validation
-            if (email == null || email.isBlank()) {
+            // 1. Email validation (student accounts use the generated student code, not an email username).
+            if (!studentRow && (email == null || email.isBlank())) {
                 rowErrors.add(new RowValidationError("email", "REQUIRED_FIELD", "Email is required"));
-            } else {
+            } else if (!studentRow && email != null && !email.isBlank()) {
                 String normalizedEmail = email.toLowerCase().trim();
                 if (!EMAIL_PATTERN.matcher(normalizedEmail).matches()) {
                     rowErrors.add(new RowValidationError("email", "INVALID_EMAIL_FORMAT", "Invalid email address format"));
@@ -194,16 +305,18 @@ public class UserBulkUploadService {
 
             // 2. Full name validation
             if (fullName == null || fullName.isBlank()) {
-                rowErrors.add(new RowValidationError("fullName", "REQUIRED_FIELD", "Full name is required"));
+                rowErrors.add(new RowValidationError("fullName", "REQUIRED_FIELD", familyImport
+                        ? "The student's name is missing. Write the full name in the studentName column."
+                        : "The full name is missing. Write the person's full name."));
             } else if (fullName.trim().length() < 2 || fullName.trim().length() > 100) {
-                rowErrors.add(new RowValidationError("fullName", "INVALID_FIELD_LENGTH", "Full name must be between 2 and 100 characters"));
+                rowErrors.add(new RowValidationError("fullName", "INVALID_FIELD_LENGTH",
+                        "The name '" + fullName.trim() + "' must be between 2 and 100 characters. Write the full name as on official records."));
             }
 
             // 3. User type validation
             if (userType == null || userType.isBlank()) {
                 rowErrors.add(new RowValidationError("userType", "REQUIRED_FIELD", "User type is required"));
             } else {
-                String normalizedType = userType.trim().toUpperCase();
                 if ("FACULTY".equals(normalizedType) || "TEACHER".equals(normalizedType)) {
                     // Mapped to STAFF
                 } else {
@@ -212,6 +325,46 @@ public class UserBulkUploadService {
                     } catch (IllegalArgumentException ex) {
                         rowErrors.add(new RowValidationError("userType", "INVALID_USER_TYPE", "User type must be STAFF, FACULTY, STUDENT, or GUARDIAN"));
                     }
+                }
+            }
+
+            if (studentImport && !studentRow) {
+                rowErrors.add(new RowValidationError("userType", "INVALID_USER_TYPE",
+                        "The STUDENTS import template accepts STUDENT rows only."));
+            }
+            if (studentRow && familyImport) {
+                validateFamilyRow(tenantId, request.institutionId(), cells, headerMap,
+                        seenAdmissionNumbers, familyFile, rowNumber, rowErrors);
+            } else if (studentRow) {
+                String rowInstitution = getCell(cells, headerMap, "institutionid");
+                String sectionValue = getCell(cells, headerMap, "sectionid");
+                String sessionValue = getCell(cells, headerMap, "academicsessionid");
+                String admissionValue = getCell(cells, headerMap, "admissiondate");
+                String dobValue = getCell(cells, headerMap, "dateofbirth");
+                String rollValue = getCell(cells, headerMap, "rollnumber");
+                String loginValue = getCell(cells, headerMap, "createlogin");
+
+                if ((rowInstitution == null || rowInstitution.isBlank()) && request.institutionId() == null) {
+                    rowErrors.add(new RowValidationError("institutionId", "REQUIRED_FIELD",
+                            "Institution ID is required for student enrolment."));
+                } else if (rowInstitution != null && !rowInstitution.isBlank()) {
+                    try { UUID.fromString(rowInstitution.trim()); }
+                    catch (IllegalArgumentException ex) {
+                        rowErrors.add(new RowValidationError("institutionId", "INVALID_UUID", "Institution ID must be a UUID."));
+                    }
+                }
+                validateUuidCell(sectionValue, "sectionId", "Section ID", rowErrors);
+                validateUuidCell(sessionValue, "academicSessionId", "Academic session ID", rowErrors);
+                validateDateCell(admissionValue, "admissionDate", "Admission date", rowErrors);
+                validateDateCell(dobValue, "dateOfBirth", "Date of birth", rowErrors);
+                if (rollValue != null && rollValue.length() > 30) {
+                    rowErrors.add(new RowValidationError("rollNumber", "INVALID_FIELD_LENGTH",
+                            "Roll number must not exceed 30 characters. Shorten it and validate again; contact your Institution Admin if the correct limit is unclear."));
+                }
+                if (loginValue != null && !loginValue.isBlank()
+                        && !List.of("TRUE", "FALSE").contains(loginValue.trim().toUpperCase())) {
+                    rowErrors.add(new RowValidationError("createLogin", "INVALID_BOOLEAN",
+                            "createLogin must be true or false."));
                 }
             }
 
@@ -241,6 +394,17 @@ public class UserBulkUploadService {
             }
 
             if (!rowErrors.isEmpty()) {
+                // app.import_row_error is unique per (tenant, job, row): join several problems into one record.
+                // Every problem is kept in full in rowData; error_message (500 characters) holds a summary.
+                List<ImportRowError.Problem> problems = rowErrors.stream()
+                        .map(e -> new ImportRowError.Problem(e.fieldName(), e.errorMessage())).toList();
+                if (rowErrors.size() > 1) {
+                    String fields = String.join(", ", rowErrors.stream().map(RowValidationError::fieldName).distinct().toList());
+                    String joined = "This row has " + rowErrors.size() + " problems:\n" + String.join("\n",
+                            rowErrors.stream().map(e -> words(e.fieldName()) + ": " + e.errorMessage()).toList());
+                    rowErrors = new java.util.ArrayList<>(List.of(new RowValidationError(
+                            ImportRowError.clip(fields, 100), "MULTIPLE_PROBLEMS", joined)));
+                }
                 for (RowValidationError error : rowErrors) {
                     String maskedId = nationalIdLast4 != null && nationalIdLast4.length() > 4
                             ? "XXXX-XXXX-" + nationalIdLast4.substring(nationalIdLast4.length() - 4)
@@ -257,8 +421,8 @@ public class UserBulkUploadService {
                             .rowNumber(rowNumber)
                             .fieldName(error.fieldName())
                             .errorCode(error.errorCode())
-                            .errorMessage(error.errorMessage())
-                            .rowData(rowDataJson)
+                            .errorMessage(ImportRowError.clip(error.errorMessage(), ImportRowError.MAX_MESSAGE))
+                            .rowData(ImportRowError.withProblems(rowDataJson, problems))
                             .createdAt(Instant.now())
                             .createdBy(principal.userAccountId())
                             .updatedAt(Instant.now())
@@ -273,14 +437,10 @@ public class UserBulkUploadService {
             }
         }
 
-        if (!errorList.isEmpty()) {
-            importRowErrorRepository.saveAll(errorList);
-        }
-
         ImportJob job = ImportJob.builder()
                 .id(new ImportJobId(tenantId, importJobId))
                 .institutionId(request.institutionId())
-                .importKind(request.importKind() != null ? request.importKind() : "USERS")
+                .importKind(storedKind(request.importKind()))
                 .uploadedBy(principal.userAccountId())
                 .sourceFileId(fileId)
                 .status("VALIDATED")
@@ -294,7 +454,12 @@ public class UserBulkUploadService {
                 .rowVersion(1)
                 .build();
 
-        importJobRepository.save(job);
+        // The job must exist before the row errors that point at it: saving the errors first made the database
+        // reject them (foreign key), which showed as a vague "record could not be found" for any file with a problem row.
+        importJobRepository.saveAndFlush(job);
+        if (!errorList.isEmpty()) {
+            importRowErrorRepository.saveAll(errorList);
+        }
 
         log.info("Validated import job {} in tenant {}: total={}, valid={}, errors={}",
                 importJobId, tenantId, job.getTotalRows(), validRows, errorList.size());
@@ -310,7 +475,7 @@ public class UserBulkUploadService {
         verifyTenantAccess(principal, tenantId);
 
         ImportJob job = importJobRepository.findByIdTenantIdAndIdImportJobId(tenantId, importJobId)
-                .orElseThrow(() -> new ResourceNotFoundException("Import job not found: " + importJobId));
+                .orElseThrow(() -> new ResourceNotFoundException("This import could not be found in your tenant. It may have expired or you may not have access. Refresh the import list and retry, or contact your Institution Admin."));
 
         verifyJobAccess(principal, job);
 
@@ -325,7 +490,7 @@ public class UserBulkUploadService {
         verifyTenantAccess(principal, tenantId);
 
         ImportJob job = importJobRepository.findByIdTenantIdAndIdImportJobId(tenantId, importJobId)
-                .orElseThrow(() -> new ResourceNotFoundException("Import job not found: " + importJobId));
+                .orElseThrow(() -> new ResourceNotFoundException("This import could not be found in your tenant. It may have expired or you may not have access. Refresh the import list and retry, or contact your Institution Admin."));
 
         verifyJobAccess(principal, job);
 
@@ -348,12 +513,12 @@ public class UserBulkUploadService {
     /**
      * Starts execution of an import job under chosen mode (CLEAN_ONLY vs GOOD_ROWS_ONLY per Rule MD-27).
      */
-    @Transactional
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public ImportJobResponse startImport(RbacPrincipal principal, UUID tenantId, UUID importJobId, StartImportRequest request) {
         verifyTenantAccess(principal, tenantId);
 
         ImportJob job = importJobRepository.findByIdTenantIdAndIdImportJobId(tenantId, importJobId)
-                .orElseThrow(() -> new ResourceNotFoundException("Import job not found: " + importJobId));
+                .orElseThrow(() -> new ResourceNotFoundException("This import could not be found in your tenant. It may have expired or you may not have access. Refresh the import list and retry, or contact your Institution Admin."));
 
         RbacScope actingScope = job.getInstitutionId() != null
                 ? RbacScope.institution(job.getInstitutionId())
@@ -367,28 +532,29 @@ public class UserBulkUploadService {
         );
 
         if ("COMPLETED".equals(job.getStatus())) {
-            throw new BusinessRuleViolationException("IMPORT_ALREADY_COMPLETED", "This import job has already completed.");
+            throw new BusinessRuleViolationException("IMPORT_ALREADY_COMPLETED", "This import has already completed and cannot be started again. Create a new import if you need to repeat it, or contact your Institution Admin if the result is incorrect.");
         }
 
         if (!"VALIDATED".equals(job.getStatus())) {
-            throw new BusinessRuleViolationException("IMPORT_NOT_VALIDATED", "Import job must be in VALIDATED state before starting. Current: " + job.getStatus());
+            throw new BusinessRuleViolationException("IMPORT_NOT_VALIDATED", "This import has not completed validation. Validate the CSV again, correct any reported rows, then retry; contact your Institution Admin if it remains blocked.");
         }
 
         // Rule MD-27: CLEAN_ONLY mode must have zero errors
         if ("CLEAN_ONLY".equalsIgnoreCase(request.importMode()) && job.getErrorRows() != null && job.getErrorRows() > 0) {
             throw new BusinessRuleViolationException(
                     "IMPORT_HAS_ERRORS",
-                    "Cannot start import in CLEAN_ONLY mode when error rows exist [Rule MD-27]. Found " + job.getErrorRows() + " errors."
+                    "This import contains " + job.getErrorRows() + " invalid rows and CLEAN_ONLY mode does not allow errors. Correct the rows and validate again, or choose GOOD_ROWS_ONLY to import valid rows; contact your Institution Admin if it remains blocked."
             );
         }
 
         job.setImportMode(request.importMode().toUpperCase());
         job.setStatus("IMPORTING");
         job.setStartedAt(Instant.now());
+        importJobRepository.save(job);
 
         // Read stored CSV bytes
         FileObject fileObj = fileObjectRepository.findById(new FileObjectId(tenantId, job.getSourceFileId()))
-                .orElseThrow(() -> new ResourceNotFoundException("Source file not found for import job: " + job.getSourceFileId()));
+                .orElseThrow(() -> new ResourceNotFoundException("The CSV file for this import is no longer available. Upload the file again to create a new import, or contact EDU 360 support."));
 
         byte[] bytes = localFileStorage.read(fileObj.getStorageKey());
         String csvContent = new String(bytes, StandardCharsets.UTF_8);
@@ -407,6 +573,10 @@ public class UserBulkUploadService {
         }
 
         int importedCount = 0;
+        int runtimeErrorCount = 0;
+        int initialErrorCount = job.getErrorRows() == null ? 0 : job.getErrorRows();
+        List<SignInSheetEntry> signInSheetEntries = new ArrayList<>();
+        List<StudentCredentialHandoff.StudentCredential> studentCredentials = new ArrayList<>();
 
         for (int lineIdx = 1; lineIdx < lines.length; lineIdx++) {
             int rowNumber = lineIdx + 1;
@@ -425,6 +595,10 @@ public class UserBulkUploadService {
             if (fullName == null) fullName = getCell(cells, headerMap, "name");
             String userTypeStr = getCell(cells, headerMap, "usertype");
             if (userTypeStr == null) userTypeStr = getCell(cells, headerMap, "type");
+            boolean familyImport = isStudentFamilyImport(job.getImportKind())
+                    || ("STUDENTS".equals(job.getImportKind()) && headerMap.containsKey("studentname"));
+            if (userTypeStr == null && familyImport) userTypeStr = "STUDENT";
+            if (fullName == null && familyImport) fullName = getCell(cells, headerMap, "studentname");
             String mobile = getCell(cells, headerMap, "mobile");
             if (mobile == null) mobile = getCell(cells, headerMap, "phone");
             String nationalIdLast4 = getCell(cells, headerMap, "nationalidlast4");
@@ -441,35 +615,105 @@ public class UserBulkUploadService {
             }
 
             String normalizedUserType = userTypeStr.trim().toUpperCase();
-            UserType userType = ("FACULTY".equals(normalizedUserType) || "TEACHER".equals(normalizedUserType))
-                    ? UserType.STAFF
-                    : UserType.valueOf(normalizedUserType);
-
-            CreateUserRequest createReq = new CreateUserRequest(
-                    userType,
-                    fullName.trim(),
-                    email.trim(),
-                    mobile != null && !mobile.isBlank() ? mobile.trim() : null,
-                    nationalIdLast4 != null && !nationalIdLast4.isBlank() ? nationalIdLast4.trim() : null,
-                    roleCode != null && !roleCode.isBlank() ? roleCode.trim() : null,
-                    instId != null ? com.edu360.api.rbac.ScopeType.INSTITUTION : com.edu360.api.rbac.ScopeType.TENANT,
-                    instId,
-                    null
-            );
 
             try {
-                userAccountService.createUser(principal, createReq);
+                if ("STUDENT".equals(normalizedUserType) && familyImport) {
+                    StudentProfileResponse createdStudent = importFamilyRow(principal, tenantId, instId, fullName, cells, headerMap, signInSheetEntries);
+                    addStudentCredential(studentCredentials, createdStudent);
+                    if (createdStudent != null && createdStudent.temporaryPassword() != null && !createdStudent.temporaryPassword().isBlank()) {
+                        signInSheetEntries.add(new SignInSheetEntry(createdStudent.fullName(), "Student",
+                                createdStudent.studentCode(), createdStudent.temporaryPassword()));
+                    }
+                } else if ("STUDENT".equals(normalizedUserType)) {
+                    String sectionValue = getCell(cells, headerMap, "sectionid");
+                    String sessionValue = getCell(cells, headerMap, "academicsessionid");
+                    String admissionValue = getCell(cells, headerMap, "admissiondate");
+                    String dobValue = getCell(cells, headerMap, "dateofbirth");
+                    String rollValue = getCell(cells, headerMap, "rollnumber");
+                    String loginValue = getCell(cells, headerMap, "createlogin");
+                    Boolean createLogin = loginValue == null || loginValue.isBlank()
+                            ? null : Boolean.valueOf(loginValue.trim());
+                    StudentCreateRequest studentRequest = new StudentCreateRequest(
+                            instId,
+                            fullName.trim(),
+                            parseOptionalDate(dobValue),
+                            parseOptionalDate(admissionValue),
+                            UUID.fromString(sectionValue.trim()),
+                            UUID.fromString(sessionValue.trim()),
+                            createLogin,
+                            rollValue == null || rollValue.isBlank() ? null : rollValue.trim());
+                    TenantPrincipal importActor = new TenantPrincipal(principal.tenantId(),
+                            principal.userAccountId(), UserType.STAFF, "Bulk student import", false);
+                    StudentProfileResponse createdStudent = rowService.createStudent(importActor, studentRequest);
+                    addStudentCredential(studentCredentials, createdStudent);
+                } else {
+                    UserType userType = ("FACULTY".equals(normalizedUserType) || "TEACHER".equals(normalizedUserType))
+                            ? UserType.STAFF : UserType.valueOf(normalizedUserType);
+                    CreateUserRequest createReq = new CreateUserRequest(
+                            userType,
+                            fullName.trim(),
+                            email.trim(),
+                            mobile != null && !mobile.isBlank() ? mobile.trim() : null,
+                            nationalIdLast4 != null && !nationalIdLast4.isBlank() ? nationalIdLast4.trim() : null,
+                            roleCode != null && !roleCode.isBlank() ? roleCode.trim() : null,
+                            instId != null ? com.edu360.api.rbac.ScopeType.INSTITUTION : com.edu360.api.rbac.ScopeType.TENANT,
+                            instId,
+                            null
+                    );
+                    CreateUserResponse createdUser = rowService.createUserWithCredentials(principal, createReq);
+                    if (createdUser.temporaryPassword() != null && !createdUser.temporaryPassword().isBlank()) {
+                        signInSheetEntries.add(new SignInSheetEntry(createdUser.displayName(),
+                                roleCode == null || roleCode.isBlank() ? userType.name() : roleCode.trim(),
+                                createdUser.email(), createdUser.temporaryPassword()));
+                    }
+                }
                 importedCount++;
             } catch (Exception ex) {
-                log.warn("Failed to provision imported user row {}: {}", rowNumber, ex.getMessage());
+                runtimeErrorCount++;
+                String errorCode = ex instanceof com.edu360.api.exception.BusinessRuleViolationException rule
+                        ? rule.getErrorCode() : "IMPORT_ROW_FAILED";
+                ImportRowError runtimeError = ImportRowError.builder()
+                        .id(new ImportRowErrorId(tenantId, UUID.randomUUID()))
+                        .importJobId(importJobId)
+                        .rowNumber(rowNumber)
+                        .fieldName(ex instanceof BusinessRuleViolationException named && named.getFieldName() != null
+                                ? named.getFieldName() : "row")
+                        .errorCode(errorCode)
+                        .errorMessage(ImportRowError.clip(rowFailureMessage(ex), ImportRowError.MAX_MESSAGE))
+                        .rowData(ImportRowError.withProblems(ImportRowError.nameData(fullName),
+                                List.of(new ImportRowError.Problem(ex instanceof BusinessRuleViolationException rule && rule.getFieldName() != null
+                                        ? rule.getFieldName() : "row", rowFailureMessage(ex)))))
+                        .createdAt(Instant.now())
+                        .createdBy(principal.userAccountId())
+                        .updatedAt(Instant.now())
+                        .updatedBy(principal.userAccountId())
+                        .build();
+                importRowErrorRepository.save(runtimeError);
+                log.warn("Failed to provision imported user row {} ({})", rowNumber, errorCode);
             }
+            // While IMPORTING the database requires valid_rows + error_rows = total_rows
+            // (ck_import_job_r1), so rows not yet reached still count as valid. Saving only the rows
+            // done so far broke that rule on the first row and left the job stuck in IMPORTING.
+            job.setErrorRows(initialErrorCount + runtimeErrorCount);
+            job.setValidRows(job.getTotalRows() - job.getErrorRows());
+            job.setUpdatedAt(Instant.now());
+            job.setUpdatedBy(principal.userAccountId());
+            importJobRepository.save(job);
         }
 
+        // The loop already added this run's failures to error_rows; adding them again here counted
+        // them twice and broke ck_import_job_r1 on COMPLETED.
+        job.setErrorRows(initialErrorCount + runtimeErrorCount);
+        job.setValidRows(job.getTotalRows() - job.getErrorRows());
         job.setStatus("COMPLETED");
         job.setFinishedAt(Instant.now());
         job.setUpdatedAt(Instant.now());
         job.setUpdatedBy(principal.userAccountId());
         importJobRepository.save(job);
+        studentCredentialHandoff.publishCreatedStudentCredentials(importJobId, studentCredentials);
+        if (signInSheetService != null) {
+            signInSheetService.prepare(principal, tenantId, job, signInSheetEntries);
+        }
 
         // Audit log
         auditLogService.record(
@@ -483,13 +727,329 @@ public class UserBulkUploadService {
         log.info("Import job {} completed in tenant {}: imported {} users under mode {}",
                 importJobId, tenantId, importedCount, job.getImportMode());
 
-        return ImportJobResponse.from(job);
+        return ImportJobResponse.from(job, signInSheetService != null && !signInSheetEntries.isEmpty());
     }
 
     private void verifyTenantAccess(RbacPrincipal principal, UUID tenantId) {
         if (!principal.tenantId().equals(tenantId)) {
             throw new ResourceNotFoundException("Tenant not found or does not match authenticated context");
         }
+    }
+
+    /** Rule messages are written for people, so show them. Anything unexpected stays generic. */
+    private String rowFailureMessage(Exception ex) {
+        if (ex instanceof BusinessRuleViolationException
+                || ex instanceof com.edu360.api.exception.DuplicateResourceException
+                || ex instanceof StudentImportResolver.PlacementException) {
+            return ex.getMessage();
+        }
+        return "We could not add this row because of a problem on our side, not because of your data. Nothing was saved for this row. Try this row again in a few minutes. If it keeps failing, contact EDU 360 support from the Support page and tell them the row number and the time.";
+    }
+
+    /** "9876543210" becomes "+919876543210"; a full "+" number is kept. Returns null when it is not a phone number. */
+    static String normalizeMobile(String raw) {
+        return com.edu360.api.identity.PersonValues.mobile(raw);
+    }
+
+    /**
+     * Checks one row of the "students and guardians" file the way a registrar would: the class and
+     * section exist, the admission number is free (or can be generated), and a guardian can sign in.
+     */
+    private void validateFamilyRow(UUID tenantId, UUID institutionId, String[] cells, Map<String, Integer> headerMap,
+            Set<String> seenAdmissionNumbers, FamilyFileState file, int rowNumber, List<RowValidationError> errors) {
+        Map<String, Boolean> guardiansInFile = file.guardiansInFile();
+        if (institutionId == null) {
+            errors.add(new RowValidationError("institutionId", "REQUIRED_FIELD",
+                    "Choose the institution before importing students; the institution determines the School or College placement rules. If the institution is missing, contact your Tenant Admin."));
+            return;
+        }
+        boolean college = institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .map(i -> "COLLEGE".equalsIgnoreCase(i.getInstitutionType())).orElse(false);
+        StudentImportResolver.Placement placement = null;
+        try {
+            if (college) {
+                placement = studentImportResolver.resolveCollege(tenantId, institutionId,
+                        getCell(cells, headerMap, "programname"), getCell(cells, headerMap, "programyear"),
+                        getCell(cells, headerMap, "semester"), getCell(cells, headerMap, "sectionname"),
+                        getCell(cells, headerMap, "academicyear"));
+            } else {
+                placement = studentImportResolver.resolve(tenantId, institutionId, getCell(cells, headerMap, "classname"),
+                        getCell(cells, headerMap, "sectionname"), getCell(cells, headerMap, "academicyear"));
+            }
+        } catch (StudentImportResolver.PlacementException ex) {
+            errors.add(new RowValidationError(college ? "programName" : "sectionName", "SECTION_NOT_FOUND", ex.getMessage()));
+        }
+        if (placement != null) {
+            try {
+                studentImportResolver.checkAdmissionDate(tenantId, placement.academicSessionId(),
+                        getCell(cells, headerMap, "admissiondate"));
+            } catch (StudentImportResolver.PlacementException ex) {
+                errors.add(new RowValidationError("admissionDate", "ENROLLMENT_DATE_OUTSIDE_SESSION", ex.getMessage()));
+            }
+        }
+        String admissionText = getCell(cells, headerMap, "admissiondate");
+        String dobText = getCell(cells, headerMap, "dateofbirth");
+        validateDateCell(admissionText, "admissionDate", "Admission date", errors);
+        validateDateCell(dobText, "dateOfBirth", "Date of birth", errors);
+        LocalDate dob = quietDate(dobText);
+        if (dob != null) {
+            String dobProblem = com.edu360.api.identity.StudentCreationService.dateOfBirthProblem(dob, quietDate(admissionText));
+            if (dobProblem != null) errors.add(new RowValidationError("dateOfBirth", "INVALID_DATE_OF_BIRTH", dobProblem));
+        }
+        // The same student twice in one file (same name and date of birth) would be created twice.
+        String studentName = getCell(cells, headerMap, "studentname");
+        if (studentName != null && dob != null) {
+            Integer firstRow = file.students().putIfAbsent(studentName.trim().toLowerCase() + "|" + dob, rowNumber);
+            if (firstRow != null) errors.add(new RowValidationError("studentName", "DUPLICATE_IN_FILE",
+                    studentName.trim() + " (born " + dob + ") is already on row " + firstRow
+                    + " of this file. Remove one of the two rows so the student is not added twice."));
+        }
+        String roll = getCell(cells, headerMap, "rollnumber");
+        if (roll != null) {
+            if (roll.trim().length() > com.edu360.api.identity.StudentEnrollmentService.MAX_ROLL_NUMBER_LENGTH) {
+                errors.add(new RowValidationError("rollNumber", "INVALID_FIELD_LENGTH", "Roll number '" + roll.trim()
+                        + "' is too long. Use at most " + com.edu360.api.identity.StudentEnrollmentService.MAX_ROLL_NUMBER_LENGTH
+                        + " characters, or leave it empty and add it later."));
+            } else if (placement != null) {
+                Integer firstRow = file.rolls().putIfAbsent(placement.sectionId() + "|" + roll.trim(), rowNumber);
+                if (firstRow != null) {
+                    errors.add(new RowValidationError("rollNumber", "DUPLICATE_IN_FILE", "Roll number " + roll.trim()
+                            + " is also on row " + firstRow + " for the same class and section."
+                            + " Give each student in a section a different roll number, or leave it empty."));
+                } else {
+                    String rollProblem = studentImportResolver.rollNumberProblem(tenantId, placement.sectionId(), roll);
+                    if (rollProblem != null) errors.add(new RowValidationError("rollNumber", "ROLL_NUMBER_NOT_AVAILABLE", rollProblem));
+                }
+            }
+        }
+        String admissionNumber = getCell(cells, headerMap, "admissionnumber");
+        if (admissionNumber != null) {
+            if (admissionNumber.length() > 40) {
+                errors.add(new RowValidationError("admissionNumber", "INVALID_FIELD_LENGTH",
+                        "This admission number is too long (maximum 40 characters). Shorten it, or leave the cell empty and we will generate one; contact your Institution Admin if you need help."));
+            } else if (!seenAdmissionNumbers.add(admissionNumber.toLowerCase())) {
+                errors.add(new RowValidationError("admissionNumber", "DUPLICATE_RESOURCE",
+                        "Admission number is repeated in this file. Give each student a different number, or clear the cell to generate one; contact your Institution Admin if you need help."));
+            } else if (studentProfileRepository.existsByTenantIdAndStudentCode(tenantId, admissionNumber)) {
+                errors.add(new RowValidationError("admissionNumber", "DUPLICATE_RESOURCE",
+                        "This admission number already belongs to another student. Check it or clear the cell to generate a new one; contact your Institution Admin if you need help."));
+            }
+        } else if (!idFormatService.hasStudentFormat(tenantId, institutionId)) {
+            errors.add(new RowValidationError("admissionNumber", "STUDENT_ID_FORMAT_NOT_SET",
+                    "This row has no admission number and this institution has no admission number format. Enter the number or ask your Admin to set the Student ID format in Institution settings."));
+        }
+        String bloodGroup = getCell(cells, headerMap, "bloodgroup");
+        if (!com.edu360.api.identity.PersonValues.isBloodGroup(bloodGroup)) {
+            errors.add(new RowValidationError("bloodGroup", "INVALID_VALUE", "Blood group '" + bloodGroup.trim()
+                    + "' is not one we can save. " + com.edu360.api.identity.PersonValues.BLOOD_GROUP_HELP));
+        }
+        validateOptionalLength(cells, headerMap, "allergies", "allergies", 2000, errors);
+        validateOptionalLength(cells, headerMap, "medicalnote", "medicalNote", 4000, errors);
+        validateOptionalLength(cells, headerMap, "category", "category", 80, errors);
+        validateOptionalLength(cells, headerMap, "quota", "quota", 80, errors);
+        validateOptionalLength(cells, headerMap, "previousinstitution", "previousInstitution", 200, errors);
+        validateOptionalLength(cells, headerMap, "addressline1", "addressLine1", 250, errors);
+        validateOptionalLength(cells, headerMap, "addressline2", "addressLine2", 250, errors);
+        validateOptionalLength(cells, headerMap, "city", "city", 100, errors);
+        validateOptionalLength(cells, headerMap, "stateregion", "stateRegion", 100, errors);
+        validateOptionalLength(cells, headerMap, "postalcode", "postalCode", 20, errors);
+        validateOptionalLength(cells, headerMap, "emergencycontactname", "emergencyContactName", 150, errors);
+        validateOptionalLength(cells, headerMap, "emergencycontactrelationship", "emergencyContactRelationship", 60, errors);
+        String gender = getCell(cells, headerMap, "gender");
+        if (!com.edu360.api.identity.PersonValues.isGender(gender)) {
+            errors.add(new RowValidationError("gender", "INVALID_VALUE", "Gender '" + gender.trim()
+                    + "' is not one we can save. " + com.edu360.api.identity.PersonValues.GENDER_HELP));
+        }
+        String countryCode = getCell(cells, headerMap, "countrycode");
+        if (countryCode != null && !countryCode.matches("(?i)^[A-Z]{2}$")) {
+            errors.add(new RowValidationError("countryCode", "INVALID_VALUE", "Country code '" + countryCode.trim() + "' must be two letters, for example IN for India."));
+        }
+        String emergencyName = getCell(cells, headerMap, "emergencycontactname");
+        String emergencyMobile = getCell(cells, headerMap, "emergencycontactmobile");
+        if ((emergencyName == null) != (emergencyMobile == null)) {
+            errors.add(new RowValidationError("emergencyContactName", "EMERGENCY_CONTACT_INCOMPLETE",
+                    "Emergency contact name and mobile must be provided together. Complete both fields or leave both blank; contact your Institution Admin if you need help."));
+        }
+        if (emergencyMobile != null && normalizeMobile(emergencyMobile) == null) {
+            errors.add(new RowValidationError("emergencyContactMobile", "INVALID_PHONE_FORMAT", "Emergency contact mobile '" + emergencyMobile.trim() + "' is not a mobile number. " + com.edu360.api.identity.PersonValues.MOBILE_HELP));
+        }
+        validateGuardianSlot(tenantId, cells, headerMap, "guardian1", file, errors);
+        validateGuardianSlot(tenantId, cells, headerMap, "guardian2", file, errors);
+        String mobile1 = normalizeMobile(getCell(cells, headerMap, "guardian1mobile"));
+        if (mobile1 != null && mobile1.equals(normalizeMobile(getCell(cells, headerMap, "guardian2mobile")))) {
+            errors.add(new RowValidationError("guardian2Mobile", "DUPLICATE_IN_ROW",
+                    "Guardian 2 has the same mobile as Guardian 1. Each guardian needs their own mobile number;"
+                    + " if there is only one guardian, clear the Guardian 2 columns."));
+        }
+        // Legacy single-guardian files remain accepted during migration.
+        if (getCell(cells, headerMap, "guardian1mobile") == null
+                && getCell(cells, headerMap, "guardian2mobile") == null
+                && getCell(cells, headerMap, "guardianmobile") != null) {
+            validateGuardianSlot(tenantId, cells, headerMap, "guardian", file, errors);
+        }
+    }
+
+    private void validateOptionalLength(String[] cells, Map<String, Integer> headerMap,
+            String key, String field, int max, List<RowValidationError> errors) {
+        String value = getCell(cells, headerMap, key);
+        if (value != null && value.length() > max) {
+            errors.add(new RowValidationError(field, "INVALID_FIELD_LENGTH",
+                    words(field) + " is too long: use at most " + max + " characters (this one has " + value.length()
+                    + "). Shorten it or leave it empty."));
+        }
+    }
+
+    private void validateGuardianSlot(UUID tenantId, String[] cells, Map<String, Integer> headerMap,
+            String prefix, FamilyFileState file, List<RowValidationError> errors) {
+        Map<String, Boolean> guardiansInFile = file.guardiansInFile();
+        String name = getCell(cells, headerMap, prefix + "name");
+        String mobileRaw = getCell(cells, headerMap, prefix + "mobile");
+        String email = getCell(cells, headerMap, prefix + "email");
+        boolean any = name != null || mobileRaw != null || email != null;
+        if (!any) return;
+        String label = prefix.equals("guardian") ? "Guardian" : prefix.equals("guardian1") ? "Guardian 1" : "Guardian 2";
+        if (name == null) errors.add(new RowValidationError(prefix + "Name", "REQUIRED_FIELD",
+                label + " name is missing. Add the name or clear this guardian's other columns; contact your Institution Admin if you need help."));
+        else if (name.trim().length() > 150) errors.add(new RowValidationError(prefix + "Name", "INVALID_FIELD_LENGTH",
+                label + " name is too long: use at most 150 characters."));
+        String mobile = normalizeMobile(mobileRaw);
+        if (mobileRaw == null) {
+            errors.add(new RowValidationError(prefix + "Mobile", "REQUIRED_FIELD",
+                    label + " mobile is required. Add a mobile number or clear this guardian's columns; contact your Institution Admin if you need help."));
+            return;
+        }
+        if (mobile == null) {
+            errors.add(new RowValidationError(prefix + "Mobile", "INVALID_PHONE_FORMAT",
+                    label + " mobile '" + mobileRaw.trim() + "' is not a mobile number. " + com.edu360.api.identity.PersonValues.MOBILE_HELP));
+            return;
+        }
+        if (email != null && (email.length() > 254 || !EMAIL_PATTERN.matcher(email.toLowerCase()).matches())) {
+            errors.add(new RowValidationError(prefix + "Email", "INVALID_EMAIL_FORMAT",
+                    label + " email '" + email.trim() + "' is not a valid email address. Write it like name@example.com, or leave it empty if this guardian already exists."));
+            return;
+        }
+        // One email belongs to one guardian: the same email with two different mobiles would make two accounts
+        // with one email, which sign-in refuses.
+        if (email != null) {
+            String otherMobile = file.guardianEmails().putIfAbsent(email.toLowerCase(), mobile);
+            if (otherMobile != null && !otherMobile.equals(mobile)) {
+                errors.add(new RowValidationError(prefix + "Email", "DUPLICATE_IN_FILE", label + " email " + email.trim()
+                        + " is used in this file with another mobile (" + otherMobile + "). One email can belong to only one guardian."
+                        + " If it is the same person, use the same mobile on both rows; if not, give each guardian their own email."));
+                return;
+            }
+        }
+        boolean accountExists = userAccountRepository
+                .findByIdTenantIdAndMobileAndUserType(tenantId, mobile, UserType.GUARDIAN)
+                .filter(a -> a.getStatus() != com.edu360.api.identity.UserAccountStatus.DEACTIVATED).isPresent();
+        boolean createdEarlier = Boolean.TRUE.equals(guardiansInFile.get(mobile));
+        if (!accountExists && !createdEarlier) {
+            if (email == null) {
+                errors.add(new RowValidationError(prefix + "Email", "GUARDIAN_EMAIL_REQUIRED",
+                        label + " is new and needs an email address. Add it here or on an earlier row with the same mobile; contact your Institution Admin if you need help."));
+            } else if (userAccountRepository.existsByIdTenantIdAndEmail(tenantId, email.toLowerCase())) {
+                errors.add(new RowValidationError(prefix + "Email", "DUPLICATE_RESOURCE",
+                        label + " email already belongs to another user. Check the address or ask your Institution Admin to review the account."));
+            } else {
+                guardiansInFile.put(mobile, Boolean.TRUE);
+            }
+        }
+    }
+
+    private static boolean isStudentFamilyImport(String kind) {
+        return kind != null && kind.toUpperCase().startsWith("STUDENT_FAMILIES");
+    }
+
+    /**
+     * The kind saved on app.import_job. Its check constraint (D4) allows only the spec's kinds, so a
+     * student-and-family file is saved as STUDENTS. The confirm step still knows it is the family
+     * format: that file, and only that file, has a "studentName" column.
+     */
+    static String storedKind(String requestedKind) {
+        if (requestedKind == null || requestedKind.isBlank()) return "USERS";
+        return isStudentFamilyImport(requestedKind) ? "STUDENTS" : requestedKind;
+    }
+
+    private void addStudentCredential(List<StudentCredentialHandoff.StudentCredential> credentials,
+            StudentProfileResponse student) {
+        if (student != null && student.temporaryPassword() != null && !student.temporaryPassword().isBlank()) {
+            credentials.add(new StudentCredentialHandoff.StudentCredential(
+                    student.fullName(), student.studentCode(), student.temporaryPassword()));
+        }
+    }
+
+    /** Creates one student, enrols them, and links the guardian, all in one transaction. */
+    private StudentProfileResponse importFamilyRow(RbacPrincipal principal, UUID tenantId, UUID institutionId,
+            String fullName, String[] cells, Map<String, Integer> headerMap, List<SignInSheetEntry> signInSheet) {
+        boolean college = institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, institutionId)
+                .map(i -> "COLLEGE".equalsIgnoreCase(i.getInstitutionType())).orElse(false);
+        StudentImportResolver.Placement placement = college
+                ? studentImportResolver.resolveCollege(tenantId, institutionId,
+                        getCell(cells, headerMap, "programname"), getCell(cells, headerMap, "programyear"),
+                        getCell(cells, headerMap, "semester"), getCell(cells, headerMap, "sectionname"),
+                        getCell(cells, headerMap, "academicyear"))
+                : studentImportResolver.resolve(tenantId, institutionId,
+                        getCell(cells, headerMap, "classname"), getCell(cells, headerMap, "sectionname"),
+                        getCell(cells, headerMap, "academicyear"));
+        StudentCreateRequest studentRequest = new StudentCreateRequest(
+                institutionId, fullName.trim(),
+                parseOptionalDate(getCell(cells, headerMap, "dateofbirth")),
+                parseOptionalDate(getCell(cells, headerMap, "admissiondate")),
+                placement.sectionId(), placement.academicSessionId(), null,
+                getCell(cells, headerMap, "rollnumber"), getCell(cells, headerMap, "admissionnumber"),
+                getCell(cells, headerMap, "gender"), getCell(cells, headerMap, "bloodgroup"),
+                getCell(cells, headerMap, "allergies"), getCell(cells, headerMap, "medicalnote"),
+                getCell(cells, headerMap, "category"), getCell(cells, headerMap, "quota"),
+                getCell(cells, headerMap, "previousinstitution"), getCell(cells, headerMap, "addressline1"),
+                getCell(cells, headerMap, "addressline2"), getCell(cells, headerMap, "city"),
+                getCell(cells, headerMap, "stateregion"), getCell(cells, headerMap, "postalcode"),
+                getCell(cells, headerMap, "countrycode"), getCell(cells, headerMap, "emergencycontactname"),
+                normalizeMobile(getCell(cells, headerMap, "emergencycontactmobile")),
+                getCell(cells, headerMap, "emergencycontactrelationship"));
+        List<UserBulkImportRowService.GuardianRow> guardians = new ArrayList<>();
+        addGuardianRow(guardians, cells, headerMap, "guardian1");
+        addGuardianRow(guardians, cells, headerMap, "guardian2");
+        if (guardians.isEmpty()) addGuardianRow(guardians, cells, headerMap, "guardian");
+        TenantPrincipal importActor = new TenantPrincipal(principal.tenantId(),
+                principal.userAccountId(), UserType.STAFF, "Bulk student import", false);
+        return rowService.createStudentWithGuardians(importActor, studentRequest, guardians, signInSheet);
+    }
+
+    private void addGuardianRow(List<UserBulkImportRowService.GuardianRow> guardians, String[] cells,
+            Map<String, Integer> headerMap, String prefix) {
+        String mobile = normalizeMobile(getCell(cells, headerMap, prefix + "mobile"));
+        if (mobile == null) return;
+        String email = getCell(cells, headerMap, prefix + "email");
+        guardians.add(new UserBulkImportRowService.GuardianRow(
+                getCell(cells, headerMap, prefix + "name"), getCell(cells, headerMap, prefix + "relation"),
+                mobile, email == null ? null : email.toLowerCase()));
+    }
+
+    private void validateUuidCell(String value, String field, String label, List<RowValidationError> errors) {
+        if (value == null || value.isBlank()) {
+            errors.add(new RowValidationError(field, "REQUIRED_FIELD", label + " is required for student enrolment."));
+            return;
+        }
+        try {
+            UUID.fromString(value.trim());
+        } catch (IllegalArgumentException ex) {
+            errors.add(new RowValidationError(field, "INVALID_UUID", label + " must be a UUID."));
+        }
+    }
+
+    private void validateDateCell(String value, String field, String label, List<RowValidationError> errors) {
+        if (value == null || value.isBlank()) return;
+        try {
+            LocalDate.parse(value.trim());
+        } catch (DateTimeParseException ex) {
+            errors.add(new RowValidationError(field, "INVALID_DATE", label + " '" + value.trim()
+                    + "' is not in the right format. Write it as year-month-day, for example 2014-05-12."
+                    + " Excel often changes dates when you save: set the column to Text before typing the dates."));
+        }
+    }
+
+    private LocalDate parseOptionalDate(String value) {
+        return value == null || value.isBlank() ? null : LocalDate.parse(value.trim());
     }
 
     private String[] parseCsvLine(String line) {
@@ -527,4 +1087,27 @@ public class UserBulkUploadService {
     }
 
     private record RowValidationError(String fieldName, String errorCode, String errorMessage) {}
+
+    /** What one "students and guardians" file has used so far, so a repeat on a later row is caught in the check. */
+    record FamilyFileState(Map<String, Boolean> guardiansInFile, Map<String, Integer> rolls,
+            Map<String, Integer> students, Map<String, String> guardianEmails) {
+        FamilyFileState(Map<String, Boolean> guardiansInFile) {
+            this(guardiansInFile, new HashMap<>(), new HashMap<>(), new HashMap<>());
+        }
+    }
+
+    private static LocalDate quietDate(String value) {
+        if (value == null || value.isBlank()) return null;
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException ex) {
+            return null;
+        }
+    }
+
+    /** "emergencyContactName" becomes "Emergency contact name". */
+    private static String words(String field) {
+        String spaced = field.replaceAll("([a-z])([A-Z0-9])", "$1 $2").toLowerCase();
+        return Character.toUpperCase(spaced.charAt(0)) + spaced.substring(1);
+    }
 }

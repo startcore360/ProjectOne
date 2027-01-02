@@ -1,0 +1,38 @@
+/* Tenant register: row menu and filter bar. Tokens only. */
+.tenant-row-menu__dropdown {
+  background: var(--color-bg-surface);
+  border: 1px solid var(--color-border-divider);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-2);
+  min-width: 9rem;
+  max-width: calc(100vw - var(--space-8, 2rem));
+  padding: var(--space-1) 0;
+}
+.tenant-menu-action {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  font-size: var(--fs-body);
+  color: var(--color-text);
+}
+.tenant-menu-action:hover,
+.tenant-menu-action:focus-visible { background: var(--color-bg-subtle); }
+.tenant-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+.tenant-row-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: max-content;
+}
+.tenant-plan-fields { display: grid; gap: var(--space-3); }

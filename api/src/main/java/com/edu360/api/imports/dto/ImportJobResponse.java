@@ -16,9 +16,14 @@ public record ImportJobResponse(
         String importMode,
         Instant startedAt,
         Instant finishedAt,
-        Instant createdAt
+        Instant createdAt,
+        boolean signInSheetAvailable
 ) {
     public static ImportJobResponse from(ImportJob job) {
+        return from(job, false);
+    }
+
+    public static ImportJobResponse from(ImportJob job, boolean signInSheetAvailable) {
         return new ImportJobResponse(
                 job.getId().getImportJobId(),
                 job.getStatus(),
@@ -30,7 +35,8 @@ public record ImportJobResponse(
                 job.getImportMode(),
                 job.getStartedAt(),
                 job.getFinishedAt(),
-                job.getCreatedAt()
+                job.getCreatedAt(),
+                signInSheetAvailable
         );
     }
 }

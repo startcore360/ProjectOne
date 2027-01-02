@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
-import {
+﻿import { useCallback, useEffect, useMemo, useState } from "react";
+import { PageHeader,
   Button,
   ConfirmDialog,
   DataTable,
@@ -7,11 +7,11 @@ import {
   Modal,
   Notice,
   Panel,
+  SkeletonPage,
+  SearchBox,
   StatusBadge,
   TextField,
 } from "../../../../design-system/components";
-import { Spinner } from "../../../../components/ui";
-import { PageHeader } from "../../../../components/layout/PageHeader";
 import { PLATFORM_ROLE_LABELS, readErrorMessage } from "../common/types";
 import type { PlatformRole } from "../../api/platformUserService";
 import {
@@ -102,7 +102,7 @@ function TemplateEditorModal({
       {!readOnly && (
         <>
           <TextField
-            id="platform-template-name"
+            id="app-template-name"
             label="Template name"
             required
             maxLength={100}
@@ -110,13 +110,13 @@ function TemplateEditorModal({
             onChange={(e) => setName(e.target.value)}
           />
           <TextField
-            id="platform-template-description"
+            id="app-template-description"
             label="Description"
             maxLength={500}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
           />
-          <label className="platform-form-field">
+          <label className="app-form-field">
             Based on
             <select value={base} onChange={(e) => chooseBase(e.target.value as PlatformRole)}>
               {CUSTOMISABLE_ROLES.map((value) => (
@@ -141,6 +141,7 @@ function TemplateEditorModal({
 
 export function TemplatesView() {
   const [templates, setTemplates] = useState<RoleTemplateItem[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
   const [catalog, setCatalog] = useState<ActionCatalogItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -168,6 +169,16 @@ export function TemplatesView() {
     void load();
   }, [load]);
 
+  const filteredTemplates = useMemo(() => {
+    const query = searchQuery.trim().toLocaleLowerCase();
+    if (!query) return templates;
+    return templates.filter((template) => [
+      template.templateName,
+      template.description ?? "",
+      PLATFORM_ROLE_LABELS[template.basePlatformRole] ?? template.basePlatformRole,
+    ].some((value) => value.toLocaleLowerCase().includes(query)));
+  }, [templates, searchQuery]);
+
   const runConfirm = async () => {
     if (!confirm) return;
     setBusy(true);
@@ -186,10 +197,10 @@ export function TemplatesView() {
   };
 
   return (
-    <div className="platform-page">
+    <div className="app-page">
       <PageHeader
         title="Role templates"
-        description="Starting suggestions for new roles. Change them freely: existing roles never change."
+        description="Templates are ready-made starting points for new roles. You can change them freely. Roles that already exist are never affected."
         actions={
           <Button onClick={() => { setNotice(""); setEditing("new"); }} disabled={loading || !!loadError}>
             Create template
@@ -200,9 +211,7 @@ export function TemplatesView() {
       {actionError && <Notice tone="danger">{actionError}</Notice>}
 
       {loading ? (
-        <div className="platform-empty-inline">
-          <Spinner label="Loading role templates" />
-        </div>
+        <SkeletonPage title="Loading role templates" showTable tableRows={5} tableColumns={6} />
       ) : loadError ? (
         <ErrorState
           title="Role templates didn't load"
@@ -211,16 +220,19 @@ export function TemplatesView() {
         />
       ) : (
         <Panel title="Templates">
+          <div style={{ marginBottom: "var(--space-3)", maxWidth: "min(100%, 420px)" }}>
+            <SearchBox value={searchQuery} onChange={setSearchQuery} placeholder="Search templates by name, description or role" />
+          </div>
           <DataTable
             headers={["Template", "Based on", "Type", "Status", "Permissions", "Actions"]}
-            empty={templates.length === 0}
-            emptyMessage="No templates yet."
+            empty={filteredTemplates.length === 0}
+            emptyMessage={templates.length === 0 ? "No templates yet." : "No templates match your search."}
           >
-            {templates.map((t) => (
+            {filteredTemplates.map((t) => (
               <tr key={t.platformRoleTemplateId}>
                 <td>
                   <strong>{t.templateName}</strong>
-                  {t.description && <small className="platform-cell-sub">{t.description}</small>}
+                  {t.description && <small className="app-cell-sub">{t.description}</small>}
                 </td>
                 <td>{PLATFORM_ROLE_LABELS[t.basePlatformRole]}</td>
                 <td>{t.locked ? "Locked" : t.standard ? "Standard" : "Custom"}</td>

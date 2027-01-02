@@ -95,6 +95,15 @@ class PlatformRoleTemplateServiceTest {
     }
 
     @Test
+    void templateCanIncludeTenantDeletionRequestWhenGrantedByProductOwner() {
+        PlatformRoleTemplateResponse response = service.createTemplate(request("TENANT_DELETION_REQUEST"), OWNER);
+
+        assertThat(response.actionCodes()).containsExactly("TENANT_DELETION_REQUEST");
+        verify(templateRepository).save(any());
+        verify(actionRepository).saveAll(any());
+    }
+
+    @Test
     void duplicateTemplateNameIsRefused() {
         when(templateRepository.existsByTemplateNameIgnoreCase("Billing Manager")).thenReturn(true);
 

@@ -42,6 +42,12 @@ public class WeeklyOffRule {
     @Column(name = "occurrence", nullable = false)
     private String occurrence;
 
+    /** OFF (the day is not worked) or HALF_DAY (worked, with a shorter schedule). */
+    @Column(name = "day_type", nullable = false)
+    private String dayType = "OFF";
+    /** For HALF_DAY: how many periods run that day. Empty = not said. */
+    @Column(name = "half_day_periods")
+    private Short halfDayPeriods;
     @Column(name = "effective_from", nullable = false)
     private LocalDate effectiveFrom;
 

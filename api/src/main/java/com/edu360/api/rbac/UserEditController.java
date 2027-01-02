@@ -45,7 +45,7 @@ import jakarta.validation.Valid;
  * "deny", but authorization is evaluated before any business rule about the resource's state).
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}/users")
+@RequestMapping({"/v1/tenants/{tenantId}/users", "/api/tenants/{tenantId}/users"})
 @Tag(name = "Users", description = "USER_EDIT - edit a user account")
 public class UserEditController {
 
@@ -91,6 +91,8 @@ public class UserEditController {
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        // Reserved SYSTEM job actor: never renamed or edited by a tenant admin (403).
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         if (account.getStatus() == UserAccountStatus.DEACTIVATED) {
             throw new UnauthorizedException(

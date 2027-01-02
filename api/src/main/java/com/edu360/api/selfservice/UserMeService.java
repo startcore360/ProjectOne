@@ -211,6 +211,12 @@ public class UserMeService {
             }
         }
 
+        List<String> timeoutRoleCodes = currentRoleCode != null
+                ? List.of(currentRoleCode)
+                : roleOptions.stream().map(UserRoleOption::roleCode).toList();
+        int idleTimeoutMinutes =
+                com.edu360.api.platformops.security.SecurityPolicyService.idleTimeoutMinutesForRoleCodes(timeoutRoleCodes);
+
         return new UserMeResponse(
                 userId,
                 tenantId,
@@ -220,7 +226,8 @@ public class UserMeService {
                 currentRoleCode,
                 currentRoleName,
                 activeAssignmentId,
-                roleOptions
+                roleOptions,
+                idleTimeoutMinutes
         );
     }
 
@@ -370,6 +377,14 @@ public class UserMeService {
                     .collect(Collectors.toSet());
         }
 
+        // EX-28: an assigned class teacher may review their own section's marks without the CLASS_TEACHER role. The
+        // menu must therefore show Approvals to them. This only opens the page: ApprovalInboxService still decides
+        // which requests they see and may act on.
+        if (roleActive && jdbc != null && !actions.contains("MARKS_REVIEW_CLASS_TEACHER") && isClassTeacher(tenantId, userId)) {
+            actions = new java.util.HashSet<>(actions);
+            actions.add("MARKS_REVIEW_CLASS_TEACHER");
+        }
+
         return new UserPermissionsResponse(
                 tenantId,
                 userId,
@@ -380,6 +395,22 @@ public class UserMeService {
                 assignment.getDepartmentId(),
                 actions
         );
+    }
+
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    @Autowired(required = false)
+    public void setJdbc(org.springframework.jdbc.core.JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    private boolean isClassTeacher(UUID tenantId, UUID userId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (
+                  SELECT 1 FROM app.class_teacher_assignment cta
+                    JOIN app.staff_assignment sa ON sa.tenant_id=cta.tenant_id AND sa.staff_assignment_id=cta.staff_assignment_id
+                     AND sa.status='ACTIVE'
+                    JOIN app.staff_profile sp ON sp.tenant_id=sa.tenant_id AND sp.staff_profile_id=sa.staff_profile_id
+                   WHERE cta.tenant_id=? AND cta.effective_to IS NULL AND sp.user_account_id=?)
+                """, Boolean.class, tenantId, userId));
     }
 
     /**

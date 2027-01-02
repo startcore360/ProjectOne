@@ -1,4 +1,4 @@
-import { Button } from "../../../design-system/components";
+import { Badge, Button } from "../../../design-system/components";
 import { Icon } from "../../../components/ui/Icon";
 import type { SessionResponse } from "../api/sessionsService";
 import { activityStatus, deviceTitle } from "./deviceLabels";
@@ -42,10 +42,7 @@ export function SessionDeviceCard({ session, busy, now, onSignOut, formatInstant
           <h3 id={titleId} className="session-device__title">{title}</h3>
           <span className="session-device__kind">{deviceKind(session)}</span>
         </div>
-        <span className={`session-status session-status--${status.kind}`}>
-          <span className="session-status__dot" aria-hidden="true" />
-          {status.label}
-        </span>
+        <Badge tone={status.kind === "live" ? "success" : "neutral"}>{status.label}</Badge>
       </div>
 
       <dl className="session-device__meta">

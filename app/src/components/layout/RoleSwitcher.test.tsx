@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer, { setUser } from "../../store/slices/authSlice";
 import { meService, type UserRoleOption } from "../../features/profile/api/meService";
+import { toastRegistry } from "../../design-system/components/toastRegistry";
 import { RoleSwitcher } from "./RoleSwitcher";
 
 vi.mock("../../features/profile/api/meService", () => ({
@@ -87,6 +88,7 @@ describe("RoleSwitcher component (Story #6: ROLE_SWITCH)", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Professor")).toBeInTheDocument();
+      expect(screen.getByText("Northbridge College of Science")).toBeInTheDocument();
     });
   });
 
@@ -121,7 +123,7 @@ describe("RoleSwitcher component (Story #6: ROLE_SWITCH)", () => {
     // Start on some other page, to prove a successful switch always lands on the dashboard.
     render(
       <Provider store={store}>
-        <MemoryRouter initialEntries={["/university/setup/term-lock"]}>
+        <MemoryRouter initialEntries={["/admin/setup/term-lock"]}>
           <RoleSwitcher />
           <Routes>
             <Route path="/dashboard" element={<p>Dashboard page</p>} />
@@ -138,6 +140,8 @@ describe("RoleSwitcher component (Story #6: ROLE_SWITCH)", () => {
 
     const select = screen.getByLabelText("Switch active role") as HTMLSelectElement;
     expect(select.options.length).toBe(2);
+    expect(select.options[0].textContent).toContain("Northbridge College of Science");
+    expect(select.options[1].textContent).toContain("Physics");
 
     // Switch to Head of Department
     fireEvent.change(select, { target: { value: "as-2" } });
@@ -179,5 +183,8 @@ describe("RoleSwitcher component (Story #6: ROLE_SWITCH)", () => {
     });
     expect(screen.getByText("Some other page")).toBeInTheDocument();
     expect(store.getState().auth.user?.roleCode).toBe("PROFESSOR");
+    await waitFor(() => {
+      expect(toastRegistry.get().some((item) => item.variant === "error")).toBe(true);
+    });
   });
 });

@@ -66,7 +66,8 @@ class SelfServiceScopeA08Test {
     void setUp() {
         world = new RbacTestWorld();
         ProfileService profileService = new ProfileService(world.userAccountRepository, mock(PlatformUserRepository.class),
-                mock(FileObjectRepository.class), mock(LocalFileStorage.class), world.auditLogService);
+                mock(FileObjectRepository.class), mock(LocalFileStorage.class), world.auditLogService,
+                new com.edu360.api.files.SafeUpload(content -> com.edu360.api.files.FileScanner.ScanResult.CLEAN));
         profileService.setPermissionEvaluatorService(world.evaluator);
         profileController = new ProfileController(profileService);
         selfServiceController = new SelfServiceController(new SelfServiceService(world.evaluator, notifications,

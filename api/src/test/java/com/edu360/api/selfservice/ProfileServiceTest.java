@@ -52,6 +52,7 @@ class ProfileServiceTest {
     @Mock private AuditLogService auditLogService;
 
     private ProfileService profileService;
+    private com.edu360.api.files.FileScanner.ScanResult scan = com.edu360.api.files.FileScanner.ScanResult.CLEAN;
 
     private static final UUID TENANT_ID = UUID.randomUUID();
     private static final UUID USER_ACCOUNT_ID = UUID.randomUUID();
@@ -59,7 +60,7 @@ class ProfileServiceTest {
 
     private ProfileService service() {
         return new ProfileService(userAccountRepository, platformUserRepository, fileObjectRepository,
-                fileStorage, auditLogService);
+                fileStorage, auditLogService, new com.edu360.api.files.SafeUpload(content -> scan));
     }
 
     private UserAccount mockTenantAccount() {
@@ -241,14 +242,14 @@ class ProfileServiceTest {
                 .purpose("PROFILE_PHOTO").status("ACTIVE").scanStatus("CLEAN")
                 .storageKey("old-key").originalFilename("old.jpg").contentType("image/jpeg")
                 .sizeBytes(10).sha256("x").uploadedBy(USER_ACCOUNT_ID).build();
-        when(fileObjectRepository.findByIdTenantIdAndUploadedByAndPurpose(TENANT_ID, USER_ACCOUNT_ID, "PROFILE_PHOTO"))
+        when(fileObjectRepository.findByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurpose(TENANT_ID, USER_ACCOUNT_ID, "PROFILE_PHOTO"))
                 .thenReturn(List.of(previousActive));
         when(fileObjectRepository.save(any(FileObject.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                 TENANT_ID, USER_ACCOUNT_ID, "PROFILE_PHOTO", "ACTIVE", "CLEAN"))
                 .thenReturn(Optional.of(FileObject.builder().status("ACTIVE").scanStatus("CLEAN").build()));
 
-        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpeg", new byte[]{1, 2, 3});
+        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpeg", com.edu360.api.files.SafeUploadTest.jpeg(40, 30));
 
         ProfileResponse response = profileService.uploadTenantPhoto(principal, file);
 
@@ -270,6 +271,18 @@ class ProfileServiceTest {
     }
 
     @Test
+    void uploadTenantPhoto_isNotSavedUnlessTheScannerSaysClean() {
+        TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF, "Original Name", false);
+        MockMultipartFile file = new MockMultipartFile("file", "me.jpg", "image/jpeg", com.edu360.api.files.SafeUploadTest.jpeg(40, 30));
+        for (var result : List.of(com.edu360.api.files.FileScanner.ScanResult.INFECTED, com.edu360.api.files.FileScanner.ScanResult.PENDING)) {
+            scan = result;
+            assertThatThrownBy(() -> service().uploadTenantPhoto(principal, file)).hasMessageContaining("not used");
+        }
+        verify(fileObjectRepository, org.mockito.Mockito.never()).save(any());
+        verify(fileStorage, org.mockito.Mockito.never()).store(any(), any(), any());
+    }
+
+    @Test
     void uploadTenantPhoto_tooLarge_rejected() {
         profileService = service();
         TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF,
@@ -286,7 +299,7 @@ class ProfileServiceTest {
         profileService = service();
         TenantPrincipal principal = new TenantPrincipal(TENANT_ID, USER_ACCOUNT_ID, UserType.STAFF,
                 "Original Name", false);
-        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                 TENANT_ID, USER_ACCOUNT_ID, "PROFILE_PHOTO", "ACTIVE", "CLEAN"))
                 .thenReturn(Optional.empty());
 
@@ -303,7 +316,7 @@ class ProfileServiceTest {
                 .id(new FileObjectId(TENANT_ID, UUID.randomUUID()))
                 .status("ACTIVE").scanStatus("CLEAN").storageKey("tenant/stored-key.jpg")
                 .contentType("image/jpeg").build();
-        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndPurposeAndStatusAndScanStatus(
+        when(fileObjectRepository.findFirstByIdTenantIdAndUploadedByAndInstitutionIdIsNullAndPurposeAndStatusAndScanStatus(
                 TENANT_ID, USER_ACCOUNT_ID, "PROFILE_PHOTO", "ACTIVE", "CLEAN"))
                 .thenReturn(Optional.of(stored));
         when(fileStorage.read("tenant/stored-key.jpg")).thenReturn(new byte[]{9, 9, 9});

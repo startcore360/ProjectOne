@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import authReducer from "../../../store/slices/authSlice";
 import { sessionsService, type SessionResponse } from "../api/sessionsService";
+import { feedback } from "../../../hooks/useFeedback";
 import SessionsPage from "./SessionsPage";
 
 vi.mock("../api/sessionsService", () => ({
@@ -58,6 +59,10 @@ const legacy: SessionResponse = {
 };
 
 describe("SessionsPage (AUTH_DEVICES_MANAGE, SES-01)", () => {
+  beforeEach(() => {
+    vi.spyOn(feedback, "success").mockReturnValue("t");
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -73,7 +78,7 @@ describe("SessionsPage (AUTH_DEVICES_MANAGE, SES-01)", () => {
     renderWithStore();
     await waitFor(() => expect(screen.getByText(/Could not load your sessions/i)).toBeInTheDocument());
     vi.mocked(sessionsService.list).mockResolvedValueOnce({ data: [laptop] } as never);
-    fireEvent.click(screen.getByRole("button", { name: /retry/i }));
+    fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     await waitFor(() => expect(screen.getByText("Chrome on Windows")).toBeInTheDocument());
   });
 
@@ -110,7 +115,7 @@ describe("SessionsPage (AUTH_DEVICES_MANAGE, SES-01)", () => {
 
     await waitFor(() => expect(sessionsService.revoke).toHaveBeenCalledWith("sess-phone"));
     await waitFor(() => expect(screen.queryByText("Safari on iPhone", { selector: "h3" })).not.toBeInTheDocument());
-    expect(screen.getByText(/has been signed out/i)).toBeInTheDocument();
+    expect(feedback.success).toHaveBeenCalledWith(expect.stringMatching(/has been signed out/i));
     expect(sessionsService.revokeCurrent).not.toHaveBeenCalled();
   });
 
@@ -173,7 +178,7 @@ describe("SessionsPage (AUTH_DEVICES_MANAGE, SES-01)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out all other devices" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Sign out" }));
 
-    await waitFor(() => expect(screen.getByText(/Signed out of 2 other devices/i)).toBeInTheDocument());
+    await waitFor(() => expect(feedback.success).toHaveBeenCalledWith(expect.stringMatching(/Signed out of 2 other devices/i)));
     expect(sessionsService.revoke).toHaveBeenCalledWith("sess-phone");
     expect(sessionsService.revoke).toHaveBeenCalledWith("sess-old");
     expect(sessionsService.revokeCurrent).not.toHaveBeenCalled();

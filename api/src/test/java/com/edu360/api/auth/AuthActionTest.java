@@ -126,7 +126,8 @@ public class AuthActionTest {
                 fileObjectRepository,
                 sessionService,
                 new PasswordPolicyService(new com.edu360.api.platformops.security.SecurityPolicyService(null)),
-                new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository, userRoleAssignmentRepository, roleDefinitionRepository),
+                new MfaRequirementService(keycloakAdminClient, userIdentityLinkRepository, userRoleAssignmentRepository, roleDefinitionRepository,
+                        new com.edu360.api.platformops.security.SecurityPolicyService(null)),
                 realmSecurityService,
                 new com.edu360.api.platformops.security.SecurityPolicyService(null),
                 studentLoginLookup
@@ -137,7 +138,8 @@ public class AuthActionTest {
                 platformUserRepository,
                 fileObjectRepository,
                 fileStorage,
-                auditLogService
+                auditLogService,
+                new com.edu360.api.files.SafeUpload(content -> com.edu360.api.files.FileScanner.ScanResult.CLEAN)
         );
     }
 
@@ -384,8 +386,9 @@ public class AuthActionTest {
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("Rule R2-12");
 
-        // Common dictionary password
-        assertThatThrownBy(() -> authService.changeTenantPassword(principal, "sub", "old", "password", "127.0.0.1"))
+        // Common dictionary password (structurally valid - 12+ chars, mixed case, digit, special -
+        // so it reaches the denylist check rather than failing on length/complexity first)
+        assertThatThrownBy(() -> authService.changeTenantPassword(principal, "sub", "old", "Password@123", "127.0.0.1"))
                 .isInstanceOf(BusinessRuleViolationException.class)
                 .hasMessageContaining("dictionary passwords");
     }

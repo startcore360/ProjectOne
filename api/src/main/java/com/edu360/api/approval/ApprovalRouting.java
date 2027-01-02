@@ -61,6 +61,30 @@ public class ApprovalRouting {
     private final RoleRolldownDefaultRepository defaultRepository;
     private final InstitutionRepository institutionRepository;
 
+    private com.edu360.api.tenant.StandaloneSchoolPolicy standaloneSchoolPolicy;
+
+    /** Optional: lets a standalone school use its own chain (TPA-16); every other tenant type is unaffected. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneSchoolPolicy(com.edu360.api.tenant.StandaloneSchoolPolicy policy) {
+        this.standaloneSchoolPolicy = policy;
+    }
+
+    private boolean standaloneSchool(UUID tenantId) {
+        return standaloneSchoolPolicy != null && standaloneSchoolPolicy.isStandaloneSchool(tenantId);
+    }
+
+    private com.edu360.api.tenant.StandaloneCollegePolicy standaloneCollegePolicy;
+
+    /** Optional: lets a standalone college use its own ladder (TPA-16); every other tenant type is unaffected. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStandaloneCollegePolicy(com.edu360.api.tenant.StandaloneCollegePolicy policy) {
+        this.standaloneCollegePolicy = policy;
+    }
+
+    private boolean standaloneCollege(UUID tenantId) {
+        return standaloneCollegePolicy != null && standaloneCollegePolicy.isStandaloneCollege(tenantId);
+    }
+
     public ApprovalRouting(
             DelegationRepository delegationRepository,
             PermissionEvaluatorService permissionEvaluatorService,
@@ -78,23 +102,92 @@ public class ApprovalRouting {
         this.institutionRepository = institutionRepository;
     }
 
+    /**
+     * A step that names one person and only that person (or their delegate) may decide: the class teacher step of
+     * school marks, and every named step of student leave (mentor, HOD, class teacher - migration 164). Holding the
+     * same role elsewhere (another section's mentor, another department's HOD) is not enough.
+     */
+    private static boolean namedSchoolMarksReview(ApprovalRequest request, ApprovalStep step) {
+        return request != null && step != null && step.getApproverUserId() != null
+                && (ApprovalInboxService.SCHOOL_MARKS_PROCESS.equalsIgnoreCase(request.getProcessCode())
+                    || com.edu360.api.studentleave.StudentLeaveChain.isStudentLeaveProcess(request.getProcessCode()));
+    }
+
     /** The caller's route to this step, or empty when the caller is not an approver of it. */
     public Optional<Route> route(UUID tenantId, UUID userId, String activeRole, ApprovalRequest request, ApprovalStep step) {
-        String stepRole = step.getApproverRoleCode();
+        // PO-T04 overrides the legacy Principal-only template for both concessions and
+        // scholarship lists. Resolve the approver at decision time so a Management assignment
+        // added after request creation still takes precedence and a stale Principal step cannot
+        // bypass it. If neither Management nor Trustees are assigned, the Management step rolls
+        // down through V4-PD-01 to Principal or an explicitly designated financial approver.
+        String stepRole = effectiveApproverRole(tenantId, request, step);
+        if (namedSchoolMarksReview(request, step)) {
+            // School marks (MARKS_SCHOOL): the Class Teacher step names the class teacher of that section. Holding
+            // the CLASS_TEACHER role is not enough - another class's teacher must never review these marks.
+            if (userId != null && userId.equals(step.getApproverUserId())) {
+                return Optional.of(new Route(Via.USER, null, null, null));
+            }
+            return delegationRoute(tenantId, userId, request, step, stepRole);
+        }
         if (activeRole != null && stepRole != null && activeRole.equalsIgnoreCase(stepRole)) {
             return Optional.of(new Route(Via.ROLE, null, null, null));
         }
-        if (userId != null && userId.equals(step.getApproverUserId())) {
+        if (userId != null && userId.equals(step.getApproverUserId()) && stepRole != null
+                && stepRole.equalsIgnoreCase(step.getApproverRoleCode())) {
             return Optional.of(new Route(Via.USER, null, null, null));
         }
-        Optional<Route> delegated = delegationRoute(tenantId, userId, request, step);
+        Optional<Route> delegated = delegationRoute(tenantId, userId, request, step, stepRole);
         if (delegated.isPresent()) {
             return delegated;
         }
-        if (activeRole != null && stepRole != null && rolldownApplies(tenantId, activeRole, request, step)) {
+        if (activeRole != null && stepRole != null && rolldownApplies(tenantId, activeRole, request, step, stepRole)) {
             return Optional.of(new Route(Via.ROLLDOWN, stepRole, null, null));
         }
         return Optional.empty();
+    }
+
+    /** The Principal's role code for this institution type. "Principal" alone is not a role. */
+    public static String principalRole(String institutionType) {
+        return "SCHOOL".equalsIgnoreCase(institutionType) ? "SCHOOL_PRINCIPAL" : "PRINCIPAL_COLLEGE";
+    }
+
+    /**
+     * Attendance uploads, record corrections and result withdrawals used to store the approver as "Principal", a role
+     * nobody holds, so those requests waited for ever. They are read as the institution's real Principal role.
+     */
+    private String storedRole(UUID tenantId, ApprovalRequest request, ApprovalStep step) {
+        String role = step.getApproverRoleCode();
+        if (!"Principal".equalsIgnoreCase(role)) return role;
+        return request.getInstitutionId() == null ? null
+                : institutionRepository.findByIdTenantIdAndIdInstitutionId(tenantId, request.getInstitutionId())
+                        .map(i -> principalRole(i.getInstitutionType())).orElse(null);
+    }
+
+    private String effectiveApproverRole(UUID tenantId, ApprovalRequest request, ApprovalStep step) {
+        String process = request.getProcessCode();
+        // A standalone school's concession and scholarship steps are written explicitly (Principal, then
+        // Management, decision TPA-16), so the PO-T04 "Management first" rewrite must not apply there.
+        if (standaloneSchool(tenantId)) {
+            return storedRole(tenantId, request, step);
+        }
+        // A standalone college's concession, scholarship and late fee waiver steps are written explicitly by the college
+        // MONEY ladder (StandaloneCollegeApprovals), so they are not rewritten either.
+        if (("CONCESSION".equalsIgnoreCase(process) || "SCHOLARSHIP_LIST".equalsIgnoreCase(process)
+                    || "LATE_FEE_WAIVER".equalsIgnoreCase(process))
+                && standaloneCollege(tenantId)) {
+            return storedRole(tenantId, request, step);
+        }
+        if (!"CONCESSION".equalsIgnoreCase(process) && !"SCHOLARSHIP_LIST".equalsIgnoreCase(process)
+                && !"LATE_FEE_WAIVER".equalsIgnoreCase(process)) {
+            return storedRole(tenantId, request, step);
+        }
+        if (anyHolder(tenantId, "MANAGEMENT", request.getInstitutionId())) {
+            return "MANAGEMENT";
+        }
+        if (anyHolder(tenantId, "GOVERNING_BODY_APPROVER", request.getInstitutionId())) {
+            return "GOVERNING_BODY_APPROVER";
+        }
+        return "MANAGEMENT";
     }
 
     /** True while the user has handed this step's approvals to a delegate (items sit with the delegate). */
@@ -103,14 +196,17 @@ public class ApprovalRouting {
                 .anyMatch(d -> inWindow(d) && covers(d, request));
     }
 
-    private Optional<Route> delegationRoute(UUID tenantId, UUID userId, ApprovalRequest request, ApprovalStep step) {
+    private Optional<Route> delegationRoute(UUID tenantId, UUID userId, ApprovalRequest request, ApprovalStep step, String stepRole) {
         for (Delegation d : delegationRepository.findByIdTenantIdAndDelegateUserId(tenantId, userId)) {
             if (!inWindow(d) || !covers(d, request)) {
                 continue;
             }
             UUID delegator = d.getDelegatorUserId();
-            if (delegator.equals(step.getApproverUserId()) || holdsRole(tenantId, delegator, step.getApproverRoleCode())) {
-                return Optional.of(new Route(Via.DELEGATION, step.getApproverRoleCode(), delegator, d.getId().getDelegationId()));
+            boolean namedApproverMatches = stepRole != null
+                    && stepRole.equalsIgnoreCase(step.getApproverRoleCode())
+                    && delegator.equals(step.getApproverUserId());
+            if (namedApproverMatches || holdsRole(tenantId, delegator, stepRole)) {
+                return Optional.of(new Route(Via.DELEGATION, stepRole, delegator, d.getId().getDelegationId()));
             }
         }
         return Optional.empty();
@@ -145,11 +241,11 @@ public class ApprovalRouting {
 
     // --------------------------------------------------------------------- roll-down (P-09)
 
-    private boolean rolldownApplies(UUID tenantId, String activeRole, ApprovalRequest request, ApprovalStep step) {
-        if (anyHolder(tenantId, step.getApproverRoleCode(), request.getInstitutionId())) {
+    private boolean rolldownApplies(UUID tenantId, String activeRole, ApprovalRequest request, ApprovalStep step, String stepRole) {
+        if (anyHolder(tenantId, stepRole, request.getInstitutionId())) {
             return false;
         }
-        return standIn(tenantId, request, step.getApproverRoleCode())
+        return standIn(tenantId, request, stepRole)
                 .map(activeRole::equalsIgnoreCase).orElse(false);
     }
 
@@ -194,6 +290,11 @@ public class ApprovalRouting {
             if (inst != null && inst.getInstitutionType() != null) {
                 context = inst.getInstitutionType().toUpperCase();
             }
+        }
+        if (standaloneSchool(tenantId)) {
+            context = "STANDALONE_SCHOOL";
+        } else if (standaloneCollege(tenantId)) {
+            context = "STANDALONE_COLLEGE";
         }
         return defaultRepository.findByContextOrderByMissingRoleCodeAscPreferenceAsc(context).stream()
                 .filter(d -> missingRole.equalsIgnoreCase(d.getMissingRoleCode()) && "APPROVE".equalsIgnoreCase(d.getPermissionKind()))

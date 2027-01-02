@@ -1,0 +1,98 @@
+/* UX-28: class marks grid. Each cell's field keeps a real, per-student label for screen readers, but
+   the column header already shows it, so the visible label is hidden (clip keeps it accessible). */
+.marks-sheet-grid .eds-field > label,
+.marks-sheet-grid .eds-field--checkbox > label > span:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.marks-sheet-grid .eds-field {
+  margin: 0;
+}
+
+/* Keep the per-row marks box compact so the grid stays readable on laptop heights. */
+.marks-sheet-grid td .eds-field input[type="number"] {
+  max-width: 8rem;
+}
+
+/* Hide the error placeholder row so empty cells don't add vertical padding to every row. */
+.marks-sheet-grid .eds-field__error-placeholder {
+  display: none;
+}
+
+/* The save button must not touch the last row. */
+.app-table-wrap:has(> .marks-sheet-grid) + .app-inline-actions {
+  margin-top: var(--space-3);
+}
+
+/* Phone: one block per student, so every mark, the total and Absent are seen without scrolling sideways. */
+@media (max-width: 640px) {
+  .marks-sheet-grid,
+  .marks-sheet-grid tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .marks-sheet-grid thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .marks-sheet-grid tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--color-border-divider);
+  }
+
+  /* The app shell pads every table cell, so its own selector is needed to take that off. */
+  .app-shell--tenant .app-content .marks-sheet-grid tbody td,
+  .marks-sheet-grid tbody td {
+    display: block;
+    grid-column: span 2;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .app-shell--tenant .app-content .marks-sheet-grid tbody td:has(input[type="number"]) {
+    grid-column: span 3;
+  }
+
+  .marks-sheet-grid td .eds-field--checkbox {
+    align-items: flex-start;
+    margin-top: 0;
+  }
+
+  .marks-sheet-grid tbody td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: var(--space-1);
+    color: var(--color-text-muted);
+    font-size: var(--fs-caption);
+    font-weight: var(--fw-semibold);
+  }
+
+  .app-shell--tenant .app-content .marks-sheet-grid tbody .marks-sheet-grid__student {
+    grid-column: 1 / -1;
+    font-weight: var(--fw-semibold);
+  }
+
+  .marks-sheet-grid tbody .marks-sheet-grid__student::before {
+    content: none;
+  }
+
+  .marks-sheet-grid td .eds-field input[type="number"] {
+    max-width: 100%;
+  }
+}

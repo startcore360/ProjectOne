@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Icon } from "../../components/ui/Icon";
+import { EmptyState, Panel } from "../../design-system/components";
+import { DashboardShell, KpiRow, WorkList, type DashCard } from "../dashboard/components/kit";
 import {
   roleDashboardCatalog,
   roleDashboardByCode,
@@ -12,18 +14,16 @@ import {
 import { StudentDashboard } from "../dashboard/pages/DashboardPage";
 import { RoleCard, RoleHero, RoleDirectoryTools } from "./components";
 
-function RoleEmptyState({ title, text }: { title: string; text: string }) {
-  return (
-    <div className="role-preview-empty">
-      <span>
-        <Icon name="book" size={18} />
-      </span>
-      <div>
-        <strong>{title}</strong>
-        <p>{text}</p>
-      </div>
-    </div>
-  );
+/** Every dashboard shows four cards, so a preview with fewer labels is topped up with the standard extra ones. */
+function previewCards(role: { code: string; family: string }, labels: string[]): DashCard[] {
+  const fillers = role.family === "family"
+    ? ["Homework due", "Next exam", "Unread notifications", "Approvals waiting"]
+    : ["Approvals waiting", "Unread notifications", "My leave balance", "My leave requests pending", "Upcoming calendar dates"];
+  // The governing body approver sees no school data: only their own approvals and notifications.
+  const own = role.code === "GOVERNING_BODY_APPROVER" ? ["Approvals waiting", "Unread notifications", "My decisions due", "My approval history"] : labels;
+  return [...new Set([...own, ...fillers])].slice(0, 4).map((label) => ({
+    key: label, label, value: "—", context: "Preview only, no figures", icon: "chart",
+  }));
 }
 
 export default function RoleDashboardPage() {
@@ -31,42 +31,34 @@ export default function RoleDashboardPage() {
   const [query, setQuery] = useState("");
   const [level, setLevel] = useState("All");
   const role = roleDashboardByCode(roleCode);
-  const filtered = useMemo(
-    () =>
-      roleDashboardCatalog.filter(
-        (item) =>
-          (level === "All" || item.level === level) &&
-          (item.name.toLowerCase().includes(query.toLowerCase()) ||
-            item.code.toLowerCase().includes(query.toLowerCase()))
-      ),
-    [query, level]
-  );
+  const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return roleDashboardCatalog.filter(
+      (item) =>
+        (level === "All" || item.level === level) &&
+        (item.name.toLowerCase().includes(search) || item.code.toLowerCase().includes(search))
+    );
+  }, [query, level]);
 
   if (roleCode && !role) {
     return (
-      <section className="role-preview-page">
-        <h1>Role not found</h1>
-        <Link to="/role-previews">Browse all role dashboards</Link>
-      </section>
+      <DashboardShell title="Role not found" subtitle="This role dashboard does not exist">
+        <EmptyState
+          variant="page"
+          title="We could not find that role"
+          description="The link may be old or mistyped. Browse the full list to find the role you need."
+          action={<Link to="/role-previews" className="app-text-link">Browse all role dashboards</Link>}
+        />
+      </DashboardShell>
     );
   }
 
   if (!role) {
     return (
-      <section className="role-preview-page">
-        <header className="role-preview-heading">
-          <div>
-            <p className="student-eyebrow">EDU 360 · V4.0 ROLE CATALOGUE</p>
-            <h1>Dashboard experiences for every role.</h1>
-            <p>
-              71 source-defined roles, organised into consistent dashboard families. Each role has its own
-              purpose and work context.
-            </p>
-          </div>
-          <span className="role-preview-count">
-            71 <small>roles</small>
-          </span>
-        </header>
+      <DashboardShell title="Dashboard experiences for every role" subtitle="Design preview of 71 roles">
+        <p className="app-muted">
+          71 source-defined roles, organised into consistent dashboard families. Each role has its own purpose and work context.
+        </p>
         <RoleDirectoryTools
           query={query}
           onQueryChange={setQuery}
@@ -78,11 +70,12 @@ export default function RoleDashboardPage() {
             <RoleCard key={item.code} role={item} />
           ))}
         </div>
+        {filtered.length === 0 && <EmptyState title="No matching roles" description="Try a different name or choose another level." />}
         <p className="role-preview-footnote">
           Design preview only. Standard-role templates are not active assignments and do not grant access. Live
           permissions remain enforced by the server for the signed-in role, scope and record state.
         </p>
-      </section>
+      </DashboardShell>
     );
   }
 
@@ -90,12 +83,12 @@ export default function RoleDashboardPage() {
     return (
       <section className="role-preview-page">
         <div className="role-preview-student-head">
-          <span className="role-preview-tag">DESIGN PREVIEW · {role.name}</span>
-          <Link to="/role-previews" className="student-text-link">
+          <span className="role-preview-tag">Design preview · {role.name}</span>
+          <Link to="/role-previews" className="app-text-link">
             All roles <Icon name="more" size={15} />
           </Link>
         </div>
-        <StudentDashboard name="Student" />
+        <StudentDashboard name="Student" tenantId="" />
       </section>
     );
   }
@@ -110,82 +103,42 @@ export default function RoleDashboardPage() {
   const showHero = !NO_HERO_ROLES.has(role.code);
 
   return (
-    <section className="role-preview-page">
+    <DashboardShell
+      title={`${role.name} dashboard`}
+      subtitle={`Design preview · ${role.level} role`}
+      actions={
+        <>
+          <span className="role-preview-tag">Design preview</span>
+          <Link to="/role-previews" className="app-text-link">
+            All roles <Icon name="more" size={15} />
+          </Link>
+        </>
+      }
+    >
       {showHero ? (
-        <RoleHero
-          level={role.level}
-          code={role.code}
-          name={role.name}
-          focus={content.focus}
-        />
+        <RoleHero level={role.level} code={role.code} name={role.name} focus={content.focus} />
       ) : (
-        <div className="role-preview-banner">
-          <div>
-            <p className="student-eyebrow">
-              GOOD MORNING · {role.level.toUpperCase()} · {role.code}
-            </p>
-            <h1>{role.name}</h1>
-            <p>{role.purpose}</p>
-          </div>
-          <span className="role-preview-tag">DESIGN PREVIEW</span>
-        </div>
+        <p className="app-muted">{role.purpose}</p>
       )}
-      <div className="role-preview-intro">
-        <div>
-          <p className="student-eyebrow">ROLE DASHBOARD</p>
-          <h2>{content.title}</h2>
-          <p>{content.focus}</p>
-        </div>
-        <Link to="/role-previews" className="student-text-link">
-          All roles <Icon name="more" size={15} />
-        </Link>
-      </div>
-      <section className="role-preview-queue student-panel" id="role-queue">
-        <header className="student-panel__header">
-          <div>
-            <p className="student-eyebrow">YOUR ASSIGNED WORK</p>
-            <h2>Work queue</h2>
-          </div>
-          <span className="role-preview-tag">ROLE & SCOPE AWARE</span>
-        </header>
-        <RoleEmptyState
-          title="Your assigned work will appear here"
-          text={
-            "Only tasks assigned to " +
-            role.name +
-            " within its authorised scope will be shown. No sample tasks are presented as live records."
-          }
+      <KpiRow cards={previewCards(role, content.metrics)} />
+      <div id="role-queue">
+        <WorkList
+          title="Work queue"
+          description="Your assigned work"
+          items={[]}
+          emptyTitle="Your assigned work will appear here"
+          emptyText={"Only tasks assigned to " + role.name + " within its authorised scope will be shown. No sample tasks are presented as live records."}
         />
-      </section>
-      <div className="role-preview-metrics">
-        {content.metrics.map((label, i) => (
-          <article className="role-preview-metric" key={label}>
-            <span>{label}</span>
-            <strong>—</strong>
-            <small>{i === 0 ? "Awaiting connected data" : "No live records loaded"}</small>
-          </article>
-        ))}
       </div>
       <div className="role-preview-panels">
         {content.panels.map(([title, eyebrow, description], i) => (
-          <article className="student-panel" key={title}>
-            <header className="student-panel__header">
-              <div>
-                <p className="student-eyebrow">{eyebrow}</p>
-                <h2>{title}</h2>
-              </div>
-              <span className="student-panel__chevron">
-                <Icon name={i === 1 ? "clock" : i === 2 ? "chart" : "home"} size={17} />
-              </span>
-            </header>
-            <RoleEmptyState
+          <Panel key={title} title={title} description={eyebrow}>
+            <EmptyState
               title={`${title} will appear here`}
-              text={
-                description +
-                ". Live records will be shown when the relevant module and role-scoped API are connected."
-              }
+              description={description + ". Live records will be shown when the relevant module and role-scoped API are connected."}
+              icon={i === 1 ? "clock" : i === 2 ? "chart" : "home"}
             />
-          </article>
+          </Panel>
         ))}
       </div>
       <div className="role-preview-note">
@@ -196,6 +149,6 @@ export default function RoleDashboardPage() {
           chains or record-state rules.
         </p>
       </div>
-    </section>
+    </DashboardShell>
   );
 }

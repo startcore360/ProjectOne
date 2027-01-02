@@ -27,7 +27,7 @@ export type UnlockTermRequest = {
 export const termLockService = {
   async listTermLocks(tenantId: string, institutionId: string): Promise<TermLockItem[]> {
     const res = await api.get<TermLockItem[]>(
-      `/api/tenants/${tenantId}/institutions/${institutionId}/term-locks`
+      `/api/tenants/${tenantId}/institutions/${institutionId}/term-locks`,
     );
     return res.data;
   },
@@ -35,11 +35,11 @@ export const termLockService = {
   async lockTerm(
     tenantId: string,
     institutionId: string,
-    request: LockTermRequest
+    request: LockTermRequest,
   ): Promise<TermLockItem> {
     const res = await api.post<TermLockItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/term-locks`,
-      request
+      request,
     );
     return res.data;
   },
@@ -48,11 +48,11 @@ export const termLockService = {
     tenantId: string,
     institutionId: string,
     termLockId: string,
-    request: UnlockTermRequest
+    request: UnlockTermRequest,
   ): Promise<TermLockItem> {
     const res = await api.post<TermLockItem>(
       `/api/tenants/${tenantId}/institutions/${institutionId}/term-locks/${termLockId}/unlocks`,
-      request
+      request,
     );
     return res.data;
   },

@@ -21,6 +21,7 @@ import com.edu360.api.config.TenantPrincipal;
 import com.edu360.api.config.keycloak.KeycloakAdminClient;
 import com.edu360.api.exception.BusinessRuleViolationException;
 import com.edu360.api.exception.ResourceNotFoundException;
+import com.edu360.api.exception.UnauthorizedException;
 import com.edu360.api.identity.IdentityLinkStatus;
 import com.edu360.api.identity.UserAccount;
 import com.edu360.api.identity.UserAccountId;
@@ -41,7 +42,7 @@ import jakarta.validation.Valid;
  * Enforces T01 (institution scope boundary) and T02 (hierarchy boundary) protection.
  */
 @RestController
-@RequestMapping("/api/tenants/{tenantId}/users")
+@RequestMapping({"/v1/tenants/{tenantId}/users", "/api/tenants/{tenantId}/users"})
 @Tag(name = "Users", description = "USER_DEACTIVATE - deactivate a user (soft delete only)")
 public class UserDeactivationController {
 
@@ -97,7 +98,8 @@ public class UserDeactivationController {
             Authentication authentication) {
 
         TenantPrincipal principal = UserRequestSupport.requireTenantPrincipal(authentication, tenantId);
-        RbacScope scope = RbacScope.institution(request.institutionId());
+        boolean tenantWide = request.institutionId() == null;
+        RbacScope scope = tenantWide ? RbacScope.tenant() : RbacScope.institution(request.institutionId());
 
         permissionEvaluatorService.authorize(
                 new RbacPrincipal(principal.tenantId(), principal.userAccountId()),
@@ -110,17 +112,26 @@ public class UserDeactivationController {
                     "CANNOT_DEACTIVATE_SELF", "An administrator cannot deactivate their own user account.");
         }
 
-        if (userGovernanceGuard != null) {
+        if (tenantWide) {
+            // TPA-24: a governance member, by the owner Admin only. Without the guard this is refused, never skipped.
+            if (userGovernanceGuard == null) throw new UnauthorizedException("Only the owner Admin can deactivate a governance member.");
+            userGovernanceGuard.requireOwnerAdmin(tenantId, principal.userAccountId());
+        } else if (userGovernanceGuard != null) {
             userGovernanceGuard.checkTargetUserAuthority(tenantId, principal.userAccountId(), userId, request.institutionId());
         }
 
         UserAccount account = userAccountRepository.findById(new UserAccountId(tenantId, userId))
                 .orElseThrow(() -> new ResourceNotFoundException("User " + userId + " was not found"));
+        // Reserved SYSTEM job actor: scheduled jobs need it ACTIVE, so it can never be deactivated (403).
+        UserGovernanceGuard.assertNotSystemAccount(account);
 
         if (account.getStatus() == UserAccountStatus.DEACTIVATED) {
             return ResponseEntity.ok(new CreateUserCheckResponse(
                     "USER_DEACTIVATE", "ALREADY_DEACTIVATED", "User is already deactivated; no changes made."));
         }
+
+        // After the "already deactivated" answer: a deactivated person has no active role left to compare.
+        if (tenantWide) userGovernanceGuard.checkTenantScopedTargetAuthority(tenantId, principal.userAccountId(), userId);
 
         Instant now = Instant.now();
         account.setStatus(UserAccountStatus.DEACTIVATED);
@@ -149,7 +160,8 @@ public class UserDeactivationController {
         auditLogService.record(
                 AuditEventType.USER_DEACTIVATED,
                 null,
-                account.getEmail(),
+                // audit_logs.email is NOT NULL; students often have no email, so fall back to the account id.
+                account.getEmail() == null || account.getEmail().isBlank() ? userId.toString() : account.getEmail(),
                 "0.0.0.0",
                 "User account " + userId + " deactivated and roles ended by admin " + principal.userAccountId());
 

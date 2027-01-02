@@ -25,7 +25,8 @@ public class GuardianProfile {
     @EmbeddedId
     private GuardianProfileId id;
 
-    @Column(name = "user_account_id", nullable = false)
+    /** Empty for a contact-only guardian: only the main guardian of a student has a login. */
+    @Column(name = "user_account_id")
     private UUID userAccountId;
 
     @Column(name = "full_name", nullable = false)
